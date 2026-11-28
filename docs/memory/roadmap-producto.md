@@ -104,9 +104,9 @@ tu web **y en tu tele** como una sección más, con progreso propio.
 | Emparejado por invitación, cripto Ed25519, revocación | ✅ base sólida (audit 2026-06-12) |
 | Compartir por biblioteca con permisos browse/play/download | ✅ |
 | Consumir: navegar, buscar, recientes, seguir viendo, pósters, streaming HLS, progreso (`/me/peers/*`) | ✅ en servidor y **web** |
-| Consumir en la **app de TV** | ✅ en la rama `claude/stoic-feynman-pyojkw` (2026-11-26): pestaña "Compartido", ficha, reproducción con subtítulos y progreso, rails en Inicio, búsqueda. Sin probar en real |
+| Consumir en la **app de TV** | ✅ en `main` (2026-11-26..28): pestaña "Compartido", ficha, reproducción con subtítulos y progreso, rails en Inicio, búsqueda, series con temporadas y episodios. Sin probar en real |
 | Reproducir un MP4 H.264/AAC de un amigo | ✅ **arreglado 2026-11-26** (antes 409 `WRONG_METHOD` en web y TV: la federación no tiene camino directo y el amigo decidía DirectPlay) |
-| Series compartidas | ✅ en la rama (2026-11-28): `GET /peer/items/{id}/children` + proxy `/me/peers/{p}/items/{id}/children`; la app de TV ya entra en temporadas y episodios. **La web aún no lo usa**, y un episodio a medias no sale en "Seguir viendo de tus amigos" (el rail une con `federation_item_cache`, que solo guarda items raíz) |
+| Series compartidas | ✅ en `main` (2026-11-28): `GET /peer/items/{id}/children` + proxy `/me/peers/{p}/items/{id}/children`; la app de TV ya entra en temporadas y episodios. **La web aún no lo usa**, y un episodio a medias no sale en "Seguir viendo de tus amigos" (el rail une con `federation_item_cache`, que solo guarda items raíz) |
 | Límites por amigo | 🟡 concurrencia sí (5 por defecto); sin cuota de ancho de banda |
 | Descargar del amigo a tu servidor, rotación de claves | ❌ no implementado (Phase 7 / 2+) |
 | Hardening F-5..F-9, F-11..F-13 | ⏳ (para amigos de confianza no bloquea) |
@@ -173,7 +173,8 @@ colecciones, salvapantallas). Pendiente, en orden propuesto:
 
 ## Orden de ataque recomendado
 
-1. Mergear la rama actual + desplegar en el servidor de la TV.
+1. ~~Mergear~~ (2026-11-28) + **desplegar en el servidor de la TV y
+   probar la app por adb** (guía en el `project-status.md` de la app, §0).
 2. Pilar 2: ~~remux con keyframes reales~~ ✅ (2026-11-26); queda probar
    en la Mi TV, indexar tras el escaneo y el reinicio inmediato del
    transcode en saltos lejanos.

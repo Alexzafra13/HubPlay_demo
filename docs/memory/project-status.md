@@ -44,12 +44,12 @@ en la rama de la sesión (ver "Revisión pre-app de TV"). Sin issues abiertos.
 | Tests backend | `go test ./...` verde: 45 paquetes (Linux, Go 1.26.11) |
 | Tests frontend | **783/783** vitest (108 ficheros); `tsc -b`, `knip` limpios; eslint 0 errores / 1 warning conocido (React Compiler + `useVirtualizer`, no accionable) |
 | CI de `main` | ✅ todo salvo ❌ E2E (`livetv-zap`, `server-down`): causas encontradas y arregladas en la rama (SQLite `SQLITE_BUSY` + tests que ya no probaban lo que decían). E2E local con Chrome: 20/20 |
-| Rama de trabajo | `claude/stoic-feynman-pyojkw` (desde `main` `b840d0b`, sin mergear): federación con DirectPlay + pósters en miniatura, estudios re-enlazados (migración 059), `/me/sessions` sin cookies, hijos de items compartidos (series de amigos). Pareja de la rama homónima de la app de TV |
+| Rama de trabajo | `claude/stoic-feynman-pyojkw` **mergeada a `main`** (2026-11-28, merge `d17366b`; antes #556): federación con DirectPlay + pósters en miniatura, estudios re-enlazados (migración 059), `/me/sessions` sin cookies, hijos de items compartidos (series de amigos). Verificado antes del merge: `go test` con SQLite **y con Postgres 16**, golangci-lint v2.15.0 sin avisos. La app de TV también está en su `main` |
 | Audit playback 2026-06-10 | P0/P1/P2 ✅. **P3 abierta** (ver tabla de trabajo abierto) |
 | Audit torrent 2026-09-10 | **Todos los hallazgos ✅** (T-8/T-9 el 2026-11-26). Queda: tests de handler `Play`/`HLSPlaylist`/`HLSSegment` y refcount explícito VOD (T-6) |
 | Audit prod 2026-06-08 | Fases 0/1/2 ✅. Fase 3: M18/M19/M20 ✅, M24 parcial, M21/M23 abiertos. Fases 4–5 abiertas |
 | Audit federación 2026-06-12 | F-1/3/4/10 ✅, F-2 parcial; F-5..F-9, F-11..F-13 abiertos. **Nuevo 2026-11-26**: DirectPlay federado daba 409 (arreglado en la rama) |
-| Producción (servidor de la TV, `192.168.1.100:8097`) | Sigue con una imagen anterior a la caché de subtítulos, el id de instalación y el fix de búsqueda. **Pendiente desplegar.** |
+| Producción (servidor de la TV, `192.168.1.100:8097`) | Sigue con una imagen anterior a la caché de subtítulos, el id de instalación, el fix de búsqueda y todo lo de 2026-11-26..28. **Pendiente desplegar** (paso 0 de "Próxima sesión") |
 
 ### Revisión pre-app de TV (2026-11-26, segunda sesión del día)
 
@@ -275,26 +275,27 @@ o cachear hijos.
 
 ## ▶️ Próxima sesión (en orden)
 
-0. **CI de `main` en verde**: la rama de la revisión entró como #554
-   (E2E) y #555 (next-up con artwork) — `main` en `b840d0b`. Confirmar en
-   GitHub Actions que CI, Docker y Release terminaron en verde. Después,
-   PR de `claude/stoic-feynman-pyojkw` **esperando al CI** (#552 y #553 se
-   mergearon con el CI a medias).
-1. **Desplegar** `main` en el servidor de la TV (lleva #552: remux por
-   segmentos, QR, búsqueda) y probar el QR con el móvil en real. Incluir
-   la rama `claude/stoic-curie-9je0wx` (2026-11-26): `/me/next-up` ahora
-   manda artwork (`poster_url`/`backdrop_url` del episodio y
-   `series_poster_url`/`series_backdrop_url`/`series_logo_url`); sin ella
-   el rail "A continuación" de la app de TV sale con tarjetas vacías.
+0. **Desplegar `main` en el servidor de la TV y probar la app por adb.**
+   Guía paso a paso (despliegue, instalación, teclas, qué probar) en
+   `Hubplay_Demo_Android/docs/memory/project-status.md` §0. Resumen del
+   lado del servidor:
+   - Esperar al workflow **Docker** de `main` en verde (publica
+     `ghcr.io/alexzafra13/hubplay_demo:latest`; también CI y Release).
+   - En `192.168.1.100`, en la carpeta del compose:
+     `docker compose pull && docker compose up -d`. Arranca aplicando la
+     migración **059** (re-enlaza estudios) con copia previa de la BD.
+   - Comprobar: estudio de un título de Lucasfilm con títulos; QR de
+     emparejado con el móvil; "A continuación" con imágenes; y, con un
+     amigo emparejado que tenga esta versión, series de amigos.
+1. Lo que salga de probar en la TV, primero.
 2. **Probar saltos en la Mi TV** con el remux por segmentos (hecho
    2026-11-26, `seek-check.py` verde); después, indexar keyframes en
    segundo plano tras el escaneo y el reinicio inmediato del transcode
    en saltos lejanos (`roadmap-producto.md` pilar 2, "Pendiente").
 3. ~~**App TV: "Compartido contigo"**~~ hecho en las ramas
    `claude/stoic-feynman-pyojkw` (app + servidor, 2026-11-26..28, también
-   series de amigos): mergear con CI verde (**la migración 059 va dentro**),
-   desplegar y probar con un segundo servidor emparejado que tenga el
-   backend nuevo. Queda F-5/F-6 en servidor (cortar el stream federado al
+   series de amigos), ya en `main`: desplegar (paso 0) y probar con un
+   segundo servidor emparejado que tenga el backend nuevo. Queda F-5/F-6 en servidor (cortar el stream federado al
    desconectar; segmentos fuera del rate-limit), episodios de amigos en
    "Seguir viendo de tus amigos" y la web (episodios de series de amigos).
 4. **Dependabot**: cerrar los 3 ya cubiertos; mergear los menores tras CI;
