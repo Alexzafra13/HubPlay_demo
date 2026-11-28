@@ -44,7 +44,7 @@ en la rama de la sesión (ver "Revisión pre-app de TV"). Sin issues abiertos.
 | Tests backend | `go test ./...` verde: 45 paquetes (Linux, Go 1.26.11) |
 | Tests frontend | **783/783** vitest (108 ficheros); `tsc -b`, `knip` limpios; eslint 0 errores / 1 warning conocido (React Compiler + `useVirtualizer`, no accionable) |
 | CI de `main` | ✅ todo salvo ❌ E2E (`livetv-zap`, `server-down`): causas encontradas y arregladas en la rama (SQLite `SQLITE_BUSY` + tests que ya no probaban lo que decían). E2E local con Chrome: 20/20 |
-| Rama de trabajo | `claude/stoic-feynman-pyojkw` (desde `main` `b840d0b`, sin mergear): federación con DirectPlay + pósters en miniatura. Pareja de la rama homónima de la app de TV ("Compartido contigo") |
+| Rama de trabajo | `claude/stoic-feynman-pyojkw` (desde `main` `b840d0b`, sin mergear): federación con DirectPlay + pósters en miniatura, estudios re-enlazados (migración 059), `/me/sessions` sin cookies, hijos de items compartidos (series de amigos). Pareja de la rama homónima de la app de TV |
 | Audit playback 2026-06-10 | P0/P1/P2 ✅. **P3 abierta** (ver tabla de trabajo abierto) |
 | Audit torrent 2026-09-10 | **Todos los hallazgos ✅** (T-8/T-9 el 2026-11-26). Queda: tests de handler `Play`/`HLSPlaylist`/`HLSSegment` y refcount explícito VOD (T-6) |
 | Audit prod 2026-06-08 | Fases 0/1/2 ✅. Fase 3: M18/M19/M20 ✅, M24 parcial, M21/M23 abiertos. Fases 4–5 abiertas |
@@ -240,6 +240,37 @@ servidor, ni "quitar de Continuar viendo": hecho en la rama
   de docker. Resto (#550 vitest, #549 sharp, #540 go-deps, #509 alpine
   3.24): probar y mergear uno a uno.
 
+### Sesión 2026-11-26 (noche) a 2026-11-28 — segunda tanda para la app de TV
+
+Lo de la app está en `Hubplay_Demo_Android/docs/memory/archive/project-status-detalle-2026-11-28.md`.
+Del lado del servidor (misma rama `claude/stoic-feynman-pyojkw`):
+
+- **Estudios con 0 títulos** (5ab807f): filas de `studios` del backfill
+  sin `tmdb_id` y un refresco de metadatos que borraba el enlace y creaba
+  un homónimo. `ensureStudioWithTMDB`: busca por `tmdb_id`, adopta la fila
+  vieja del mismo slug, homónimo real → slug `<slug>-<tmdbid>`. Migración
+  **059** (sqlite + postgres) re-enlaza `studio_id` NULL por slug. El
+  detalle de item devuelve el slug real (`SlugForItem`).
+- **`/me/sessions` sin cookies** (d69e56e): la app de TV manda el refresh
+  token en `X-Hubplay-Refresh-Token` para que "este dispositivo" se marque
+  y no se pueda cerrar (antes solo con la cookie de la web). Test
+  `TestMySessions_CurrentByHeader`.
+- **Series de amigos** (6dfc204): `GET /peer/items/{id}/children` en el
+  origen (mismo ACL y 404 que el póster: `can_browse` sobre la biblioteca
+  del item; solo temporadas y episodios, ordenados) y proxy sin caché
+  `GET /me/peers/{peer}/items/{id}/children` (peer viejo → 502).
+  `SharedItem` gana `season_number`/`episode_number`/`duration_ticks`. El
+  stream federado ya aceptaba episodios (ACL por biblioteca). OpenAPI al
+  día; `/peer/*` en la allowlist p2p del guard. Tests de handler (ACL) y
+  de cliente (escape del id, peer viejo).
+- `go vet` + `go test ./...` verdes.
+
+**Pendiente de esto:** la web no usa aún el endpoint de hijos; un
+episodio de amigo a medias no sale en "Seguir viendo de tus amigos"
+(`ListFederationContinueWatching` une con `federation_item_cache`, que
+solo guarda items raíz): guardar título/póster en `federation_progress`
+o cachear hijos.
+
 ---
 
 ## ▶️ Próxima sesión (en orden)
@@ -260,10 +291,12 @@ servidor, ni "quitar de Continuar viendo": hecho en la rama
    segundo plano tras el escaneo y el reinicio inmediato del transcode
    en saltos lejanos (`roadmap-producto.md` pilar 2, "Pendiente").
 3. ~~**App TV: "Compartido contigo"**~~ hecho en las ramas
-   `claude/stoic-feynman-pyojkw` (app + servidor, 2026-11-26): mergear con
-   CI verde y probar con un segundo servidor emparejado. Queda F-5/F-6 en
-   servidor (cortar el stream federado al desconectar; segmentos fuera del
-   rate-limit) y compartir series (hoy solo items de primer nivel).
+   `claude/stoic-feynman-pyojkw` (app + servidor, 2026-11-26..28, también
+   series de amigos): mergear con CI verde (**la migración 059 va dentro**),
+   desplegar y probar con un segundo servidor emparejado que tenga el
+   backend nuevo. Queda F-5/F-6 en servidor (cortar el stream federado al
+   desconectar; segmentos fuera del rate-limit), episodios de amigos en
+   "Seguir viendo de tus amigos" y la web (episodios de series de amigos).
 4. **Dependabot**: cerrar los 3 ya cubiertos; mergear los menores tras CI;
    decidir react-router 8 y golang 1.26 (este último bloqueado hasta que
    `anacrolix/torrent` compile con x/net nuevo / Go ≥1.27).
