@@ -106,7 +106,7 @@ tu web **y en tu tele** como una sección más, con progreso propio.
 | Consumir: navegar, buscar, recientes, seguir viendo, pósters, streaming HLS, progreso (`/me/peers/*`) | ✅ en servidor y **web** |
 | Consumir en la **app de TV** | ✅ en la rama `claude/stoic-feynman-pyojkw` (2026-11-26): pestaña "Compartido", ficha, reproducción con subtítulos y progreso, rails en Inicio, búsqueda. Sin probar en real |
 | Reproducir un MP4 H.264/AAC de un amigo | ✅ **arreglado 2026-11-26** (antes 409 `WRONG_METHOD` en web y TV: la federación no tiene camino directo y el amigo decidía DirectPlay) |
-| Series compartidas | ❌ solo se comparten items de primer nivel: la serie se ve, sus episodios no |
+| Series compartidas | ✅ en la rama (2026-11-28): `GET /peer/items/{id}/children` + proxy `/me/peers/{p}/items/{id}/children`; la app de TV ya entra en temporadas y episodios. **La web aún no lo usa**, y un episodio a medias no sale en "Seguir viendo de tus amigos" (el rail une con `federation_item_cache`, que solo guarda items raíz) |
 | Límites por amigo | 🟡 concurrencia sí (5 por defecto); sin cuota de ancho de banda |
 | Descargar del amigo a tu servidor, rotación de claves | ❌ no implementado (Phase 7 / 2+) |
 | Hardening F-5..F-9, F-11..F-13 | ⏳ (para amigos de confianza no bloquea) |
@@ -114,8 +114,9 @@ tu web **y en tu tele** como una sección más, con progreso propio.
 **Falta (servidor):** F-6 (cortar el stream federado al desconectar) y
 F-5 (segmentos fuera del rate-limit), que afectan a ver contenido de un
 amigo en la tele.
-**Falta (app TV):** probarlo en real con un segundo servidor; quitar de
-"Seguir viendo de tus amigos" (no hay endpoint).
+**Falta (app TV):** probarlo en real con un segundo servidor (los dos con
+el backend nuevo); quitar de "Seguir viendo de tus amigos" (no hay
+endpoint). **Falta (web):** episodios de series de amigos.
 
 ## Pilar 4 · Emparejar la tele con QR
 
@@ -135,7 +136,7 @@ en la LAN (en "distribución avanzada": TLS LAN).
 
 ## Pilar 5 · App de TV (Kotlin) — lo que la separa de "terminada"
 
-Estado de la app (su `docs/memory/project-status.md`, 2026-09-16):
+Estado de la app (su `docs/memory/project-status.md`, 2026-11-28):
 funciona en la Mi TV real (login/emparejado, Inicio, catálogo, fichas,
 reproductor VOD con audio/subtítulos, TV en directo, buscar,
 colecciones, salvapantallas). Pendiente, en orden propuesto:
@@ -146,17 +147,23 @@ colecciones, salvapantallas). Pendiente, en orden propuesto:
 3. ~~**Sección "Compartido contigo"** (pilar 3)~~ — hecho 2026-11-26
    (rama `claude/stoic-feynman-pyojkw`), junto con liberar sesiones de
    ffmpeg al salir/zapear, quitar de Continuar viendo y logout real.
-4. Rails nuevos de Inicio (favoritos, colecciones, estrenos, por género…;
-   necesitan endpoints) — propuestos el 2026-09-16, sin decidir.
-5. Bugs: estudio Lucasfilm 0 títulos, logos de canal 404, ficha sin
-   artwork, `CollectionDetailScreen`.
-6. Release: firma real, Baseline Profile, Play Store (guía en su
-   `docs/PLAY_STORE.md`); probar en móvil/tablet.
+4. ~~Rails nuevos de Inicio~~ — hecho 2026-11-28 con lo que ya daba el
+   backend: Porque viste X, Recomendados, Colecciones, Canales favoritos
+   (en el orden de la web; aún no configurables en Ajustes → Inicio).
+5. Bugs: ~~estudio Lucasfilm 0 títulos~~ (2026-11-26, migración 059),
+   logos de canal 404, ficha sin artwork, `CollectionDetailScreen`.
+6. Hecho 2026-11-26..28 sin probar en la TV: errores de reproducción con
+   reintento + `playback-failure` de canales, tamaño/estilo de subtítulos
+   y calidad, dispositivos conectados (`/me/sessions` con
+   `X-Hubplay-Refresh-Token`), series de amigos, guía en rejilla, tests de
+   UI en CI, baseline profile escrito a mano.
+7. Release: firma real, Baseline Profile generado en el aparato, Play
+   Store (guía en su `docs/PLAY_STORE.md`); probar en móvil/tablet.
 
 ## Ideas para que se sienta "pro" (no comprometidas)
 
-- **Ajustes de subtítulos** (tamaño, fondo, retardo ±): el render ya es
-  propio en web y TV.
+- **Ajustes de subtítulos**: tamaño y estilo hechos en la TV
+  (2026-11-26); falta el retardo ± (Media3 no lo da) y la web.
 - **Velocidad de reproducción** y **normalizar volumen** (diálogos bajos).
 - **"Ver juntos"** (SyncPlay) entre usuarios o entre servidores amigos.
 - **Control remoto**: lanzar algo a la tele desde el móvil.
@@ -172,5 +179,6 @@ colecciones, salvapantallas). Pendiente, en orden propuesto:
    transcode en saltos lejanos.
 3. Pilar 3: ~~"Compartido contigo" en la app~~ (2026-11-26, sin mergear);
    queda F-5/F-6 en servidor y probarlo con dos servidores reales.
-4. Pilar 1/5: bugs de estudios/logos y rails nuevos.
+4. Pilar 1/5: ~~estudios~~ y ~~rails nuevos~~ (2026-11-28); quedan logos
+   de canal y probar en la TV todo lo de la rama.
 5. Release de la app (firma, Baseline Profile, Play Store).
