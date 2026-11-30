@@ -617,7 +617,7 @@ func (t *TMDbProvider) get(ctx context.Context, endpoint string, params url.Valu
 
 	resp, err := t.client.Do(req)
 	if err != nil {
-		return fmt.Errorf("tmdb fetch: %w", err)
+		return fmt.Errorf("tmdb fetch %s: %w", endpoint, redactURLError(err))
 	}
 	defer resp.Body.Close() //nolint:errcheck
 

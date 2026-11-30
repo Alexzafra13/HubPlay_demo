@@ -5,8 +5,10 @@ import (
 	"encoding/hex"
 	"fmt"
 	"log/slog"
+	"net/http"
 	"os"
 	"path/filepath"
+	"strings"
 	"time"
 )
 
@@ -32,9 +34,15 @@ type IngestedImage struct {
 // forma segura: protege contra URLs maliciosas e imágenes "bomba", y si
 // algo falla a medias no deja un fichero corrupto en disco.
 func IngestRemoteImage(dir, kind, url string, logger *slog.Logger) (*IngestedImage, error) {
-	data, contentType, err := SafeGet(url, MaxUploadBytes, 30*time.Second)
+	data, _, err := SafeGet(url, MaxUploadBytes, 30*time.Second)
 	if err != nil {
 		return nil, fmt.Errorf("download: %w", err)
+	}
+	// Tipo por el contenido, no por la cabecera: un CDN que responde 200 con
+	// una página de error HTML no debe acabar guardado como póster.
+	contentType := http.DetectContentType(data)
+	if !strings.HasPrefix(contentType, "image/") {
+		return nil, fmt.Errorf("download: not an image (%s)", contentType)
 	}
 	if err := EnforceMaxPixels(data); err != nil {
 		return nil, fmt.Errorf("validate dimensions: %w", err)

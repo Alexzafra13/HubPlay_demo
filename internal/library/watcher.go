@@ -2,18 +2,17 @@ package library
 
 import (
 	"context"
-	"errors"
 	"log/slog"
 	"os"
 	"path/filepath"
 	"sort"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
 
 	"github.com/fsnotify/fsnotify"
 
-	"hubplay/internal/domain"
 )
 
 // FSWatcher reacts to filesystem events under each library's
@@ -283,7 +282,11 @@ func (w *FSWatcher) reconcile(ctx context.Context) {
 	// I/O at all.
 	for libID, paths := range current {
 		prev, seen := w.lastSeen[libID]
-		if seen && pathsEqual(prev, paths) {
+		// Una raíz sin vigilar (no existía al arrancar: NAS montado más
+		// tarde, o se borró y volvió) se reintenta en cada pasada; antes
+		// solo se miraba si cambiaban las rutas y el watcher se quedaba
+		// muerto para esa biblioteca hasta reiniciar.
+		if seen && pathsEqual(prev, paths) && w.allWatched(paths) {
 			continue
 		}
 		// Paths changed: nuke the previous set first so a path that
@@ -355,6 +358,28 @@ func (w *FSWatcher) addLibraryTree(libID string, paths []string) {
 // when a library disappeared from the catalog or when its `paths`
 // changed (full rebuild is simpler than a per-path diff and the
 // total number of watches is small enough not to matter).
+func (w *FSWatcher) allWatched(roots []string) bool {
+	for _, r := range roots {
+		if _, ok := w.watchedRoots[r]; !ok {
+			return false
+		}
+	}
+	return true
+}
+
+// forgetTree olvida dir y sus subcarpetas: el kernel ya quitó sus watches
+// al borrarse o moverse, y si siguieran apuntadas nunca se volverían a
+// vigilar al reaparecer.
+func (w *FSWatcher) forgetTree(dir string) {
+	prefix := dir + string(os.PathSeparator)
+	for path := range w.watchedRoots {
+		if path == dir || strings.HasPrefix(path, prefix) {
+			_ = w.watch.Remove(path)
+			delete(w.watchedRoots, path)
+		}
+	}
+}
+
 func (w *FSWatcher) removeLibraryWatches(libID string) {
 	for path, owner := range w.watchedRoots {
 		if owner != libID {
@@ -371,6 +396,11 @@ func (w *FSWatcher) removeLibraryWatches(libID string) {
 // for it inline so deep nested file copies don't escape coverage
 // and we never need a periodic tree walk to discover them.
 func (w *FSWatcher) handleEvent(ctx context.Context, ev fsnotify.Event) {
+	if ev.Has(fsnotify.Remove) || ev.Has(fsnotify.Rename) {
+		if _, watched := w.watchedRoots[ev.Name]; watched {
+			w.forgetTree(ev.Name)
+		}
+	}
 	libID, ok := w.watchedRoots[filepath.Dir(ev.Name)]
 	if !ok {
 		// Event in a directory we're not watching for any library.
@@ -446,10 +476,7 @@ func (w *FSWatcher) kickDebounce(ctx context.Context, libID string) {
 	}
 	log := w.logger.With("library_id", libID)
 	w.debouncers[libID] = time.AfterFunc(w.debounce, func() {
-		if err := w.service.Scan(ctx, libID); err != nil {
-			if errors.Is(err, domain.ErrConflict) {
-				return
-			}
+		if err := w.service.RequestScan(ctx, libID); err != nil {
 			log.Warn("watcher-triggered scan failed", "error", err)
 		} else {
 			// Debug: un fichero copiado al library dir = un Info; en una

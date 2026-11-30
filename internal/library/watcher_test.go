@@ -279,3 +279,164 @@ func TestFSWatcher_NewSubdirGetsWatched(t *testing.T) {
 		t.Fatalf("expected another scan after file write in newly-created subdir (had %d, never reached %d)", priorScans, priorScans+1)
 	}
 }
+
+// La carpeta de la biblioteca no existe al arrancar (NAS que se monta
+// después): el watcher la reintenta en cada reconcile y, cuando aparece,
+// un fichero nuevo dispara el escaneo. Antes se quedaba sin vigilar hasta
+// reiniciar el servidor.
+func TestFSWatcher_RootAppearingLaterGetsWatched(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "nas")
+	svc, libID, bus := newTestServiceWithRoot(t, dir)
+	counter := newScanCounter(bus, libID)
+	w := library.NewFSWatcher(svc, slog.Default())
+	w.SetDebounce(80 * time.Millisecond)
+	w.SetReconcileEvery(50 * time.Millisecond)
+
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	if err := w.Start(ctx); err != nil {
+		t.Skipf("fsnotify unsupported on this platform: %v", err)
+	}
+	defer w.Stop()
+	if !w.WaitForWalksDone(1, 3*time.Second) {
+		t.Fatal("initial walk did not complete in time")
+	}
+
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	// Esperar a que un reconcile la recoja.
+	walks := w.WalksDone()
+	if !w.WaitForWalksDone(walks+1, 3*time.Second) {
+		t.Fatal("la carpeta aparecida no se volvió a recorrer")
+	}
+	if err := os.WriteFile(filepath.Join(dir, "movie.mkv"), []byte("x"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if !counter.waitForScan(1, 3*time.Second) {
+		t.Fatal("un fichero nuevo en la carpeta aparecida no disparó el escaneo")
+	}
+}
+
+// La carpeta se borra y vuelve a aparecer (desmontar y montar): el kernel
+// quitó el watch, así que hay que olvidarla y volver a vigilarla.
+func TestFSWatcher_RootRecreatedGetsWatchedAgain(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "nas")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	svc, libID, bus := newTestServiceWithRoot(t, dir)
+	counter := newScanCounter(bus, libID)
+	w := library.NewFSWatcher(svc, slog.Default())
+	w.SetDebounce(80 * time.Millisecond)
+	w.SetReconcileEvery(50 * time.Millisecond)
+
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	if err := w.Start(ctx); err != nil {
+		t.Skipf("fsnotify unsupported on this platform: %v", err)
+	}
+	defer w.Stop()
+	if !w.WaitForWalksDone(1, 3*time.Second) {
+		t.Fatal("initial walk did not complete in time")
+	}
+
+	if err := os.RemoveAll(dir); err != nil {
+		t.Fatal(err)
+	}
+	time.Sleep(200 * time.Millisecond) // que llegue el evento de borrado
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	walks := w.WalksDone()
+	if !w.WaitForWalksDone(walks+1, 3*time.Second) {
+		t.Fatal("la carpeta recreada no se volvió a recorrer")
+	}
+	scans := counter.total()
+	if err := os.WriteFile(filepath.Join(dir, "movie.mkv"), []byte("x"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if !counter.waitForScan(scans+1, 3*time.Second) {
+		t.Fatal("un fichero nuevo en la carpeta recreada no disparó el escaneo")
+	}
+}
+
+type blockingProber struct {
+	once        sync.Once
+	releaseOnce sync.Once
+	started     chan struct{}
+	release     chan struct{}
+}
+
+func (p *blockingProber) unblock() { p.releaseOnce.Do(func() { close(p.release) }) }
+
+func (p *blockingProber) Probe(ctx context.Context, path string) (*probe.Result, error) {
+	p.once.Do(func() {
+		close(p.started)
+		<-p.release
+	})
+	return &probe.Result{Format: probe.Format{Size: 1024, FormatName: "matroska,webm"}}, nil
+}
+
+// Un escaneo pedido por el watcher mientras ya hay uno en marcha se hace al
+// terminar el primero (antes se descartaba con ErrConflict y lo copiado
+// durante el escaneo no aparecía hasta el escaneo programado).
+func TestService_RequestScanDuringScanQueuesAnother(t *testing.T) {
+	root := t.TempDir()
+	if err := os.WriteFile(filepath.Join(root, "a.mkv"), []byte("a"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	database := testutil.NewTestDB(t)
+	repos := db.NewRepositories(testutil.Driver(), database)
+	bus := event.NewBus(slog.Default())
+	prober := &blockingProber{started: make(chan struct{}), release: make(chan struct{})}
+	scnr := scanner.New(scanner.Config{
+		Items: repos.Items, Streams: repos.MediaStreams, Metadata: repos.Metadata,
+		ExternalIDs: repos.ExternalIDs, Images: repos.Images, Chapters: repos.Chapters,
+		People: repos.People, ItemValues: repos.ItemValues, Studios: repos.Studios,
+		Collections: repos.Collections, MetaLocks: repos.ItemMetadataLocks,
+		Prober: prober, Bus: bus, Logger: slog.Default(),
+	})
+	svc := library.NewService(repos.Libraries, repos.Items, repos.MediaStreams, repos.Images,
+		repos.Channels, repos.ItemValues, scnr, nil, slog.Default())
+	t.Cleanup(svc.Shutdown)
+	// Las Cleanup corren en orden inverso: el prober se suelta antes de
+	// Shutdown aunque el test falle con el escaneo bloqueado.
+	t.Cleanup(prober.unblock)
+	now := time.Now()
+	if err := repos.Libraries.Create(context.Background(), &librarymodel.Library{
+		ID: "lib-q", Name: "Q", ContentType: "movies", ScanMode: "auto", ScanInterval: "6h",
+		CreatedAt: now, UpdatedAt: now, Paths: []string{root},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	counter := newScanCounter(bus, "lib-q")
+	ctx := context.Background()
+
+	if err := svc.RequestScan(ctx, "lib-q"); err != nil {
+		t.Fatal(err)
+	}
+	<-prober.started
+	// Llegan cambios mientras escanea: dos peticiones → una sola pasada más.
+	if err := svc.RequestScan(ctx, "lib-q"); err != nil {
+		t.Fatalf("petición durante el escaneo: %v", err)
+	}
+	if err := svc.RequestScan(ctx, "lib-q"); err != nil {
+		t.Fatalf("petición durante el escaneo: %v", err)
+	}
+	prober.unblock()
+
+	if !counter.waitForScan(2, 3*time.Second) {
+		t.Fatalf("escaneos completados = %d, want 2", counter.total())
+	}
+	deadline := time.Now().Add(2 * time.Second)
+	for svc.IsScanning("lib-q") && time.Now().Before(deadline) {
+		time.Sleep(10 * time.Millisecond)
+	}
+	if svc.IsScanning("lib-q") {
+		t.Fatal("la biblioteca se quedó marcada como escaneando")
+	}
+	if got := counter.total(); got != 2 {
+		t.Errorf("escaneos = %d, want 2 (las peticiones se agrupan)", got)
+	}
+}

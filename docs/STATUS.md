@@ -39,8 +39,8 @@ commits). Bloques:
 |---|---|---|
 | 1 | `auth`, `user`, middleware HTTP (`internal/api`) | ✅ 2026-11-30: 6 fallos (sesiones al cambiar clave, `sid` en el token, usuarios borrados/degradados, enumeración en login, emparejado TV, lockout) |
 | 2 | `stream`, `probe` + handlers de streaming | ✅ 2026-11-30: pausa larga rompía la reproducción, bucle de reinicios con HW lento (PB-19) y salto lejano sin espera fija, PB-26, PB-39 |
-| 3 | `library`, `scanner`, `provider`, `imaging` | ⏳ siguiente |
-| 4 | `iptv` | ⏳ |
+| 3 | `library`, `scanner`, `provider`, `imaging` | ✅ 2026-11-30: carpeta desmontada vaciaba la biblioteca, watcher muerto si la carpeta aparecía tarde o se recreaba, escaneos del watcher descartados durante otro escaneo, API key de TMDb/Fanart en los logs, imágenes truncadas o HTML guardado como póster. Sin leer a fondo: detector de intros (`segment_*`, `fingerprint.go`) e `imagerefresh.go` |
+| 4 | `iptv` | ⏳ siguiente |
 | 5 | `federation` | ⏳ |
 | 6 | `torrentstream`, `upload` | ⏳ |
 | 7 | `db`, `config`, `cmd/hubplay` (cableado) | ⏳ |
@@ -56,6 +56,8 @@ comportamiento). Candidatos vistos hasta ahora:
   copiado 4 veces; el comentario de `DisableWriteDeadline`, 7.
 - `stream.Manager.TouchSession` no lo llama nadie.
 - `federation` tiene su propia copia de `waitForFile`.
+- Los tests de TMDb/Fanart no prueban el `get()` real (la URL base es
+  una constante y reescriben la petición a mano): hacerla un campo.
 - `auth.Service`: fachada con 4 sub-servicios embebidos y campos
   duplicados para esquivar la ambigüedad del embedding; probablemente
   sobra.
@@ -72,6 +74,14 @@ comportamiento). Candidatos vistos hasta ahora:
 - Federación: el transcode federado sirve el manifest progresivo de
   ffmpeg (el amigo no puede saltar más allá de lo codificado) y su
   sesión probablemente también muere en pausas largas. Ver en bloque 5.
+
+**Bloque 3 — visto y sin arreglar:**
+- Comportamiento nuevo a sabiendas: si una carpeta de biblioteca se vacía
+  del todo, sus items NO pasan a "no disponible" (no se distingue de un
+  NAS desmontado; Jellyfin hace lo mismo). Borrar a mano desde el admin.
+- `enrichIfMissing` vuelve a consultar TMDb en cada escaneo por cada item
+  sin imágenes (sin coincidencia, episodios sin still); lo amortigua la
+  caché HTTP en memoria de 7 días, pero se pierde al reiniciar.
 
 **Bloque 1 — visto y sin arreglar (decisiones del usuario o menores):**
 - Un perfil hijo sin PIN puede cambiar al perfil titular (admin) si el
@@ -92,8 +102,7 @@ comportamiento). Candidatos vistos hasta ahora:
    `docs/operations/panel-admin.md`, `docs/operations/servidores-amigos.md`
    y el `project-status.md` de la app (§0).
 2. Lo que salga de probar en la TV, primero.
-3. Seguir la revisión: **bloque 3 (`library`, `scanner`, `provider`,
-   `imaging`)**.
+3. Seguir la revisión: **bloque 4 (`iptv`)**.
 4. Pilar 2: indexar keyframes en segundo plano tras el escaneo.
 5. Federación F-5/F-6 (ver pendientes).
 
