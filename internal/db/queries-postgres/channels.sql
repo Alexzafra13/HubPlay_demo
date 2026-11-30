@@ -36,6 +36,24 @@ ORDER BY number, name;
 -- name: DeleteChannelsByLibrary :exec
 DELETE FROM channels WHERE library_id = $1;
 
+-- name: UpdateChannelFromImport :exec
+-- In-place refresh of a channel matched during an M3U re-import.
+-- Keeps id, added_at and is_active so every row keyed by channel id
+-- (user/admin order, favorites, EPG programs) survives the refresh.
+UPDATE channels
+SET name = $1, number = $2, group_name = $3, logo_url = $4,
+    stream_url = $5, tvg_id = $6, language = $7, country = $8
+WHERE id = $9;
+
+-- name: ResetChannelHealth :exec
+UPDATE channels
+SET last_probe_at = NULL, last_probe_status = '', last_probe_error = '',
+    consecutive_failures = 0
+WHERE id = $1;
+
+-- name: DeleteChannelByID :exec
+DELETE FROM channels WHERE id = $1;
+
 -- name: SetChannelActive :execrows
 UPDATE channels SET is_active = $1 WHERE id = $2;
 

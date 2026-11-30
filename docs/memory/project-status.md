@@ -271,6 +271,28 @@ episodio de amigo a medias no sale en "Seguir viendo de tus amigos"
 solo guarda items raíz): guardar título/póster en `federation_progress`
 o cachear hijos.
 
+### Sesión 2026-11-30 — el refresh de canales borraba el orden personalizado
+
+Bug reportado: al refrescar el M3U (manual o por scheduler) se perdía el
+orden de canales configurado. Causa: `ChannelRepository.ReplaceForLibrary`
+hacía DELETE de todos los canales + INSERT con ids nuevos, y todas las
+tablas con FK a `channels(id)` tienen `ON DELETE CASCADE`:
+`user_channel_order`, `library_channel_order`, `user_channel_favorites` y
+`epg_programs`. Cada refresh borraba orden de usuario, orden admin,
+ocultos, favoritos y la guía (que volvía tras el refresh de EPG). El
+refresh de EPG en sí no tocaba el orden.
+
+Fix: `ReplaceForLibrary` ahora reconcilia. Empareja cada canal entrante
+con uno guardado (1º por `stream_url`; 2º por nombre + `tvg_id`, para
+proveedores que rotan tokens/credenciales en la URL), reutiliza su id y
+solo actualiza los campos de la playlist (`UpdateChannelFromImport`);
+mantiene `added_at` e `is_active` (un canal desactivado por el admin ya
+no se reactiva solo). Inserta los nuevos y borra solo los que han
+desaparecido. Si el match fue por nombre con URL distinta, resetea la
+salud del probe. Queries sqlc nuevas en sqlite + postgres. Tests:
+`internal/db/channel_reimport_test.go` (fallan con el código viejo); se
+invirtieron dos asserts que daban por buena la regeneración de ids.
+
 ---
 
 ## ▶️ Próxima sesión (en orden)

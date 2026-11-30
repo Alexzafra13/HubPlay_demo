@@ -100,6 +100,7 @@ type Querier interface {
 	// catalog cache (Phase 4 + 027)
 	// ============================================================
 	DeleteCachedItemsForLibrary(ctx context.Context, arg DeleteCachedItemsForLibraryParams) error
+	DeleteChannelByID(ctx context.Context, id string) error
 	DeleteChannelOverride(ctx context.Context, arg DeleteChannelOverrideParams) error
 	DeleteChannelWatch(ctx context.Context, arg DeleteChannelWatchParams) error
 	DeleteChannelsByLibrary(ctx context.Context, libraryID string) error
@@ -437,6 +438,7 @@ type Querier interface {
 	RecordIPTVScheduledJobRun(ctx context.Context, arg RecordIPTVScheduledJobRunParams) error
 	RecordLibraryEPGSourceRefresh(ctx context.Context, arg RecordLibraryEPGSourceRefreshParams) error
 	RemoveChannelFavorite(ctx context.Context, arg RemoveChannelFavoriteParams) error
+	ResetChannelHealth(ctx context.Context, id string) error
 	RevokeLibraryAccess(ctx context.Context, arg RevokeLibraryAccessParams) error
 	// Aggregate "X of Y episodes watched" for a single series.
 	// The grid is series -> seasons -> episodes via parent_id; LEFT JOIN
@@ -457,6 +459,10 @@ type Querier interface {
 	SumItemSizesByLibrary(ctx context.Context) ([]SumItemSizesByLibraryRow, error)
 	TouchDeviceCodePollAt(ctx context.Context, arg TouchDeviceCodePollAtParams) error
 	UnsetPrimaryImages(ctx context.Context, arg UnsetPrimaryImagesParams) error
+	// In-place refresh of a channel matched during an M3U re-import.
+	// Keeps id, added_at and is_active so every row keyed by channel id
+	// (user/admin order, favorites, EPG programs) survives the refresh.
+	UpdateChannelFromImport(ctx context.Context, arg UpdateChannelFromImportParams) error
 	UpdateItem(ctx context.Context, arg UpdateItemParams) (int64, error)
 	UpdateLastLogin(ctx context.Context, arg UpdateLastLoginParams) error
 	UpdateLibrary(ctx context.Context, arg UpdateLibraryParams) (int64, error)

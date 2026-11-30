@@ -54,6 +54,15 @@ func (q *Queries) CreateChannel(ctx context.Context, arg CreateChannelParams) er
 	return err
 }
 
+const deleteChannelByID = `-- name: DeleteChannelByID :exec
+DELETE FROM channels WHERE id = $1
+`
+
+func (q *Queries) DeleteChannelByID(ctx context.Context, id string) error {
+	_, err := q.db.ExecContext(ctx, deleteChannelByID, id)
+	return err
+}
+
 const deleteChannelsByLibrary = `-- name: DeleteChannelsByLibrary :exec
 DELETE FROM channels WHERE library_id = $1
 `
@@ -259,6 +268,18 @@ func (q *Queries) ListChannelsByLibrary(ctx context.Context, libraryID string) (
 	return items, nil
 }
 
+const resetChannelHealth = `-- name: ResetChannelHealth :exec
+UPDATE channels
+SET last_probe_at = NULL, last_probe_status = '', last_probe_error = '',
+    consecutive_failures = 0
+WHERE id = $1
+`
+
+func (q *Queries) ResetChannelHealth(ctx context.Context, id string) error {
+	_, err := q.db.ExecContext(ctx, resetChannelHealth, id)
+	return err
+}
+
 const setChannelActive = `-- name: SetChannelActive :execrows
 UPDATE channels SET is_active = $1 WHERE id = $2
 `
@@ -274,4 +295,41 @@ func (q *Queries) SetChannelActive(ctx context.Context, arg SetChannelActivePara
 		return 0, err
 	}
 	return result.RowsAffected()
+}
+
+const updateChannelFromImport = `-- name: UpdateChannelFromImport :exec
+UPDATE channels
+SET name = $1, number = $2, group_name = $3, logo_url = $4,
+    stream_url = $5, tvg_id = $6, language = $7, country = $8
+WHERE id = $9
+`
+
+type UpdateChannelFromImportParams struct {
+	Name      string         `json:"name"`
+	Number    sql.NullInt32  `json:"number"`
+	GroupName sql.NullString `json:"group_name"`
+	LogoUrl   sql.NullString `json:"logo_url"`
+	StreamUrl string         `json:"stream_url"`
+	TvgID     sql.NullString `json:"tvg_id"`
+	Language  sql.NullString `json:"language"`
+	Country   sql.NullString `json:"country"`
+	ID        string         `json:"id"`
+}
+
+// In-place refresh of a channel matched during an M3U re-import.
+// Keeps id, added_at and is_active so every row keyed by channel id
+// (user/admin order, favorites, EPG programs) survives the refresh.
+func (q *Queries) UpdateChannelFromImport(ctx context.Context, arg UpdateChannelFromImportParams) error {
+	_, err := q.db.ExecContext(ctx, updateChannelFromImport,
+		arg.Name,
+		arg.Number,
+		arg.GroupName,
+		arg.LogoUrl,
+		arg.StreamUrl,
+		arg.TvgID,
+		arg.Language,
+		arg.Country,
+		arg.ID,
+	)
+	return err
 }

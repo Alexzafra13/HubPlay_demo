@@ -213,9 +213,10 @@ func TestChannelWatchHistory_IsolatedPerUser(t *testing.T) {
 
 func TestChannelWatchHistory_SurvivesM3URefresh(t *testing.T) {
 	// The key design choice: stream_url is the stable identity across
-	// M3U refreshes. ReplaceForLibrary regenerates channel UUIDs but
-	// preserves stream URLs, so the watch history must still resolve
-	// after a refresh.
+	// M3U refreshes. ReplaceForLibrary now reuses the stored id of a
+	// channel whose stream URL is unchanged, but the history is keyed
+	// by URL anyway so it resolves even when the id changes (URL
+	// leaves and later comes back as a brand new row).
 	repos := testutil.NewTestRepos(t)
 	ids := seedWatchFixture(t, repos, 2)
 	ctx := context.Background()
@@ -226,8 +227,8 @@ func TestChannelWatchHistory_SurvivesM3URefresh(t *testing.T) {
 	_, _ = repos.ChannelWatchHistory.RecordByStreamURL(ctx, "u-alice", streamA)
 	_, _ = repos.ChannelWatchHistory.RecordByStreamURL(ctx, "u-alice", streamB)
 
-	// Simulate a full M3U refresh: both channels re-imported with
-	// new UUIDs but the same stream URLs. Keep only streamB so we can
+	// Simulate a full M3U refresh: channels re-imported with fresh
+	// generated ids but the same stream URLs. Keep only streamB so we can
 	// also assert the "URL missing → row stays but joins to nothing"
 	// half of the contract.
 	newID := "ch-renewed"
@@ -244,7 +245,8 @@ func TestChannelWatchHistory_SurvivesM3URefresh(t *testing.T) {
 	if len(channels) != 1 {
 		t.Fatalf("expected 1 surviving entry, got %d", len(channels))
 	}
-	if channels[0].ID != newID || channels[0].StreamURL != streamB {
+	// Matched by stream_url, so the stored id (ids[1]) is reused.
+	if channels[0].ID != ids[1] || channels[0].StreamURL != streamB {
 		t.Errorf("wrong channel surfaced: %+v", channels[0])
 	}
 

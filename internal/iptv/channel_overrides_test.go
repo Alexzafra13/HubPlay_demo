@@ -76,8 +76,9 @@ func TestSetChannelTvgID_PersistsAcrossM3URefresh(t *testing.T) {
 		t.Fatalf("post-edit tvg_id = %q, want La1.FIXED", chans[0].TvgID)
 	}
 
-	// Second M3U refresh wipes the channels table (new random IDs) but
-	// the override layer must re-apply the edit.
+	// Second M3U refresh: the channel keeps its ID (ReplaceForLibrary
+	// reconciles by stream_url so the per-id overlays survive) and the
+	// override layer must re-apply the edit over the playlist value.
 	if _, err := svc.RefreshM3U(ctx, libID); err != nil {
 		t.Fatalf("second refresh: %v", err)
 	}
@@ -85,8 +86,8 @@ func TestSetChannelTvgID_PersistsAcrossM3URefresh(t *testing.T) {
 	if len(chans) != 1 {
 		t.Fatalf("want 1 channel after refresh, got %d", len(chans))
 	}
-	if chans[0].ID == originalID {
-		t.Errorf("channel ID should have been regenerated on refresh")
+	if chans[0].ID != originalID {
+		t.Errorf("channel ID must be stable across refresh: got %q, want %q", chans[0].ID, originalID)
 	}
 	if chans[0].TvgID != "La1.FIXED" {
 		t.Errorf("override lost on M3U refresh: got tvg_id = %q", chans[0].TvgID)
