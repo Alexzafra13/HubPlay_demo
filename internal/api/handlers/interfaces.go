@@ -26,7 +26,7 @@ type AuthService interface {
 	Logout(ctx context.Context, refreshToken string) error
 	Register(ctx context.Context, req auth.RegisterRequest) (*authmodel.User, error)
 	ResetPassword(ctx context.Context, userID string) (string, error)
-	ChangePassword(ctx context.Context, userID, current, next string) error
+	ChangePassword(ctx context.Context, userID, current, next, keepSessionID string) error
 	ListProfiles(ctx context.Context, userID string) ([]*authmodel.User, error)
 	SwitchProfile(ctx context.Context, currentUserID, targetProfileID, pin, deviceName, deviceID, ip string) (*auth.AuthToken, error)
 	SetPIN(ctx context.Context, userID, pin string) error
@@ -82,6 +82,9 @@ type StreamManagerService interface {
 	// Lo usa el handler de segmentos cuando el player pide un segmento
 	// lejano en el futuro que el ffmpeg actual aún no ha alcanzado.
 	RestartSessionAt(key string, segmentIndex int, segmentDuration float64) error
+	// SegmentPending: el ffmpeg vivo producirá pronto ese segmento (el
+	// handler espera en vez de reiniciar).
+	SegmentPending(key string, segmentIndex int) bool
 	StopSession(key string)
 	// StopSessionsByItem para toda sesión activa de (user, item) a
 	// través de calidades y configs de audio. Lo usa el DELETE de

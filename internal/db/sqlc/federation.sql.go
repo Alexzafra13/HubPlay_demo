@@ -119,6 +119,16 @@ func (q *Queries) DeleteLibraryShare(ctx context.Context, arg DeleteLibraryShare
 	return err
 }
 
+const deletePeer = `-- name: DeletePeer :exec
+DELETE FROM federation_peers WHERE id = ?
+`
+
+// Undo of an inbound handshake that lost the race for a single-use invite.
+func (q *Queries) DeletePeer(ctx context.Context, id string) error {
+	_, err := q.db.ExecContext(ctx, deletePeer, id)
+	return err
+}
+
 const expirePendingRequests = `-- name: ExpirePendingRequests :execrows
 UPDATE federation_pending_requests
 SET status = 'expired'
@@ -1201,7 +1211,7 @@ func (q *Queries) ListSharesByPeer(ctx context.Context, peerID string) ([]Federa
 	return items, nil
 }
 
-const markInviteUsed = `-- name: MarkInviteUsed :exec
+const markInviteUsed = `-- name: MarkInviteUsed :execrows
 UPDATE federation_invites
 SET accepted_by_peer_id = ?, accepted_at = ?
 WHERE id = ? AND accepted_at IS NULL
@@ -1213,9 +1223,12 @@ type MarkInviteUsedParams struct {
 	ID               string         `json:"id"`
 }
 
-func (q *Queries) MarkInviteUsed(ctx context.Context, arg MarkInviteUsedParams) error {
-	_, err := q.db.ExecContext(ctx, markInviteUsed, arg.AcceptedByPeerID, arg.AcceptedAt, arg.ID)
-	return err
+func (q *Queries) MarkInviteUsed(ctx context.Context, arg MarkInviteUsedParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, markInviteUsed, arg.AcceptedByPeerID, arg.AcceptedAt, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
 }
 
 const markPendingRequestResponded = `-- name: MarkPendingRequestResponded :execrows

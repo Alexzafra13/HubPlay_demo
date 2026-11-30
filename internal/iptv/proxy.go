@@ -20,6 +20,8 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
+	"syscall"
 	"time"
 
 	"hubplay/internal/clock"
@@ -89,11 +91,10 @@ type relay struct {
 	listeners int
 }
 
-// proxyTimeouts bounds upstream interactions so a dead CDN can't pin a
-// goroutine + socket indefinitely. Only the handshake/header phase uses a
-// wall-clock timeout; the body is read as long as the client stays connected
-// (streaming = long-lived by design, but stalls are caught by TCP keepalive
-// + the per-response ResponseHeaderTimeout).
+// proxyTimeouts acota la conexión y las cabeceras del upstream. El cuerpo
+// se lee mientras el cliente siga conectado; un upstream que deja de mandar
+// datos lo corta upstreamStallTimeout (ni TCP keepalive ni
+// ResponseHeaderTimeout lo detectan).
 var proxyTimeouts = struct {
 	dial           time.Duration
 	tlsHandshake   time.Duration
@@ -108,10 +109,12 @@ var proxyTimeouts = struct {
 
 // NewStreamProxy creates a new stream proxy with sane network timeouts.
 func NewStreamProxy(logger *slog.Logger) *StreamProxy {
+	p := &StreamProxy{}
 	transport := &http.Transport{
 		DialContext: (&net.Dialer{
 			Timeout:   proxyTimeouts.dial,
 			KeepAlive: 30 * time.Second,
+			Control:   p.dialControl,
 		}).DialContext,
 		TLSHandshakeTimeout:   proxyTimeouts.tlsHandshake,
 		ResponseHeaderTimeout: proxyTimeouts.responseHeader,
@@ -126,18 +129,34 @@ func NewStreamProxy(logger *slog.Logger) *StreamProxy {
 		// caer ruidosamente en el arranque que servir inseguro.
 		panic("iptv: no se pudo generar la clave de firma del proxy: " + err.Error())
 	}
-	return &StreamProxy{
-		relays:  make(map[string]*relay),
-		logger:  logger.With("module", "stream-proxy"),
-		breaker: newChannelBreaker(clock.New(), logger),
-		signKey: signKey,
-		client: &http.Client{
-			Transport: transport,
-			// No client-level timeout — it also clocks the body read, which
-			// would kill every stream after N seconds. Timeouts are at the
-			// transport level above.
-		},
+	p.relays = make(map[string]*relay)
+	p.logger = logger.With("module", "stream-proxy")
+	p.breaker = newChannelBreaker(clock.New(), logger)
+	p.signKey = signKey
+	// Sin timeout a nivel de cliente: contaría también la lectura del
+	// cuerpo y cortaría cada stream a los N segundos. Los timeouts van en
+	// el transport.
+	p.client = &http.Client{Transport: transport}
+	return p
+}
+
+// dialControl valida la IP a la que se conecta DE VERDAD, en cada conexión
+// (también redirecciones y conexiones reutilizadas). Resolver antes y
+// conectar después dejaba un hueco de DNS rebinding (el nombre resuelve a
+// una IP pública al comprobar y a una interna al conectar), y además hacía
+// una consulta DNS síncrona por cada segmento en directo (PB-29/30).
+func (p *StreamProxy) dialControl(_, address string, _ syscall.RawConn) error {
+	if p.allowPrivate {
+		return nil
 	}
+	host, _, err := net.SplitHostPort(address)
+	if err != nil {
+		return fmt.Errorf("%w: %s", ErrUnsafeUpstream, address)
+	}
+	if ip := net.ParseIP(host); ip == nil || blockedIP(ip) {
+		return fmt.Errorf("%w: %s", ErrUnsafeUpstream, host)
+	}
+	return nil
 }
 
 // ErrCircuitOpen is returned by the proxy when the per-channel
@@ -247,41 +266,54 @@ var ErrUnsafeUpstream = errors.New("iptv: unsafe upstream address")
 // the IP block so LAN/loopback tuners (HDHomeRun, tvheadend) work; scheme
 // and host are still validated.
 func isSafeUpstream(rawURL string, allowPrivate bool) error {
+	u, err := checkUpstreamURL(rawURL, allowPrivate)
+	if err != nil || u == nil {
+		return err
+	}
+	// Hostname — resolve and check every returned address.
+	addrs, err := net.LookupIP(u.Hostname())
+	if err != nil {
+		return fmt.Errorf("resolve %s: %w", u.Hostname(), err)
+	}
+	for _, ip := range addrs {
+		if blockedIP(ip) {
+			return fmt.Errorf("%w: %s → %s", ErrUnsafeUpstream, u.Hostname(), ip)
+		}
+	}
+	return nil
+}
+
+// checkUpstreamURL valida esquema, host e IP literal sin consultar DNS.
+// Devuelve la URL si queda un nombre por resolver (nil si ya está todo
+// comprobado: IP literal o allowPrivate). El proxy no resuelve aquí: lo
+// comprueba dialControl al conectar; el transmux (ffmpeg conecta por su
+// cuenta) sí resuelve, en isSafeUpstream.
+func checkUpstreamURL(rawURL string, allowPrivate bool) (*url.URL, error) {
 	u, err := url.Parse(rawURL)
 	if err != nil {
-		return fmt.Errorf("%w: parse: %v", ErrUnsafeUpstream, err)
+		return nil, fmt.Errorf("%w: parse: %v", ErrUnsafeUpstream, err)
 	}
 	if u.Scheme != "http" && u.Scheme != "https" {
-		return fmt.Errorf("%w: scheme %q", ErrUnsafeUpstream, u.Scheme)
+		return nil, fmt.Errorf("%w: scheme %q", ErrUnsafeUpstream, u.Scheme)
 	}
 	host := u.Hostname()
 	if host == "" {
-		return fmt.Errorf("%w: missing host", ErrUnsafeUpstream)
+		return nil, fmt.Errorf("%w: missing host", ErrUnsafeUpstream)
 	}
 	if allowPrivate {
 		// Operador confía en su LAN: scheme/host ya validados, no
 		// bloqueamos por rango de IP.
-		return nil
+		return nil, nil
 	}
 	// If the host is a literal IP we can check it directly without a DNS
 	// lookup; literal IPv6 in URL is bracketed and Hostname() strips it.
 	if ip := net.ParseIP(host); ip != nil {
 		if blockedIP(ip) {
-			return fmt.Errorf("%w: %s", ErrUnsafeUpstream, ip)
+			return nil, fmt.Errorf("%w: %s", ErrUnsafeUpstream, ip)
 		}
-		return nil
+		return nil, nil
 	}
-	// Hostname — resolve and check every returned address.
-	addrs, err := net.LookupIP(host)
-	if err != nil {
-		return fmt.Errorf("resolve %s: %w", host, err)
-	}
-	for _, ip := range addrs {
-		if blockedIP(ip) {
-			return fmt.Errorf("%w: %s → %s", ErrUnsafeUpstream, host, ip)
-		}
-	}
-	return nil
+	return u, nil
 }
 
 // blockedIP is overridable at test time so httptest.NewServer (on 127.0.0.1)
@@ -326,7 +358,7 @@ func (p *StreamProxy) ProxyStream(ctx context.Context, w http.ResponseWriter, ch
 
 	// Debug: viewer-attach se dispara una vez por cliente; en un grid con
 	// auto-zap (cambiar canal rápido) genera Info por cada pulsación.
-	p.logger.Debug("proxying stream", "channel", channelID, "url", streamURL)
+	p.logger.Debug("proxying stream", "channel", channelID, "url", redactURL(streamURL))
 
 	return p.streamWithReconnect(ctx, w, channelID, streamURL)
 }
@@ -403,7 +435,7 @@ func (p *StreamProxy) streamWithReconnect(ctx context.Context, w http.ResponseWr
 // could 302 us to http://169.254.169.254/ (cloud metadata) or
 // http://127.0.0.1/admin (a local service) and bypass the initial guard.
 func (p *StreamProxy) fetchUpstream(ctx context.Context, targetURL string) (*http.Response, string, error) {
-	if err := isSafeUpstream(targetURL, p.allowPrivate); err != nil {
+	if _, err := checkUpstreamURL(targetURL, p.allowPrivate); err != nil {
 		return nil, "", err
 	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, targetURL, nil)
@@ -430,12 +462,13 @@ func (p *StreamProxy) fetchUpstream(ctx context.Context, targetURL string) (*htt
 		if len(via) >= 10 {
 			return errors.New("too many redirects")
 		}
-		return isSafeUpstream(req.URL.String(), p.allowPrivate)
+		_, err := checkUpstreamURL(req.URL.String(), p.allowPrivate)
+		return err
 	}
 
 	resp, err := redirectingClient.Do(req)
 	if err != nil {
-		return nil, "", fmt.Errorf("connect: %w", err)
+		return nil, "", fmt.Errorf("connect: %w", redactNetErr(err))
 	}
 
 	if resp.StatusCode != http.StatusOK {
@@ -592,6 +625,10 @@ func rewriteURIAttribute(line string, base *url.URL, makeProxyURL func(string) s
 
 // streamOnceWithChannel connects to upstream. For HLS content, rewrites the playlist.
 func (p *StreamProxy) streamOnceWithChannel(ctx context.Context, w http.ResponseWriter, channelID, streamURL string) error {
+	// Contexto propio para que el vigilante de pipeStream pueda cortar una
+	// lectura parada sin cancelar la petición del cliente (que reconecta).
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
 	resp, finalURL, err := p.fetchUpstream(ctx, streamURL)
 	// Record SUCCESS against the channel's health. Only this path
 	// reports — ProxyURL (HLS segments) fires dozens of times per minute
@@ -637,7 +674,7 @@ func (p *StreamProxy) streamOnceWithChannel(ctx context.Context, w http.Response
 		if flusher, ok := w.(http.Flusher); ok {
 			flusher.Flush()
 		}
-		return p.pipeStream(w, resp.Body)
+		return p.pipeStream(w, resp.Body, cancel)
 	}
 
 	// Otherwise, pipe raw bytes (TS streams, segments, etc.)
@@ -645,7 +682,7 @@ func (p *StreamProxy) streamOnceWithChannel(ctx context.Context, w http.Response
 	w.Header().Set("Cache-Control", "no-cache, no-store")
 	w.Header().Set("Connection", "keep-alive")
 
-	return p.pipeStream(w, resp.Body)
+	return p.pipeStream(w, resp.Body, cancel)
 }
 
 // isAmbiguousStreamCT reports whether the Content-Type is generic enough
@@ -685,13 +722,34 @@ func (p *StreamProxy) absorbAndRewriteHLS(w http.ResponseWriter, head []byte, ta
 	return p.serveRewrittenPlaylistBody(w, body, channelID, baseURL)
 }
 
-// pipeStream copies data from reader to HTTP response with flushing.
-func (p *StreamProxy) pipeStream(w http.ResponseWriter, body io.Reader) error {
+// upstreamStallTimeout: sin un byte del upstream en este tiempo se da la
+// conexión por colgada y se corta para reconectar. Un directo manda datos
+// sin parar; sin esto, un upstream que deja de enviar sin cerrar el TCP
+// dejaba la imagen congelada para siempre (PB-31).
+var upstreamStallTimeout = 30 * time.Second
+
+var errUpstreamStalled = errors.New("upstream stalled")
+
+// pipeStream copia el upstream a la respuesta con flush. cancel corta la
+// petición al upstream si se para (ver upstreamStallTimeout).
+func (p *StreamProxy) pipeStream(w http.ResponseWriter, body io.Reader, cancel context.CancelFunc) error {
 	flusher, canFlush := w.(http.Flusher)
 	buf := make([]byte, 32*1024)
+	var stalled atomic.Bool
+	watchdog := time.AfterFunc(upstreamStallTimeout, func() {
+		stalled.Store(true)
+		cancel()
+	})
+	defer watchdog.Stop()
 
 	for {
 		n, readErr := body.Read(buf)
+		if n > 0 {
+			watchdog.Reset(upstreamStallTimeout)
+		}
+		if readErr != nil && stalled.Load() {
+			return errUpstreamStalled
+		}
 		if n > 0 {
 			if _, writeErr := w.Write(buf[:n]); writeErr != nil {
 				return nil // Client disconnected
@@ -773,11 +831,11 @@ func (p *StreamProxy) ProxyURL(ctx context.Context, w http.ResponseWriter, chann
 		return fmt.Errorf("invalid upstream URL scheme")
 	}
 
-	p.logger.Debug("proxying URL", "channel", channelID, "url", upstream)
+	p.logger.Debug("proxying URL", "channel", channelID, "url", redactURL(upstream))
 
 	resp, finalURL, err := p.fetchUpstream(ctx, upstream)
 	if err != nil {
-		p.logger.Warn("proxy URL fetch failed", "channel", channelID, "url", upstream, "error", err)
+		p.logger.Warn("proxy URL fetch failed", "channel", channelID, "url", redactURL(upstream), "error", err)
 		// Flag the channel for the health system. Without this, a
 		// channel whose master playlist works but whose variants fail
 		// upstream (Pluto stitcher with bad embedPartner, expired

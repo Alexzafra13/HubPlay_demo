@@ -151,9 +151,14 @@ func SafeGetWith(rawURL string, maxBytes int64, timeout time.Duration, opts Safe
 	if resp.StatusCode != http.StatusOK {
 		return nil, "", fmt.Errorf("status %d", resp.StatusCode)
 	}
-	data, err := io.ReadAll(io.LimitReader(resp.Body, maxBytes))
+	// Uno más que el límite para distinguir "cabe justo" de "no cabe": antes
+	// se truncaba en silencio y se guardaba una imagen cortada.
+	data, err := io.ReadAll(io.LimitReader(resp.Body, maxBytes+1))
 	if err != nil {
 		return nil, "", fmt.Errorf("read: %w", err)
+	}
+	if int64(len(data)) > maxBytes {
+		return nil, "", fmt.Errorf("%w: body exceeds %d bytes", ErrTooLarge, maxBytes)
 	}
 	return data, resp.Header.Get("Content-Type"), nil
 }

@@ -34,6 +34,9 @@ type fakeStreamManager struct {
 	startSessionFn func(ctx context.Context, req stream.StartSessionRequest) (*stream.ManagedSession, error)
 	sessions       map[string]*stream.ManagedSession
 	stopped        map[string]bool
+	pending        bool  // respuesta de SegmentPending
+	restarts       []int // segmentos pedidos a RestartSessionAt
+	onRestart      func(segmentIndex int)
 }
 
 func newFakeStreamManager() *fakeStreamManager {
@@ -58,7 +61,26 @@ func (m *fakeStreamManager) GetSession(key string) (*stream.ManagedSession, bool
 }
 
 func (m *fakeStreamManager) RestartSessionAt(key string, segmentIndex int, segmentDuration float64) error {
+	m.mu.Lock()
+	m.restarts = append(m.restarts, segmentIndex)
+	hook := m.onRestart
+	m.mu.Unlock()
+	if hook != nil {
+		hook(segmentIndex)
+	}
 	return nil
+}
+
+func (m *fakeStreamManager) SegmentPending(string, int) bool {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.pending
+}
+
+func (m *fakeStreamManager) restartCount() int {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return len(m.restarts)
 }
 
 func (m *fakeStreamManager) StopSession(key string) {
@@ -390,12 +412,50 @@ func TestStreamHandler_Segment_Unauthenticated(t *testing.T) {
 	}
 }
 
+// Sin sesión y con un item que no existe: 404, sin arrancar nada.
 func TestStreamHandler_Segment_SessionNotFound(t *testing.T) {
 	env := newStreamTestEnv(t)
-	rr := env.doWithClaims(http.MethodGet, "/api/v1/stream/item-1/720p/segment00001.ts",
+	started := false
+	env.manager.startSessionFn = func(context.Context, stream.StartSessionRequest) (*stream.ManagedSession, error) {
+		started = true
+		return nil, errors.New("no debe llamarse")
+	}
+	rr := env.doWithClaims(http.MethodGet, "/api/v1/stream/missing/720p/segment00001.ts",
 		&auth.Claims{UserID: "user-1"})
 	if rr.Code != http.StatusNotFound {
 		t.Fatalf("status: got %d want 404", rr.Code)
+	}
+	if started {
+		t.Error("no se debe arrancar sesión para un item inexistente")
+	}
+}
+
+// Pausa larga: el limpiador cerró la sesión y el player (manifest VOD, no
+// lo vuelve a pedir) sigue pidiendo segmentos. Se recrea la sesión en ese
+// segmento con los mismos parámetros y se sirve; antes, SESSION_NOT_FOUND
+// en bucle hasta que el player daba error fatal.
+func TestStreamHandler_Segment_ResumesReapedSession(t *testing.T) {
+	env := newStreamTestEnv(t)
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "segment00150.ts"), []byte("TS"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	var got stream.StartSessionRequest
+	env.manager.startSessionFn = func(_ context.Context, req stream.StartSessionRequest) (*stream.ManagedSession, error) {
+		got = req
+		return &stream.ManagedSession{
+			Session:  &stream.Session{OutputDir: dir},
+			Decision: stream.PlaybackDecision{Method: stream.MethodTranscode},
+		}, nil
+	}
+	rr := env.doWithClaims(http.MethodGet, "/api/v1/stream/item-1/720p/segment00150.ts?audio=1&subtitle=2",
+		&auth.Claims{UserID: "user-1"})
+	if rr.Code != http.StatusOK {
+		t.Fatalf("status: got %d want 200 (%s)", rr.Code, rr.Body.String())
+	}
+	if got.UserID != "user-1" || got.ItemID != "item-1" || got.ProfileName != "720p" ||
+		got.AudioStreamIndex != 1 || got.BurnSubIndex != 2 || got.StartTime != 150*segmentDurationSeconds {
+		t.Errorf("StartSession con %+v", got)
 	}
 }
 
@@ -436,6 +496,55 @@ func TestStreamHandler_Segment_HappyPath(t *testing.T) {
 	}
 }
 
+// PB-19: si el ffmpeg en marcha va a producir el segmento (hardware
+// lento), se espera aunque tarde más de 2 s; antes se reiniciaba ffmpeg a
+// los 2 s y se perdía lo codificado (bucle de reinicios hasta el 429).
+func TestStreamHandler_Segment_PendingWaitsInsteadOfRestart(t *testing.T) {
+	env := newStreamTestEnv(t)
+	dir := t.TempDir()
+	env.manager.pending = true
+	env.manager.sessions[stream.SessionKey("user-1", "item-1", "720p", -1, -1)] = &stream.ManagedSession{
+		Session: &stream.Session{OutputDir: dir},
+	}
+	go func() {
+		time.Sleep(2500 * time.Millisecond)
+		_ = os.WriteFile(filepath.Join(dir, "segment00007.ts"), []byte("TS"), 0o644)
+	}()
+	rr := env.doWithClaims(http.MethodGet, "/api/v1/stream/item-1/720p/segment00007.ts",
+		&auth.Claims{UserID: "user-1"})
+	if rr.Code != http.StatusOK {
+		t.Fatalf("status: got %d want 200", rr.Code)
+	}
+	if n := env.manager.restartCount(); n != 0 {
+		t.Errorf("reinicios = %d, want 0 (el segmento estaba en camino)", n)
+	}
+}
+
+// Salto lejano: ffmpeg no va a llegar solo, así que se reinicia al
+// momento (antes se esperaban 2 s fijos antes de reiniciar).
+func TestStreamHandler_Segment_FarSeekRestartsImmediately(t *testing.T) {
+	env := newStreamTestEnv(t)
+	dir := t.TempDir()
+	env.manager.onRestart = func(seg int) {
+		_ = os.WriteFile(filepath.Join(dir, fmt.Sprintf("segment%05d.ts", seg)), []byte("TS"), 0o644)
+	}
+	env.manager.sessions[stream.SessionKey("user-1", "item-1", "720p", -1, -1)] = &stream.ManagedSession{
+		Session: &stream.Session{OutputDir: dir},
+	}
+	start := time.Now()
+	rr := env.doWithClaims(http.MethodGet, "/api/v1/stream/item-1/720p/segment00300.ts",
+		&auth.Claims{UserID: "user-1"})
+	if rr.Code != http.StatusOK {
+		t.Fatalf("status: got %d want 200", rr.Code)
+	}
+	if elapsed := time.Since(start); elapsed > time.Second {
+		t.Errorf("salto lejano tardó %v; debe reiniciar sin la espera fija de 2 s", elapsed)
+	}
+	if n := env.manager.restartCount(); n != 1 {
+		t.Errorf("reinicios = %d, want 1", n)
+	}
+}
+
 // Regression: when the master playlist embeds ?audio=N, segment URLs
 // must carry the same param so the handler reconstructs the key the
 // session was registered under (user:item:profile:audio). Before the
@@ -455,14 +564,17 @@ func TestStreamHandler_Segment_HonoursAudioQuery(t *testing.T) {
 	env.manager.sessions[stream.SessionKey("user-1", "item-1", "1080p", 1, -1)] = &stream.ManagedSession{
 		Session: &stream.Session{OutputDir: dir},
 	}
-	// Request without ?audio=1 → handler builds key with audio=-1
-	// → no session match → 404. The test pins this behaviour so a
-	// future "let it fall back to default" change is at least a
-	// deliberate decision.
+	// Sin ?audio=1 la key es la de audio -1: no se sirve el doblaje de la
+	// otra sesión (se intenta arrancar la suya, que aquí falla).
+	var gotAudio int
+	env.manager.startSessionFn = func(_ context.Context, req stream.StartSessionRequest) (*stream.ManagedSession, error) {
+		gotAudio = req.AudioStreamIndex
+		return nil, domain.NewNotFound("item")
+	}
 	rr := env.doWithClaims(http.MethodGet, "/api/v1/stream/item-1/1080p/segment00012.ts",
 		&auth.Claims{UserID: "user-1"})
-	if rr.Code != http.StatusNotFound {
-		t.Fatalf("without ?audio, status = %d, want 404", rr.Code)
+	if rr.Code != http.StatusNotFound || gotAudio != -1 {
+		t.Fatalf("without ?audio: status = %d (want 404), audio = %d (want -1)", rr.Code, gotAudio)
 	}
 	// With ?audio=1 → handler reconstructs the right key → 200.
 	rr = env.doWithClaims(http.MethodGet, "/api/v1/stream/item-1/1080p/segment00012.ts?audio=1",
@@ -616,6 +728,38 @@ func TestStreamHandler_SubtitleTrack_FileUnavailable(t *testing.T) {
 	}
 }
 
+// PB-39: la pista pedida tiene que ser un subtítulo de texto del item.
+// Antes "abc" se leía como 0 y cualquier índice no válido llegaba a
+// ffmpeg y acababa en 500.
+func TestStreamHandler_SubtitleTrack_ValidatesTrack(t *testing.T) {
+	env := newStreamTestEnv(t)
+	env.streams.byItem["item-1"] = []*librarymodel.MediaStream{
+		{StreamIndex: 0, StreamType: "video", Codec: "h264"},
+		{StreamIndex: 1, StreamType: "audio", Codec: "aac"},
+		{StreamIndex: 2, StreamType: "subtitle", Codec: "hdmv_pgs_subtitle"},
+	}
+	cases := []struct {
+		track string
+		want  int
+	}{
+		{"abc", http.StatusBadRequest},
+		{"-1", http.StatusBadRequest},
+		{"0", http.StatusNotFound},   // es el vídeo
+		{"9", http.StatusNotFound},   // no existe
+		{"2", http.StatusBadRequest}, // PGS: imagen, no se convierte a VTT
+	}
+	for _, c := range cases {
+		resp, err := http.Get(env.server.URL + "/api/v1/stream/item-1/subtitles/" + c.track)
+		if err != nil {
+			t.Fatalf("get: %v", err)
+		}
+		_ = resp.Body.Close()
+		if resp.StatusCode != c.want {
+			t.Errorf("track %q: status %d, want %d", c.track, resp.StatusCode, c.want)
+		}
+	}
+}
+
 // Con caché: la primera petición extrae todas las pistas de texto del
 // fichero en una pasada (sin las de imagen) y la segunda, aunque sea de
 // otra pista, se sirve del disco sin volver a llamar a ffmpeg.
@@ -756,14 +900,14 @@ func TestWaitForFile_Appears(t *testing.T) {
 		_ = os.WriteFile(p, []byte("hi"), 0o644)
 	}()
 
-	if err := waitForFile(p, 2*time.Second); err != nil {
+	if err := waitForFile(context.Background(), p, 2*time.Second); err != nil {
 		t.Fatalf("expected success, got %v", err)
 	}
 }
 
 func TestWaitForFile_Timeout(t *testing.T) {
 	p := filepath.Join(t.TempDir(), "never.txt")
-	err := waitForFile(p, 100*time.Millisecond)
+	err := waitForFile(context.Background(), p, 100*time.Millisecond)
 	if err == nil {
 		t.Fatal("expected timeout error, got nil")
 	}

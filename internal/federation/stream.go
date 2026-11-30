@@ -33,8 +33,9 @@ func (m *Manager) AdmitPeerStream(peerID, itemID string) error {
 	m.streamMu.Lock()
 	defer m.streamMu.Unlock()
 	distinct := make(map[string]struct{})
+	activeSince := m.clock.Now().Add(-peerStreamActiveWindow)
 	for _, s := range m.streamSessions {
-		if s.PeerID != peerID {
+		if s.PeerID != peerID || s.LastSeenAt.Before(activeSince) {
 			continue
 		}
 		if s.ItemID == itemID {
@@ -73,7 +74,14 @@ type PeerStreamSession struct {
 // peer stream session is reclaimed. Generous enough that a buffering
 // player or a brief network blip doesn't drop the mapping; tight
 // enough that a malicious peer cannot accumulate dead entries.
-const peerStreamSessionTTL = 5 * time.Minute
+const peerStreamSessionTTL = 3 * time.Hour
+
+// peerStreamActiveWindow: una sesión cuenta para el tope de streams
+// concurrentes del amigo solo si ha pedido algo en este tiempo. La sesión
+// vive mucho más (peerStreamSessionTTL) para sobrevivir a pausas largas;
+// antes el TTL de 5 min hacía las dos cosas y una pausa de más de 5 min
+// dejaba la reproducción del amigo muerta.
+const peerStreamActiveWindow = 2 * time.Minute
 
 // RegisterPeerStreamSession records a fresh streaming session for a
 // peer. The returned ID is what the peer sees in the master playlist

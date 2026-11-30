@@ -49,7 +49,7 @@ SELECT id, code, created_by_user_id, created_at, expires_at,
 FROM federation_invites
 WHERE code = ?;
 
--- name: MarkInviteUsed :exec
+-- name: MarkInviteUsed :execrows
 UPDATE federation_invites
 SET accepted_by_peer_id = ?, accepted_at = ?
 WHERE id = ? AND accepted_at IS NULL;
@@ -80,6 +80,10 @@ WHERE id = ?;
 UPDATE federation_peers
 SET status = 'revoked', revoked_at = ?
 WHERE id = ? AND status != 'revoked';
+
+-- name: DeletePeer :exec
+-- Undo of an inbound handshake that lost the race for a single-use invite.
+DELETE FROM federation_peers WHERE id = ?;
 
 -- name: UpdatePeerLastSeen :exec
 UPDATE federation_peers

@@ -118,7 +118,7 @@ func (s *Service) RefreshEPG(ctx context.Context, libraryID string) (int, error)
 		totalOrphans += orphans
 		if fetchErr != nil {
 			log.Warn("EPG source failed",
-				"url", src.URL, "error", fetchErr)
+				"url", redactURL(src.URL), "error", fetchErr)
 			if src.ID != "" {
 				if rerr := s.epgSources.RecordRefresh(ctx, src.ID, "error", fetchErr.Error(), 0, 0); rerr != nil {
 					log.Error("record source error", "source", src.ID, "error", rerr)
@@ -141,7 +141,7 @@ func (s *Service) RefreshEPG(ctx context.Context, libraryID string) (int, error)
 			}
 		}
 		log.Info("EPG source loaded",
-			"url", src.URL,
+			"url", redactURL(src.URL),
 			"programs", progCount, "channels_matched", matched)
 	}
 

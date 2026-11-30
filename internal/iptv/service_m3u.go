@@ -72,7 +72,7 @@ func (s *Service) RunRefreshM3U(ctx context.Context, libraryID string) (int, err
 	}
 
 	log := s.logger.With("library_id", libraryID)
-	log.Info("refreshing M3U playlist", "url", lib.M3UURL)
+	log.Info("refreshing M3U playlist", "url", redactURL(lib.M3UURL))
 
 	// 1. Fetch + parse del M3U stream.
 	dbChannels, playlistEPGURL, err := s.fetchAndParseM3U(ctx, libraryID, lib)
@@ -155,7 +155,7 @@ func (s *Service) fetchAndParseM3U(ctx context.Context, libraryID string, lib *l
 	if parseErr != nil {
 		if errors.Is(parseErr, ErrNotM3U) {
 			s.logger.Error("M3U source did not return a playlist",
-				"library", libraryID, "url", lib.M3UURL, "hint", "HTML/error page received")
+				"library", libraryID, "url", redactURL(lib.M3UURL), "hint", "HTML/error page received")
 			return nil, "", fmt.Errorf("the M3U URL returned an HTML page, not a playlist — "+
 				"likely causes: account suspended, IP blocked, bad credentials, or rate-limit. "+
 				"Verify the URL in a browser. Underlying: %w", parseErr)
@@ -214,11 +214,11 @@ func (s *Service) persistDiscoveredEPG(ctx context.Context, libraryID, playlistE
 	lib.UpdatedAt = now
 	if err := s.libraries.Update(ctx, lib); err != nil {
 		s.logger.Warn("persist discovered EPG URL",
-			"library", libraryID, "epg_url", playlistEPGURL, "error", err)
+			"library", libraryID, "epg_url", redactURL(playlistEPGURL), "error", err)
 		return false
 	}
 	s.logger.Info("discovered EPG URL from playlist header",
-		"library", libraryID, "epg_url", playlistEPGURL)
+		"library", libraryID, "epg_url", redactURL(playlistEPGURL))
 	return true
 }
 

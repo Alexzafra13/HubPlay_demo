@@ -100,8 +100,19 @@ func (r *inMemoryFedRepo) GetInviteByCode(_ context.Context, code string) (*Invi
 	}
 	return nil, nil
 }
-func (r *inMemoryFedRepo) MarkInviteUsed(_ context.Context, _ string, _ string, _ time.Time) error {
-	return nil
+func (r *inMemoryFedRepo) MarkInviteUsed(_ context.Context, inviteID, _ string, at time.Time) (bool, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	for _, inv := range r.invites {
+		if inv.ID == inviteID {
+			if inv.AcceptedAt != nil {
+				return false, nil
+			}
+			inv.AcceptedAt = &at
+			return true, nil
+		}
+	}
+	return false, nil
 }
 func (r *inMemoryFedRepo) ListActiveInvites(_ context.Context) ([]*Invite, error) {
 	return nil, nil
@@ -110,6 +121,17 @@ func (r *inMemoryFedRepo) InsertPeer(_ context.Context, p *Peer) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	r.peers = append(r.peers, p)
+	return nil
+}
+func (r *inMemoryFedRepo) DeletePeer(_ context.Context, peerID string) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	for i, p := range r.peers {
+		if p.ID == peerID {
+			r.peers = append(r.peers[:i], r.peers[i+1:]...)
+			return nil
+		}
+	}
 	return nil
 }
 func (r *inMemoryFedRepo) UpdatePeerPaired(_ context.Context, _ string, _ time.Time) error {
@@ -716,5 +738,61 @@ func TestRequirePeerJWT_RejectsReplay(t *testing.T) {
 	}
 	if !found {
 		t.Errorf("audit should record the replay rejection, entries: %d", len(repo.audit))
+	}
+}
+
+// F-5: los recursos de una sesión de stream ya creada no gastan el cubo
+// por petición; con el cubo agotado siguen respondiendo y el resto de
+// rutas da 429.
+func TestRequirePeerJWTSessionAsset_NotRateLimited(t *testing.T) {
+	clk := clock.New()
+	repo := &inMemoryFedRepo{}
+	if _, err := LoadOrCreate(context.Background(), repo, clk, "TestServer"); err != nil {
+		t.Fatal(err)
+	}
+	cfg := DefaultConfig()
+	cfg.PeerRequestsPerMinute = 60
+	cfg.PeerBurst = 1
+	mgr, err := NewManager(context.Background(), cfg, repo, clk, nil, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(mgr.Close)
+
+	pub, priv, _ := ed25519.GenerateKey(rand.Reader)
+	now := clk.Now()
+	peer := &Peer{
+		ID: "peer-A", ServerUUID: "remote-server-uuid", Name: "Remote",
+		BaseURL: "https://remote.example", PublicKey: pub, Status: PeerPaired,
+		CreatedAt: now, PairedAt: &now,
+	}
+	if err := repo.InsertPeer(context.Background(), peer); err != nil {
+		t.Fatal(err)
+	}
+	if err := mgr.refreshPeerCache(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	ok := http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusOK) })
+	do := func(h http.Handler) int {
+		tok, _ := IssuePeerToken(clk, priv, peer.ServerUUID, mgr.identity.Current().ServerUUID)
+		req := httptest.NewRequest(http.MethodGet, "/api/v1/peer/stream/session/s/720p/segment00001.ts", nil)
+		req.Header.Set("Authorization", "Bearer "+tok)
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, req)
+		return rec.Code
+	}
+
+	limited := RequirePeerJWT(mgr)(ok)
+	assets := RequirePeerJWTSessionAsset(mgr)(ok)
+	if code := do(limited); code != http.StatusOK {
+		t.Fatalf("primera petición: %d", code)
+	}
+	if code := do(limited); code != http.StatusTooManyRequests {
+		t.Fatalf("con el cubo agotado la ruta normal debe dar 429, got %d", code)
+	}
+	for i := 0; i < 20; i++ {
+		if code := do(assets); code != http.StatusOK {
+			t.Fatalf("segmento %d con el cubo agotado: %d, want 200", i, code)
+		}
 	}
 }

@@ -813,7 +813,7 @@ func (h *AuthHandler) ChangeMyPassword(w http.ResponseWriter, r *http.Request) {
 		}))
 		return
 	}
-	if err := h.auth.ChangePassword(r.Context(), claims.UserID, req.CurrentPassword, req.NewPassword); err != nil {
+	if err := h.auth.ChangePassword(r.Context(), claims.UserID, req.CurrentPassword, req.NewPassword, h.callerSessionID(r, claims)); err != nil {
 		handlers.HandleServiceError(w, r, err)
 		return
 	}
@@ -949,7 +949,7 @@ func (h *AuthHandler) ListMySessions(w http.ResponseWriter, r *http.Request) {
 		handlers.HandleServiceError(w, r, err)
 		return
 	}
-	currentID := h.auth.CurrentSessionID(r.Context(), callerRefreshToken(r))
+	currentID := h.callerSessionID(r, claims)
 	out := make([]map[string]any, len(rows))
 	for i, s := range rows {
 		out[i] = map[string]any{
@@ -972,6 +972,18 @@ func (h *AuthHandler) ListMySessions(w http.ResponseWriter, r *http.Request) {
 // saber cuál de las sesiones es la del que llama ("Este dispositivo");
 // nunca autentica (eso lo hace el Bearer).
 const refreshTokenHeader = "X-Hubplay-Refresh-Token"
+
+// callerSessionID: la sesión del que llama. Primero el `sid` del access
+// token (web y TV por igual); si el token es anterior a ese claim, se
+// resuelve por el refresh token. La cookie de refresh tiene
+// Path=/api/v1/auth, así que en rutas /me/* solo llega la cabecera de los
+// clientes nativos: sin `sid`, la web no sabía cuál era su sesión.
+func (h *AuthHandler) callerSessionID(r *http.Request, claims *auth.Claims) string {
+	if claims != nil && claims.SessionID != "" {
+		return claims.SessionID
+	}
+	return h.auth.CurrentSessionID(r.Context(), callerRefreshToken(r))
+}
 
 // callerRefreshToken: el refresh token del que llama, de la cookie de la
 // web o, si no hay, de la cabecera de los clientes nativos. "" si ninguno.
@@ -1013,7 +1025,7 @@ func (h *AuthHandler) RevokeMySession(w http.ResponseWriter, r *http.Request) {
 
 	// Detect "user revoked themselves" before the row is gone so we
 	// can clear cookies on the response.
-	revokedSelf := h.auth.CurrentSessionID(r.Context(), callerRefreshToken(r)) == sessionID
+	revokedSelf := h.callerSessionID(r, claims) == sessionID
 
 	if err := h.auth.RevokeSession(r.Context(), claims.UserID, sessionID); err != nil {
 		handlers.HandleServiceError(w, r, err)

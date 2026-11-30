@@ -431,7 +431,7 @@ func (h *StreamHandler) QualityPlaylist(w http.ResponseWriter, r *http.Request) 
 	// Fallback: legacy ffmpeg-driven manifest. Only reachable when
 	// item duration is unknown.
 	manifestPath := ms.ManifestPath()
-	if err := waitForFile(manifestPath, 10*time.Second); err != nil {
+	if err := waitForFile(r.Context(), manifestPath, 10*time.Second); err != nil {
 		handlers.HandleServiceError(w, r, domain.NewTranscodePending())
 		return
 	}
@@ -447,21 +447,16 @@ func (h *StreamHandler) QualityPlaylist(w http.ResponseWriter, r *http.Request) 
 // doesn't exist yet.
 var segmentIndexPattern = regexp.MustCompile(`^segment(\d+)\.ts$`)
 
-// Segment serves an HLS segment (.ts file) from a transcode session.
+// Segment sirve un segmento HLS (.ts) de una sesión de transcode:
 //
-// Flow:
-//
-//  1. If the file is already on disk, serve it (fast path — happens
-//     for sequential playback once ffmpeg is producing).
-//  2. If not, wait briefly (~2 s) in case ffmpeg is one segment
-//     behind — sequential playback can momentarily race.
-//  3. If still missing, the client is asking for a segment ahead of
-//     where ffmpeg is encoding — the user just clicked the seek bar
-//     somewhere far. Restart ffmpeg at that segment's offset and
-//     wait up to 15 s for the new ffmpeg to produce the file (with
-//     `-c:v copy` this is typically <2 s).
-//  4. If still nothing, give up with 404. The synthesized manifest
-//     keeps offering the URL, so the player will retry.
+//  1. Si ya está en disco, se sirve.
+//  2. Si el ffmpeg en marcha lo va a producir pronto (está a pocos
+//     segmentos de lo ya hecho), se espera: reiniciarlo con hardware
+//     lento tiraba el trabajo y entraba en bucle de reinicios (PB-19).
+//  3. Si no (salto lejano o hacia atrás, ffmpeg muerto), se reinicia
+//     ffmpeg en ese segmento al momento y se espera al fichero.
+//  4. Si aun así no aparece, 404: el manifest sigue ofreciendo la URL y
+//     el player reintenta.
 func (h *StreamHandler) Segment(w http.ResponseWriter, r *http.Request) {
 	// Streaming endpoint: opt-out del WriteTimeout 30s global
 	// (cierre olor Q). El segmento puede tardar > 30s con HW accel cold-start.
@@ -503,17 +498,25 @@ func (h *StreamHandler) Segment(w http.ResponseWriter, r *http.Request) {
 			burnSubIndex = v
 		}
 	}
-	key := stream.SessionKey(claims.UserID, itemID, quality, audioStreamIndex, burnSubIndex)
-	ms, ok := h.manager.GetSession(key)
-	if !ok {
-		handlers.RespondError(w, r, http.StatusNotFound, "SESSION_NOT_FOUND", "no active transcode session")
-		return
-	}
-
-	// Validate segment filename: must match expected pattern (e.g. segment00001.ts, stream.m3u8)
 	if !validSegmentName.MatchString(segmentFile) {
 		handlers.RespondError(w, r, http.StatusBadRequest, "INVALID_SEGMENT", "invalid segment filename")
 		return
+	}
+
+	key := stream.SessionKey(claims.UserID, itemID, quality, audioStreamIndex, burnSubIndex)
+	ms, ok := h.manager.GetSession(key)
+	if !ok {
+		ms = h.resumeSession(w, r, stream.StartSessionRequest{
+			UserID:           claims.UserID,
+			ItemID:           itemID,
+			ProfileName:      quality,
+			Caps:             stream.CapabilitiesFromRequest(r),
+			AudioStreamIndex: audioStreamIndex,
+			BurnSubIndex:     burnSubIndex,
+		}, segmentFile)
+		if ms == nil {
+			return
+		}
 	}
 
 	// Remux por segmentos: cada segmento se genera bajo demanda (adelante
@@ -531,22 +534,15 @@ func (h *StreamHandler) Segment(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// Fast path + short tolerance for "ffmpeg is one segment behind".
-	if err := waitForFile(segmentPath, 2*time.Second); err == nil {
+	if fileReady(segmentPath) {
 		serveSegment(w, r, segmentPath)
 		return
 	}
 
-	// Slow path: file isn't appearing. The user probably seeked far
-	// ahead. Parse the segment index out of the filename, restart
-	// ffmpeg at that offset, and wait again. Restart is cheap with
-	// stream-copy (the typical case for h264 sources after the
-	// DirectStream fix).
 	matches := segmentIndexPattern.FindStringSubmatch(segmentFile)
 	if len(matches) != 2 {
-		// Not a numbered segment (e.g. stream.m3u8 fallback) — keep
-		// the legacy long wait.
-		if err := waitForFile(segmentPath, 30*time.Second); err != nil {
+		// stream.m3u8 (manifest de ffmpeg, solo sin duración conocida).
+		if err := waitForFile(r.Context(), segmentPath, 30*time.Second); err != nil {
 			handlers.RespondError(w, r, http.StatusNotFound, "SEGMENT_NOT_FOUND", "segment not available")
 			return
 		}
@@ -557,6 +553,17 @@ func (h *StreamHandler) Segment(w http.ResponseWriter, r *http.Request) {
 	if parseErr != nil {
 		handlers.RespondError(w, r, http.StatusBadRequest, "INVALID_SEGMENT", "invalid segment index")
 		return
+	}
+
+	if h.manager.SegmentPending(key, segIdx) {
+		if err := waitForFile(r.Context(), segmentPath, segmentPendingWait); err == nil {
+			serveSegment(w, r, segmentPath)
+			return
+		}
+		if r.Context().Err() != nil {
+			return
+		}
+		// No llegó a tiempo: ffmpeg atascado; se reinicia abajo.
 	}
 
 	if err := h.manager.RestartSessionAt(key, segIdx, segmentDurationSeconds); err != nil {
@@ -575,11 +582,49 @@ func (h *StreamHandler) Segment(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if err := waitForFile(segmentPath, 15*time.Second); err != nil {
+	if err := waitForFile(r.Context(), segmentPath, 15*time.Second); err != nil {
 		handlers.RespondError(w, r, http.StatusNotFound, "SEGMENT_NOT_FOUND", "segment not available after restart")
 		return
 	}
 	serveSegment(w, r, segmentPath)
+}
+
+// resumeSession recrea una sesión que el limpiador de inactivas cerró
+// mientras el player estaba en pausa (idle_timeout, 90 s por defecto).
+// Con manifest VOD el player no vuelve a pedirlo: sin esto, al reanudar
+// todos los segmentos daban SESSION_NOT_FOUND y la reproducción moría.
+// Arranca en el segmento pedido. nil = respuesta ya escrita.
+func (h *StreamHandler) resumeSession(w http.ResponseWriter, r *http.Request, req stream.StartSessionRequest, segmentFile string) *stream.ManagedSession {
+	matches := segmentIndexPattern.FindStringSubmatch(segmentFile)
+	if len(matches) != 2 {
+		handlers.RespondError(w, r, http.StatusNotFound, "SESSION_NOT_FOUND", "no active transcode session")
+		return nil
+	}
+	segIdx, _ := strconv.Atoi(matches[1])
+
+	// La sesión era la prueba de que el usuario podía ver el item: sin
+	// ella, comprobar el acceso otra vez antes de arrancar nada.
+	item, err := h.items.GetByID(r.Context(), req.ItemID)
+	if err != nil {
+		handlers.HandleServiceError(w, r, err)
+		return nil
+	}
+	if !h.authorizeItem(w, r, item) {
+		return nil
+	}
+
+	req.StartTime = float64(segIdx) * segmentDurationSeconds
+	ms, err := h.manager.StartSession(r.Context(), req)
+	if err != nil {
+		handlers.HandleServiceError(w, r, err)
+		return nil
+	}
+	if ms.Decision.Method == stream.MethodDirectPlay {
+		handlers.RespondError(w, r, http.StatusNotFound, "SESSION_NOT_FOUND", "no active transcode session")
+		return nil
+	}
+	h.logger.Info("stream session resumed after idle cleanup", "item_id", req.ItemID, "segment", segIdx)
+	return ms
 }
 
 // serveSegmentedRemux sirve un segmento de un remux por segmentos,
@@ -687,16 +732,34 @@ func (h *StreamHandler) StopSession(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
-// waitForFile polls for a file to exist on disk, used to wait for FFmpeg output.
-func waitForFile(path string, timeout time.Duration) error {
+// segmentPendingWait: cuánto se espera un segmento que el ffmpeg en
+// marcha está a punto de producir antes de darlo por atascado. Cubre un
+// encode por software algo más lento que tiempo real y el arranque en
+// frío de la aceleración por hardware.
+const segmentPendingWait = 20 * time.Second
+
+func fileReady(path string) bool {
+	info, err := os.Stat(path)
+	return err == nil && info.Size() > 0
+}
+
+// waitForFile espera a que ffmpeg escriba path (no vacío). Corta si el
+// cliente se va: no tiene sentido seguir esperando por nadie.
+func waitForFile(ctx context.Context, path string, timeout time.Duration) error {
 	deadline := time.Now().Add(timeout)
-	for time.Now().Before(deadline) {
-		if info, err := os.Stat(path); err == nil && info.Size() > 0 {
+	for {
+		if fileReady(path) {
 			return nil
 		}
-		time.Sleep(250 * time.Millisecond)
+		if !time.Now().Before(deadline) {
+			return fmt.Errorf("timeout waiting for %s", filepath.Base(path))
+		}
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(250 * time.Millisecond):
+		}
 	}
-	return fmt.Errorf("timeout waiting for %s", filepath.Base(path))
 }
 
 func parseFloat(s string) float64 {
@@ -919,7 +982,11 @@ func (h *StreamHandler) SubtitleTrack(w http.ResponseWriter, r *http.Request) {
 	if trackRaw == "" {
 		return
 	}
-	trackIndex, _ := strconv.Atoi(trackRaw)
+	trackIndex, err := strconv.Atoi(trackRaw)
+	if err != nil || trackIndex < 0 {
+		handlers.RespondError(w, r, http.StatusBadRequest, "INVALID_TRACK", "track index must be a non-negative integer")
+		return
+	}
 
 	item, err := h.items.GetByID(r.Context(), itemID)
 	if err != nil {
@@ -935,7 +1002,25 @@ func (h *StreamHandler) SubtitleTrack(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	vttData, err := h.subtitleVTT(r.Context(), item, trackIndex)
+	// La pista tiene que ser un subtítulo de texto del item: un índice de
+	// vídeo/audio o un PGS/DVDSUB hacía fallar a ffmpeg y salía un 500
+	// (PB-39).
+	mediaStreams, err := h.streams.ListByItem(r.Context(), item.ID)
+	if err != nil {
+		handlers.HandleServiceError(w, r, err)
+		return
+	}
+	track := findStream(mediaStreams, trackIndex)
+	if track == nil || track.StreamType != "subtitle" {
+		handlers.RespondError(w, r, http.StatusNotFound, "SUBTITLE_NOT_FOUND", "subtitle track not found")
+		return
+	}
+	if stream.IsImageSubtitleCodec(track.Codec) {
+		handlers.RespondError(w, r, http.StatusBadRequest, "SUBTITLE_NOT_TEXT", "image-based subtitle cannot be served as WebVTT")
+		return
+	}
+
+	vttData, err := h.subtitleVTT(r.Context(), item, mediaStreams, trackIndex)
 	if err != nil {
 		h.logger.Error("subtitle extraction failed", "error", err)
 		handlers.RespondError(w, r, http.StatusInternalServerError, "SUBTITLE_ERROR", "failed to extract subtitle")
@@ -951,7 +1036,7 @@ func (h *StreamHandler) SubtitleTrack(w http.ResponseWriter, r *http.Request) {
 // subtitleVTT devuelve el WebVTT de la pista `trackIndex` del item: de
 // la caché si está, y si no lo extrae (todas las pistas de texto del
 // fichero de golpe cuando hay caché, solo la pedida cuando no).
-func (h *StreamHandler) subtitleVTT(ctx context.Context, item *librarymodel.Item, trackIndex int) (io.ReadCloser, error) {
+func (h *StreamHandler) subtitleVTT(ctx context.Context, item *librarymodel.Item, mediaStreams []*librarymodel.MediaStream, trackIndex int) (io.ReadCloser, error) {
 	if h.subtitleCacheDir == "" {
 		data, err := stream.ExtractSubtitleVTT(ctx, item.Path, trackIndex)
 		if err != nil {
@@ -979,11 +1064,9 @@ func (h *StreamHandler) subtitleVTT(ctx context.Context, item *librarymodel.Item
 	}
 
 	outputs := map[int]string{trackIndex: cached}
-	if streams, err := h.streams.ListByItem(ctx, item.ID); err == nil {
-		for _, s := range streams {
-			if s.StreamType == "subtitle" && !stream.IsImageSubtitleCodec(s.Codec) {
-				outputs[s.StreamIndex] = h.subtitleCachePath(key, s.StreamIndex)
-			}
+	for _, s := range mediaStreams {
+		if s.StreamType == "subtitle" && !stream.IsImageSubtitleCodec(s.Codec) {
+			outputs[s.StreamIndex] = h.subtitleCachePath(key, s.StreamIndex)
 		}
 	}
 	if err := h.extractSubtitles(ctx, item.Path, outputs); err != nil {
@@ -998,6 +1081,16 @@ func (h *StreamHandler) subtitleVTT(ctx context.Context, item *librarymodel.Item
 		}
 	}
 	return os.Open(cached)
+}
+
+// findStream busca la pista por su índice absoluto en el fichero.
+func findStream(streams []*librarymodel.MediaStream, index int) *librarymodel.MediaStream {
+	for _, s := range streams {
+		if s.StreamIndex == index {
+			return s
+		}
+	}
+	return nil
 }
 
 func (h *StreamHandler) subtitleCachePath(key string, trackIndex int) string {

@@ -56,6 +56,26 @@ func mountFederationPublic(r chi.Router, deps Dependencies, fedImgSrv *media.Ima
 		r.Post("/federation/pairing-requests/{id}/cancel", pubFed.ReceivePairingCancel)
 	})
 
+	// Streaming (Phase 5). Peer A nos pide spawnar una sesión de stream
+	// sobre uno de nuestros items; servimos los manifests HLS + segmentos
+	// contra el UUID opaco de sesión resultante. Ambas ACL gated por
+	// share.CanPlay -- el session UUID solo no es suficiente.
+	var fedStream *fedhandler.FederationStreamHandler
+	if deps.Streaming.StreamManager != nil && deps.Catalog.Items != nil {
+		fedStream = fedhandler.NewFederationStreamHandler(deps.Federation.Manager, deps.Streaming.StreamManager, deps.Catalog.Items, deps.Catalog.MediaStreams, deps.Infra.Logger)
+		// Lo que cuelga de una sesión ya creada no cuenta contra el
+		// rate-limit por petición (F-5, ver RequirePeerJWTSessionAsset).
+		r.Group(func(r chi.Router) {
+			r.Use(federation.RequirePeerJWTSessionAsset(deps.Federation.Manager))
+			r.Get("/peer/stream/session/{sessionId}/master.m3u8", fedStream.MasterPlaylist)
+			// subtitles antes de {quality}/* para que el literal gane.
+			r.Get("/peer/stream/session/{sessionId}/subtitles", fedStream.Subtitles)
+			r.Get("/peer/stream/session/{sessionId}/subtitles/{trackIndex}", fedStream.SubtitleTrack)
+			r.Get("/peer/stream/session/{sessionId}/{quality}/index.m3u8", fedStream.QualityPlaylist)
+			r.Get("/peer/stream/session/{sessionId}/{quality}/{segment}", fedStream.Segment)
+		})
+	}
+
 	r.Group(func(r chi.Router) {
 		r.Use(federation.RequirePeerJWT(deps.Federation.Manager))
 		r.Get("/peer/ping", pubFed.Ping)
@@ -67,24 +87,8 @@ func mountFederationPublic(r chi.Router, deps Dependencies, fedImgSrv *media.Ima
 		r.Get("/peer/search", pubFed.SearchLibraries)
 		r.Get("/peer/recent", pubFed.ListRecent)
 
-		// Streaming (Phase 5). Peer A nos pide spawnar una sesión
-		// de stream sobre uno de nuestros items; servimos los
-		// manifests HLS + segments contra el UUID opaco de sesión
-		// resultante. Ambas ACL gated por share.CanPlay -- el
-		// session UUID solo no es suficiente.
-		if deps.Streaming.StreamManager != nil && deps.Catalog.Items != nil {
-			fedStream := fedhandler.NewFederationStreamHandler(deps.Federation.Manager, deps.Streaming.StreamManager, deps.Catalog.Items, deps.Catalog.MediaStreams, deps.Infra.Logger)
+		if fedStream != nil {
 			r.Post("/peer/stream/{itemId}/session", fedStream.StartSession)
-			r.Get("/peer/stream/session/{sessionId}/master.m3u8", fedStream.MasterPlaylist)
-			// Subtitles ANTES de las wildcard {quality}/* para que
-			// el segmento literal `subtitles` gane el match (chi
-			// prefiere literal sobre param a la misma profundidad,
-			// pero mantener el orden de registro explícito evita
-			// sorpresas si cambia la lógica de routing).
-			r.Get("/peer/stream/session/{sessionId}/subtitles", fedStream.Subtitles)
-			r.Get("/peer/stream/session/{sessionId}/subtitles/{trackIndex}", fedStream.SubtitleTrack)
-			r.Get("/peer/stream/session/{sessionId}/{quality}/index.m3u8", fedStream.QualityPlaylist)
-			r.Get("/peer/stream/session/{sessionId}/{quality}/{segment}", fedStream.Segment)
 		}
 
 		// Poster proxy (Phase 5 Slice 2). El catalog UI del peer

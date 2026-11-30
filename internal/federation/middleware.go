@@ -52,6 +52,22 @@ func withPeer(ctx context.Context, p *Peer) context.Context {
 //	    wrong audience, peer revoked)
 //	429 rate limit exceeded
 func RequirePeerJWT(mgr *Manager) func(http.Handler) http.Handler {
+	return requirePeerJWT(mgr, true)
+}
+
+// RequirePeerJWTSessionAsset es RequirePeerJWT sin el rate-limit por
+// petición, para manifests, segmentos y subtítulos de una sesión de stream
+// ya creada: una reproducción pide ~10 segmentos/min y ráfagas de 10-20 al
+// llenar el buffer, y el cubo (60/min, ráfaga 30) es por servidor amigo,
+// compartido con su catálogo y pósters. Dos espectadores, o navegar
+// mientras alguien ve algo, daban 429 a mitad de película (F-5). El coste
+// ya lo acotan el rate-limit al crear la sesión y el tope de streams
+// concurrentes por amigo.
+func RequirePeerJWTSessionAsset(mgr *Manager) func(http.Handler) http.Handler {
+	return requirePeerJWT(mgr, false)
+}
+
+func requirePeerJWT(mgr *Manager, rateLimited bool) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			start := time.Now()
@@ -100,7 +116,7 @@ func RequirePeerJWT(mgr *Manager) func(http.Handler) http.Handler {
 			// (token bucket per peer_id, not per IP) is the threat we
 			// shape against; an attacker without a valid token never
 			// passes step 1.
-			if mgr.ratelimit != nil && !mgr.ratelimit.Allow(peer.ID) {
+			if rateLimited && mgr.ratelimit != nil && !mgr.ratelimit.Allow(peer.ID) {
 				w.Header().Set("Retry-After", "60")
 				mgr.recordAudit(AuditEntry{
 					PeerID:     peer.ID,

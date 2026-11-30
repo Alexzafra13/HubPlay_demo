@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 
 // Shared admin building blocks (see the admin redesign notes in
-// docs/memory/project-status.md): AdminBlock for a titled area inside
+// docs/STATUS.md): AdminBlock for a titled area inside
 // a page, AdminCard for a settings group, DangerZone for destructive
 // or rarely-needed operations.
 

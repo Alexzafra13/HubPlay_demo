@@ -84,7 +84,7 @@ WHERE user_id = $2 AND item_id = $3;
 -- the original three-valued-logic behaviour where a NULL last_played_at
 -- excluded the row -- in practice the position_ticks > 0 above means
 -- last_played_at is always set; this is belt and braces. See
--- docs/memory/conventions.md (Regeneracion sqlc section) for the full
+-- docs/CONVENTIONS.md (Regeneracion sqlc section) for the full
 -- story. NOTE: keep this comment pure ASCII -- multi-byte chars
 -- (em-dashes, accents, backticks) trigger another parser bug that
 -- silently truncates queries below.

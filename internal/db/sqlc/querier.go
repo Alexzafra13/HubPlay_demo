@@ -34,7 +34,7 @@ type Querier interface {
 	// Quita el avatar subido. El fichero en disco lo borra el service
 	// antes de llamar; aquí sólo desreferenciamos.
 	ClearUserAvatarPath(ctx context.Context, id string) error
-	ConsumeDeviceCode(ctx context.Context, arg ConsumeDeviceCodeParams) error
+	ConsumeDeviceCode(ctx context.Context, arg ConsumeDeviceCodeParams) (int64, error)
 	// Two extra filters vs. the obvious "started but not completed" rail:
 	//   1. Near-complete drop: position >= 90% of duration. Treat as
 	//      effectively done -- the user almost certainly finished and the
@@ -53,7 +53,7 @@ type Querier interface {
 	// the original three-valued-logic behaviour where a NULL last_played_at
 	// excluded the row -- in practice the position_ticks > 0 above means
 	// last_played_at is always set; this is belt and braces. See
-	// docs/memory/conventions.md (Regeneracion sqlc section) for the full
+	// docs/CONVENTIONS.md (Regeneracion sqlc section) for the full
 	// story. NOTE: keep this comment pure ASCII -- multi-byte chars
 	// (em-dashes, accents, backticks) trigger another parser bug that
 	// silently truncates queries below.
@@ -145,6 +145,8 @@ type Querier interface {
 	// when the same table appears twice in scope.
 	DeleteOldestSessionByUser(ctx context.Context, userID string) error
 	DeletePathsByLibrary(ctx context.Context, libraryID string) error
+	// Undo of an inbound handshake that lost the race for a single-use invite.
+	DeletePeer(ctx context.Context, id string) error
 	DeleteProvider(ctx context.Context, name string) error
 	DeleteRetiredSigningKeysBefore(ctx context.Context, retiredAt sql.NullTime) (int64, error)
 	DeleteSession(ctx context.Context, id string) error
@@ -440,7 +442,7 @@ type Querier interface {
 	ListStudios(ctx context.Context) ([]ListStudiosRow, error)
 	ListUsers(ctx context.Context, arg ListUsersParams) ([]ListUsersRow, error)
 	MarkAllNotificationsReadForUser(ctx context.Context, arg MarkAllNotificationsReadForUserParams) (int64, error)
-	MarkInviteUsed(ctx context.Context, arg MarkInviteUsedParams) error
+	MarkInviteUsed(ctx context.Context, arg MarkInviteUsedParams) (int64, error)
 	// execrows: el handler distingue "ya estaba leida o no existia" de
 	// "marcada ahora" para no devolver 404 espurio.
 	MarkNotificationRead(ctx context.Context, arg MarkNotificationReadParams) (int64, error)

@@ -2,6 +2,7 @@ package library
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"net/url"
@@ -115,6 +116,9 @@ type Service struct {
 	// Track active scans to prevent concurrent scans of the same library
 	mu       sync.Mutex
 	scanning map[string]bool
+	// rescan: bibliotecas con un escaneo pedido por el watcher mientras ya
+	// había uno en marcha; se repite al terminar (ver RequestScan).
+	rescan map[string]bool
 
 	// scanTimeout bounds a single ScanLibrary run. Zero (the default)
 	// means "no per-scan cap" — the scan is bounded only by bgCtx
@@ -162,6 +166,7 @@ func NewService(
 		clock:     clk,
 		logger:    libLogger,
 		scanning:  make(map[string]bool),
+		rescan:    make(map[string]bool),
 		bgCtx:     bgCtx,
 		bgCancel:  bgCancel,
 	}
@@ -436,12 +441,6 @@ func (s *Service) Scan(ctx context.Context, id string, refreshMetadata ...bool) 
 	s.bgWG.Add(1)
 	go func() {
 		defer s.bgWG.Done()
-		defer func() {
-			s.mu.Lock()
-			delete(s.scanning, id)
-			s.mu.Unlock()
-		}()
-
 		scanCtx, cancel := s.scanContext()
 		defer cancel()
 		if _, err := s.scanner.ScanLibrary(scanCtx, lib); err != nil {
@@ -453,9 +452,58 @@ func (s *Service) Scan(ctx context.Context, id string, refreshMetadata ...bool) 
 				log.Error("metadata refresh failed", "error", err)
 			}
 		}
+
+		// Cambios llegados durante el escaneo: otra pasada (una sola,
+		// aunque llegaran muchos). Comprobar y soltar la marca bajo el mismo
+		// lock: si no, una petición entre medias se perdería.
+		for s.finishOrRescan(id) {
+			if scanCtx.Err() != nil {
+				// Timeout de escaneo o apagado: soltar la marca igualmente,
+				// o la biblioteca quedaría "escaneando" para siempre.
+				s.mu.Lock()
+				delete(s.scanning, id)
+				s.mu.Unlock()
+				break
+			}
+			if _, err := s.scanner.ScanLibrary(scanCtx, lib); err != nil {
+				log.Error("rescan failed", "error", err)
+			}
+		}
 	}()
 
 	return nil
+}
+
+// RequestScan escanea la biblioteca o, si ya se está escaneando, deja
+// pedida otra pasada al terminar. Lo usa el watcher: antes su petición se
+// descartaba con ErrConflict y los ficheros copiados durante un escaneo
+// (una temporada entera, p. ej.) no aparecían hasta el escaneo programado.
+func (s *Service) RequestScan(ctx context.Context, id string) error {
+	err := s.Scan(ctx, id)
+	if errors.Is(err, domain.ErrConflict) {
+		s.mu.Lock()
+		if s.scanning[id] {
+			s.rescan[id] = true
+			s.mu.Unlock()
+			return nil
+		}
+		s.mu.Unlock()
+		return s.Scan(ctx, id) // acaba de terminar entre medias
+	}
+	return err
+}
+
+// finishOrRescan: true si hay otra pasada pendiente (la consume); si no,
+// suelta la marca de escaneo en curso y devuelve false.
+func (s *Service) finishOrRescan(id string) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.rescan[id] {
+		delete(s.rescan, id)
+		return true
+	}
+	delete(s.scanning, id)
+	return false
 }
 
 // ScanSync runs a scan synchronously (useful for tests).

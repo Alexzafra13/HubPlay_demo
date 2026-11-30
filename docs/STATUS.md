@@ -1,0 +1,151 @@
+# Estado del proyecto
+
+> **Leer al empezar cada sesión. Actualizar al cerrarla** (estado,
+> pendientes y "Próxima sesión"). Solo lo vivo: lo terminado se borra de
+> aquí (queda en el git log). Máximo ~150 líneas.
+
+Última actualización: **2026-11-30**.
+
+## Cómo retomar
+
+1. Leer este fichero; si toca decidir qué construir, `docs/ROADMAP.md`.
+2. `git fetch origin main && git log --oneline -15 origin/main`: si hay
+   commits que no se reflejan aquí, apuntarlos antes de nada.
+3. CI de `main` (GitHub Actions) y PRs abiertos.
+4. Verificar que todo está verde **antes** de tocar nada:
+   - `go build ./... && go vet ./... && go test ./...`
+   - `cd web && CI=true pnpm install --frozen-lockfile && pnpm exec tsc -b && pnpm test --run && pnpm exec knip && pnpm exec eslint .`
+   - `golangci-lint run ./...` (v2.15.0; sin binario:
+     `go run github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.15.0 run ./...`)
+5. Elegir la siguiente tarea de "Próxima sesión".
+
+## Estado
+
+MVP funcional, cerca de early-production. Go 1.26.11. Backend: tests
+verdes en SQLite (CI también con Postgres 16). Frontend: ~783 tests
+vitest, `knip`/`tsc` limpios. Producción (servidor de la TV,
+`192.168.1.100:8097`) **sin desplegar** desde antes del 2026-11-26.
+
+## Revisión del proyecto (en curso, desde 2026-11-30)
+
+**Fase 1 — fallos, por bloques.** Leer el código, arreglar lo verificado
+con un test que falle sin el arreglo, apuntar aquí solo lo que quede (lo
+arreglado está en los commits).
+
+| # | Bloque | Estado |
+|---|---|---|
+| 1 | `auth`, `user`, middleware HTTP | ✅ 6 fallos (sesiones al cambiar clave, `sid` en el token, usuarios borrados/degradados, enumeración en login, emparejado TV, lockout) |
+| 2 | `stream`, `probe`, handlers de streaming | ✅ pausa larga rompía la reproducción, bucle de reinicios con HW lento, salto lejano sin espera fija, duración N/A, pista de subtítulos inválida |
+| 3 | `library`, `scanner`, `provider`, `imaging` | ✅ carpeta desmontada vaciaba la biblioteca, watcher muerto, escaneos perdidos, API key en logs, imágenes truncadas/HTML. Sin leer a fondo: detector de intros e `imagerefresh.go` |
+| 4 | `iptv` | ✅ DNS rebinding y DNS por segmento en el proxy, passthrough colgado, credenciales Xtream en logs. Sin leer a fondo: `transmux.go` |
+| 5 | `federation` | ✅ 429 a mitad de película, pausa larga, invitación de un solo uso que emparejaba a varios |
+| 6 | `torrentstream`, `upload` | ⏳ siguiente |
+| 7 | `db`, `config`, `cmd/hubplay` | ⏳ |
+| 8 | Frontend (`web/`) | ⏳ |
+
+Al revisar un bloque, recortar su doc de `docs/reference/` si lo tiene.
+
+**Fase 2 — claridad (pedida por el usuario; sin cambiar comportamiento,
+cada paso con los tests en verde).** Ficheros más grandes (2026-11-30):
+
+- Go: `iptv/transmux.go` 1250, `stream/manager.go` 1213,
+  `handlers/media/stream.go` 1106, `handlers/auth/auth.go` 1086,
+  `db/channel_repository.go` 999, `db/user_repository.go` 981,
+  `iptv/proxy.go` 968, `db/item_repository.go` 930,
+  `handlers/federation/federation_admin.go` 915, `handlers/me/me_home.go`
+  906, `cmd/hubplay/main.go` 770.
+- Web: `api/client.ts` 2498, `api/types.ts` 2034,
+  `pages/admin/UsersAdmin.tsx` 1810, `player/PlayerControls.tsx` 1195,
+  `pages/Uploads.tsx` 1066, `pages/WhoIsWatching.tsx` 914.
+
+Candidatos ya vistos: parseo de `?audio=`/`?subtitle=` copiado 4 veces en
+`handlers/media/stream.go` (y el comentario de `DisableWriteDeadline`, 7);
+`stream.Manager.TouchSession` sin uso; copia de `waitForFile` en
+`federation`; fachada `auth.Service` con 4 sub-servicios embebidos y
+campos duplicados; tests de TMDb/Fanart que no prueban el `get()` real
+(URL base constante); comentarios largos en inglés; ~145 ficheros sin
+`gofmt` (commit aparte, sin mezclar).
+
+## Próxima sesión (en orden)
+
+1. **Desplegar `main` en el servidor de la TV** (`docker compose pull &&
+   docker compose up -d`; arranca con la migración 059 y copia previa de
+   la BD) y probar: orden estándar de canales que sobrevive a "Actualizar
+   canales", admin en el móvil, invitar a un servidor amigo, QR de
+   emparejado, saltos y pausas largas en la tele, series de amigos.
+   Guías: `docs/operations/panel-admin.md`,
+   `docs/operations/servidores-amigos.md` y el `project-status.md` de la
+   app (§0).
+2. Lo que salga de probar en la TV, primero.
+3. Revisión fase 1: **bloque 6 (`torrentstream`, `upload`)**.
+4. Pilar 2: indexar keyframes en segundo plano tras el escaneo.
+
+## Pendientes abiertos
+
+Los heredados de los audits de junio–septiembre están **sin verificar**:
+se confirman al revisar su bloque.
+
+**Reproducción e IPTV**
+- Los topes de sesiones de transcode se comprueban y luego se arranca
+  sin reservar el hueco (dos usuarios a la vez pueden pasarse en uno).
+- `ManagedSession.Session` lo cambia el reinicio bajo lock y el handler
+  lo lee sin él: carrera teórica.
+- B2: la descarga de imágenes (`imaging`) aún resuelve y luego conecta
+  (DNS rebinding). Respeta `HTTP(S)_PROXY`, así que validar en el
+  `Control` del dialer vería la IP del proxy: decidir antes de tocar.
+- PB-33 (web): atajos de teclado del reproductor activos con modales.
+- Tests que faltan: integración ffmpeg real en `stream/transcode`;
+  restart por seek / 429 / Stop↔Restart con `-race`; trickplay TryLock.
+- IPTV: un upstream finito que ffmpeg procesa entero antes del primer
+  segmento acaba en 502.
+
+**Biblioteca**
+- A sabiendas: una carpeta de biblioteca vaciada del todo no pasa sus
+  items a "no disponible" (no se distingue de un NAS desmontado).
+- `enrichIfMissing` reconsulta TMDb en cada escaneo por los items sin
+  imágenes (lo amortigua la caché de 7 días en memoria).
+
+**Auth (decisiones o menores)**
+- Un perfil sin PIN puede cambiar al titular (admin) si este no tiene
+  PIN: avisar en la UI de poner PIN al perfil admin.
+- `EnforcePasswordChange` y `ValidateToken` leen el usuario dos veces
+  por request mutante.
+- El access token vive hasta 15 min tras cerrar sesión o cambiar la clave.
+
+**Federación**
+- F-7: fallos de auth entre servidores sin auditar ni
+  `EventPeerKeyMismatch` (solo log).
+- F-8 (resto): revocar deja filas huérfanas (no se ven).
+- F-11: `advertised_url` se fía de `X-Forwarded-Host`. F-12: `aud`
+  multivaluado aceptado. F-13: goroutines de pairing sin drenar al apagar.
+- Transcode federado: el amigo no puede saltar más allá de lo codificado.
+- "Seguir viendo de tus amigos" no muestra episodios.
+
+**Torrent:** tests de handler `Play`/`HLSPlaylist`/`HLSSegment`;
+refcount explícito del torrent desde el VOD (T-6).
+
+**Config y operación**
+- M23: overrides de env no parseables ignorados en silencio; sin validar
+  CIDRs de `trusted_proxies`, `bind`, `base_url`.
+- M24: `hubplay.example.yaml` incompleto (`rate_limit`, `iptv.transmux`).
+- M21: sin alertas más allá de logs. M6: sin copia periódica en `deploy/`.
+- B6: `/health` sin auth devuelve el texto crudo del error de BD.
+- `POST /setup/libraries` no usa snake_case; `/health` sin `/api/v1`
+  devuelve la SPA.
+
+**Frontend:** ESLint sin reglas type-aware; páginas grandes sin tests;
+fase 2 del rediseño del admin; la web no usa aún los hijos de series de
+amigos.
+
+**Otros:** Dependabot (cerrar los cubiertos #547, #543, #542, #511, #532;
+decidir react-router 8; menores uno a uno); `SECURITY.md`, `CODEOWNERS`;
+retirar `/subtitles/external*` + OpenSubtitles (sin uso).
+
+**Acciones de operador (no código)**
+- Desplegar en el servidor de la TV.
+- Logs antiguos (anteriores al 2026-11-30) pueden contener la API key de
+  TMDb/Fanart y usuario/clave de listas IPTV Xtream: no compartirlos;
+  rotar esas claves si se han compartido.
+- `NSSM_EXPECTED_SHA256` tras la próxima release; SignPath para firmar
+  el instalador Windows (`docs/reference/windows-installer-signing.md`) y
+  probar ese instalador.

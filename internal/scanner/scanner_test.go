@@ -208,16 +208,18 @@ func TestScanLibrary_RemovedFiles(t *testing.T) {
 	dir := t.TempDir()
 	f := filepath.Join(dir, "temp.mkv")
 	createFile(t, f, "temp data")
+	// Un segundo fichero que se queda: si la carpeta se vacía del todo se
+	// trata como desmontada (ver TestScanLibrary_OfflineRootKeepsItems).
+	createFile(t, filepath.Join(dir, "keep.mkv"), "keep data")
 
 	lib := &librarymodel.Library{
 		ID: "lib-test", Name: "Test", ContentType: "movies",
 		Paths: []string{dir},
 	}
 
-	// First scan â€” adds the file
 	result, _ := s.ScanLibrary(context.Background(), lib)
-	if result.Added != 1 {
-		t.Fatalf("expected 1 added, got %d", result.Added)
+	if result.Added != 2 {
+		t.Fatalf("expected 2 added, got %d", result.Added)
 	}
 
 	// Remove the file
@@ -229,12 +231,57 @@ func TestScanLibrary_RemovedFiles(t *testing.T) {
 		t.Errorf("expected 1 removed, got %d", result.Removed)
 	}
 
-	// Verify the item is marked unavailable
 	items, _, _ := itemRepo.List(context.Background(), librarymodel.ItemFilter{LibraryID: "lib-test", Limit: 10})
 	for _, item := range items {
-		if item.IsAvailable {
-			t.Error("expected item to be unavailable after removal")
+		if item.Path == f && item.IsAvailable {
+			t.Error("expected removed item to be unavailable")
 		}
+		if item.Path != f && !item.IsAvailable {
+			t.Error("the file still on disk must stay available")
+		}
+	}
+}
+
+// Carpeta de la biblioteca inaccesible (NAS sin montar) o vacía teniendo
+// contenido: sus items no se tocan. Antes toda la biblioteca pasaba a "no
+// disponible" y al volver se re-sondeaba entera.
+func TestScanLibrary_OfflineRootKeepsItems(t *testing.T) {
+	for _, mode := range []string{"missing", "empty"} {
+		t.Run(mode, func(t *testing.T) {
+			s, itemRepo, _ := newTestScanner(t)
+			dir := filepath.Join(t.TempDir(), "nas")
+			if err := os.MkdirAll(dir, 0o755); err != nil {
+				t.Fatal(err)
+			}
+			createFile(t, filepath.Join(dir, "a.mkv"), "a")
+			createFile(t, filepath.Join(dir, "b.mkv"), "b")
+			lib := &librarymodel.Library{
+				ID: "lib-test", Name: "Test", ContentType: "movies",
+				Paths: []string{dir},
+			}
+			if r, _ := s.ScanLibrary(context.Background(), lib); r.Added != 2 {
+				t.Fatalf("expected 2 added, got %d", r.Added)
+			}
+
+			if err := os.RemoveAll(dir); err != nil {
+				t.Fatal(err)
+			}
+			if mode == "empty" {
+				if err := os.MkdirAll(dir, 0o755); err != nil {
+					t.Fatal(err)
+				}
+			}
+			r, _ := s.ScanLibrary(context.Background(), lib)
+			if r.Removed != 0 {
+				t.Errorf("removed = %d, want 0", r.Removed)
+			}
+			items, _, _ := itemRepo.List(context.Background(), librarymodel.ItemFilter{LibraryID: "lib-test", Limit: 10})
+			for _, item := range items {
+				if !item.IsAvailable {
+					t.Errorf("%s quedó no disponible", item.Path)
+				}
+			}
+		})
 	}
 }
 

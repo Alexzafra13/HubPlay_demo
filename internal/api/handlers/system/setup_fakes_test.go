@@ -35,7 +35,7 @@ func (m *mockAuthService) Register(ctx context.Context, req auth.RegisterRequest
 	return &authmodel.User{ID: "u1", Username: req.Username, Role: "admin"}, nil
 }
 func (m *mockAuthService) ResetPassword(context.Context, string) (string, error)        { return "", nil }
-func (m *mockAuthService) ChangePassword(context.Context, string, string, string) error { return nil }
+func (m *mockAuthService) ChangePassword(context.Context, string, string, string, string) error { return nil }
 func (m *mockAuthService) ListProfiles(context.Context, string) ([]*authmodel.User, error) {
 	return nil, nil
 }
@@ -122,6 +122,7 @@ func (f *fakeStreamManager) StartSession(_ context.Context, _ stream.StartSessio
 }
 func (f *fakeStreamManager) GetSession(string) (*stream.ManagedSession, bool) { return nil, false }
 func (f *fakeStreamManager) RestartSessionAt(string, int, float64) error      { return nil }
+func (f *fakeStreamManager) SegmentPending(string, int) bool                  { return false }
 func (f *fakeStreamManager) StopSession(string)                               {}
 func (f *fakeStreamManager) StopSessionsByItem(string, string) int            { return 0 }
 func (f *fakeStreamManager) ActiveSessions() int                              { return f.active }

@@ -191,10 +191,22 @@ func (s *Scanner) ScanLibrary(ctx context.Context, lib *librarymodel.Library) (*
 	}
 
 	seenPaths := make(map[string]bool)
+	var offlineRoots []string
 	for _, libPath := range lib.Paths {
-		if err := s.walkPath(ctx, lib, libPath, seenPaths, cache, result); err != nil {
+		before := len(seenPaths)
+		err := s.walkPath(ctx, lib, libPath, seenPaths, cache, result)
+		if err != nil {
 			log.Error("error walking path", "path", libPath, "error", err)
 			result.Errors++
+		}
+		// Carpeta inaccesible o vacía teniendo contenido conocido (NAS sin
+		// montar, disco USB desconectado, volumen de Docker sin montar):
+		// no es que se hayan borrado los ficheros. Sin esto la biblioteca
+		// entera pasaba a "no disponible" y, al volver, se re-sondeaba
+		// fichero a fichero.
+		if err != nil || (len(seenPaths) == before && hasPathUnder(existingPaths, libPath)) {
+			log.Warn("library path offline or empty; keeping its items as they are", "path", libPath)
+			offlineRoots = append(offlineRoots, libPath)
 		}
 	}
 
@@ -207,7 +219,7 @@ func (s *Scanner) ScanLibrary(ctx context.Context, lib *librarymodel.Library) (*
 
 	// Marcar como no disponibles los ficheros que ya no están en disco.
 	for path := range existingPaths {
-		if !seenPaths[path] {
+		if !seenPaths[path] && !isUnderAny(path, offlineRoots) {
 			item, err := s.items.GetByPath(ctx, path)
 			if err != nil {
 				// Debug: típicamente "no encontrado" si el item se borró
@@ -355,4 +367,28 @@ func (s *Scanner) walkPath(ctx context.Context, lib *librarymodel.Library, root 
 		}
 		return nil
 	})
+}
+
+// isUnder dice si path está dentro de la carpeta root.
+func isUnder(path, root string) bool {
+	root = filepath.Clean(root)
+	return strings.HasPrefix(filepath.Clean(path), root+string(os.PathSeparator))
+}
+
+func isUnderAny(path string, roots []string) bool {
+	for _, r := range roots {
+		if isUnder(path, r) {
+			return true
+		}
+	}
+	return false
+}
+
+func hasPathUnder(paths map[string]bool, root string) bool {
+	for p := range paths {
+		if isUnder(p, root) {
+			return true
+		}
+	}
+	return false
 }

@@ -311,7 +311,7 @@ func containerInSet(container string, set map[string]bool) bool {
 // "webm" de las caps del cliente y se serviría como DirectPlay —
 // Firefox y Safari no reproducen Matroska (pantalla negra). Solo
 // contamos el alias webm cuando los códecs reales caben en un WebM de
-// verdad. Ver PB-1 en docs/memory/audit-2026-06-10-playback-chain.md.
+// verdad. Ver PB-1 en docs/STATUS.md.
 var webmVideoCodecs = map[string]bool{"vp8": true, "vp9": true, "av1": true}
 var webmAudioCodecs = map[string]bool{"opus": true, "vorbis": true}
 

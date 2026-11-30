@@ -23,7 +23,7 @@ WHERE  user_code = ?
   AND  user_id IS NULL
   AND  expires_at > ?;
 
--- name: ConsumeDeviceCode :exec
+-- name: ConsumeDeviceCode :execrows
 UPDATE device_codes
 SET    consumed_at = ?
 WHERE  device_code = ?

@@ -205,3 +205,36 @@ func TestAdmitPeerStream_UnlimitedWhenZero(t *testing.T) {
 		t.Errorf("cap=0 means unlimited, got: %v", err)
 	}
 }
+
+// Una pausa larga del amigo no mata su sesión (antes caducaba a los 5 min)
+// y, mientras está parada, no ocupa hueco del tope de streams concurrentes.
+func TestPeerStreamSession_SurvivesLongPauseWithoutHoldingCap(t *testing.T) {
+	repo := &inMemoryFedRepo{}
+	clk := &clock.Mock{CurrentTime: time.Date(2026, 11, 30, 21, 0, 0, 0, time.UTC)}
+	if _, err := LoadOrCreate(context.Background(), repo, clk, "T"); err != nil {
+		t.Fatal(err)
+	}
+	cfg := DefaultConfig()
+	cfg.MaxConcurrentStreamsPerPeer = 1
+	mgr, err := NewManager(context.Background(), cfg, repo, clk, nil, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(mgr.Close)
+
+	paused := mgr.RegisterPeerStreamSession("peerA", "item1", "1080p")
+	if err := mgr.AdmitPeerStream("peerA", "item2"); !errors.Is(err, ErrPeerStreamLimit) {
+		t.Fatalf("con item1 activo, item2 debe chocar con el tope; got %v", err)
+	}
+
+	clk.Advance(20 * time.Minute) // cena con la peli en pausa
+	mgr.SweepStreamSessions()
+	if mgr.LookupPeerStreamSession(paused.ID) == nil {
+		t.Fatal("la sesión en pausa no debe caducar a los 20 min")
+	}
+
+	clk.Advance(5 * time.Minute) // sin tocarla
+	if err := mgr.AdmitPeerStream("peerA", "item2"); err != nil {
+		t.Errorf("una sesión parada no debe ocupar el tope: %v", err)
+	}
+}

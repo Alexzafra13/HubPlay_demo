@@ -127,7 +127,7 @@ Either:
       the regen, or
   (b) you introduced a query pattern that triggers a sqlc parser bug
       (multi-byte chars in comments, '?' placeholders inside NOT (...)
-      clauses) -- see docs/memory/conventions.md "Regeneracion sqlc".
+      clauses) -- see docs/CONVENTIONS.md "Regeneracion sqlc".
 
 To inspect the drift: 'make sqlc' and 'git diff internal/db/sqlc/'`,
 			strings.Join(drifted, "\n  - "))

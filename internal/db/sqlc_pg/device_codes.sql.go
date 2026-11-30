@@ -37,7 +37,7 @@ func (q *Queries) ApproveDeviceCode(ctx context.Context, arg ApproveDeviceCodePa
 	return err
 }
 
-const consumeDeviceCode = `-- name: ConsumeDeviceCode :exec
+const consumeDeviceCode = `-- name: ConsumeDeviceCode :execrows
 UPDATE device_codes
 SET    consumed_at = $1
 WHERE  device_code = $2
@@ -49,9 +49,12 @@ type ConsumeDeviceCodeParams struct {
 	DeviceCode string       `json:"device_code"`
 }
 
-func (q *Queries) ConsumeDeviceCode(ctx context.Context, arg ConsumeDeviceCodeParams) error {
-	_, err := q.db.ExecContext(ctx, consumeDeviceCode, arg.ConsumedAt, arg.DeviceCode)
-	return err
+func (q *Queries) ConsumeDeviceCode(ctx context.Context, arg ConsumeDeviceCodeParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, consumeDeviceCode, arg.ConsumedAt, arg.DeviceCode)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
 }
 
 const deleteExpiredDeviceCodes = `-- name: DeleteExpiredDeviceCodes :exec

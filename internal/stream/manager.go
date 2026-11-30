@@ -920,6 +920,59 @@ func (m *Manager) RestartSessionAt(key string, segmentIndex int, segmentDuration
 	return nil
 }
 
+// segmentLookahead: cuántos segmentos por delante del último producido
+// se considera que el ffmpeg en marcha llegará solo (sin reiniciarlo).
+const segmentLookahead = 3
+
+// SegmentPending dice si el ffmpeg vivo de la sesión va a producir pronto
+// el segmento pedido: está entre el punto de arranque y unos pocos
+// segmentos por delante del último que hay en disco. Si es así, el
+// handler debe esperar en vez de reiniciar: con hardware lento (encode
+// más lento que tiempo real) reiniciar tira el trabajo hecho y entra en
+// bucle de reinicios hasta el 429 (PB-19). Si no (salto lejano, hacia
+// atrás o ffmpeg muerto), reiniciar ya, sin esperar.
+func (m *Manager) SegmentPending(key string, segmentIndex int) bool {
+	m.mu.Lock()
+	ms, ok := m.sessions[key]
+	var (
+		s     *Session
+		start int
+	)
+	if ok {
+		s, start = ms.Session, ms.LastRestartSegment
+	}
+	m.mu.Unlock()
+	if s == nil || s.remux != nil || s.done == nil || segmentIndex < start {
+		return false
+	}
+	select {
+	case <-s.done:
+		return false
+	default:
+	}
+	return segmentIndex <= lastSegmentOnDisk(s.OutputDir, start)+segmentLookahead
+}
+
+// lastSegmentOnDisk devuelve el mayor índice de segmento completo (.ts,
+// no .tmp) en dir a partir de `from`, o from-1 si aún no hay ninguno.
+func lastSegmentOnDisk(dir string, from int) int {
+	last := from - 1
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return last
+	}
+	for _, e := range entries {
+		var n int
+		if _, err := fmt.Sscanf(e.Name(), "segment%05d.ts", &n); err != nil {
+			continue
+		}
+		if strings.HasSuffix(e.Name(), ".ts") && n > last {
+			last = n
+		}
+	}
+	return last
+}
+
 // reattachRestartedSession publica la sesión recién spawneada por un
 // seek-restart bajo m.mu, verificando que la entrada del map siga
 // siendo la misma: StopSession / cleanupIdle / Shutdown no adquieren

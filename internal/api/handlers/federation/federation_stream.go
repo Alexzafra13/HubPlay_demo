@@ -339,8 +339,10 @@ func (h *FederationStreamHandler) Segment(w http.ResponseWriter, r *http.Request
 	key := stream.SessionKey(peerUserID, sess.ItemID, quality, -1, -1)
 	ms, ok := h.streams.GetSession(key)
 	if !ok {
-		handlers.RespondError(w, r, http.StatusNotFound, "SESSION_NOT_FOUND", "no active transcode session")
-		return
+		ms = h.resumeSession(w, r, peer.ID, sess.ItemID, quality, segmentFile)
+		if ms == nil {
+			return
+		}
 	}
 
 	if ms.SegmentPlan() != nil {
@@ -361,6 +363,45 @@ func (h *FederationStreamHandler) Segment(w http.ResponseWriter, r *http.Request
 	w.Header().Set("Content-Type", "video/mp2t")
 	w.Header().Set("Cache-Control", handlers.CacheControlHourly)
 	http.ServeFile(w, r, segmentPath)
+}
+
+// resumeSession recrea la sesión de ffmpeg que el limpiador de inactivas
+// cerró mientras el amigo tenía el vídeo en pausa (mismo fallo que en el
+// stream local: el manifest VOD no se vuelve a pedir y todo daba
+// SESSION_NOT_FOUND). Vuelve a comprobar el permiso de reproducir: pudo
+// retirarse durante la pausa. nil = respuesta ya escrita.
+func (h *FederationStreamHandler) resumeSession(w http.ResponseWriter, r *http.Request, peerID, itemID, quality, segmentFile string) *stream.ManagedSession {
+	m := remuxSegmentIndex.FindStringSubmatch(segmentFile)
+	if len(m) != 2 {
+		handlers.RespondError(w, r, http.StatusNotFound, "SESSION_NOT_FOUND", "no active transcode session")
+		return nil
+	}
+	idx, _ := strconv.Atoi(m[1])
+	item, err := h.items.GetByID(r.Context(), itemID)
+	if err != nil {
+		handlers.RespondError(w, r, http.StatusNotFound, "ITEM_NOT_FOUND", "item not found")
+		return nil
+	}
+	share, err := h.mgr.GetLibraryShare(r.Context(), peerID, item.LibraryID)
+	if err != nil || share == nil || !share.CanPlay {
+		handlers.RespondError(w, r, http.StatusNotFound, "ITEM_NOT_FOUND", "item not found")
+		return nil
+	}
+	ms, err := h.streams.StartSession(r.Context(), stream.StartSessionRequest{
+		UserID:           peerUserPrefix + peerID,
+		ItemID:           itemID,
+		ProfileName:      quality,
+		StartTime:        float64(idx) * 6, // rejilla de 6 s del transcode
+		AudioStreamIndex: -1,
+		BurnSubIndex:     -1,
+		RequireHLS:       true,
+	})
+	if err != nil {
+		handlers.HandleServiceError(w, r, err)
+		return nil
+	}
+	h.logger.Info("federation: stream session resumed after idle cleanup", "peer_id", peerID, "item_id", itemID, "segment", idx)
+	return ms
 }
 
 // serveSegmentedRemux sirve (generándolo si hace falta) un segmento de un

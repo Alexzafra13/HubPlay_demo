@@ -3,7 +3,7 @@
 Tree paralelo a `internal/db/queries/`. Cada `.sql` aquí es un
 hermano traducido al dialecto de su homólogo SQLite.
 
-Guía de traducción: `docs/architecture/postgres-migration.md`.
+Guía de traducción: `docs/operations/postgres.md`.
 
 Hasta que las sesiones B–E del plan estén hechas, este directorio
 está vacío a propósito. El bloque postgres en `sqlc.yaml` está

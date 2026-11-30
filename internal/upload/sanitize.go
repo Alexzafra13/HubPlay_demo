@@ -1,7 +1,7 @@
 // Package upload contains the media-upload pipeline: validation,
 // staging, atomic move into a library, and audit. The HTTP surface
 // is mounted from internal/api/handlers/uploads.go; the bytes flow
-// through tusd (github.com/tus/tusd/v2). See docs/architecture/uploads.md
+// through tusd (github.com/tus/tusd/v2). See docs/ARCHITECTURE.md
 // when that doc lands.
 package upload
 

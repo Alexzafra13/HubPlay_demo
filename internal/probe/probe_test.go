@@ -273,3 +273,18 @@ func TestParseOutput_AttachedPic(t *testing.T) {
 		t.Error("mjpeg cover art must be flagged IsAttachedPic")
 	}
 }
+
+// PB-26: sin duración de contenedor se usa la de la pista más larga.
+func TestParseOutput_DurationFallsBackToStreams(t *testing.T) {
+	raw := `{"format":{"duration":"N/A"},"streams":[
+		{"index":0,"codec_type":"video","codec_name":"h264","duration":"5400.5"},
+		{"index":1,"codec_type":"audio","codec_name":"aac","duration":"5399.9"},
+		{"index":2,"codec_type":"subtitle","codec_name":"subrip","duration":"N/A"}]}`
+	result, err := parseOutput([]byte(raw))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := time.Duration(5400.5 * float64(time.Second)); result.Format.Duration != want {
+		t.Errorf("duration = %v, want %v", result.Format.Duration, want)
+	}
+}

@@ -34,7 +34,7 @@ func TestMigrationParity(t *testing.T) {
 
 	if len(missingFromPg) > 0 {
 		t.Errorf("migrations/sqlite has files with no migrations/postgres twin: %v\n"+
-			"Add the Postgres version (translated from SQLite — see docs/architecture/postgres-migration.md "+
+			"Add the Postgres version (translated from SQLite — see docs/operations/postgres.md "+
 			"for the gotchas: BIGINT vs INTEGER, ON CONFLICT, tsvector vs FTS5, etc.)",
 			missingFromPg)
 	}

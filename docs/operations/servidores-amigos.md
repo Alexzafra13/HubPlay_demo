@@ -45,7 +45,7 @@ El servidor que **invita** tiene que ser accesible para el otro:
 | El que invita tiene dominio o IP pública (puerto abierto o proxy inverso) | Sí | Configurar **Red y acceso → URL pública** con esa dirección (mejor con HTTPS). |
 | Los dos en la misma red de casa | Sí | Nada. |
 | Los dos en la misma red Tailscale | Sí | Usar la dirección de Tailscale como URL pública. |
-| Los dos detrás de un router sin abrir puertos | No directamente | Uno de los dos necesita Cloudflare Tunnel, Tailscale o abrir un puerto. Ver `docs/architecture/federation.md` §2.5. |
+| Los dos detrás de un router sin abrir puertos | No directamente | Uno de los dos necesita Cloudflare Tunnel, Tailscale o abrir un puerto. Ver `docs/reference/federation.md` §2.5. |
 
 Al crear la invitación, HubPlay avisa si la dirección del enlace es solo de
 tu casa (tipo `192.168.x.x`, `localhost` o `.local`) y lleva directo a
@@ -99,4 +99,4 @@ de la fila) corta el acceso al momento.
   avatar que haya hecho tu amigo.
 
 Detalles técnicos (formato del enlace, protocolo, permisos, límites por
-servidor): [`docs/architecture/federation.md`](../architecture/federation.md).
+servidor): [`docs/reference/federation.md`](../reference/federation.md).

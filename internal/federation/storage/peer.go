@@ -98,6 +98,21 @@ func (r *Repository) UpdatePeerPaired(ctx context.Context, peerID string, at tim
 	return nil
 }
 
+// DeletePeer borra un peer recién insertado (deshacer un handshake que
+// perdió la carrera por una invitación de un solo uso).
+func (r *Repository) DeletePeer(ctx context.Context, peerID string) error {
+	var err error
+	if r.useSQLite() {
+		err = r.sq.DeletePeer(ctx, peerID)
+	} else {
+		err = r.pq.DeletePeer(ctx, peerID)
+	}
+	if err != nil {
+		return fmt.Errorf("delete peer: %w", err)
+	}
+	return nil
+}
+
 func (r *Repository) UpdatePeerRevoked(ctx context.Context, peerID string, at time.Time) error {
 	var (
 		n   int64

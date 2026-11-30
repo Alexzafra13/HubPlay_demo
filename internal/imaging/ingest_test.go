@@ -11,6 +11,7 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"hubplay/internal/testutil"
 )
@@ -218,4 +219,30 @@ func contains(s, sub string) bool {
 		}
 	}
 	return false
+}
+
+// Un 200 con HTML (página de error de un CDN) no se guarda como imagen,
+// aunque la cabecera diga image/jpeg.
+func TestIngestRemoteImage_RejectsNonImage(t *testing.T) {
+	allowLoopback(t)
+	url := newImageServer(t, []byte("<html><body>Service unavailable</body></html>"), "image/jpeg")
+	dir := t.TempDir()
+	if _, err := IngestRemoteImage(dir, "primary", url, testutil.NopLogger()); err == nil {
+		t.Fatal("expected error for a non-image body")
+	}
+	if entries, _ := os.ReadDir(dir); len(entries) != 0 {
+		t.Errorf("no debe escribirse nada, hay %d ficheros", len(entries))
+	}
+}
+
+// Una respuesta mayor que el límite es un error, no una imagen truncada.
+func TestSafeGet_OversizedBodyIsAnError(t *testing.T) {
+	allowLoopback(t)
+	url := newImageServer(t, bytes.Repeat([]byte("x"), 2048), "image/png")
+	if _, _, err := SafeGet(url, 1024, 5*time.Second); err == nil {
+		t.Fatal("expected error for a body over the limit")
+	}
+	if data, _, err := SafeGet(url, 2048, 5*time.Second); err != nil || len(data) != 2048 {
+		t.Fatalf("exactamente en el límite debe pasar: len=%d err=%v", len(data), err)
+	}
 }

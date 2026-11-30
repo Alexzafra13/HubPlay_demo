@@ -189,9 +189,11 @@ Subsequent connections verify:
 1. The peer's TLS certificate is valid (system CA chain, OR pinned per-peer cert if the admin chose to pin one — for Tailscale / self-signed deployments).
 2. The peer's Ed25519 signature on the request matches the pinned public key.
 
-A pubkey mismatch is an alarm condition: the request is rejected and an `EventPeerKeyMismatch` event fires. This catches both network-level MITM (impossible if TLS verifies, but defence in depth) and a peer that has rotated keys without re-handshake.
+A pubkey mismatch is an alarm condition: the request is rejected (fail-closed). **Not implemented yet:** the `EventPeerKeyMismatch` event and an audit entry for the rejection (F-7 in `docs/STATUS.md`); today only a warn log is written. This catches both network-level MITM (impossible if TLS verifies, but defence in depth) and a peer that has rotated keys without re-handshake.
 
 ### Key Rotation
+
+> **Not implemented** (planned; `identity.go` marks it "Phase 2+"). Today the only way to change a server key is to revoke and re-pair. The design below is the plan, not current behaviour.
 
 Server identity keys are sticky — they identify the server across years. But operators occasionally need to rotate (key compromise, hardware migration, accidental disk leak). Rotation is **explicit and pairwise**:
 
@@ -207,7 +209,7 @@ Rotation announcements expire after their grace window — a peer that was offli
 Federation traffic is server-to-server, so reverse-proxy WAN rate limits would punish legitimate behaviour (a bulk catalog sync looks like a burst). Rate limiting is enforced at the **application layer per peer**:
 
 - Token bucket per peer (default: 60 req/min, burst 30). Configurable.
-- Streaming HLS segment endpoints are exempt from request rate (segments come in clusters).
+- Session assets (manifests, HLS segments, subtitles under `/peer/stream/session/*`) are exempt from the per-request rate (segments come in clusters); creating the session is rate-limited and capped per peer. Implemented 2026-11-30 (`RequirePeerJWTSessionAsset`).
 - Concurrent stream cap, transcode cap, and daily-bytes quota are orthogonal ceilings.
 - Exceeding the rate limit returns `429 Too Many Requests` with `Retry-After`. Peer HTTP clients implement exponential backoff.
 
@@ -810,8 +812,8 @@ The federation feature does **not** introduce new primitives where existing ones
 | Capabilities end-to-end | [`internal/stream/capabilities.go`](../../internal/stream/capabilities.go) `Capabilities` struct — peer A forwards its user's caps in the session-create body; B feeds straight into `stream.Decide()`. |
 | Per-peer rate limit token bucket | [`internal/auth/ratelimit.go`](../../internal/auth/ratelimit.go) — same primitive, peer_id as key instead of IP. |
 | Federation events (peer.linked, peer.audit, etc.) | [`internal/event/bus.go`](../../internal/event/bus.go) — new event types, same `Subscribe` / publish contract, same SSE framing as `/me/events`. |
-| SSE endpoint for peer event stream | Mirror [`internal/api/handlers/me_events.go`](../../internal/api/handlers/me_events.go) — same keepalive ticker, JSON shape, unsubscribe-on-disconnect. |
-| Remote poster / image proxying | [`internal/imaging/safe_get.go`](../../internal/imaging/safe_get.go) `SafeGet()` — same SSRF guards, decompression-bomb cap as the IPTV channel logo cache. |
+| SSE endpoint for peer event stream | Mirror [`internal/api/handlers/me_events.go`](../../internal/api/handlers/me/me_events.go) — same keepalive ticker, JSON shape, unsubscribe-on-disconnect. |
+| Remote poster / image proxying | [`internal/imaging/safe_get.go`](../../internal/imaging/safety.go) `SafeGet()` — same SSRF guards, decompression-bomb cap as the IPTV channel logo cache. |
 | Live TV stream proxying | [`internal/iptv/transmux.go`](../../internal/iptv/transmux.go) `TransmuxManager.StartLocked()` — federation Live TV viewers count as additional readers on the existing shared session per channel. **Free**: shared ffmpeg pipeline, breaker integration. |
 | Cross-library channel index for EPG peering | [`internal/db/channel_repository.go`](../../internal/db/channel_repository.go) `ListLivetvChannels()` — JOIN against `federation_library_shares` to filter to peer-visible channels. |
 | Error kinds for peer failures | [`internal/domain/errors.go`](../../internal/domain/errors.go) — add `ErrPeerNotFound`, `ErrPeerScopeInsufficient`, `ErrPeerKeyMismatch`, `ErrPeerRateLimited`, `ErrPeerOffline`, etc. as sentinel `AppError` types. |

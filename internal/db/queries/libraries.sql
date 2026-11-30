@@ -77,4 +77,4 @@ SELECT library_id FROM library_access WHERE user_id = ? ORDER BY library_id;
 -- ListLibrariesForUser: hand-rolled en library_repository.go (raw SQL),
 -- no sqlc. El JOIN con COALESCE(parent_user_id, id) trips el parser
 -- de sqlc 1.31.1 igual que las queries de federation con ORDER BY +
--- COLLATE. Documentado en docs/memory/architecture-decisions.md.
+-- COLLATE. Documentado en docs/CONVENTIONS.md.

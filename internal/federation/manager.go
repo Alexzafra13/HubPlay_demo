@@ -44,10 +44,11 @@ type Repo interface {
 
 	InsertInvite(ctx context.Context, invite *Invite) error
 	GetInviteByCode(ctx context.Context, code string) (*Invite, error)
-	MarkInviteUsed(ctx context.Context, inviteID, peerID string, at time.Time) error
+	MarkInviteUsed(ctx context.Context, inviteID, peerID string, at time.Time) (bool, error)
 	ListActiveInvites(ctx context.Context) ([]*Invite, error)
 
 	InsertPeer(ctx context.Context, peer *Peer) error
+	DeletePeer(ctx context.Context, peerID string) error
 	UpdatePeerPaired(ctx context.Context, peerID string, at time.Time) error
 	UpdatePeerRevoked(ctx context.Context, peerID string, at time.Time) error
 	UpdatePeerLastSeen(ctx context.Context, peerID string, at time.Time, statusCode int) error

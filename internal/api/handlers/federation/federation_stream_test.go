@@ -28,6 +28,8 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"sync"
@@ -592,5 +594,51 @@ func TestFederationStream_SessionsRequireHLS(t *testing.T) {
 		if !r.RequireHLS {
 			t.Errorf("StartSession call %d without RequireHLS: federated sessions have no direct path", i)
 		}
+	}
+}
+
+// Pausa larga del amigo: el limpiador cerró la sesión de ffmpeg pero la
+// federada sigue. El segmento recrea la sesión en ese punto (con el
+// permiso de reproducir comprobado otra vez) en vez de SESSION_NOT_FOUND.
+func TestFederationStream_Segment_ResumesReapedSession(t *testing.T) {
+	env := newFedTestEnv(t)
+	env.share(federation.ShareScopes{CanBrowse: true, CanPlay: true})
+	sid := env.startSessionAndGetSID(t)
+
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "segment00040.ts"), []byte("TS"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	var got stream.StartSessionRequest
+	env.streams.startSessionFn = func(_ context.Context, req stream.StartSessionRequest) (*stream.ManagedSession, error) {
+		got = req
+		return &stream.ManagedSession{
+			Session:  &stream.Session{OutputDir: dir},
+			Decision: stream.PlaybackDecision{Method: stream.MethodTranscode},
+		}, nil
+	}
+	get := func() int {
+		req, _ := http.NewRequest(http.MethodGet,
+			env.srv.URL+"/api/v1/peer/stream/session/"+sid+"/1080p/segment00040.ts", nil)
+		req.Header.Set("Authorization", "Bearer "+env.peerToken())
+		resp, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_ = resp.Body.Close()
+		return resp.StatusCode
+	}
+
+	if code := get(); code != http.StatusOK {
+		t.Fatalf("status = %d, want 200", code)
+	}
+	if got.StartTime != 240 || !got.RequireHLS || got.ProfileName != "1080p" {
+		t.Errorf("StartSession con %+v", got)
+	}
+
+	// Sin permiso de reproducir (retirado durante la pausa): no se recrea.
+	env.share(federation.ShareScopes{CanBrowse: true, CanPlay: false})
+	if code := get(); code != http.StatusNotFound {
+		t.Errorf("sin can_play: status = %d, want 404", code)
 	}
 }

@@ -113,7 +113,7 @@ func (s *AccountService) ResetPassword(ctx context.Context, userID string) (stri
 // Verifica la clave actual antes de mutar para que un JWT robado
 // no pueda pivotar a un takeover permanente. Limpia el flag
 // must_change — así una rotación forzada se completa.
-func (s *AccountService) ChangePassword(ctx context.Context, userID, current, next string) error {
+func (s *AccountService) ChangePassword(ctx context.Context, userID, current, next, keepSessionID string) error {
 	if next == "" || len(next) < 8 {
 		return fmt.Errorf("change password: %w", domain.ErrInvalidPassword)
 	}
@@ -139,8 +139,32 @@ func (s *AccountService) ChangePassword(ctx context.Context, userID, current, ne
 	if err := s.users.SetPassword(ctx, userID, string(hash), false); err != nil {
 		return err
 	}
+	// Cambiar la clave cierra las demás sesiones: si alguien tenía una
+	// sesión robada, su refresh token deja de valer al momento (el access
+	// token vivo caduca solo, como mucho en AccessTokenTTL). La sesión del
+	// que llama se conserva.
+	s.revokeOtherSessions(ctx, userID, keepSessionID)
 	s.logger.Info("password changed", "user_id", userID)
 	return nil
+}
+
+// revokeOtherSessions borra todas las sesiones del usuario salvo
+// keepSessionID ("" = las borra todas). Los fallos se loguean: la clave ya
+// está cambiada y no tiene sentido devolver error.
+func (s *AccountService) revokeOtherSessions(ctx context.Context, userID, keepSessionID string) {
+	rows, err := s.sessions.ListByUser(ctx, userID)
+	if err != nil {
+		s.logger.Warn("change password: list sessions failed", "user_id", userID, "error", err)
+		return
+	}
+	for _, row := range rows {
+		if keepSessionID != "" && row.ID == keepSessionID {
+			continue
+		}
+		if err := s.sessions.DeleteByID(ctx, row.ID); err != nil {
+			s.logger.Warn("change password: revoke session failed", "session_id", row.ID, "error", err)
+		}
+	}
 }
 
 // passwordAlphabet es el charset readable para claves admin-generadas.

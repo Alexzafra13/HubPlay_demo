@@ -5,7 +5,7 @@
 // breached — so it doubles as a CI gate. This drives the authenticated
 // browse/search/list mix; it does NOT measure transcoding (that's a
 // media-server concern measured by watching CPU/GPU under real playback —
-// see docs/perf-measurement.md §3).
+// see docs/operations/perf-measurement.md §3).
 //
 // Seed a catalogue first (go run ./cmd/hpseed -items 5000 -channels 5000),
 // then:

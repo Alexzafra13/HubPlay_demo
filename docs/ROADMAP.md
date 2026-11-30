@@ -1,0 +1,89 @@
+# Roadmap de producto — "mi Plex/Jellyfin"
+
+**Visión:** un servidor de casa que lee tus carpetas y las rellena solo
+con carátulas y fichas, reproduce **cualquier** fichero en la tele o el
+navegador saltando adelante y atrás sin tirones, y te deja compartir tu
+biblioteca con amigos que también tienen HubPlay, emparejando la tele con
+un QR.
+
+**Objetivo final:** terminar la app de TV en Kotlin
+(`Alexzafra13/Hubplay_Demo_Android`) sobre un servidor en el que todo
+funcione. Prioriza lo que desbloquea la app de TV.
+
+Estado de cada pilar a 2026-11-30. Lo pendiente concreto y su orden está
+en `docs/STATUS.md`.
+
+## 1 · Biblioteca y metadatos
+
+**Terminado =** apuntas a una carpeta y en minutos ves pelis y series con
+póster, fondo, sinopsis, reparto y tráiler; lo nuevo aparece solo; si algo
+sale mal se corrige con "Identificar".
+
+Hecho: escaneo + watcher + scheduler, TMDb + Fanart (requiere API key),
+blurhash, trickplay, identificar/refrescar, saltar intro por capítulos,
+colecciones, estudios (arreglados con la migración 059), personas.
+**Falta:** logos de canal que dan 404; decidir si basta la detección de
+intros por capítulos.
+
+## 2 · Reproducción — adelante/atrás sin problemas
+
+**Terminado =** cualquier fichero arranca en < 3 s y un salto a cualquier
+punto reanuda en < 2 s **en el sitio exacto**, en web y TV. Criterio
+automático: `scripts/seek-check.py` en verde (lo está desde 2026-11-26).
+
+Hecho: transcode alineado; remux por segmentos sobre keyframes reales
+(cada segmento es un ffmpeg corto e independiente; adelante y atrás son lo
+mismo); DirectPlay por range requests.
+**Falta:** probarlo en la tele real (ExoPlayer); indexar keyframes en
+segundo plano tras el escaneo (hoy el primer play de un fichero enorme
+puede ir por el remux continuo antiguo); revisar el desfase de +1,4 s del
+transcode inicial; poda de la caché `keyframes/`. Hecho 2026-11-30: salto
+lejano en transcode sin la espera fija de 2 s (0,5–1 s) y la sesión
+sobrevive a pausas largas.
+
+## 3 · Compartir con otros servidores (federación)
+
+**Terminado =** emparejas con un amigo con un enlace, eliges qué
+bibliotecas compartes, y su contenido sale en tu web **y en tu tele** como
+una sección más, con progreso propio.
+
+Hecho: emparejado por enlace con clave verificada, Ed25519, revocación,
+compartir por biblioteca (browse/play/download), navegar, buscar, seguir
+viendo, pósters en miniatura, streaming HLS (también de MP4 DirectPlay),
+series (temporadas/episodios) en servidor y app de TV. Límite de
+concurrencia por amigo.
+**Falta:** episodios de amigos en "Seguir viendo de tus amigos"; series
+de amigos en la web; saltar más allá de lo ya codificado cuando el amigo
+transcodifica; probar con dos servidores reales. Hecho 2026-11-30: sin
+429 a mitad de película (F-5) y la reproducción sobrevive a pausas
+largas.
+Sin cuota de ancho de banda ni descarga a tu servidor (no implementado).
+Uno de los dos servidores debe ser accesible desde Internet (o misma red /
+Tailscale).
+
+## 4 · Emparejar la tele con QR
+
+**Terminado =** la tele muestra un QR; lo escaneas con el móvil, inicias
+sesión si hace falta, confirmas, y la tele entra sola.
+
+Hecho: flujo RFC 8628; el QR abre `/link?code=…` y el código sobrevive al
+login y a "¿Quién está viendo?". El escáner dentro de la página solo va
+con HTTPS (en HTTP sirve la cámara nativa del móvil).
+**Falta:** probarlo en real contra el servidor desplegado.
+
+## 5 · App de TV (Kotlin)
+
+Funciona en la tele real: login/emparejado, Inicio con rails, catálogo,
+fichas, reproductor con audio/subtítulos, TV en directo con guía, buscar,
+colecciones, compartido por amigos. Su estado detallado está en su propio
+repo (`docs/memory/project-status.md` de la app).
+**Falta:** desplegar el servidor actual y probarlo todo en la tele; bugs
+(logos de canal, ficha sin artwork, `CollectionDetailScreen`); release
+(firma, Baseline Profile, Play Store).
+
+## Ideas (no comprometidas)
+
+Retardo de subtítulos, velocidad de reproducción y normalizar volumen,
+"Ver juntos" (SyncPlay), control remoto desde el móvil, acceso desde fuera
+sin abrir puertos, avisos de "nuevo episodio", detección de intros por
+audio, Chromecast.

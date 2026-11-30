@@ -9,7 +9,9 @@ import (
 	"net/http/httptest"
 	"os"
 	"strings"
+	"sync/atomic"
 	"testing"
+	"time"
 )
 
 // silentLogger returns a logger that drops output — keeps test runs quiet.
@@ -243,5 +245,82 @@ func TestStreamProxy_Shutdown_ClearsRelays(t *testing.T) {
 	p.ClearRelays()
 	if got := p.ActiveRelays(); got != 0 {
 		t.Errorf("after Shutdown, ActiveRelays = %d want 0", got)
+	}
+}
+
+// Un nombre que resuelve a una IP bloqueada se corta al conectar (en el
+// Control del dialer, con la IP real): así no hay hueco de DNS rebinding
+// entre comprobar y conectar, ni una consulta DNS extra por segmento.
+func TestStreamProxy_FetchUpstream_HostnameToLoopbackBlockedAtDial(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write([]byte("should not be reached"))
+	}))
+	defer srv.Close()
+	_, port, _ := net.SplitHostPort(srv.Listener.Addr().String())
+
+	p := NewStreamProxy(silentLogger())
+	_, _, err := p.fetchUpstream(context.Background(), "http://localhost:"+port+"/live.ts")
+	if !errors.Is(err, ErrUnsafeUpstream) {
+		t.Fatalf("want ErrUnsafeUpstream, got %v", err)
+	}
+
+	p.SetAllowPrivateUpstreams(true)
+	resp, _, err := p.fetchUpstream(context.Background(), "http://localhost:"+port+"/live.ts")
+	if err != nil {
+		t.Fatalf("con allow_private_upstreams debe conectar: %v", err)
+	}
+	_ = resp.Body.Close()
+}
+
+func TestStreamProxy_DialControl(t *testing.T) {
+	p := NewStreamProxy(silentLogger())
+	for addr, wantBlocked := range map[string]bool{
+		"127.0.0.1:80":       true,
+		"10.1.2.3:443":       true,
+		"169.254.169.254:80": true,
+		"[::1]:80":           true,
+		"8.8.8.8:443":        false,
+		"no-es-una-ip:80":    true,
+	} {
+		err := p.dialControl("tcp", addr, nil)
+		if blocked := errors.Is(err, ErrUnsafeUpstream); blocked != wantBlocked {
+			t.Errorf("%s: blocked=%v, want %v (err=%v)", addr, blocked, wantBlocked, err)
+		}
+	}
+}
+
+// PB-31: un upstream que deja de mandar datos sin cerrar la conexión se
+// corta por inactividad y el bucle de reconexión abre otra. Antes la
+// lectura se quedaba bloqueada para siempre (imagen congelada).
+func TestStreamProxy_StalledUpstreamReconnects(t *testing.T) {
+	unblockLoopback(t)
+	prev := upstreamStallTimeout
+	upstreamStallTimeout = 200 * time.Millisecond
+	t.Cleanup(func() { upstreamStallTimeout = prev })
+
+	var hits atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "video/mp2t")
+		if hits.Add(1) == 1 {
+			_, _ = w.Write([]byte("AAAA"))
+			w.(http.Flusher).Flush()
+			<-r.Context().Done() // colgado: ni datos ni cierre
+			return
+		}
+		_, _ = w.Write([]byte("BBBB"))
+	}))
+	defer srv.Close()
+
+	p := NewStreamProxy(silentLogger())
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancel()
+	rec := httptest.NewRecorder()
+	_ = p.ProxyStream(ctx, rec, "", srv.URL+"/live.ts")
+
+	if hits.Load() < 2 {
+		t.Fatalf("conexiones al upstream = %d, want >= 2 (debió reconectar)", hits.Load())
+	}
+	if body := rec.Body.String(); !strings.HasPrefix(body, "AAAABBBB") {
+		t.Errorf("body = %q, want AAAABBBB...", body)
 	}
 }
