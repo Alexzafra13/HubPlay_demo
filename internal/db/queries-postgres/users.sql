@@ -121,12 +121,12 @@ UPDATE users SET avatar_color = $1 WHERE id = $2;
 -- name: UpdateUserAvatarPath :exec
 -- Sube/actualiza la ruta en disco del avatar subido por el usuario.
 -- El path es relativo al directorio de avatares (config/avatars/<file>),
--- no absoluto, para que la migración del volumen no rompa nada.
+-- no absoluto, para que la migracion del volumen no rompa nada.
 UPDATE users SET avatar_path = $1 WHERE id = $2;
 
 -- name: ClearUserAvatarPath :exec
 -- Quita el avatar subido. El fichero en disco lo borra el service
--- antes de llamar; aquí sólo desreferenciamos.
+-- antes de llamar; aqui solo desreferenciamos.
 UPDATE users SET avatar_path = NULL WHERE id = $1;
 
 -- ListProfilesForOwner + upload mutations: hand-rolled in

@@ -124,13 +124,13 @@ UPDATE users SET avatar_color = ? WHERE id = ?;
 -- name: UpdateUserAvatarPath :exec
 -- Sube/actualiza la ruta en disco del avatar subido por el usuario.
 -- El path es relativo al directorio de avatares (config/avatars/<file>),
--- no absoluto, para que la migración del volumen no rompa nada.
+-- no absoluto, para que la migracion del volumen no rompa nada.
 -- Service-layer escribe el fichero antes de llamar a esta query.
 UPDATE users SET avatar_path = ? WHERE id = ?;
 
 -- name: ClearUserAvatarPath :exec
 -- Quita el avatar subido. El fichero en disco lo borra el service
--- antes de llamar; aquí sólo desreferenciamos.
+-- antes de llamar; aqui solo desreferenciamos.
 UPDATE users SET avatar_path = NULL WHERE id = ?;
 
 -- ListProfilesForOwner: hand-rolled in user_repository.go, not sqlc.
@@ -139,7 +139,7 @@ UPDATE users SET avatar_path = NULL WHERE id = ?;
 --
 -- Upload-permission + quota mutations (migration 053) are also raw SQL
 -- in user_repository.go (SetCanUpload, SetUploadQuota, Reserve / Release
--- UploadBytes) — sqlc 1.31.1 truncates these UPDATE queries the same
+-- UploadBytes) - sqlc 1.31.1 truncates these UPDATE queries the same
 -- way it does ListProfilesForOwner. The SELECT side (GetUserByID,
 -- GetUserByUsername, ListUsers) still picks up can_upload + the two
--- byte counters from sqlc — only the mutations are hand-rolled.
+-- byte counters from sqlc - only the mutations are hand-rolled.

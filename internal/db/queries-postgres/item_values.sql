@@ -13,7 +13,7 @@ VALUES ($1, $2, $3, $4)
 ON CONFLICT(type, clean_value) DO UPDATE SET value = excluded.value;
 
 -- name: LinkItemValue :exec
--- Postgres: INSERT OR IGNORE → ON CONFLICT DO NOTHING. La PK
+-- Postgres: INSERT OR IGNORE -> ON CONFLICT DO NOTHING. La PK
 -- compuesta (item_id, value_id) cubre el dedup natural.
 INSERT INTO item_value_map (item_id, value_id)
 VALUES ($1, $2)
@@ -28,7 +28,7 @@ WHERE item_id = $1 AND value_id IN (
 );
 
 -- ListItemValuesByType is intentionally implemented as raw SQL in the
--- repository (item_value_repository.go::ListGenres) — sqlc v1.31.1
+-- repository (item_value_repository.go::ListGenres) - sqlc v1.31.1
 -- truncates the last identifier of the final query in a file, which
 -- breaks the trailing ORDER BY / LIMIT regardless of phrasing.
 

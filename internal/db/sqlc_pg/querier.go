@@ -32,7 +32,7 @@ type Querier interface {
 	// the play-count history and a favorited title remains favorited.
 	ClearProgress(ctx context.Context, arg ClearProgressParams) error
 	// Quita el avatar subido. El fichero en disco lo borra el service
-	// antes de llamar; aquí sólo desreferenciamos.
+	// antes de llamar; aqui solo desreferenciamos.
 	ClearUserAvatarPath(ctx context.Context, id string) error
 	ConsumeDeviceCode(ctx context.Context, arg ConsumeDeviceCodeParams) (int64, error)
 	// Two extra filters vs. the obvious "started but not completed" rail:
@@ -224,7 +224,7 @@ type Querier interface {
 	GetUserByID(ctx context.Context, id string) (GetUserByIDRow, error)
 	GetUserByUsername(ctx context.Context, username string) (GetUserByUsernameRow, error)
 	GetUserData(ctx context.Context, arg GetUserDataParams) (UserDatum, error)
-	// Postgres: INSERT OR IGNORE → ON CONFLICT DO NOTHING (sin target =
+	// Postgres: INSERT OR IGNORE -> ON CONFLICT DO NOTHING (sin target =
 	// match cualquier constraint, mismo comportamiento que SQLite).
 	GrantLibraryAccess(ctx context.Context, arg GrantLibraryAccessParams) error
 	// Grants the given library_id to the primary admin (oldest top-level
@@ -284,7 +284,7 @@ type Querier interface {
 	InsertPendingRequest(ctx context.Context, arg InsertPendingRequestParams) error
 	InsertServerIdentity(ctx context.Context, arg InsertServerIdentityParams) error
 	IsChannelFavorite(ctx context.Context, arg IsChannelFavoriteParams) (int32, error)
-	// Postgres: INSERT OR IGNORE → ON CONFLICT DO NOTHING. La PK
+	// Postgres: INSERT OR IGNORE -> ON CONFLICT DO NOTHING. La PK
 	// compuesta (item_id, value_id) cubre el dedup natural.
 	LinkItemValue(ctx context.Context, arg LinkItemValueParams) error
 	ListActiveChannelsByLibrary(ctx context.Context, libraryID string) ([]ListActiveChannelsByLibraryRow, error)
@@ -497,7 +497,7 @@ type Querier interface {
 	UpdateUserAvatarColor(ctx context.Context, arg UpdateUserAvatarColorParams) error
 	// Sube/actualiza la ruta en disco del avatar subido por el usuario.
 	// El path es relativo al directorio de avatares (config/avatars/<file>),
-	// no absoluto, para que la migración del volumen no rompa nada.
+	// no absoluto, para que la migracion del volumen no rompa nada.
 	UpdateUserAvatarPath(ctx context.Context, arg UpdateUserAvatarPathParams) error
 	// Per-field update so callers (renaming a profile, an admin
 	// relabelling a user) don't need to round-trip the rest of the

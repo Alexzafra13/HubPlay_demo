@@ -12,13 +12,11 @@ import (
 )
 
 const clearUserAvatarPath = `-- name: ClearUserAvatarPath :exec
-;
-
-UPDATE users SET avatar_path = NULL WHERE id
+UPDATE users SET avatar_path = NULL WHERE id = ?
 `
 
 // Quita el avatar subido. El fichero en disco lo borra el service
-// antes de llamar; aquí sólo desreferenciamos.
+// antes de llamar; aqui solo desreferenciamos.
 func (q *Queries) ClearUserAvatarPath(ctx context.Context, id string) error {
 	_, err := q.db.ExecContext(ctx, clearUserAvatarPath, id)
 	return err
@@ -471,7 +469,7 @@ func (q *Queries) UpdateUserAvatarColor(ctx context.Context, arg UpdateUserAvata
 }
 
 const updateUserAvatarPath = `-- name: UpdateUserAvatarPath :exec
-UPDATE users SET avatar_path = ? WHERE id =
+UPDATE users SET avatar_path = ? WHERE id = ?
 `
 
 type UpdateUserAvatarPathParams struct {
@@ -481,7 +479,7 @@ type UpdateUserAvatarPathParams struct {
 
 // Sube/actualiza la ruta en disco del avatar subido por el usuario.
 // El path es relativo al directorio de avatares (config/avatars/<file>),
-// no absoluto, para que la migración del volumen no rompa nada.
+// no absoluto, para que la migracion del volumen no rompa nada.
 // Service-layer escribe el fichero antes de llamar a esta query.
 func (q *Queries) UpdateUserAvatarPath(ctx context.Context, arg UpdateUserAvatarPathParams) error {
 	_, err := q.db.ExecContext(ctx, updateUserAvatarPath, arg.AvatarPath, arg.ID)

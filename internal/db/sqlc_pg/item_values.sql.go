@@ -39,7 +39,7 @@ type LinkItemValueParams struct {
 	ValueID string `json:"value_id"`
 }
 
-// Postgres: INSERT OR IGNORE → ON CONFLICT DO NOTHING. La PK
+// Postgres: INSERT OR IGNORE -> ON CONFLICT DO NOTHING. La PK
 // compuesta (item_id, value_id) cubre el dedup natural.
 func (q *Queries) LinkItemValue(ctx context.Context, arg LinkItemValueParams) error {
 	_, err := q.db.ExecContext(ctx, linkItemValue, arg.ItemID, arg.ValueID)

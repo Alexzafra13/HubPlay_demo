@@ -87,7 +87,7 @@ type GrantLibraryAccessParams struct {
 	LibraryID string `json:"library_id"`
 }
 
-// Postgres: INSERT OR IGNORE → ON CONFLICT DO NOTHING (sin target =
+// Postgres: INSERT OR IGNORE -> ON CONFLICT DO NOTHING (sin target =
 // match cualquier constraint, mismo comportamiento que SQLite).
 func (q *Queries) GrantLibraryAccess(ctx context.Context, arg GrantLibraryAccessParams) error {
 	_, err := q.db.ExecContext(ctx, grantLibraryAccess, arg.UserID, arg.LibraryID)
