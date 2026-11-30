@@ -7,7 +7,6 @@ import (
 	"github.com/go-chi/chi/v5"
 
 	"hubplay/internal/api/handlers/admin"
-	libhandler "hubplay/internal/api/handlers/library"
 	"hubplay/internal/api/handlers/system"
 	"hubplay/internal/auth"
 	authmodel "hubplay/internal/auth/model"
@@ -76,7 +75,7 @@ func mountAdminSystem(r chi.Router, deps Dependencies) {
 	r.Route("/admin/system", func(r chi.Router) {
 		// /admin/system es mixed bag (migración 055): la mayoría
 		// son reads del dashboard (stats, stream-activity,
-		// top-items, recently-added, storage) — fine para
+		// top-items, storage) — fine para
 		// cualquier admin. Las destructivas (DELETE /sessions/{id},
 		// settings writes) cruzan múltiples capabilities y no
 		// encajan bien con un flag único. Refinar cada endpoint
@@ -94,16 +93,6 @@ func mountAdminSystem(r chi.Router, deps Dependencies) {
 			updHandler := system.NewUpdatesHandler(deps.Admin.Updates, deps.Infra.Logger)
 			r.Get("/updates", updHandler.Status)
 			r.Post("/updates/check", updHandler.Check)
-		}
-		// "Recientemente añadido" del dashboard. Mezcla movies +
-		// series rolled-up por actividad (no episodios sueltos
-		// como hacía /items/latest).
-		if deps.Catalog.Libraries != nil {
-			libAdminHandler := libhandler.NewLibraryHandler(
-				deps.Catalog.Libraries, deps.Catalog.Images, deps.Catalog.Metadata,
-				deps.Catalog.UserData, deps.Auth.Users, deps.Infra.Audit, deps.Infra.Logger,
-			)
-			r.Get("/recently-added", libAdminHandler.AdminRecentlyAdded)
 		}
 		// "Now Playing" admin panel — lista cada stream session
 		// activa y deja al operador matar cualquiera. Routeado

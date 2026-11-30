@@ -22,12 +22,10 @@ import {
   Library,
   PlayCircle,
   Radio,
-  Sparkles,
   Tv,
   TrendingUp,
 } from "lucide-react";
 import {
-  useAdminRecentlyAdded,
   useAdminStorageDisks,
   useAdminStreamActivity,
   useAdminStreamSessions,
@@ -36,7 +34,6 @@ import {
 } from "@/api/hooks";
 import type {
   AdminDisk,
-  AdminRecentlyAddedItem,
   SystemStats,
 } from "@/api/types";
 import { Spinner, EmptyState } from "@/components/common";
@@ -121,8 +118,6 @@ export default function DashboardAdmin() {
   // agrupa al nivel correcto: cada card es una pelicula o una serie,
   // y las series con actividad en 14d llevan new_episodes_count >0
   // que pintamos como badge "+N nuevos".
-  const { data: recentlyAdded } = useAdminRecentlyAdded(12);
-  const latestItems = recentlyAdded?.items ?? [];
 
   if (isLoading) {
     return (
@@ -181,26 +176,7 @@ export default function DashboardAdmin() {
         </span>
       </header>
 
-      {/* Recientemente añadido — strip horizontal de posters de lo
-          ultimo escaneado en cualquier biblioteca. Solo aparece si
-          hay items; en un server vacio se omite la seccion entera
-          (mismo principio que Now Playing - cero ruido cuando no
-          hay nada que decir). */}
-      {latestItems.length > 0 && (
-        <section className="flex flex-col gap-4">
-          <SectionHeader
-            icon={Sparkles}
-            title={t("admin.summary.recentlyAdded", {
-              defaultValue: "Recientemente añadido",
-            })}
-            subtitle={t("admin.summary.recentlyAddedSubtitle", {
-              defaultValue:
-                "Lo último que ha procesado el scanner en cualquier biblioteca.",
-            })}
-          />
-          <RecentlyAddedStrip items={latestItems} />
-        </section>
-      )}
+
 
       {/* Now Playing — solo aparece cuando hay alguien reproduciendo.
           Si el server esta idle (caso comun en uso casero), nos
@@ -378,118 +354,6 @@ function TopItemsPanel({ items, t }: TopItemsPanelProps) {
   );
 }
 
-// RecentlyAddedStrip — carrusel horizontal de posters de los items
-// mas recientes (cualquier biblioteca). Diseño "Plex feel" sin
-// imitar Plex: posters compactos con titulo debajo, scroll horizontal
-// nativo en mobile, grid en desktop. Click va al detalle.
-//
-// Por que un strip y no un grid: el bloque tiene que dar "el server
-// acaba de procesar estas cosas" sin canibalizar la pagina. Un grid
-// 4x3 ocuparia demasiado; un strip de altura fija comunica lo mismo
-// con la mitad de pixels. Si el operador quiere ver mas, hay un link
-// "ver biblioteca completa" implicito al hacer click en cualquier
-// item.
-function RecentlyAddedStrip({ items }: { items: AdminRecentlyAddedItem[] }) {
-  const { t } = useTranslation();
-  return (
-    <div className="-mx-1 overflow-x-auto pb-1">
-      <ul className="flex gap-3 px-1">
-        {items.map((it) => {
-          const href = recentlyAddedHref(it);
-          const newCount = it.new_episodes_count ?? 0;
-          return (
-            <li key={it.id} className="flex-none w-28 sm:w-32">
-              <Link to={href} className="group flex flex-col gap-1.5">
-                <div className="relative aspect-[2/3] overflow-hidden rounded-md border border-border-subtle bg-bg-elevated">
-                  {it.poster_url ? (
-                    <img
-                      src={it.poster_url}
-                      alt=""
-                      loading="lazy"
-                      className="size-full object-cover transition-transform duration-300 group-hover:scale-105"
-                    />
-                  ) : (
-                    <div className="flex size-full items-center justify-center text-text-muted">
-                      <Film className="size-6" />
-                    </div>
-                  )}
-                  {/* Badge "+N nuevos" en la esquina sup-der del
-                      poster cuando una serie ha recibido capitulos
-                      en los ultimos 14 dias. Plex-feel literal -
-                      el operador ve al instante donde hay novedad
-                      sin tener que abrir la serie. */}
-                  {newCount > 0 && (
-                    <span
-                      className="absolute top-1.5 right-1.5 rounded-full bg-accent px-1.5 py-0.5 text-[9px] font-bold leading-none text-bg-base shadow-md"
-                      title={t("admin.summary.newEpisodesTooltip", {
-                        defaultValue: "{{n}} episodios nuevos en 14 días",
-                        n: newCount,
-                      })}
-                    >
-                      +{newCount}
-                    </span>
-                  )}
-                </div>
-                <p
-                  className="truncate text-xs font-medium text-text-primary group-hover:text-accent transition-colors"
-                  title={it.title}
-                >
-                  {it.title}
-                </p>
-                {/* Subtitle: si la serie tiene actividad, contamos
-                    los capitulos nuevos en texto. Si es una pelicula
-                    o serie sin actividad reciente, mostramos
-                    año / tipo como antes. */}
-                {newCount > 0 ? (
-                  <p className="text-[10px] text-accent">
-                    {t("admin.summary.newEpisodes", {
-                      defaultValue: "{{n}} episodios nuevos",
-                      n: newCount,
-                    })}
-                  </p>
-                ) : it.year ? (
-                  <p className="text-[10px] text-text-muted tabular-nums">
-                    {it.year}
-                  </p>
-                ) : (
-                  <p className="text-[10px] text-text-muted">
-                    {prettyType(it.type, t)}
-                  </p>
-                )}
-              </Link>
-            </li>
-          );
-        })}
-      </ul>
-    </div>
-  );
-}
-
-function recentlyAddedHref(it: AdminRecentlyAddedItem): string {
-  // El endpoint /admin/system/recently-added solo devuelve types
-  // "movie" o "series" (los episodios estan rolled-up a su serie
-  // padre). Routeo simple:
-  if (it.type === "series") return `/series/${it.id}`;
-  return `/movies/${it.id}`;
-}
-
-function prettyType(
-  type: string,
-  t: (k: string, opts?: Record<string, unknown>) => string,
-): string {
-  switch (type) {
-    case "movie":
-      return t("admin.summary.typeMovie", { defaultValue: "Película" });
-    case "series":
-      return t("admin.summary.typeSeries", { defaultValue: "Serie" });
-    case "season":
-      return t("admin.summary.typeSeason", { defaultValue: "Temporada" });
-    case "episode":
-      return t("admin.summary.typeEpisode", { defaultValue: "Episodio" });
-    default:
-      return type;
-  }
-}
 
 // CatalogueBlock — el bloque inferior del dashboard. Reemplaza la
 // prosa plana anterior por:
