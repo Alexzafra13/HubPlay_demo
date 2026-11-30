@@ -362,3 +362,48 @@ describe("ApiClient — normalización de media_streams", () => {
     expect(item.media_streams!.find((s) => s.type === "audio")!.channels).toBe(6);
   });
 });
+
+describe("ApiClient — fallos de la revisión", () => {
+  beforeEach(() => {
+    vi.restoreAllMocks();
+    document.cookie = "hubplay_csrf=tok123";
+  });
+
+  // El reintento tras refrescar el token convertía el FormData a JSON
+  // ("{}") y la subida llegaba vacía.
+  it("reintenta una subida FormData tras 401 con el mismo FormData", async () => {
+    const fetch = vi
+      .fn()
+      .mockResolvedValueOnce({ ok: false, status: 401, json: () => Promise.resolve({}) })
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        json: () => Promise.resolve({ data: { access_token: "a", refresh_token: "r" } }),
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        json: () => Promise.resolve({ data: { avatar_image_url: "/x.png" } }),
+      });
+    vi.stubGlobal("fetch", fetch);
+    const client = new ApiClient("http://test/api/v1");
+
+    await client.uploadMyAvatar(new File(["x"], "a.png"));
+
+    expect(fetch.mock.calls[2][1].body).toBeInstanceOf(FormData);
+  });
+
+  // Sin cabecera CSRF el servidor rechaza con 403 cualquier POST con
+  // sesión, y la ruta ignoraba la base del cliente.
+  it("migrateDatabase manda CSRF y usa la base del cliente", async () => {
+    const fetch = vi.fn().mockResolvedValue({ ok: true, status: 200 });
+    vi.stubGlobal("fetch", fetch);
+    const client = new ApiClient("http://test/api/v1");
+
+    await client.migrateDatabase({} as never);
+
+    const [url, init] = fetch.mock.calls[0];
+    expect(url).toBe("http://test/api/v1/admin/system/db/migrate");
+    expect(init.headers["X-CSRF-Token"]).toBe("tok123");
+  });
+});

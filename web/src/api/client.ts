@@ -290,7 +290,7 @@ export class ApiClient {
               method,
               headers,
               credentials: "include",
-              body: body !== undefined ? JSON.stringify(body) : undefined,
+              body: serializedBody,
               keepalive,
             },
             REQUEST_TIMEOUT_MS,
@@ -2451,10 +2451,13 @@ export class ApiClient {
     // Use the underlying fetch so we get the raw stream; the
     // request<T> helper auto-parses JSON which would buffer the
     // entire response.
-    const res = await fetch("/api/v1/admin/system/db/migrate", {
+    const headers: Record<string, string> = { "Content-Type": "application/json" };
+    const csrf = getCookie("hubplay_csrf");
+    if (csrf) headers["X-CSRF-Token"] = csrf;
+    const res = await fetch(`${this.baseUrl}/admin/system/db/migrate`, {
       method: "POST",
       credentials: "include",
-      headers: { "Content-Type": "application/json" },
+      headers,
       body: JSON.stringify(req),
     });
     if (!res.ok) {
