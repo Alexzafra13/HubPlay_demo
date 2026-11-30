@@ -37,7 +37,7 @@ arreglado está en los commits).
 | 1 | `auth`, `user`, middleware HTTP | ✅ 6 fallos (sesiones al cambiar clave, `sid` en el token, usuarios borrados/degradados, enumeración en login, emparejado TV, lockout) |
 | 2 | `stream`, `probe`, handlers de streaming | ✅ pausa larga rompía la reproducción, bucle de reinicios con HW lento, salto lejano sin espera fija, duración N/A, pista de subtítulos inválida |
 | 3 | `library`, `scanner`, `provider`, `imaging` | ✅ carpeta desmontada vaciaba la biblioteca, watcher muerto, escaneos perdidos, API key en logs, imágenes truncadas/HTML. Sin leer a fondo: detector de intros e `imagerefresh.go` |
-| 4 | `iptv` | ✅ DNS rebinding y DNS por segmento en el proxy, passthrough colgado, credenciales Xtream en logs. Sin leer a fondo: `transmux.go` |
+| 4 | `iptv` | ✅ DNS rebinding y DNS por segmento en el proxy, passthrough colgado, credenciales Xtream en logs. Leído en la fase 2 |
 | 5 | `federation` | ✅ 429 a mitad de película, pausa larga, invitación de un solo uso que emparejaba a varios |
 | 6 | `torrentstream`, `upload` | ⏳ siguiente |
 | 7 | `db`, `config`, `cmd/hubplay` | ⏳ |
@@ -48,7 +48,7 @@ Al revisar un bloque, recortar su doc de `docs/reference/` si lo tiene.
 **Fase 2 — claridad (pedida por el usuario; sin cambiar comportamiento,
 cada paso con los tests en verde).** Ficheros más grandes (2026-11-30):
 
-- Go: `iptv/transmux.go` 1250, `handlers/auth/auth.go` 1086,
+- Go: `handlers/auth/auth.go` 1086,
   `db/channel_repository.go` 999, `db/user_repository.go` 981,
   `iptv/proxy.go` 968, `db/item_repository.go` 930,
   `handlers/federation/federation_admin.go` 915, `handlers/me/me_home.go`
@@ -62,7 +62,8 @@ Hecho: `api/client.ts` y `api/types.ts` (4532 → ~2550 líneas, en
 (1810 → 136 + `pages/admin/users/`, ~1250 en total); un solo
 `utils/formatBytes`; `stream/manager.go` (930 + `seek.go`) y
 `handlers/media/stream.go` (en `stream.go`, `stream_segment.go`,
-`stream_subtitles.go`, 1106 → 876).
+`stream_subtitles.go`, 1106 → 876); `iptv/transmux.go` (1250 → 854 en
+`transmux.go`, `transmux_spawn.go`, `transmux_reap.go`).
 
 Candidatos ya vistos: comentario de `DisableWriteDeadline` repetido en
 otros handlers (en media ya es `longResponse`); copia de `waitForFile` en

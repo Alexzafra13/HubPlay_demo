@@ -1109,6 +1109,41 @@ func TestTransmuxManager_RefusesNewReencodeSpawnAtCap(t *testing.T) {
 	}
 }
 
+// Quedarse sin huecos de recodificación no es culpa del canal: antes
+// contaba como fallo (cortacircuitos y "Apagados" del panel) y dejaba el
+// directorio de trabajo creado.
+func TestTransmuxManager_ReencodeCapIsNotAChannelFailure(t *testing.T) {
+	gate := newFakeGate(true)
+	m, _ := newTestManagerWithOpts(t, "ok", 0, TransmuxManagerConfig{
+		MaxReencodeSessions: 1,
+		Gate:                gate,
+	})
+	t.Cleanup(m.Shutdown)
+
+	now := time.Now()
+	m.decodeModeMu.Lock()
+	m.decodeMode["ch-a"] = decodeModeEntry{mode: decodeModeReencode, expiresAt: now.Add(decodeModeFallbackTTL)}
+	m.decodeMode["ch-b"] = decodeModeEntry{mode: decodeModeReencode, expiresAt: now.Add(decodeModeFallbackTTL)}
+	m.decodeModeMu.Unlock()
+
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	if _, err := m.GetOrStart(ctx, "ch-a", "http://upstream/a"); err != nil {
+		t.Fatalf("first reencode spawn: %v", err)
+	}
+	failuresBefore := gate.failures.Load()
+
+	if _, err := m.GetOrStart(ctx, "ch-b", "http://upstream/b"); !errors.Is(err, ErrTooManyReencodeSessions) {
+		t.Fatalf("expected ErrTooManyReencodeSessions, got %v", err)
+	}
+	if got := gate.failures.Load(); got != failuresBefore {
+		t.Errorf("reencode cap counted as channel failure: failures %d -> %d", failuresBefore, got)
+	}
+	if _, err := os.Stat(filepath.Join(m.cfg.CacheDir, "ch-b")); !os.IsNotExist(err) {
+		t.Errorf("work dir left behind for refused channel: %v", err)
+	}
+}
+
 func TestNewTransmuxManager_DefaultsReencodeCap(t *testing.T) {
 	// Bypass newTestManagerWithOpts (which hardcodes MaxSessions=3)
 	// to verify the half-of-MaxSessions defaulting behaviour with a
