@@ -176,11 +176,11 @@ export function EPGSourcesPanel({ libraryId }: { libraryId: string }) {
         </div>
 
         {mode === "catalog" ? (
-          <div className="flex gap-2">
+          <div className="flex min-w-0 flex-col gap-2 sm:flex-row">
             <select
               value={catalogID}
               onChange={(e) => setCatalogID(e.target.value)}
-              className="flex-1 px-3 py-2 text-sm bg-bg-card border border-border rounded"
+              className="min-w-0 flex-1 px-3 py-2 text-sm bg-bg-card border border-border rounded"
               aria-label={t("admin.epg.catalogLabel", {
                 defaultValue: "Catálogo de fuentes EPG",
               })}
@@ -206,13 +206,13 @@ export function EPGSourcesPanel({ libraryId }: { libraryId: string }) {
             </Button>
           </div>
         ) : (
-          <div className="flex gap-2">
+          <div className="flex min-w-0 flex-col gap-2 sm:flex-row">
             <input
               type="url"
               value={customURL}
               onChange={(e) => setCustomURL(e.target.value)}
               placeholder="https://example.com/guide.xml"
-              className="flex-1 px-3 py-2 text-sm bg-bg-card border border-border rounded"
+              className="min-w-0 flex-1 px-3 py-2 text-sm bg-bg-card border border-border rounded"
               aria-label={t("admin.epg.customURLLabel", {
                 defaultValue: "URL XMLTV personalizada",
               })}

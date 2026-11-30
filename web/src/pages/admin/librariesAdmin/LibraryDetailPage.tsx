@@ -19,11 +19,19 @@
 // non-livetv id we show a minimal info view instead of a 404, so
 // a deep link from notes / bookmarks doesn't dead-end.
 
+import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useNavigate, useParams } from "react-router";
-import { useLibrary } from "@/api/hooks";
-import { Spinner, EmptyState, Button, Badge } from "@/components/common";
+import { ChevronLeft, RefreshCw, CalendarClock } from "lucide-react";
+import {
+  useLibrary,
+  useLibraryEPGSources,
+  useRefreshEPG,
+  useRefreshM3U,
+} from "@/api/hooks";
+import { Spinner, EmptyState, Button } from "@/components/common";
 import { LivetvAdminPanel } from "@/components/admin/LivetvAdminPanel";
+import type { Library } from "@/api/types";
 
 export default function LibraryDetailPage() {
   const { t } = useTranslation();
@@ -58,79 +66,50 @@ export default function LibraryDetailPage() {
   }
 
   const isLivetv = library.content_type === "livetv";
+  const typeLabel = {
+    movies: t("contentTypes.movies"),
+    shows: t("contentTypes.tvShows"),
+    livetv: t("contentTypes.liveTV"),
+  }[library.content_type as string] ?? library.content_type;
+  const count = library.item_count ?? 0;
 
   return (
-    <div className="flex flex-col gap-6">
-      {/* Page header — back chevron, breadcrumb-style title, meta
-          and primary actions. Same shape as LibraryNewPage so the
-          admin reads as one consistent product. */}
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between sm:gap-4">
-        <div className="flex items-start gap-3 min-w-0 flex-1">
+    <div className="flex min-w-0 flex-col gap-5">
+      {/* Page header: back link, name, plain-language meta and the
+          two everyday actions. Actions go full-width under the title
+          on phones and sit to the right on wider screens. */}
+      <header className="flex min-w-0 flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+        <div className="min-w-0">
           <button
             type="button"
             onClick={back}
-            className="mt-0.5 -ml-1 p-1.5 rounded-[--radius-sm] text-text-muted hover:text-text-primary hover:bg-bg-elevated transition-colors"
-            aria-label="Back"
+            className="-ml-1 inline-flex items-center gap-1 rounded-[--radius-sm] px-1 py-0.5 text-[13px] text-text-muted transition-colors hover:text-text-primary"
           >
-            <svg
-              className="size-4"
-              viewBox="0 0 20 20"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth={1.5}
-            >
-              <path
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                d="M12.5 15l-5-5 5-5"
-              />
-            </svg>
+            <ChevronLeft className="size-4" aria-hidden="true" />
+            {t("admin.libraries.title")}
           </button>
-          <div className="min-w-0 flex-1">
-            <div className="flex items-center gap-2 text-[12px] text-text-muted">
-              <button
-                type="button"
-                onClick={back}
-                className="hover:text-text-secondary transition-colors"
-              >
-                {t("admin.libraries.title")}
-              </button>
-              <span aria-hidden>/</span>
-              <span className="font-medium text-text-secondary truncate">
-                {library.name}
-              </span>
-            </div>
-            <h2 className="mt-1 text-[19px] font-semibold tracking-tight text-text-primary leading-tight truncate">
-              {library.name}
-            </h2>
-            <div className="mt-1 flex flex-wrap items-center gap-2 text-[12px] text-text-muted tabular-nums">
-              <Badge variant="default">{library.content_type}</Badge>
-              {library.item_count != null && (
-                <span>
-                  {t("admin.libraries.itemCount", {
-                    defaultValue: "{{count}} elementos",
-                    count: library.item_count,
-                  })}
-                </span>
-              )}
-              {(library.paths ?? []).length > 0 && (
-                <span className="font-mono text-[11px] truncate">
-                  {(library.paths ?? [])[0]}
-                </span>
-              )}
-            </div>
-          </div>
+          <h2 className="mt-1 truncate text-xl font-semibold tracking-tight text-text-primary sm:text-2xl">
+            {library.name}
+          </h2>
+          <p className="mt-1 text-[13px] text-text-muted tabular-nums">
+            {typeLabel}
+            {" · "}
+            {isLivetv
+              ? t("admin.libraries.channelCount", {
+                  defaultValue: "{{count}} canales",
+                  count,
+                })
+              : t("admin.libraries.itemCountN", {
+                  defaultValue: "{{count}} elementos",
+                  count,
+                })}
+          </p>
         </div>
-      </div>
+        {isLivetv && <LivetvHeaderActions library={library} />}
+      </header>
 
-      {/* Body */}
       {isLivetv ? (
-        <div className="rounded-[--radius-lg] border border-border bg-bg-card p-4 sm:p-5">
-          <LivetvAdminPanel
-            libraryId={library.id}
-            totalChannels={library.item_count ?? 0}
-          />
-        </div>
+        <LivetvAdminPanel libraryId={library.id} totalChannels={count} />
       ) : (
         <EmptyState
           title={t("admin.libraries.detailNotAvailable", {
@@ -146,6 +125,95 @@ export default function LibraryDetailPage() {
             </Button>
           }
         />
+      )}
+    </div>
+  );
+}
+
+/** "Actualizar canales" / "Actualizar guía" with inline feedback. */
+function LivetvHeaderActions({ library }: { library: Library }) {
+  const { t } = useTranslation();
+  const refreshM3U = useRefreshM3U();
+  const refreshEPG = useRefreshEPG();
+  const { data: sources = [] } = useLibraryEPGSources(library.id);
+  const hasGuide = sources.length > 0 || !!library.epg_url;
+  const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null);
+
+  return (
+    <div className="flex flex-col gap-2 sm:items-end">
+      <div className="grid grid-cols-2 gap-2 sm:flex">
+        <Button
+          variant="secondary"
+          size="sm"
+          isLoading={refreshM3U.isPending}
+          onClick={() => {
+            setMessage(null);
+            refreshM3U.mutate(library.id, {
+              onSuccess: (data) =>
+                setMessage({
+                  ok: true,
+                  text: t("admin.libraries.refreshM3USuccess", {
+                    defaultValue: "{{count}} canales importados",
+                    count: data.channels_imported,
+                  }),
+                }),
+              onError: () =>
+                setMessage({
+                  ok: false,
+                  text: t("admin.libraries.refreshM3UFailed", {
+                    defaultValue: "No se pudo refrescar el M3U.",
+                  }),
+                }),
+            });
+          }}
+        >
+          <RefreshCw className="size-3.5" aria-hidden="true" />
+          {t("admin.libraries.refreshM3U", { defaultValue: "Actualizar canales" })}
+        </Button>
+        <Button
+          variant="secondary"
+          size="sm"
+          isLoading={refreshEPG.isPending}
+          disabled={!hasGuide}
+          title={
+            hasGuide
+              ? undefined
+              : t("admin.libraries.noEPGSourceHint", {
+                  defaultValue: "Añade una fuente en la pestaña Guía EPG.",
+                })
+          }
+          onClick={() => {
+            setMessage(null);
+            refreshEPG.mutate(library.id, {
+              onSuccess: (data) =>
+                setMessage({
+                  ok: true,
+                  text: t("admin.libraries.refreshEPGSuccess", {
+                    defaultValue: "{{count}} programas importados",
+                    count: data.programs_imported,
+                  }),
+                }),
+              onError: () =>
+                setMessage({
+                  ok: false,
+                  text: t("admin.libraries.refreshEPGFailed", {
+                    defaultValue: "No se pudo refrescar la guía EPG.",
+                  }),
+                }),
+            });
+          }}
+        >
+          <CalendarClock className="size-3.5" aria-hidden="true" />
+          {t("admin.libraries.refreshGuide", { defaultValue: "Actualizar guía" })}
+        </Button>
+      </div>
+      {message && (
+        <p
+          role="status"
+          className={`text-xs ${message.ok ? "text-success" : "text-error"}`}
+        >
+          {message.text}
+        </p>
       )}
     </div>
   );

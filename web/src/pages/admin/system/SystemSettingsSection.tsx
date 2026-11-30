@@ -222,7 +222,7 @@ function SettingRow({ setting }: SettingRowProps) {
   );
 
   return (
-    <div className="flex h-full flex-col gap-3 rounded-[--radius-lg] bg-bg-card border border-border p-4">
+    <div className="flex h-full min-w-0 flex-col gap-3 rounded-[--radius-lg] bg-bg-card border border-border p-4">
       {/* Label + badge (top row). Hint queda debajo en texto fino
           - mas legible que en columna izquierda al lado del control,
           y deja el card uniforme en altura entre todos los settings

@@ -923,11 +923,11 @@
       "languageFilterEmpty": "Sin selección: se importan todos los idiomas (comportamiento por defecto).",
       "languageFilterHint": "Solo se persisten canales cuyo tvg-language, tvg-country, group-title o nombre coincida.",
       "refreshM3UFailed": "No se pudo refrescar el M3U.",
-      "refreshM3U": "Actualizar canales",
+      "refreshM3U": "Refresh channels",
       "refreshEPGFailed": "No se pudo refrescar la guía EPG.",
       "noEPGURL": "No hay URL EPG configurada en esta biblioteca.",
-      "refreshEPG": "Actualizar EPG",
-      "manage": "Gestionar",
+      "refreshEPG": "Refresh guide",
+      "manage": "Manage",
       "detailNotAvailable": "No hay configuración avanzada para este tipo",
       "detailNotAvailableHint": "Las acciones diarias (escanear, actualizar metadatos / imágenes, editar) están en la lista. Esta vista de detalle existe sobre todo para bibliotecas en directo.",
       "m3uUrl": "URL M3U",
@@ -963,7 +963,11 @@
       "tlsInsecureWarn": "⚠ Las descargas de M3U/EPG aceptarán cualquier certificado, incluso caducados o auto-firmados. Sólo activar para providers de confianza con TLS roto. El proxy de streams mantiene verificación estricta.",
       "tlsInsecureHint": "Activar sólo si el provider tiene el certificado caducado o auto-firmado y aceptas el riesgo MITM.",
       "totalNone": "Sin bibliotecas",
-      "total": "{{count}} bibliotecas"
+      "total": "{{count}} bibliotecas",
+      "channelCount": "{{count}} channels",
+      "itemCountN": "{{count}} items",
+      "refreshGuide": "Refresh guide",
+      "noEPGSourceHint": "Add a source in the EPG guide tab."
     },
     "providers": {
       "title": "Metadata Providers",
@@ -1371,11 +1375,11 @@
     },
     "livetv": {
       "tabs": {
-        "sources": "EPG sources",
-        "schedule": "Schedule",
+        "sources": "EPG guide",
+        "schedule": "Auto refresh",
         "withoutEPG": "No EPG",
-        "unhealthy": "Issues",
-        "channelOrder": "Channel order"
+        "unhealthy": "Failing",
+        "channelOrder": "Channels"
       },
       "channelOrder": {
         "scopeHint": "This is the default order every user inherits. Each user can customize their own view on top, but they CANNOT show channels you hide here.",
@@ -1385,7 +1389,8 @@
         "resetConfirm": "Restore the original M3U order? Your reorderings and hidden channels will be lost.",
         "resetDone": "Order restored to the M3U default.",
         "empty": "No channels yet.",
-        "emptyHint": "Click 'Refresh channels' in the Sources tab to import the M3U."
+        "emptyHint": "Click 'Refresh channels' in the Sources tab to import the M3U.",
+        "iptvOrgTitle": "Channel logos"
       },
       "channelPreset": {
         "title": "Standard order",
@@ -1400,10 +1405,14 @@
       },
       "tabsLabel": "Secciones de la biblioteca livetv",
       "stats": {
-        "channels": "canales",
+        "channels": "channels",
         "epg": "EPG",
-        "unhealthy": "con problemas",
-        "withoutEPG": "sin guía"
+        "unhealthy": "failing",
+        "withoutEPG": "no guide",
+        "channelsTitle": "Channels",
+        "epgTitle": "With guide",
+        "withoutEPGTitle": "No guide",
+        "unhealthyTitle": "Failing"
       },
       "health": {
         "pending": "Pendiente de importar",

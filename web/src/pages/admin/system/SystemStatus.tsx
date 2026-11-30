@@ -547,7 +547,7 @@ function HostChartsRow({ history }: { history: MetricsSample[] }) {
     value: h.ramPercent,
   }));
   return (
-    <div className="grid gap-3 lg:grid-cols-2">
+    <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
       <ChartCard
         icon={Cpu}
         title={t("admin.systemCharts.cpuTitle", {
@@ -709,7 +709,7 @@ function ActivityRow() {
   const topItems = top.data?.items ?? [];
 
   return (
-    <div className="grid gap-3 lg:grid-cols-[3fr_2fr]">
+    <div className="grid grid-cols-1 gap-3 lg:grid-cols-[3fr_2fr]">
       <ChartCard
         icon={Activity}
         title={t("admin.systemActivity.title", {
@@ -815,7 +815,7 @@ function InfraRow({ stats }: { stats: SystemStats }) {
   const total = imageBytes + transcodeBytes + dbBytes;
   const denom = Math.max(imageBytes, transcodeBytes, dbBytes, 1);
   return (
-    <div className="grid gap-3 lg:grid-cols-3">
+    <div className="grid grid-cols-1 gap-3 lg:grid-cols-3">
       <InfraCard
         icon={HardDrive}
         title={t("admin.system.sectionStorage", {
@@ -945,7 +945,7 @@ function InfraCard({
   children: React.ReactNode;
 }) {
   return (
-    <div className="flex h-full flex-col gap-3 rounded-[--radius-lg] border border-border bg-bg-card p-4">
+    <div className="flex h-full min-w-0 flex-col gap-3 rounded-[--radius-lg] border border-border bg-bg-card p-4">
       <header className="flex items-baseline justify-between gap-3">
         <div className="flex items-center gap-2 text-text-muted">
           <Icon className="size-3.5" />
@@ -1054,7 +1054,7 @@ function RuntimeRow({
             "Internals del runtime de Go. Diferente de la RAM total del host de arriba.",
         })}
       />
-      <div className="grid gap-3 sm:grid-cols-3">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
         <KpiTile
           label={t("admin.systemRuntime.memAlloc", {
             defaultValue: "Heap usado",

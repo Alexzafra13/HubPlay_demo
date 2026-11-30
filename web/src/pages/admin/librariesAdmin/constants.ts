@@ -115,6 +115,9 @@ export const IPTV_ORG_PATH_BY_KIND: Record<LiveKind, string> = {
 // livetv (palette pulled from globals.css). Tailwind classes baked in
 // because Tailwind v4's JIT can't see colour tokens that come from
 // string concat at runtime.
+// Section headers are neutral on purpose: a red "TV EN VIVO" or an
+// orange "PELÍCULAS" bar read as error/warning states. The type colour
+// survives only in the small dot.
 export const LIBRARY_SECTIONS: {
   type: ContentType;
   labelKey: string;
@@ -125,23 +128,23 @@ export const LIBRARY_SECTIONS: {
   {
     type: "movies",
     labelKey: "contentTypes.movies",
-    headerClass: "bg-warning/5 border-warning/30 hover:bg-warning/10",
+    headerClass: "bg-bg-card border-border hover:bg-bg-elevated",
     dotClass: "bg-warning",
-    textClass: "text-warning",
+    textClass: "text-text-secondary",
   },
   {
     type: "shows",
     labelKey: "contentTypes.tvShows",
-    headerClass: "bg-accent-light/5 border-accent-light/30 hover:bg-accent-light/10",
+    headerClass: "bg-bg-card border-border hover:bg-bg-elevated",
     dotClass: "bg-accent-light",
-    textClass: "text-accent-light",
+    textClass: "text-text-secondary",
   },
   {
     type: "livetv",
     labelKey: "contentTypes.liveTV",
-    headerClass: "bg-live/5 border-live/30 hover:bg-live/10",
+    headerClass: "bg-bg-card border-border hover:bg-bg-elevated",
     dotClass: "bg-live",
-    textClass: "text-live",
+    textClass: "text-text-secondary",
   },
 ];
 

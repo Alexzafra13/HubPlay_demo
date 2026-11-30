@@ -43,6 +43,11 @@ vi.mock("./UnhealthyChannelsPanel", () => ({
     <div data-testid="sub-unhealthy">UNHEALTHY</div>
   ),
 }));
+vi.mock("./AdminChannelOrderPanel", () => ({
+  AdminChannelOrderPanel: () => (
+    <div data-testid="sub-channel-order">CHANNEL-ORDER</div>
+  ),
+}));
 vi.mock("./ChannelsWithoutEPGPanel", () => ({
   ChannelsWithoutEPGPanel: () => (
     <div data-testid="sub-without-epg">WITHOUT-EPG</div>
@@ -82,6 +87,26 @@ describe("LivetvAdminPanel routing", () => {
     await screen.findByTestId("sub-sources");
     expect(screen.queryByTestId("sub-schedule")).not.toBeInTheDocument();
     expect(screen.queryByTestId("sub-unhealthy")).not.toBeInTheDocument();
+  });
+
+  it("opens the channels tab once an EPG source is configured", async () => {
+    apiMock.listEPGSources.mockResolvedValue([
+      {
+        id: "src-1",
+        library_id: "lib-1",
+        catalog_id: "",
+        url: "https://x/guide.xml",
+        priority: 0,
+        last_status: "ok",
+        last_error: "",
+        last_program_count: 10,
+        last_channel_count: 5,
+      },
+    ]);
+    render(wrap(<LivetvAdminPanel libraryId="lib-1" totalChannels={100} />));
+
+    await screen.findByTestId("sub-channel-order");
+    expect(screen.queryByTestId("sub-sources")).not.toBeInTheDocument();
   });
 
   it("hides the unhealthy tab when unhealthy_count is zero", async () => {

@@ -68,10 +68,11 @@ export function LivetvAdminPanel({
   // themselves — only when their tab mounts — so this component
   // never carries hundreds of KB of channel rows it doesn't render.
   const [tabOverride, setTabOverride] = useState<TabKey | null>(null);
-  // Always land on "sources" — the operator opens the panel mainly to
-  // wire EPGs and inspect the M3U, not to firefight unhealthy channels
-  // (those have their own coloured "Atención" banner above the tabs).
-  const defaultTab: TabKey = "sources";
+  // Landing tab: with no EPG source yet, setting one up is the first
+  // job, so open "Guía EPG". Once the guide is wired the day-to-day
+  // work is curating channels, so open "Canales". Problems have their
+  // own coloured status banner above the tabs.
+  const defaultTab: TabKey = sources.length === 0 ? "sources" : "channel-order";
   const tab = tabOverride ?? defaultTab;
 
   // Real-time push: when the backend's prober/proxy/playback-failure
@@ -126,30 +127,18 @@ export function LivetvAdminPanel({
   const matched = Math.max(0, totalChannels - withoutEPGCount);
 
   return (
-    <div className="border border-border rounded-lg bg-bg-elevated/40">
-      <header className="flex items-start gap-3 p-4 border-b border-border">
-        <StatusDot status={health.status} />
-        <div className="flex-1 min-w-0 space-y-2">
-          <div className="flex items-baseline gap-2 flex-wrap">
-            <span className="text-sm font-semibold text-text-primary">
-              {health.label}
-            </span>
-            {health.detail ? (
-              <span className="text-xs text-text-secondary">
-                {health.detail}
-              </span>
-            ) : null}
-          </div>
-          <StatsStrip
-            total={totalChannels}
-            matched={matched}
-            coveragePct={epgCoveragePct}
-            unhealthy={unhealthyCount}
-            withoutEPG={withoutEPGCount}
-          />
-        </div>
-      </header>
+    <div className="flex flex-col gap-4">
+      <StatusBanner health={health} />
 
+      <StatsGrid
+        total={totalChannels}
+        matched={matched}
+        coveragePct={epgCoveragePct}
+        unhealthy={unhealthyCount}
+        withoutEPG={withoutEPGCount}
+      />
+
+      <div className="min-w-0 rounded-[--radius-lg] border border-border bg-bg-card">
       <TabBar
         libraryId={libraryId}
         active={tab}
@@ -172,7 +161,7 @@ export function LivetvAdminPanel({
         id={`livetv-panel-${libraryId}-${tab}`}
         role="tabpanel"
         aria-labelledby={`livetv-tab-${libraryId}-${tab}`}
-        className="p-4"
+        className="min-w-0 p-3 sm:p-5"
       >
         {tab === "sources" ? (
           <EPGSourcesPanel libraryId={libraryId} />
@@ -189,6 +178,7 @@ export function LivetvAdminPanel({
         {tab === "channel-order" ? (
           <AdminChannelOrderPanel libraryId={libraryId} />
         ) : null}
+      </div>
       </div>
     </div>
   );
@@ -234,6 +224,9 @@ function TabBar({
   const { t } = useTranslation();
   const tabsRef = useRef<Array<HTMLButtonElement | null>>([]);
 
+  // Order = how often the admin needs each surface. "Actualizaciones"
+  // (was "Programación") is the automatic refresh schedule — the old
+  // name read as TV programming, which is what the EPG tab is about.
   const tabs: Array<{
     key: TabKey;
     label: string;
@@ -242,18 +235,18 @@ function TabBar({
     show: boolean;
   }> = [
     {
-      key: "sources",
-      label: t("admin.livetv.tabs.sources", { defaultValue: "Fuentes EPG" }),
-      count: sourcesCount,
-      tone: sourcesHaveErrors ? "warning" : "default",
+      key: "channel-order",
+      label: t("admin.livetv.tabs.channelOrder", { defaultValue: "Canales" }),
+      count: 0,
+      tone: "default",
       show: true,
     },
     {
-      key: "schedule",
-      label: t("admin.livetv.tabs.schedule", { defaultValue: "Programación" }),
-      count: scheduleEnabledCount,
-      tone: scheduleHasErrors ? "warning" : "default",
-      show: showSchedule,
+      key: "sources",
+      label: t("admin.livetv.tabs.sources", { defaultValue: "Guía EPG" }),
+      count: sourcesCount,
+      tone: sourcesHaveErrors ? "warning" : "default",
+      show: true,
     },
     {
       key: "without-epg",
@@ -264,23 +257,17 @@ function TabBar({
     },
     {
       key: "unhealthy",
-      label: t("admin.livetv.tabs.unhealthy", { defaultValue: "Con problemas" }),
+      label: t("admin.livetv.tabs.unhealthy", { defaultValue: "Con fallos" }),
       count: unhealthyCount,
       tone: "warning",
       show: unhealthyCount > 0,
     },
     {
-      key: "channel-order",
-      // Show on every livetv library — once the M3U has imported and
-      // the admin wants to curate the order, this tab is always the
-      // right surface. Count omitted (would imply a small set of
-      // touched rows; not useful here).
-      label: t("admin.livetv.tabs.channelOrder", {
-        defaultValue: "Orden de canales",
-      }),
-      count: 0,
-      tone: "default",
-      show: true,
+      key: "schedule",
+      label: t("admin.livetv.tabs.schedule", { defaultValue: "Actualizaciones" }),
+      count: scheduleEnabledCount,
+      tone: scheduleHasErrors ? "warning" : "default",
+      show: showSchedule,
     },
   ];
   const visible = tabs.filter((tb) => tb.show);
@@ -299,7 +286,7 @@ function TabBar({
 
   return (
     <div
-      className="flex gap-1 px-3 pt-2 border-b border-border"
+      className="flex gap-1 overflow-x-auto border-b border-border px-2 [scrollbar-width:none] sm:px-3 [&::-webkit-scrollbar]:hidden"
       role="tablist"
       aria-label={t("admin.livetv.tabsLabel", {
         defaultValue: "Secciones de la biblioteca livetv",
@@ -308,8 +295,8 @@ function TabBar({
       {visible.map((tb, i) => {
         const isActive = tb.key === active;
         const baseStyle = isActive
-          ? "bg-bg-card text-text-primary border-b-2 border-accent -mb-px"
-          : "text-text-secondary hover:text-text-primary hover:bg-bg-card/60";
+          ? "border-accent text-text-primary"
+          : "border-transparent text-text-muted hover:text-text-primary";
         return (
           <button
             key={tb.key}
@@ -324,7 +311,7 @@ function TabBar({
             tabIndex={isActive ? 0 : -1}
             onClick={() => onSelect(tb.key)}
             onKeyDown={(e) => handleKeyDown(e, i)}
-            className={`px-3 py-2 text-sm rounded-t transition-colors ${baseStyle}`}
+            className={`-mb-px inline-flex shrink-0 items-center whitespace-nowrap border-b-2 px-3 py-3 text-sm font-medium transition-colors ${baseStyle}`}
           >
             <span>{tb.label}</span>
             {tb.count > 0 ? (
@@ -355,13 +342,37 @@ function StatusDot({ status }: { status: HealthStatus }) {
 
   return (
     <span
-      className={`mt-1 flex size-2.5 shrink-0 rounded-full ring-4 ${config.color} ${config.ring}`}
+      className={`mt-1.5 flex size-2.5 shrink-0 rounded-full ring-4 ${config.color} ${config.ring}`}
       aria-hidden="true"
     />
   );
 }
 
-function StatsStrip({
+/** One-line verdict on the library, tinted by severity. */
+function StatusBanner({ health }: { health: HealthReport }) {
+  const tone = {
+    ok: "border-success/25 bg-success/5",
+    warning: "border-warning/30 bg-warning/5",
+    critical: "border-error/30 bg-error/5",
+    pending: "border-border bg-bg-card",
+  }[health.status];
+  return (
+    <div
+      role="status"
+      className={`flex items-start gap-3 rounded-[--radius-lg] border px-4 py-3 ${tone}`}
+    >
+      <StatusDot status={health.status} />
+      <div className="min-w-0">
+        <p className="text-sm font-semibold text-text-primary">{health.label}</p>
+        {health.detail ? (
+          <p className="mt-0.5 text-xs text-text-secondary">{health.detail}</p>
+        ) : null}
+      </div>
+    </div>
+  );
+}
+
+function StatsGrid({
   total,
   matched,
   coveragePct,
@@ -376,61 +387,70 @@ function StatsStrip({
 }) {
   const { t } = useTranslation();
   return (
-    <div className="flex items-center gap-3 flex-wrap text-xs text-text-secondary">
-      <span className="tabular-nums">
-        <span className="font-medium text-text-primary">{total}</span>{" "}
-        {t("admin.livetv.stats.channels", { defaultValue: "canales" })}
-      </span>
-      {total > 0 ? (
-        <>
-          <Separator />
-          <span className="flex items-center gap-2 tabular-nums">
-            <span>
-              {t("admin.livetv.stats.epg", { defaultValue: "EPG" })}{" "}
-              <span className="font-medium text-text-primary">{matched}</span>
-              <span className="text-text-muted"> ({coveragePct}%)</span>
-            </span>
-            <span
-              className="relative block h-1.5 w-20 rounded-full bg-border overflow-hidden"
-              aria-hidden="true"
-            >
-              <span
-                className="absolute inset-y-0 left-0 rounded-full bg-accent"
-                style={{ width: `${coveragePct}%` }}
-              />
-            </span>
-          </span>
-        </>
-      ) : null}
-      {unhealthy > 0 ? (
-        <>
-          <Separator />
-          <span className="tabular-nums text-warning">
-            <span className="font-medium">{unhealthy}</span>{" "}
-            {t("admin.livetv.stats.unhealthy", {
-              defaultValue: "con problemas",
-            })}
-          </span>
-        </>
-      ) : null}
-      {withoutEPG > 0 ? (
-        <>
-          <Separator />
-          <span className="tabular-nums">
-            <span className="font-medium text-text-primary">{withoutEPG}</span>{" "}
-            {t("admin.livetv.stats.withoutEPG", { defaultValue: "sin guía" })}
-          </span>
-        </>
-      ) : null}
-    </div>
+    <dl className="grid grid-cols-2 gap-2 sm:grid-cols-4 sm:gap-3">
+      <StatTile
+        label={t("admin.livetv.stats.channelsTitle", { defaultValue: "Canales" })}
+        value={total}
+      />
+      <StatTile
+        label={t("admin.livetv.stats.epgTitle", { defaultValue: "Con guía" })}
+        value={matched}
+        suffix={total > 0 ? `(${coveragePct}%)` : undefined}
+        bar={total > 0 ? coveragePct : undefined}
+      />
+      <StatTile
+        label={t("admin.livetv.stats.withoutEPGTitle", { defaultValue: "Sin guía" })}
+        value={withoutEPG}
+        muted={withoutEPG === 0}
+      />
+      <StatTile
+        label={t("admin.livetv.stats.unhealthyTitle", { defaultValue: "Con fallos" })}
+        value={unhealthy}
+        tone={unhealthy > 0 ? "warning" : undefined}
+        muted={unhealthy === 0}
+      />
+    </dl>
   );
 }
 
-function Separator() {
+function StatTile({
+  label,
+  value,
+  suffix,
+  bar,
+  tone,
+  muted,
+}: {
+  label: string;
+  value: number;
+  suffix?: string;
+  bar?: number;
+  tone?: "warning";
+  muted?: boolean;
+}) {
+  const valueColor =
+    tone === "warning" ? "text-warning" : muted ? "text-text-muted" : "text-text-primary";
   return (
-    <span className="text-text-muted" aria-hidden="true">
-      ·
-    </span>
+    <div className="min-w-0 rounded-[--radius-md] border border-border bg-bg-card px-3 py-2.5">
+      <dt className="truncate text-[11px] font-medium uppercase tracking-wide text-text-muted">
+        {label}
+      </dt>
+      <dd className="mt-1 flex items-baseline gap-1.5 tabular-nums">
+        <span className={`text-xl font-semibold ${valueColor}`}>{value}</span>
+        {suffix ? <span className="text-xs text-text-muted">{suffix}</span> : null}
+      </dd>
+      {bar !== undefined ? (
+        <span
+          className="mt-2 block h-1 w-full overflow-hidden rounded-full bg-border"
+          aria-hidden="true"
+        >
+          <span
+            className="block h-full rounded-full bg-accent"
+            style={{ width: `${bar}%` }}
+          />
+        </span>
+      ) : null}
+    </div>
   );
 }
 

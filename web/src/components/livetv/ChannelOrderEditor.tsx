@@ -322,7 +322,7 @@ export function ChannelOrderEditor({
           className="size-3.5 cursor-pointer"
         />
         <span className="w-4" aria-hidden="true" />
-        <span className="w-12 text-right">#</span>
+        <span className="w-8 text-right sm:w-12">#</span>
         <span className="flex-1">
           {t("livetv.customize.colChannel", { defaultValue: "Canal" })}
         </span>
@@ -459,7 +459,7 @@ function SortableRow({
       ref={setNodeRef}
       style={style}
       className={[
-        "flex items-center gap-2 px-3 py-2 text-sm transition-colors",
+        "flex items-center gap-1.5 px-2 py-2 text-sm transition-colors sm:gap-2 sm:px-3",
         channel.hidden ? "opacity-50" : "",
         isDragging ? "z-10 bg-bg-elevated shadow-lg" : "",
         selected ? "bg-accent/5" : "",
@@ -518,7 +518,7 @@ function SortableRow({
           aria-label={t("livetv.customize.jumpTo", {
             defaultValue: "Mover a posición",
           })}
-          className="w-12 rounded border border-accent bg-bg px-1 py-0.5 text-right font-mono text-xs text-text focus:outline-none"
+          className="w-10 rounded border border-accent bg-bg px-1 py-0.5 text-right font-mono text-xs text-text focus:outline-none sm:w-12"
         />
       ) : (
         <button
@@ -529,7 +529,7 @@ function SortableRow({
             name: channel.name,
             pos: realIndex + 1,
           })}
-          className="w-12 rounded px-1 py-0.5 text-right font-mono text-xs text-text-muted hover:bg-bg-elevated hover:text-text"
+          className="w-8 shrink-0 rounded px-1 py-0.5 text-right font-mono text-xs text-text-muted hover:bg-bg-elevated hover:text-text sm:w-12"
         >
           {realIndex + 1}
         </button>
@@ -554,7 +554,7 @@ function SortableRow({
         )}
       </div>
 
-      <div className="flex items-center gap-0.5">
+      <div className="flex shrink-0 items-center gap-0.5">
         <button
           type="button"
           onClick={onMoveToTop}
@@ -562,7 +562,7 @@ function SortableRow({
           aria-label={t("livetv.customize.moveToTop", {
             defaultValue: "Mover al principio",
           })}
-          className="rounded p-1.5 text-text-muted hover:bg-bg-elevated disabled:opacity-30"
+          className="hidden rounded p-1.5 text-text-muted hover:bg-bg-elevated disabled:opacity-30 sm:inline-flex"
         >
           <ArrowUpToLine className="size-4" />
         </button>
@@ -573,7 +573,7 @@ function SortableRow({
           aria-label={t("livetv.customize.moveToBottom", {
             defaultValue: "Mover al final",
           })}
-          className="rounded p-1.5 text-text-muted hover:bg-bg-elevated disabled:opacity-30"
+          className="hidden rounded p-1.5 text-text-muted hover:bg-bg-elevated disabled:opacity-30 sm:inline-flex"
         >
           <ArrowDownToLine className="size-4" />
         </button>
@@ -620,7 +620,7 @@ function ChannelRowLogo({
   };
   const inner = (
     <span
-      className="flex size-9 shrink-0 items-center justify-center overflow-hidden rounded-full text-[11px] font-semibold"
+      className="flex size-8 shrink-0 items-center justify-center overflow-hidden rounded-full text-[11px] font-semibold sm:size-9"
       style={fallbackStyle}
       aria-hidden={onEdit ? "true" : undefined}
     >

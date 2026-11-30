@@ -111,6 +111,14 @@ export function LibraryCard({
             // here; showing them would just yield dead buttons, so
             // we route to the IPTV-specific actions instead.
             <>
+              {/* Primary entry point: channels, EPG, order and health
+                  all live on the library's own page. */}
+              <Button
+                size="sm"
+                onClick={() => navigate(`/admin/libraries/${lib.id}`)}
+              >
+                {t("admin.libraries.manage", { defaultValue: "Gestionar" })}
+              </Button>
               <Button
                 variant="secondary"
                 size="sm"
@@ -144,7 +152,6 @@ export function LibraryCard({
                 variant="secondary"
                 size="sm"
                 isLoading={refreshEPG.isPending && refreshEPG.variables === lib.id}
-                disabled={!lib.epg_url}
                 onClick={() =>
                   refreshEPG.mutate(lib.id, {
                     onSuccess: (data) =>
@@ -166,21 +173,9 @@ export function LibraryCard({
                       }),
                   })
                 }
-                title={
-                  lib.epg_url ||
-                  t("admin.libraries.noEPGURL", {
-                    defaultValue: "No hay URL EPG configurada en esta biblioteca.",
-                  })
-                }
+                title={lib.epg_url || undefined}
               >
                 {t("admin.libraries.refreshEPG", { defaultValue: "Actualizar EPG" })}
-              </Button>
-              <Button
-                variant="ghost"
-                size="sm"
-                onClick={() => navigate(`/admin/libraries/${lib.id}`)}
-              >
-                {t("admin.libraries.manage", { defaultValue: "Gestionar" })}
               </Button>
             </>
           ) : (

@@ -42,7 +42,7 @@ export function ChartCard({
   height = 200,
 }: ChartCardProps) {
   return (
-    <div className="flex h-full flex-col gap-3 rounded-[--radius-lg] border border-border bg-bg-card p-4">
+    <div className="flex h-full min-w-0 flex-col gap-3 rounded-[--radius-lg] border border-border bg-bg-card p-4">
       <header className="flex items-start justify-between gap-3">
         <div className="flex items-start gap-2 min-w-0">
           {Icon && (

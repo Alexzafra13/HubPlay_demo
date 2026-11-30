@@ -96,54 +96,52 @@ export function ChannelPresetBar({ libraryId, onApplied }: Props) {
   if (presetsQ.isLoading || presets.length === 0) return null;
 
   return (
-    <>
-      <div className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-[--radius-md] border border-border bg-bg-card px-3 py-2">
-        <div className="min-w-0 flex-1 text-xs text-text-muted">
-          <strong className="text-text">
-            {t("admin.livetv.channelPreset.title", { defaultValue: "Orden estándar" })}
-          </strong>{" "}
-          ·{" "}
+    <section className="flex min-w-0 flex-col gap-3 rounded-[--radius-md] border border-border bg-bg-elevated/40 p-3">
+      <div className="min-w-0">
+        <h3 className="text-sm font-semibold text-text-primary">
+          {t("admin.livetv.channelPreset.title", { defaultValue: "Orden estándar" })}
+        </h3>
+        <p className="mt-0.5 text-xs text-text-muted">
           {t("admin.livetv.channelPreset.hint", {
             defaultValue:
               "Numera los canales como en la tele de tu país (La 1 en el 1, La 2 en el 2…). El resto va detrás y luego puedes retocarlo.",
           })}
-        </div>
-        <div className="flex items-center gap-2">
-          <select
-            aria-label={t("admin.livetv.channelPreset.select", {
-              defaultValue: "País del orden estándar",
-            })}
-            className="rounded-md border border-border bg-bg-elevated px-2 py-1.5 text-sm"
-            value={code}
-            onChange={(e) => setSelected(e.target.value)}
-          >
-            {presets.map((p) => (
-              <option key={p.code} value={p.code}>
-                {p.name} · {p.matched.length}/{p.slots}
-              </option>
-            ))}
-          </select>
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={handleApply}
-            disabled={apply.isPending || !code}
-          >
-            {apply.isPending ? <Spinner size="sm" /> : <ListOrdered className="size-3.5" />}
-            {t("admin.livetv.channelPreset.apply", { defaultValue: "Aplicar" })}
-          </Button>
-        </div>
+        </p>
+      </div>
+      <div className="mt-auto flex min-w-0 flex-col gap-2 sm:flex-row sm:items-center">
+        <select
+          aria-label={t("admin.livetv.channelPreset.select", {
+            defaultValue: "País del orden estándar",
+          })}
+          className="min-w-0 flex-1 rounded-md border border-border bg-bg-card px-2 py-1.5 text-sm"
+          value={code}
+          onChange={(e) => setSelected(e.target.value)}
+        >
+          {presets.map((p) => (
+            <option key={p.code} value={p.code}>
+              {p.name} · {p.matched.length}/{p.slots}
+            </option>
+          ))}
+        </select>
+        <Button
+          variant="secondary"
+          size="sm"
+          onClick={handleApply}
+          disabled={apply.isPending || !code}
+          className="shrink-0"
+        >
+          {apply.isPending ? <Spinner size="sm" /> : <ListOrdered className="size-3.5" />}
+          {t("admin.livetv.channelPreset.apply", { defaultValue: "Aplicar" })}
+        </Button>
       </div>
       {message && (
-        <div
+        <p
           role="status"
-          className={`mb-3 rounded-[--radius-sm] px-3 py-2 text-sm ${
-            message.ok ? "bg-success/10 text-success" : "bg-warning/10 text-warning"
-          }`}
+          className={`text-xs ${message.ok ? "text-success" : "text-warning"}`}
         >
           {message.text}
-        </div>
+        </p>
       )}
-    </>
+    </section>
   );
 }

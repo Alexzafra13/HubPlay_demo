@@ -238,40 +238,48 @@ export function AdminChannelOrderPanel({ libraryId }: Props) {
 
   return (
     <>
-      <div className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-[--radius-md] border border-accent/20 bg-accent/5 px-3 py-2">
-        <div className="text-xs text-text-muted">
-          <strong className="text-text">iptv-org</strong> ·{" "}
-          {t("admin.livetv.channelOrder.iptvOrgHint", {
-            defaultValue:
-              "Busca logos en la base pública de iptv-org para los canales que no tengan tvg-logo en el M3U.",
-          })}
-        </div>
-        <Button
-          variant="ghost"
-          size="sm"
-          onClick={handleIPTVOrgRefresh}
-          disabled={refreshLogos.isPending}
-        >
-          {refreshLogos.isPending ? (
-            <Spinner size="sm" />
-          ) : (
-            <Sparkles className="size-3.5" />
-          )}
-          {t("admin.livetv.channelOrder.iptvOrgButton", {
-            defaultValue: "Buscar logos en iptv-org",
-          })}
-        </Button>
-      </div>
-      {iptvOrgMessage && (
-        <div
-          role="status"
-          className="mb-3 rounded-[--radius-sm] bg-success/10 px-3 py-2 text-sm text-success"
-        >
-          {iptvOrgMessage}
-        </div>
-      )}
+      {/* Herramientas: acciones de un clic que reescriben logos u orden
+          de toda la lista. Lado a lado en escritorio, apiladas en móvil. */}
+      <div className="mb-4 grid min-w-0 gap-3 lg:grid-cols-2">
+        <ChannelPresetBar libraryId={libraryId} onApplied={handlePresetApplied} />
 
-      <ChannelPresetBar libraryId={libraryId} onApplied={handlePresetApplied} />
+        <section className="flex min-w-0 flex-col gap-3 rounded-[--radius-md] border border-border bg-bg-elevated/40 p-3">
+          <div className="min-w-0">
+            <h3 className="text-sm font-semibold text-text-primary">
+              {t("admin.livetv.channelOrder.iptvOrgTitle", {
+                defaultValue: "Logos de canales",
+              })}
+            </h3>
+            <p className="mt-0.5 text-xs text-text-muted">
+              {t("admin.livetv.channelOrder.iptvOrgHint", {
+                defaultValue:
+                  "Busca logos en la base pública de iptv-org para los canales que no tengan tvg-logo en el M3U.",
+              })}
+            </p>
+          </div>
+          <Button
+            variant="secondary"
+            size="sm"
+            className="mt-auto self-start"
+            onClick={handleIPTVOrgRefresh}
+            disabled={refreshLogos.isPending}
+          >
+            {refreshLogos.isPending ? (
+              <Spinner size="sm" />
+            ) : (
+              <Sparkles className="size-3.5" />
+            )}
+            {t("admin.livetv.channelOrder.iptvOrgButton", {
+              defaultValue: "Buscar logos en iptv-org",
+            })}
+          </Button>
+          {iptvOrgMessage && (
+            <p role="status" className="text-xs text-success">
+              {iptvOrgMessage}
+            </p>
+          )}
+        </section>
+      </div>
 
       <ChannelOrderEditor
         draft={draft}

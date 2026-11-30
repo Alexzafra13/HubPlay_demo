@@ -135,8 +135,14 @@ func (h *iptvAdminOrderHandler) ListLibraryChannelsAdmin(w http.ResponseWriter, 
 			"group_name": dto.GroupName,
 			"category":   dto.Category,
 			"logo_url":   dto.LogoURL,
-			"is_active":  dto.IsActive,
-			"hidden":     hidden[ch.ID],
+			// Same deterministic placeholder the user-facing list
+			// sends; without it the curation panel showed "?" for
+			// every channel whose logo URL fails to load.
+			"logo_initials": dto.LogoInitials,
+			"logo_bg":       dto.LogoBg,
+			"logo_fg":       dto.LogoFg,
+			"is_active":     dto.IsActive,
+			"hidden":        hidden[ch.ID],
 		}
 		result = append(result, out)
 	}

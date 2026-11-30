@@ -320,6 +320,28 @@ invirtieron dos asserts que daban por buena la regeneración de ids.
 - Ojo: si el admin guarda el orden a mano en el panel, las posiciones se
   compactan a índice+1 (los huecos del preset desaparecen).
 
+**Misma sesión, tercera parte: admin en móvil + reorganización del panel de TV.**
+
+Medido con Playwright a 390 px (script de capturas + detección de
+desborde): el detalle de biblioteca TV, Servidores y Sistema eran más
+anchos que la pantalla. Causas: barra de pestañas sin scroll propio,
+grids de una columna sin `grid-cols-1`/`min-w-0` (rutas largas en mono
+ensanchaban la celda) y filas select+botón sin `min-w-0`. Ahora todas
+las páginas de admin miden 390/390.
+
+Reorganización: detalle de biblioteca TV sin tarjeta anidada, cabecera
+con "TV en vivo · N canales" y botones Actualizar canales / Actualizar
+guía; aviso de estado coloreado + 4 cifras (canales, con guía, sin guía,
+con fallos); pestañas renombradas (Canales, Guía EPG, Sin guía, Con
+fallos, Actualizaciones; "Programación" se confundía con la guía) y
+pestaña inicial = Guía EPG si no hay fuentes, si no Canales. En Canales,
+"Orden estándar" y "Logos" como herramientas lado a lado. La vista admin
+de canales ahora manda `logo_initials/bg/fg` (antes salía "?"). Lista de
+bibliotecas: cabeceras de grupo neutras, "Gestionar" como botón
+principal en TV, y "Actualizar guía" ya no se desactiva sin `epg_url`
+legado (la guía sale de `library_epg_sources`). Pestañas raíz del admin
+con iconos.
+
 ---
 
 ## ▶️ Próxima sesión (en orden)
