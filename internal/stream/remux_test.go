@@ -201,7 +201,8 @@ func TestRestartSessionAt_NoOpForSegmentedRemux(t *testing.T) {
 func TestTrySegmentedRemux_DisabledWithoutKeyframeStore(t *testing.T) {
 	m := newTestManager(t) // sin keyframes (como todos los tests del manager)
 	item := &librarymodel.Item{ID: "i", Path: "/nonexistent.mkv", DurationTicks: 60 * 10_000_000}
-	if ms := m.trySegmentedRemux(context.Background(), "k", "u", item, nil, -1, PlaybackDecision{CopyVideo: true}); ms != nil {
+	ms := &ManagedSession{UserID: "u", AudioStreamIndex: -1, Decision: PlaybackDecision{CopyVideo: true}}
+	if m.trySegmentedRemux(context.Background(), "k", item, nil, ms) {
 		t.Fatal("segmented remux without a keyframe store")
 	}
 }

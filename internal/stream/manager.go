@@ -250,18 +250,16 @@ func (m *Manager) publish(e event.Event) {
 	}
 }
 
-// sessionKey construye una clave única para la combinación
-// user+item+profile+audio+sub. Los índices forman parte de la clave
-// para que un switch mid-playback cree una sesión nueva.
-func sessionKey(userID, itemID, profile string, audioStreamIndex, burnSubIndex int) string {
-	return userID + ":" + itemID + ":" + profile +
+// SessionKey identifica una sesión. Audio y subtítulo forman parte de la
+// clave: cambiarlos a mitad de reproducción crea otra sesión.
+func SessionKey(userID, itemID, profile string, audioStreamIndex, burnSubIndex int) string {
+	return itemPrefix(userID, itemID) + profile +
 		":" + strconv.Itoa(audioStreamIndex) +
 		":" + strconv.Itoa(burnSubIndex)
 }
 
-// SessionKey es el constructor canónico exportado de clave de sesión.
-func SessionKey(userID, itemID, profile string, audioStreamIndex, burnSubIndex int) string {
-	return sessionKey(userID, itemID, profile, audioStreamIndex, burnSubIndex)
+func itemPrefix(userID, itemID string) string {
+	return userID + ":" + itemID + ":"
 }
 
 // SetForceDirectPlayLookup conecta el hook de runtime-settings para
@@ -301,9 +299,8 @@ type StartSessionRequest struct {
 	RequireHLS bool
 }
 
-// sessionKey deriva la clave canónica desde los campos identitarios.
 func (r StartSessionRequest) sessionKey() string {
-	return sessionKey(r.UserID, r.ItemID, r.ProfileName, r.AudioStreamIndex, r.BurnSubIndex)
+	return SessionKey(r.UserID, r.ItemID, r.ProfileName, r.AudioStreamIndex, r.BurnSubIndex)
 }
 
 // StartSession crea o devuelve una sesión existente para el item dado.
@@ -312,14 +309,9 @@ func (r StartSessionRequest) sessionKey() string {
 func (m *Manager) StartSession(ctx context.Context, req StartSessionRequest) (*ManagedSession, error) {
 	key := req.sessionKey()
 
-	// Fast path: sesión ya activa (>99% de las veces post-init).
-	m.mu.Lock()
-	if ms, ok := m.sessions[key]; ok {
-		ms.LastAccessed = m.now()
-		m.mu.Unlock()
+	if ms := m.existingSession(key); ms != nil {
 		return ms, nil
 	}
-	m.mu.Unlock()
 
 	v, err, _ := m.startGroup.Do(key, func() (any, error) {
 		return m.startSessionSlow(ctx, key, req)
@@ -330,111 +322,88 @@ func (m *Manager) StartSession(ctx context.Context, req StartSessionRequest) (*M
 	return v.(*ManagedSession), nil
 }
 
-// startSessionSlow ejecuta el fetch + decide + spawn de ffmpeg.
-// Envuelto por singleflight para colapsar callers concurrentes.
+// startSessionSlow busca el item, decide cómo servirlo y arranca ffmpeg.
 func (m *Manager) startSessionSlow(ctx context.Context, key string, req StartSessionRequest) (*ManagedSession, error) {
-	userID := req.UserID
-	itemID := req.ItemID
-	profileName := req.ProfileName
-	caps := req.Caps
-	startTime := req.StartTime
-	audioStreamIndex := req.AudioStreamIndex
-	burnSubIndex := req.BurnSubIndex
-
-	// Re-check tras admisión singleflight.
-	if ms := m.tryGetExistingSession(key); ms != nil {
+	// Otro llamador pudo crearla mientras esperábamos al singleflight.
+	if ms := m.existingSession(key); ms != nil {
 		return ms, nil
 	}
 
-	// Fetch item y streams.
-	item, err := m.items.GetByID(ctx, itemID)
+	item, err := m.items.GetByID(ctx, req.ItemID)
 	if err != nil {
 		m.metrics.TranscodeFailed()
 		return nil, fmt.Errorf("get item: %w", err)
 	}
-	mediaStreams, err := m.streams.ListByItem(ctx, itemID)
+	mediaStreams, err := m.streams.ListByItem(ctx, req.ItemID)
 	if err != nil {
 		m.metrics.TranscodeFailed()
 		return nil, fmt.Errorf("get streams: %w", err)
 	}
 
-	// Fichero borrado/movido tras el último scan (IsAvailable solo se
-	// actualiza al re-escanear): error claro en vez de arrancar un
-	// ffmpeg que muere al instante y dejar al cliente en un bucle de
-	// SEGMENT_NOT_FOUND. PB-25 (audit 2026-06-10).
+	// Fichero movido o borrado desde el último escaneo: mejor un 404 que un
+	// ffmpeg que muere al instante y un cliente en bucle (PB-25).
 	if _, statErr := os.Stat(item.Path); statErr != nil {
 		m.metrics.TranscodeFailed()
 		return nil, domain.NewNotFound("media file")
 	}
 
-	// Índice de audio explícito fuera de rango → 400, no spinner.
-	if err := validateAudioStreamIndex(mediaStreams, audioStreamIndex); err != nil {
+	if err := validateAudioStreamIndex(mediaStreams, req.AudioStreamIndex); err != nil {
 		return nil, err
 	}
+	burnSub := m.resolveBurnSubtitle(mediaStreams, req.BurnSubIndex, item.Path)
 
-	// Resolver burn-in spec desde el índice pedido.
-	burnSub := m.resolveBurnSubtitle(mediaStreams, burnSubIndex, item.Path)
-
-	// Decidir método de playback.
-	decision := m.decidePlayback(ctx, item, mediaStreams, caps, profileName, audioStreamIndex, burnSub)
+	decision := m.decidePlayback(ctx, item, mediaStreams, req.Caps, req.ProfileName, req.AudioStreamIndex, burnSub)
 	if req.RequireHLS {
-		decision = RequireHLS(decision, item, mediaStreams, caps, profileName, audioStreamIndex)
+		decision = RequireHLS(decision, item, mediaStreams, req.Caps, req.ProfileName, req.AudioStreamIndex)
 	}
-
-	// DirectPlay no necesita sesión de transcode.
 	if decision.Method == MethodDirectPlay {
-		return m.buildDirectPlaySession(key, userID, itemID, decision), nil
+		return m.buildDirectPlaySession(key, req.UserID, req.ItemID, decision), nil
 	}
 
-	// Un switch de calidad/dub de hls.js crea una sesión con key nueva;
-	// las hermanas del mismo (user, item) seguían vivas 5 min más (idle
-	// reaper) reteniendo slots — con caps de software (global 2 / user 1)
-	// dos switches en <5 min agotaban el pool → TranscodeBusy → 503 a
-	// mitad de película. Solo una variante suena a la vez: parar las
-	// hermanas antes del check de capacidad. PB-10 (audit 2026-06-10).
-	m.stopSiblingSessions(userID, itemID, key)
+	// Al cambiar de calidad o de pista las variantes anteriores seguían vivas
+	// 5 min ocupando huecos, y dos cambios agotaban el límite (PB-10).
+	m.stopSessions(m.keysForItem(req.UserID, req.ItemID, key))
 
-	// Checks de capacidad global y per-user, ya con la decisión en mano
-	// para no contar remux como full-transcode.
-	if err := m.checkSessionCaps(userID, decision); err != nil {
+	if err := m.checkSessionCaps(req.UserID, decision); err != nil {
 		return nil, err
 	}
 
-	// Remux con índice de keyframes: segmentos exactos e independientes.
-	// Sin índice a tiempo, el ffmpeg continuo de siempre (la indexación
-	// sigue en segundo plano para la próxima vez).
-	if decision.CopyVideo && burnSub == nil {
-		if ms := m.trySegmentedRemux(ctx, key, userID, item, mediaStreams, audioStreamIndex, decision); ms != nil {
-			return ms, nil
-		}
+	ms := &ManagedSession{
+		UserID:           req.UserID,
+		InputPath:        item.Path,
+		AudioStreamIndex: req.AudioStreamIndex,
+		BurnSubtitle:     burnSub,
+		Decision:         decision,
 	}
-
-	// Arrancar transcode/remux.
-	return m.spawnTranscodeSession(key, userID, itemID, item.Path, audioStreamIndex, burnSub, decision, startTime)
+	// Con índice de keyframes, remux por segmentos exactos; si no llega a
+	// tiempo, el ffmpeg continuo (el índice se sigue haciendo para la próxima).
+	if decision.CopyVideo && burnSub == nil && m.trySegmentedRemux(ctx, key, item, mediaStreams, ms) {
+		return ms, nil
+	}
+	return m.spawnTranscodeSession(key, req.ItemID, req.StartTime, ms)
 }
 
-// stopSiblingSessions detiene todas las sesiones de (userID, itemID)
-// cuya key difiera de keepKey — las variantes de calidad/audio/sub que
-// el cliente abandonó al hacer switch. PB-10.
-func (m *Manager) stopSiblingSessions(userID, itemID, keepKey string) {
+// keysForItem devuelve las sesiones de un usuario para un item, salvo `except`.
+func (m *Manager) keysForItem(userID, itemID, except string) []string {
+	prefix := itemPrefix(userID, itemID)
 	m.mu.Lock()
-	prefix := userID + ":" + itemID + ":"
+	defer m.mu.Unlock()
 	var keys []string
 	for k := range m.sessions {
-		if k != keepKey && strings.HasPrefix(k, prefix) {
+		if k != except && strings.HasPrefix(k, prefix) {
 			keys = append(keys, k)
 		}
 	}
-	m.mu.Unlock()
+	return keys
+}
+
+func (m *Manager) stopSessions(keys []string) {
 	for _, k := range keys {
-		m.logger.Info("stopping sibling session on variant switch", "old_key", k, "new_key", keepKey)
 		m.StopSession(k)
 	}
 }
 
-// tryGetExistingSession intenta devolver una sesión ya registrada bajo
-// m.mu. Devuelve nil si no existe.
-func (m *Manager) tryGetExistingSession(key string) *ManagedSession {
+func (m *Manager) existingSession(key string) *ManagedSession {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if ms, ok := m.sessions[key]; ok {
@@ -444,14 +413,8 @@ func (m *Manager) tryGetExistingSession(key string) *ManagedSession {
 	return nil
 }
 
-// checkSessionCaps verifica los límites global y per-user de sesiones
-// concurrentes. Devuelve error TranscodeBusy si se excede alguno.
-//
-// Los caps protegen CPU/GPU de encode, así que solo cuentan los
-// full-transcode (CopyVideo=false): un remux DirectStream (`-c:v copy`)
-// cuesta IO, no encoder — ni consume slot ni se bloquea por el cap.
-// Antes un remux contaba igual que un 4K HEVC→H264 y el pool de 2
-// slots de un host software se agotaba con dos remuxes. PB-10.
+// checkSessionCaps aplica los límites global y por usuario. Solo cuentan
+// los transcodes completos: un remux copia el vídeo y no gasta encoder (PB-10).
 func (m *Manager) checkSessionCaps(userID string, decision PlaybackDecision) error {
 	if decision.CopyVideo {
 		return nil
@@ -613,120 +576,79 @@ func defaultAudioOrdinal(streams []*librarymodel.MediaStream, requested int) int
 }
 
 // trySegmentedRemux arranca un remux por segmentos si hay índice de
-// keyframes (o llega en remuxIndexWait). nil = usar el remux continuo.
-func (m *Manager) trySegmentedRemux(ctx context.Context, key, userID string, item *librarymodel.Item, mediaStreams []*librarymodel.MediaStream, audioStreamIndex int, decision PlaybackDecision) *ManagedSession {
+// keyframes (o llega en remuxIndexWait). false = usar el remux continuo.
+func (m *Manager) trySegmentedRemux(ctx context.Context, key string, item *librarymodel.Item, mediaStreams []*librarymodel.MediaStream, ms *ManagedSession) bool {
 	if m.keyframes == nil || m.transcoder == nil {
-		return nil
+		return false
 	}
 	idx, ok := m.keyframes.Wait(ctx, item.Path, remuxIndexWait)
 	if !ok {
 		m.logger.Info("keyframe index not ready; using continuous remux", "item", item.ID)
-		return nil
+		return false
 	}
 	plan := BuildSegmentPlan(idx, float64(item.DurationTicks)/10_000_000, remuxSegmentTarget)
 	if plan == nil {
-		return nil
+		return false
 	}
 
 	outputDir := filepath.Join(m.transcoder.baseDir, sessionDirName(key))
-	// Restos de una sesión anterior con la misma key pueden ser de un
-	// remux continuo (otra rejilla de cortes): nunca mezclarlos.
+	// Puede haber restos de un remux continuo con otros cortes: no mezclarlos.
 	_ = os.RemoveAll(outputDir)
 	if err := os.MkdirAll(outputDir, 0o755); err != nil {
 		m.logger.Warn("segmented remux: output dir", "error", err)
-		return nil
+		return false
 	}
-	bitrate := decision.Profile.AudioBitrate
+	d := ms.Decision
+	bitrate := d.Profile.AudioBitrate
 	if bitrate == "" {
 		bitrate = m.cfg.DefaultAudioBitrate
 	}
 	spec := remuxSpec{
 		Input:         item.Path,
-		VideoCodec:    decision.VideoCodec,
-		AudioOrdinal:  defaultAudioOrdinal(mediaStreams, audioStreamIndex),
-		CopyAudio:     decision.CopyAudio,
+		VideoCodec:    d.VideoCodec,
+		AudioOrdinal:  defaultAudioOrdinal(mediaStreams, ms.AudioStreamIndex),
+		CopyAudio:     d.CopyAudio,
 		AudioBitrate:  bitrate,
-		AudioChannels: decision.AudioChannels,
+		AudioChannels: d.AudioChannels,
 	}
-	session := &Session{
+	ms.Session = &Session{
 		ID:        key,
 		ItemID:    item.ID,
-		Profile:   decision.Profile,
+		Profile:   d.Profile,
 		OutputDir: outputDir,
 		StartedAt: m.now(),
 		remux:     newSegmentRemuxer(m.transcoder.ffmpeg, spec, plan, outputDir, m.logger),
 		plan:      plan,
 	}
-	ms := &ManagedSession{
-		Session:          session,
-		UserID:           userID,
-		InputPath:        item.Path,
-		AudioStreamIndex: audioStreamIndex,
-		Decision:         decision,
-		LastAccessed:     m.now(),
-	}
-
-	m.mu.Lock()
-	m.sessions[key] = ms
-	active := len(m.sessions)
-	m.mu.Unlock()
-
-	m.metrics.TranscodeStarted()
-	m.metrics.SetActiveSessions(active)
-	m.publish(event.Event{
-		Type: event.TranscodeStarted,
-		Data: map[string]any{
-			"session_id": key,
-			"user_id":    userID,
-			"item_id":    item.ID,
-			"profile":    decision.Profile.Name,
-			"method":     string(decision.Method),
-		},
-	})
-	m.logger.Info("segmented remux session started",
-		"key", key,
-		"segments", plan.Count(),
-		"copy_audio", decision.CopyAudio,
-	)
-	return ms
+	m.register(key, ms, "segments", plan.Count())
+	return true
 }
 
-// spawnTranscodeSession arranca el proceso ffmpeg y registra la sesión
-// en el map del manager.
-func (m *Manager) spawnTranscodeSession(key, userID, itemID, inputPath string, audioStreamIndex int, burnSub *BurnSubtitleSpec, decision PlaybackDecision, startTime float64) (*ManagedSession, error) {
+// spawnTranscodeSession arranca el ffmpeg continuo (transcode o remux).
+func (m *Manager) spawnTranscodeSession(key, itemID string, startTime float64, ms *ManagedSession) (*ManagedSession, error) {
 	startSegment := 0
 	if startTime > 0 {
-		startSegment = int(startTime / 6) // matches -hls_time 6
+		startSegment = int(startTime / 6) // -hls_time 6
 	}
-	session, err := m.transcoder.Start(key, itemID, TranscodeRequest{
-		Input:              inputPath,
-		Profile:            decision.Profile,
-		StartTime:          startTime,
-		CopyVideo:          decision.CopyVideo,
-		CopyAudio:          decision.CopyAudio,
-		ToneMap:            decision.ToneMap,
-		StartSegmentNumber: startSegment,
-		AudioStreamIndex:   audioStreamIndex,
-		AudioChannels:      decision.AudioChannels,
-		BurnSub:            burnSub,
-	})
+	session, err := m.transcoder.Start(key, itemID, ms.transcodeRequest(startTime, startSegment))
 	if err != nil {
 		m.metrics.TranscodeFailed()
 		return nil, fmt.Errorf("start transcode: %w", err)
 	}
+	ms.Session = session
+	ms.LastRestartSegment = startSegment
+	ms.LastRestartTime = m.now()
+	m.register(key, ms, "profile", ms.Decision.Profile.Name)
 
-	ms := &ManagedSession{
-		Session:            session,
-		UserID:             userID,
-		InputPath:          inputPath,
-		AudioStreamIndex:   audioStreamIndex,
-		BurnSubtitle:       burnSub,
-		Decision:           decision,
-		LastAccessed:       m.now(),
-		LastRestartSegment: startSegment,
-		LastRestartTime:    m.now(),
-	}
+	// Si ffmpeg muere al arrancar sin producir nada, la sesión quedaría
+	// registrada y el cliente esperando segmentos que no llegan.
+	go m.watchEarlyExit(key, ms, session)
+	return ms, nil
+}
 
+// register guarda una sesión recién arrancada y lo notifica.
+func (m *Manager) register(key string, ms *ManagedSession, logArgs ...any) {
+	ms.LastAccessed = m.now()
 	m.mu.Lock()
 	m.sessions[key] = ms
 	active := len(m.sessions)
@@ -734,31 +656,34 @@ func (m *Manager) spawnTranscodeSession(key, userID, itemID, inputPath string, a
 
 	m.metrics.TranscodeStarted()
 	m.metrics.SetActiveSessions(active)
-
 	m.publish(event.Event{
 		Type: event.TranscodeStarted,
 		Data: map[string]any{
 			"session_id": key,
-			"user_id":    userID,
-			"item_id":    itemID,
-			"profile":    decision.Profile.Name,
-			"method":     string(decision.Method),
+			"user_id":    ms.UserID,
+			"item_id":    ms.ItemID,
+			"profile":    ms.Decision.Profile.Name,
+			"method":     string(ms.Decision.Method),
 		},
 	})
+	m.logger.Info("session started", append([]any{"key", key, "method", ms.Decision.Method}, logArgs...)...)
+}
 
-	m.logger.Info("session started",
-		"key", key,
-		"method", decision.Method,
-		"profile", decision.Profile.Name,
-	)
-
-	// Watchdog de arranque muerto: si ffmpeg sale en los primeros
-	// segundos sin producir nada (fichero corrupto, encoder roto), la
-	// sesión quedaba registrada como zombie y el cliente solo veía un
-	// spinner de 404s + restarts inútiles hasta el idle-reap.
-	go m.watchEarlyExit(key, ms, session)
-
-	return ms, nil
+// transcodeRequest es la petición a ffmpeg para esta sesión desde startTime.
+func (ms *ManagedSession) transcodeRequest(startTime float64, startSegment int) TranscodeRequest {
+	d := ms.Decision
+	return TranscodeRequest{
+		Input:              ms.InputPath,
+		Profile:            d.Profile,
+		StartTime:          startTime,
+		CopyVideo:          d.CopyVideo,
+		CopyAudio:          d.CopyAudio,
+		ToneMap:            d.ToneMap,
+		StartSegmentNumber: startSegment,
+		AudioStreamIndex:   ms.AudioStreamIndex,
+		AudioChannels:      d.AudioChannels,
+		BurnSub:            ms.BurnSubtitle,
+	}
 }
 
 // earlyExitWindow acota cuánto observa watchEarlyExit el proceso recién
@@ -812,221 +737,12 @@ func (m *Manager) reapDeadStart(key string, ms *ManagedSession, s *Session) {
 	m.StopSession(key)
 }
 
-// Constantes de coalesce para RestartSessionAt. 2 segmentos Y 300ms
-// cubren el fanout real de hls.js (~100ms, 3 segmentos adyacentes)
-// sin bloquear re-clicks humanos (>=500ms).
-const restartCoalesceWindow = 2
-const restartCoalesceTimeWindow = 300 * time.Millisecond
-
-// Rate limit per-sesión de restarts por minuto. 20 deja margen para
-// power-user scrubbing y detecta runaway clients.
-const (
-	restartRateLimitWindow = 60 * time.Second
-	restartRateLimitMax    = 20
-)
-
-// RestartSessionAt detiene el transcoder existente y lo re-arranca en
-// el segmento dado. Path de seek-restart: el manifest VOD sintético
-// lista todos los segmentos, y cuando el cliente pide uno que ffmpeg
-// aún no produjo, reiniciamos en el offset correcto.
-//
-// Llamadas concurrentes se serializan por sesión vía ms.restartMu con
-// coalesce de fanout hls.js. Rate-limited per-sesión para proteger
-// contra runaway clients.
-func (m *Manager) RestartSessionAt(key string, segmentIndex int, segmentDuration float64) error {
-	m.mu.Lock()
-	ms, ok := m.sessions[key]
-	m.mu.Unlock()
-	if !ok {
-		return ErrSessionNotFound
-	}
-	// Remux por segmentos: no hay proceso que reiniciar, cada segmento
-	// se genera bajo demanda.
-	if ms.Session != nil && ms.remux != nil {
-		return nil
-	}
-
-	ms.restartMu.Lock()
-	defer ms.restartMu.Unlock()
-
-	// Coalesce: si el restart anterior fue reciente en tiempo Y cercano
-	// en segmento, es fanout de hls.js — no reiniciar.
-	delta := segmentIndex - ms.LastRestartSegment
-	timeSinceRestart := time.Since(ms.LastRestartTime)
-	timeRecent := !ms.LastRestartTime.IsZero() && timeSinceRestart < restartCoalesceTimeWindow
-	segmentNear := delta >= 0 && delta <= restartCoalesceWindow
-	if timeRecent && segmentNear {
-		m.logger.Debug("seek restart coalesced into in-flight fanout",
-			"key", key,
-			"requested_segment", segmentIndex,
-			"current_start_segment", ms.LastRestartSegment,
-			"since_last_restart", timeSinceRestart,
-		)
-		return nil
-	}
-
-	// Sliding-window rate limit.
-	now := m.now()
-	if now.Sub(ms.restartWindowStart) > restartRateLimitWindow {
-		ms.restartWindowStart = now
-		ms.restartWindowCount = 0
-	}
-	ms.restartWindowCount++
-	if ms.restartWindowCount > restartRateLimitMax {
-		m.logger.Warn("restart rate limit hit — likely client-side seek loop",
-			"key", key,
-			"requested_segment", segmentIndex,
-			"window_count", ms.restartWindowCount,
-		)
-		return ErrRestartRateLimited
-	}
-
-	// Cancelar ffmpeg actual sin borrar segmentos previos (útil para
-	// seeks hacia atrás dentro del rango ya codificado).
-	if ms.Session != nil && ms.cancel != nil {
-		ms.cancel()
-		select {
-		case <-ms.done:
-		case <-time.After(2 * time.Second):
-		}
-	}
-
-	startTime := float64(segmentIndex) * segmentDuration
-	newSession, err := m.transcoder.RestartAt(key, ms.ItemID, TranscodeRequest{
-		Input:              ms.InputPath,
-		Profile:            ms.Decision.Profile,
-		StartTime:          startTime,
-		CopyVideo:          ms.Decision.CopyVideo,
-		CopyAudio:          ms.Decision.CopyAudio,
-		ToneMap:            ms.Decision.ToneMap,
-		StartSegmentNumber: segmentIndex,
-		AudioStreamIndex:   ms.AudioStreamIndex,
-		AudioChannels:      ms.Decision.AudioChannels,
-		BurnSub:            ms.BurnSubtitle,
-	})
-	if err != nil {
-		return fmt.Errorf("restart transcode at segment %d: %w", segmentIndex, err)
-	}
-
-	if !m.reattachRestartedSession(key, ms, newSession, segmentIndex) {
-		return ErrSessionNotFound
-	}
-
-	m.logger.Info("session restarted at segment",
-		"key", key,
-		"segment", segmentIndex,
-		"start_time", startTime,
-	)
-	return nil
-}
-
-// segmentLookahead: cuántos segmentos por delante del último producido
-// se considera que el ffmpeg en marcha llegará solo (sin reiniciarlo).
-const segmentLookahead = 3
-
-// SegmentPending dice si el ffmpeg vivo de la sesión va a producir pronto
-// el segmento pedido: está entre el punto de arranque y unos pocos
-// segmentos por delante del último que hay en disco. Si es así, el
-// handler debe esperar en vez de reiniciar: con hardware lento (encode
-// más lento que tiempo real) reiniciar tira el trabajo hecho y entra en
-// bucle de reinicios hasta el 429 (PB-19). Si no (salto lejano, hacia
-// atrás o ffmpeg muerto), reiniciar ya, sin esperar.
-func (m *Manager) SegmentPending(key string, segmentIndex int) bool {
-	m.mu.Lock()
-	ms, ok := m.sessions[key]
-	var (
-		s     *Session
-		start int
-	)
-	if ok {
-		s, start = ms.Session, ms.LastRestartSegment
-	}
-	m.mu.Unlock()
-	if s == nil || s.remux != nil || s.done == nil || segmentIndex < start {
-		return false
-	}
-	select {
-	case <-s.done:
-		return false
-	default:
-	}
-	return segmentIndex <= lastSegmentOnDisk(s.OutputDir, start)+segmentLookahead
-}
-
-// lastSegmentOnDisk devuelve el mayor índice de segmento completo (.ts,
-// no .tmp) en dir a partir de `from`, o from-1 si aún no hay ninguno.
-func lastSegmentOnDisk(dir string, from int) int {
-	last := from - 1
-	entries, err := os.ReadDir(dir)
-	if err != nil {
-		return last
-	}
-	for _, e := range entries {
-		var n int
-		if _, err := fmt.Sscanf(e.Name(), "segment%05d.ts", &n); err != nil {
-			continue
-		}
-		if strings.HasSuffix(e.Name(), ".ts") && n > last {
-			last = n
-		}
-	}
-	return last
-}
-
-// reattachRestartedSession publica la sesión recién spawneada por un
-// seek-restart bajo m.mu, verificando que la entrada del map siga
-// siendo la misma: StopSession / cleanupIdle / Shutdown no adquieren
-// restartMu, así que pueden retirar (o reemplazar) la sesión mientras
-// RestartAt spawneaba el ffmpeg nuevo. Sin este re-check, ese proceso
-// quedaba fuera del map y nadie lo paraba hasta el timeout de 4h —
-// un transcode huérfano comiéndose la CPU. Devuelve false (y mata el
-// proceso nuevo) si la sesión ya no está registrada. PB-9
-// (audit 2026-06-10).
-func (m *Manager) reattachRestartedSession(key string, ms *ManagedSession, newSession *Session, segmentIndex int) bool {
-	m.mu.Lock()
-	cur, ok := m.sessions[key]
-	if !ok || cur != ms {
-		m.mu.Unlock()
-		newSession.Stop()
-		m.logger.Warn("session stopped during seek-restart; killed orphaned ffmpeg",
-			"key", key,
-			"segment", segmentIndex,
-		)
-		return false
-	}
-	ms.Session = newSession
-	ms.LastAccessed = m.now()
-	ms.LastRestartSegment = segmentIndex
-	ms.LastRestartTime = m.now()
-	m.mu.Unlock()
-	return true
-}
-
-// TouchSession actualiza el tiempo de último acceso de una sesión.
-func (m *Manager) TouchSession(key string) {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	if ms, ok := m.sessions[key]; ok {
-		ms.LastAccessed = m.now()
-	}
-}
-
 // StopSessionsByItem detiene todas las sesiones de (userID, itemID)
 // independientemente de profile o audio index. Devuelve el count de
 // sesiones detenidas.
 func (m *Manager) StopSessionsByItem(userID, itemID string) int {
-	m.mu.Lock()
-	prefix := userID + ":" + itemID + ":"
-	var keys []string
-	for k := range m.sessions {
-		if strings.HasPrefix(k, prefix) {
-			keys = append(keys, k)
-		}
-	}
-	m.mu.Unlock()
-	for _, k := range keys {
-		m.StopSession(k)
-	}
+	keys := m.keysForItem(userID, itemID, "")
+	m.stopSessions(keys)
 	return len(keys)
 }
 
@@ -1041,18 +757,20 @@ func (m *Manager) StopSession(key string) {
 	m.mu.Unlock()
 
 	if ok {
-		ms.Stop()
+		m.finish(key, ms, "session stopped")
 		m.metrics.SetActiveSessions(active)
-		m.publish(event.Event{
-			Type: event.TranscodeCompleted,
-			Data: map[string]any{
-				"session_id": key,
-				"user_id":    ms.UserID,
-				"item_id":    ms.ItemID,
-			},
-		})
-		m.logger.Info("session stopped", "key", key)
 	}
+}
+
+// finish para el ffmpeg de una sesión ya retirada del map y avisa (el panel
+// "Reproduciendo ahora" se refresca con este evento).
+func (m *Manager) finish(key string, ms *ManagedSession, msg string) {
+	ms.Stop()
+	m.publish(event.Event{
+		Type: event.TranscodeCompleted,
+		Data: map[string]any{"session_id": key, "user_id": ms.UserID, "item_id": ms.ItemID},
+	})
+	m.logger.Info(msg, "key", key)
 }
 
 // GetSession devuelve una managed session por key.
@@ -1203,8 +921,7 @@ func (m *Manager) cleanupIdle(maxIdle time.Duration) {
 	m.mu.Unlock()
 
 	for i, ms := range toStop {
-		ms.Stop()
-		m.logger.Info("cleaned up idle session", "key", toRemove[i])
+		m.finish(toRemove[i], ms, "cleaned up idle session")
 	}
 
 	if len(toStop) > 0 {

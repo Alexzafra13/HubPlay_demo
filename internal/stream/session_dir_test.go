@@ -10,7 +10,7 @@ import (
 // (inválido en nombres de fichero en Windows). El nombre en disco no debe
 // contener separadores prohibidos y debe poder crearse de verdad.
 func TestSessionDirName_IsCreatableOnEveryOS(t *testing.T) {
-	key := sessionKey("user-1", "item-2", "720p", -1, -1)
+	key := SessionKey("user-1", "item-2", "720p", -1, -1)
 	name := sessionDirName(key)
 	if name == "" || name == key && filepath.Separator == '\\' {
 		t.Fatalf("dir name %q must differ from raw key on Windows", name)
@@ -25,7 +25,7 @@ func TestSessionDirName_IsCreatableOnEveryOS(t *testing.T) {
 		t.Fatalf("mkdir %q: %v", dir, err)
 	}
 	// Dos claves distintas no colisionan en disco.
-	other := sessionDirName(sessionKey("user-1", "item-2", "720p", 1, -1))
+	other := sessionDirName(SessionKey("user-1", "item-2", "720p", 1, -1))
 	if other == name {
 		t.Fatal("different keys must map to different dir names")
 	}

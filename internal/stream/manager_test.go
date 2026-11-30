@@ -17,28 +17,28 @@ import (
 )
 
 func TestSessionKey(t *testing.T) {
-	if got := sessionKey("user1", "item1", "720p", -1, -1); got != "user1:item1:720p:-1:-1" {
+	if got := SessionKey("user1", "item1", "720p", -1, -1); got != "user1:item1:720p:-1:-1" {
 		t.Errorf("default audio + no burn-sub: unexpected key %q", got)
 	}
-	if got := sessionKey("user1", "item1", "720p", 2, -1); got != "user1:item1:720p:2:-1" {
+	if got := SessionKey("user1", "item1", "720p", 2, -1); got != "user1:item1:720p:2:-1" {
 		t.Errorf("explicit audio idx: unexpected key %q", got)
 	}
-	if got := sessionKey("user1", "item1", "720p", -1, 0); got != "user1:item1:720p:-1:0" {
+	if got := SessionKey("user1", "item1", "720p", -1, 0); got != "user1:item1:720p:-1:0" {
 		t.Errorf("burn-sub idx 0: unexpected key %q", got)
 	}
 	// Different audio indexes must not collide -- that's what allows
 	// mid-playback dub switching to spawn a fresh session instead
 	// of returning the old transcode unchanged.
-	if sessionKey("u", "i", "p", 0, -1) == sessionKey("u", "i", "p", 1, -1) {
+	if SessionKey("u", "i", "p", 0, -1) == SessionKey("u", "i", "p", 1, -1) {
 		t.Errorf("keys for distinct audio indexes collided")
 	}
 	// Same invariant for burned-in subtitles: a sub switch must
 	// produce a new session, not return a transcode with the
 	// previous subtitle baked into the segments.
-	if sessionKey("u", "i", "p", 0, 0) == sessionKey("u", "i", "p", 0, 1) {
+	if SessionKey("u", "i", "p", 0, 0) == SessionKey("u", "i", "p", 0, 1) {
 		t.Errorf("keys for distinct burn-sub indexes collided")
 	}
-	if sessionKey("u", "i", "p", 0, -1) == sessionKey("u", "i", "p", 0, 0) {
+	if SessionKey("u", "i", "p", 0, -1) == SessionKey("u", "i", "p", 0, 0) {
 		t.Errorf("no-burn vs burn-sub idx 0 collided")
 	}
 }
@@ -60,14 +60,6 @@ func TestManager_GetSession_NotFound(t *testing.T) {
 	if ok {
 		t.Error("expected session not found")
 	}
-}
-
-func TestManager_TouchSession_NoOp(t *testing.T) {
-	m := newTestManager(t)
-	defer m.Shutdown()
-
-	// Should not panic when touching nonexistent session
-	m.TouchSession("nonexistent")
 }
 
 func TestManager_StopSession_NoOp(t *testing.T) {
@@ -138,7 +130,7 @@ func TestManager_Shutdown_StopsAll(t *testing.T) {
 	m.mu.Lock()
 	profiles := []string{"720p", "480p", "360p"}
 	for i := range 3 {
-		key := sessionKey("user", "item", profiles[i], -1, -1)
+		key := SessionKey("user", "item", profiles[i], -1, -1)
 		m.sessions[key] = &ManagedSession{
 			Session: &Session{
 				ID:        key,
@@ -437,6 +429,37 @@ func TestManager_StopSession_PublishesTranscodeCompleted(t *testing.T) {
 		}
 	case <-time.After(1 * time.Second):
 		t.Fatal("TranscodeCompleted not published within 1s")
+	}
+}
+
+// El panel "Reproduciendo ahora" solo se refresca con estos eventos: una
+// sesión retirada por inactividad seguía saliendo como activa.
+func TestManager_CleanupIdle_PublishesTranscodeCompleted(t *testing.T) {
+	m := newTestManager(t)
+	defer m.Shutdown()
+
+	bus := eventNewBus()
+	m.SetEventBus(bus)
+	done := make(chan event.Event, 1)
+	bus.Subscribe(event.TranscodeCompleted, func(e event.Event) { done <- e })
+
+	m.mu.Lock()
+	m.sessions["u:it:720p"] = &ManagedSession{
+		Session:      &Session{ID: "u:it:720p", ItemID: "it", OutputDir: t.TempDir(), done: closedChan()},
+		UserID:       "u",
+		LastAccessed: time.Now().Add(-1 * time.Hour),
+	}
+	m.mu.Unlock()
+
+	m.cleanupIdle(time.Minute)
+
+	select {
+	case e := <-done:
+		if e.Data["session_id"] != "u:it:720p" {
+			t.Errorf("event payload: %+v", e.Data)
+		}
+	case <-time.After(time.Second):
+		t.Fatal("TranscodeCompleted not published for idle session")
 	}
 }
 
@@ -1191,7 +1214,7 @@ func TestManager_StopSiblingSessions(t *testing.T) {
 	seedSession(t, m, other, "u1", "i2", d)
 	seedSession(t, m, foreign, "u2", "i1", d)
 
-	m.stopSiblingSessions("u1", "i1", keep)
+	m.stopSessions(m.keysForItem("u1", "i1", keep))
 
 	if _, ok := m.GetSession(keep); !ok {
 		t.Error("keepKey session must survive")
