@@ -58,6 +58,7 @@ migrations/sqlite/        # SQL up-only (sin down)
 web/src/
   api/ components/ hooks/ i18n/ pages/ store/ styles/ test/ utils/
 docs/architecture/        # 25+ docs (muy completos)
+docs/operations/          # guías de uso: panel admin, servidores amigos, postgres
 deploy/                   # compose de prod + nginx + TLS
 ```
 

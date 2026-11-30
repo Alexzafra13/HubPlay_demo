@@ -431,7 +431,17 @@ a mano una huella. Ahora (ver `docs/architecture/federation.md` §1 y §3):
 
 ## ▶️ Próxima sesión (en orden)
 
-0. **Desplegar `main` en el servidor de la TV y probar la app por adb.**
+0. **Probar en el servidor real lo de la sesión 2026-11-30** (todo en
+   `main`; guías de uso en `docs/operations/panel-admin.md` y
+   `docs/operations/servidores-amigos.md`):
+   - Biblioteca TV → Gestionar → Canales: **Orden estándar → España** y
+     confirmar que el orden sobrevive a "Actualizar canales".
+   - Admin en el móvil: menú lateral → selector, sin desbordes.
+   - **Servidores amigos**: crear invitación (ver si avisa de dirección
+     "solo de casa"; si sí, poner la URL pública en Red y acceso) y
+     emparejar con un amigo con esta versión (el flujo viejo sigue en la
+     API para amigos con versiones anteriores).
+1. **Desplegar `main` en el servidor de la TV y probar la app por adb.**
    Guía paso a paso (despliegue, instalación, teclas, qué probar) en
    `Hubplay_Demo_Android/docs/memory/project-status.md` §0. Resumen del
    lado del servidor:

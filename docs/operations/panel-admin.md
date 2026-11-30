@@ -1,0 +1,61 @@
+# Panel de administración: qué hay en cada sección
+
+**Administración** (menú de tu avatar) se organiza en cuatro grupos. En el
+ordenador aparecen en un menú lateral; en el móvil, en un desplegable con la
+sección actual.
+
+| Grupo | Sección | Para qué |
+|---|---|---|
+| Panel | **Inicio** | Salud del servidor, quién está viendo algo ahora (y cerrar su sesión), minutos vistos y lo más visto de la semana, tamaño del catálogo. |
+| Contenido | **Bibliotecas** | Añadir, escanear y editar bibliotecas. En las de TV en directo, **Gestionar** abre su página: canales, guía EPG, canales sin guía o con fallos y actualizaciones automáticas. |
+| | **Metadatos** | Claves de TMDb, Fanart.tv y OpenSubtitles, e idioma de los metadatos. |
+| | **Indexadores** | Prowlarr / Jackett para buscar fuentes de torrent. |
+| Personas | **Usuarios** | Crear usuarios y perfiles, rol, edad máxima, acceso temporal, bibliotecas visibles, PIN. Si hay más de un administrador, también qué puede hacer cada uno. |
+| | **Servidores amigos** | Conectar con otros HubPlay con un enlace. Ver [`servidores-amigos.md`](servidores-amigos.md). |
+| Servidor | **Estado** | CPU, memoria, GPU, sesiones, gráficas recientes y almacenamiento. Al final, plegado, el diagnóstico del proceso. |
+| | **Reproducción** | Transcodificación, aceleración por hardware, límites de sesiones y reproducción directa. Indica si FFmpeg está disponible. |
+| | **Red y acceso** | URL pública, direcciones en las que responde el servidor y orígenes CORS. |
+| | **Base de datos** | Copia de seguridad (descargar / restaurar) y motor actual. Cambiar de motor o migrar está en la **zona de peligro**, plegada. |
+| | **Seguridad** | Registro de actividad (inicios de sesión, permisos, cambios) y claves de sesión. |
+| | **Registros** | Log del servidor en directo, con filtros por nivel y búsqueda. |
+
+## Convenciones de la interfaz
+
+- **Un botón principal y el resto en ⋯.** Las filas de bibliotecas, usuarios
+  y servidores amigos muestran la acción habitual y agrupan las demás en el
+  menú **⋯**. Las acciones destructivas (Eliminar, Desconectar) van en rojo
+  dentro de ese menú.
+- **Ajustes como filas.** El botón **Guardar** solo aparece cuando cambias
+  algo; **Por defecto** devuelve un ajuste a su valor original.
+- **Zona de peligro.** Lo que puede romper el servidor está al final de la
+  página, en rojo y plegado.
+- **Listas largas.** Muestran una cantidad fija y paginan o cargan más bajo
+  demanda:
+
+  | Lista | Móvil | Ordenador |
+  |---|---|---|
+  | Registro de actividad | 10 por página | 25 por página |
+  | Listas de canales | 25 y "Mostrar más" | 60 y "Mostrar más" |
+  | Registros en directo | últimas 100 líneas | últimas 300 líneas |
+
+## Orden de canales (TV en directo)
+
+En **Bibliotecas → Gestionar → Canales**:
+
+- **Orden estándar** numera los canales como en la tele de tu país
+  (España: La 1 en el 1, La 2 en el 2, Antena 3 en el 3…). Preselecciona el
+  país que más canales reconoce. Si falta un canal, su número se queda libre.
+- El orden que pongas (estándar o a mano) **se conserva al actualizar los
+  canales** de la lista M3U.
+- **Logos de canales** busca en iptv-org los logos que falten.
+
+## Direcciones antiguas
+
+Los enlaces guardados siguen funcionando:
+
+| Antes | Ahora |
+|---|---|
+| `/admin/system/status` | `/admin/system` (Estado) |
+| `/admin/system/activity` | `/admin/dashboard` (Inicio) |
+| `/admin/system/advanced` | `/admin/system/security` (Seguridad) |
+| `/admin/providers` | Metadatos (antes iba dentro de Bibliotecas) |

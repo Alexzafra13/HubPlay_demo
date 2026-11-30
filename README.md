@@ -92,8 +92,19 @@ go build -o bin/hubplay ./cmd/hubplay
 - Notas para Windows (Go sin admin, pnpm sin TTY, rutas):
   `docs/memory/conventions.md` § "Desarrollo en Windows".
 
+## Conectar con el HubPlay de un amigo
+
+En **Administración → Servidores amigos**: uno pulsa **Crear invitación** y
+envía el enlace por chat; el otro lo pega en **Tengo una invitación** y
+pulsa **Conectar**. HubPlay comprueba solo que el servidor es quien dice ser.
+Guía completa, requisitos de red y mensajes de error:
+[`docs/operations/servidores-amigos.md`](docs/operations/servidores-amigos.md).
+
 ## Documentación
 
+- `docs/operations/` — guías de uso y operación: panel de administración
+  (`panel-admin.md`), servidores amigos (`servidores-amigos.md`), Postgres
+  (`postgres.md`).
 - `docs/architecture/` — diseño del sistema (30+ documentos).
 - `docs/api/` y `internal/api/handlers/system/openapi.yaml` — contrato de la
   API REST (la usa la app de TV).
