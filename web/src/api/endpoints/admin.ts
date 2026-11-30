@@ -28,7 +28,6 @@ interface Provider {
   config?: Record<string, string>;
 }
 
-/** Panel de sistema: estado, ajustes, sesiones, BD, copias, CORS, auditoría, proveedores. */
 export function adminApi(h: Http) {
   return {
     getHealth: () => h.get<HealthResponse>("/health"),

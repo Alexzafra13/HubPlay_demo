@@ -24,7 +24,6 @@ import type { Http } from "../http";
 // hay margen y los lotes van en paralelo.
 const SCHEDULE_BATCH = 1000;
 
-/** Canales, guía (EPG), listas M3U, salud de canales y tareas programadas. */
 export function livetvApi(h: Http) {
   const lib = (id: string, rest: string) => `/libraries/${id}${rest}`;
   const channel = (id: string, rest = "") => `/channels/${encodeURIComponent(id)}${rest}`;
@@ -40,11 +39,10 @@ export function livetvApi(h: Http) {
     getChannelGroups: async (libraryId?: string) =>
       libraryId ? h.get<string[]>(lib(libraryId, "/channels/groups")) : [],
 
-    /** Incluye los ocultos por el usuario (panel de personalización); nunca los ocultos por el admin. */
+    /** Con los que ha ocultado el usuario, nunca los que oculta el admin. */
     getChannelsForPersonalisation: (libraryId: string) =>
       h.get<Channel[]>(lib(libraryId, "/channels"), { include_hidden: "true" }),
 
-    /** Vista del admin: incluye los ocultos por el admin para poder mostrarlos. */
     getChannelsForLibraryAdmin: (libraryId: string) =>
       h.get<Channel[]>(lib(libraryId, "/channels/admin-view")),
 
@@ -64,7 +62,6 @@ export function livetvApi(h: Http) {
       await h.del(channel(channelId, "/logo"));
     },
 
-    /** Busca logos en iptv-org para los canales que no tienen. */
     refreshLogosFromIPTVOrg: (libraryId: string) =>
       h.post<{
         library_id: string;
@@ -124,7 +121,7 @@ export function livetvApi(h: Http) {
     recordChannelWatch: (channelId: string) =>
       h.post<{ channel_id: string; last_watched_at: string }>(`/channels/${channelId}/watch`),
 
-    /** Error fatal de hls.js: cuenta para la salud del canal. keepalive porque el usuario suele irse justo entonces. */
+    // keepalive: tras un error el usuario suele cambiar de canal al momento.
     reportPlaybackFailure: (
       channelId: string,
       kind: "manifest" | "network" | "media" | "timeout" | "unknown",
@@ -191,7 +188,7 @@ export function livetvApi(h: Http) {
       h.post<{ library_id: string; status: string }>(lib(libraryId, "/iptv/refresh-m3u")),
     refreshEPG: (libraryId: string) =>
       h.post<{ programs_imported: number }>(lib(libraryId, "/iptv/refresh-epg")),
-    /** "Probar conexión" del formulario: veredicto en ~12 s en vez de esperar al guardado. */
+    /** Responde en ~12 s; guardar puede tardar minutos. */
     preflightM3U: (input: { m3u_url: string; tls_insecure: boolean }) =>
       h.post<PreflightResult>("/iptv/preflight", input),
     getPublicCountries: () => h.get<PublicCountry[]>("/iptv/public/countries"),

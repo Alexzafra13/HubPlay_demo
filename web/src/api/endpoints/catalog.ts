@@ -24,11 +24,8 @@ import type {
 } from "../types";
 import type { Http, Params } from "../http";
 
-// El backend manda `stream_type`/`stream_index` y omite los campos vacíos;
-// el cliente usa `type`/`index` con nulls. Se convierte aquí para que
-// ningún componente conozca las dos formas (sin esto los selectores de
-// audio y subtítulos salían vacíos). El spread conserva los extras
-// (profile, frame_rate…) que enseña la ficha del fichero.
+// El servidor manda stream_type/stream_index y omite los vacíos; la UI usa
+// type/index con nulls. Sin esto los selectores de audio y subtítulos salían vacíos.
 function normalizeMediaStream(raw: Record<string, unknown>): MediaStream {
   return {
     ...raw,
@@ -49,7 +46,6 @@ function normalizeMediaStream(raw: Record<string, unknown>): MediaStream {
 
 type ImageKind = "poster" | "backdrop";
 
-/** Bibliotecas, items, colecciones, imágenes, progreso y portada. */
 export function catalogApi(h: Http) {
   const collectionImages = (id: string, type: ImageKind) =>
     `/collections/${encodeURIComponent(id)}/images/${type}`;
@@ -109,11 +105,10 @@ export function catalogApi(h: Http) {
 
     getItemChildren: (id: string) => h.get<MediaItem[]>(`/items/${id}/children`),
 
-    /** Recomendaciones de TMDb marcadas con `in_library`; vacío si no hay match. */
     getItemRecommendations: (id: string) =>
       h.get<{ items: Recommendation[] }>(`/items/${id}/recommendations`),
 
-    /** El servidor devuelve `{data: [...], total}`: tras quitar el sobre queda el array. */
+    // Responde {data: [...], total}: al quitar el sobre queda el array.
     searchItems: (q: string, type?: string, limit?: number) =>
       h.get<MediaItem[]>("/items/search", { q, type, limit }),
 
@@ -135,7 +130,6 @@ export function catalogApi(h: Http) {
         year: options?.year,
       }),
 
-    /** Reescribe título, imágenes, reparto… con el resultado elegido. */
     applyIdentify: (id: string, payload: { provider?: string; external_id: string }) =>
       h.post<{ item_id: string; provider: string; external_id: string }>(`/items/${id}/identify`, {
         provider: payload.provider ?? "tmdb",
@@ -212,7 +206,6 @@ export function catalogApi(h: Http) {
 
     getProgress: (itemId: string) => h.get<UserData>(`/me/progress/${itemId}`),
 
-    /** `keepalive` desde el cierre del reproductor o de la pestaña. */
     updateProgress: (
       itemId: string,
       data: { position_ticks?: number; audio_stream_index?: number; subtitle_stream_index?: number },

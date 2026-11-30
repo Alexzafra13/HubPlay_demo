@@ -4,7 +4,6 @@ import { getClientCapabilitiesHeader } from "./clientCapabilities";
 
 const USER_KEY = "hubplay_user";
 
-/** Borra el usuario guardado para la UI (los tokens van en cookies HttpOnly). */
 export function clearStoredUser() {
   localStorage.removeItem(USER_KEY);
 }
@@ -19,7 +18,7 @@ export type Params = Record<string, string | number | boolean | undefined>;
 interface RequestOptions {
   params?: Params;
   body?: unknown;
-  /** Sobrevive al cierre de la página (beacons, progreso al salir). Máx. 64 KB. */
+  /** Sobrevive al cierre de la página. Máx. 64 KB. */
   keepalive?: boolean;
   /** Devuelve el Response sin leer (descargas y streams NDJSON). */
   raw?: boolean;
@@ -70,7 +69,6 @@ export interface AuthEventListener {
   onAuthFailure?: () => void;
 }
 
-/** Núcleo HTTP: cookies, CSRF, reintentos, refresco de sesión y sobre {"data"}. */
 export class Http {
   private authListener: AuthEventListener = {};
   // Un único refresco en vuelo: si varias queries reciben 401 a la vez,
@@ -131,8 +129,7 @@ export class Http {
     const serializedBody: BodyInit | undefined =
       body === undefined ? undefined : isFormData ? (body as FormData) : JSON.stringify(body);
 
-    // Capacidades de códec del navegador para que el servidor elija
-    // DirectPlay / DirectStream / Transcode.
+    // Para que el servidor elija entre direct play, remux o transcode.
     const caps = getClientCapabilitiesHeader();
     if (caps) headers["X-Hubplay-Client-Capabilities"] = caps;
 
@@ -158,13 +155,9 @@ export class Http {
     }
 
     if (response.status === 401 && path !== "/auth/refresh" && path !== "/auth/login") {
-      let retry: Response | undefined;
-      try {
-        await this.refresh();
-        retry = await fetchWithTimeout(url, init);
-      } catch {
-        // El refresco falló: se trata abajo como sesión caducada.
-      }
+      const retry = await this.refresh()
+        .then(() => fetchWithTimeout(url, init))
+        .catch(() => undefined);
       if (!retry?.ok) {
         clearStoredUser();
         this.authListener.onAuthFailure?.();

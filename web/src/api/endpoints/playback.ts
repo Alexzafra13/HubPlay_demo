@@ -1,7 +1,6 @@
 import type { MediaStream, StreamSession } from "../types";
 import type { Http } from "../http";
 
-/** Sesiones de streaming y subtítulos de items locales. */
 export function playbackApi(h: Http) {
   return {
     createStreamSession: (
@@ -21,7 +20,7 @@ export function playbackApi(h: Http) {
     getStreamInfo: (itemId: string) =>
       h.get<{ media_streams: MediaStream[]; playback_methods: string[] }>(`/stream/${itemId}/info`),
 
-    /** URL WebVTT de un subtítulo embebido para un `<track>`. `trackIndex` es el índice absoluto (ffmpeg `0:N`). */
+    /** trackIndex es el índice absoluto del stream (ffmpeg 0:N). */
     subtitleTrackURL: (itemId: string, trackIndex: number) =>
       h.url(`/stream/${itemId}/subtitles/${trackIndex}`),
   };

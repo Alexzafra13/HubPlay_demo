@@ -15,7 +15,6 @@ import type {
 } from "../types";
 import { clearStoredUser, type Http } from "../http";
 
-/** Sesión, asistente de instalación, emparejado de dispositivos y claves de firma. */
 export function authApi(h: Http) {
   return {
     // Los tokens llegan como cookies HttpOnly; el cuerpo solo se usa para la UI.
@@ -66,15 +65,15 @@ export function authApi(h: Http) {
 
     // ─── Emparejado de dispositivos (TV, CLI) ───
 
-    /** Este navegador (con sesión) aprueba el código que muestra otro dispositivo. */
+    /** Aprueba el código que enseña la tele. */
     approveDeviceCode: (userCode: string) =>
       h.post<{ approved: boolean }>("/auth/device/approve", { user_code: userCode }),
 
-    /** Inicia el emparejado de ESTE navegador; la aprobación llega por SSE. */
+    /** La aprobación llega por SSE. */
     startDeviceCode: (deviceName: string) =>
       h.post<DeviceStartResponse>("/auth/device/start", { device_name: deviceName }),
 
-    /** Tras el "approved" del SSE. El navegador recibe cookies; los tokens del cuerpo son para clientes nativos. */
+    // El navegador entra con las cookies; los tokens del cuerpo son para la TV.
     pollDeviceCode: (deviceCode: string) =>
       h.post<{ access_token: string; refresh_token: string; expires_at: string }>(
         "/auth/device/poll",

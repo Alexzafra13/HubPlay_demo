@@ -15,7 +15,6 @@ import type {
 } from "../types";
 import type { Http } from "../http";
 
-/** Servidores amigos: identidad, emparejado, comparticiones y contenido remoto. */
 export function federationApi(h: Http) {
   const peerSession = (peerId: string, sessionId: string) =>
     `/me/peers/${encodeURIComponent(peerId)}/stream/session/${encodeURIComponent(sessionId)}/subtitles`;
@@ -37,7 +36,6 @@ export function federationApi(h: Http) {
 
     listPeers: () => h.get<FederationPeer[]>("/admin/peers"),
     revokePeer: (id: string) => h.del(`/admin/peers/${id}`),
-    /** Vuelve a leer nombre, color y foto del amigo. */
     refreshPeer: (id: string) => h.post<FederationPeer>(`/admin/peers/${id}/refresh`),
 
     listPairingRequests: () => h.get<FederationPendingRequest[]>("/admin/peers/pairing-requests"),
@@ -90,7 +88,6 @@ export function federationApi(h: Http) {
         Array<{ index: number; codec: string; language: string; title: string; forced: boolean; default: boolean }>
       >(peerSession(peerId, sessionId)),
 
-    /** URL para un `<track>`, pasando por nuestro servidor. */
     federatedSubtitleURL: (peerId: string, sessionId: string, trackIndex: number) =>
       h.url(`${peerSession(peerId, sessionId)}/${trackIndex}`),
 

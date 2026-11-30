@@ -11,7 +11,6 @@ import type {
 } from "../types";
 import type { Http } from "../http";
 
-/** Usuarios, perfiles, la cuenta propia (/me) y notificaciones. */
 export function usersApi(h: Http) {
   const user = (id: string, rest = "") => `/users/${id}${rest}`;
 
@@ -80,7 +79,6 @@ export function usersApi(h: Http) {
     setUserPermissions: (userId: string, flags: Partial<UserPermissions>) =>
       h.put<UserPermissions>(user(userId, "/permissions"), flags),
 
-    /** Crea una biblioteca IPTV y da acceso solo a este usuario, en un paso. */
     createPersonalIPTVLibrary: (
       userId: string,
       data: {

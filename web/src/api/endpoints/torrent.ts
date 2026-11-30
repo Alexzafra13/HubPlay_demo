@@ -9,15 +9,12 @@ import type {
 } from "../types";
 import type { Http } from "../http";
 
-/** Fuentes torrent (Torznab/Prowlarr), descargas e indexadores. */
 export function torrentApi(h: Http) {
   const indexer = (id: string) => `/admin/indexers/${encodeURIComponent(id)}`;
 
   return {
-    /** URL que reproduce un `<video>` (la cookie viaja sola). */
     torrentStreamURL: (src: string) => h.url(`/torrent/stream?src=${encodeURIComponent(src)}`),
 
-    /** Cómo servir la fuente: "direct" (video), "hls" (remux en el servidor) o "reencode" (aún no). */
     torrentPlay: (src: string) => h.get<TorrentPlayResponse>("/torrent/play", { src }),
 
     // Título y año (y temporada/episodio) permiten buscar también por
@@ -37,7 +34,6 @@ export function torrentApi(h: Http) {
     searchMediaSources: (type: MediaSourceType, query: string) =>
       h.get<TorrentSearchResult[]>("/torrent/sources/search", { q: query, type }),
 
-    /** Búsqueda en TMDb (pósters) para la rejilla de descubrir. */
     discoverTitles: (query: string, type: MediaSourceType) =>
       h.get<TorrentDiscoverResult[]>("/torrent/discover", { q: query, type }),
 

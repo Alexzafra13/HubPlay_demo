@@ -54,13 +54,12 @@ cada paso con los tests en verde).** Ficheros más grandes (2026-11-30):
   `iptv/proxy.go` 968, `db/item_repository.go` 930,
   `handlers/federation/federation_admin.go` 915, `handlers/me/me_home.go`
   906, `cmd/hubplay/main.go` 770.
-- Web: `api/types.ts` 2034,
+- Web:
   `pages/admin/UsersAdmin.tsx` 1810, `player/PlayerControls.tsx` 1195,
   `pages/Uploads.tsx` 1066, `pages/WhoIsWatching.tsx` 914.
 
-Hecho: `api/client.ts` (2498 → 1285 líneas en `api/http.ts` +
-`api/endpoints/*`). Siguiente: `api/types.ts` por las mismas áreas,
-reexportando desde `types.ts` para no tocar sus 150 imports.
+Hecho: `api/client.ts` y `api/types.ts` (4532 → ~2350 líneas) repartidos
+por áreas en `api/http.ts`, `api/endpoints/` y `api/types/`.
 
 Candidatos ya vistos: 6 formateadores de bytes en la web
 (`formatBytes`/`humanBytes`/`formatBytesCompact`) → uno en `utils`; parseo de `?audio=`/`?subtitle=` copiado 4 veces en

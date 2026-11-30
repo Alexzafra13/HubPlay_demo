@@ -1,12 +1,10 @@
 import type { UploadAuditEntry, UploadBrowseResponse } from "../types";
 import type { Http } from "../http";
 
-/** Subidas (tus) y explorador de ficheros de una biblioteca. */
 export function uploadsApi(h: Http) {
   const lib = (id: string, rest: string) => `/libraries/${id}${rest}`;
 
   return {
-    /** Subidas del propio usuario; las nuevas llegan por SSE. */
     listMyUploads: (limit = 50) => h.get<UploadAuditEntry[]>("/uploads/mine", { limit }),
 
     // La barra final importa: tusd compone Location como <base><id>.
