@@ -154,6 +154,7 @@ type ffprobeStream struct {
 	Index         int               `json:"index"`
 	CodecType     string            `json:"codec_type"`
 	CodecName     string            `json:"codec_name"`
+	Duration      string            `json:"duration"`
 	Profile       string            `json:"profile"`
 	BitRate       string            `json:"bit_rate"`
 	Width         int               `json:"width"`
@@ -197,9 +198,19 @@ func parseOutput(data []byte) (*Result, error) {
 		},
 	}
 
-	if dur, err := strconv.ParseFloat(raw.Format.Duration, 64); err == nil {
-		result.Format.Duration = time.Duration(dur * float64(time.Second))
+	// Sin duración de contenedor ("N/A" en TS crudos y algunos MKV), la
+	// de la pista más larga. Con 0 el item perdía los saltos libres
+	// (manifest sin duración) y el remux por segmentos (PB-26).
+	seconds, err := strconv.ParseFloat(raw.Format.Duration, 64)
+	if err != nil || seconds <= 0 {
+		seconds = 0
+		for _, st := range raw.Streams {
+			if d, err := strconv.ParseFloat(st.Duration, 64); err == nil && d > seconds {
+				seconds = d
+			}
+		}
 	}
+	result.Format.Duration = time.Duration(seconds * float64(time.Second))
 
 	for _, s := range raw.Streams {
 		stream := Stream{

@@ -82,6 +82,9 @@ type StreamManagerService interface {
 	// Lo usa el handler de segmentos cuando el player pide un segmento
 	// lejano en el futuro que el ffmpeg actual aún no ha alcanzado.
 	RestartSessionAt(key string, segmentIndex int, segmentDuration float64) error
+	// SegmentPending: el ffmpeg vivo producirá pronto ese segmento (el
+	// handler espera en vez de reiniciar).
+	SegmentPending(key string, segmentIndex int) bool
 	StopSession(key string)
 	// StopSessionsByItem para toda sesión activa de (user, item) a
 	// través de calidades y configs de audio. Lo usa el DELETE de

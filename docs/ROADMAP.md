@@ -36,9 +36,10 @@ Hecho: transcode alineado; remux por segmentos sobre keyframes reales
 mismo); DirectPlay por range requests.
 **Falta:** probarlo en la tele real (ExoPlayer); indexar keyframes en
 segundo plano tras el escaneo (hoy el primer play de un fichero enorme
-puede ir por el remux continuo antiguo); reinicio inmediato del transcode
-en saltos lejanos (hoy espera 2 s fijos); revisar el desfase de +1,4 s del
-transcode inicial; poda de la caché `keyframes/`.
+puede ir por el remux continuo antiguo); revisar el desfase de +1,4 s del
+transcode inicial; poda de la caché `keyframes/`. Hecho 2026-11-30: salto
+lejano en transcode sin la espera fija de 2 s (0,5–1 s) y la sesión
+sobrevive a pausas largas.
 
 ## 3 · Compartir con otros servidores (federación)
 

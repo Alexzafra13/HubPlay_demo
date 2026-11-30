@@ -1206,3 +1206,46 @@ func TestManager_StopSiblingSessions(t *testing.T) {
 		t.Errorf("active = %d, want 3 (keep + 2 distractores)", got)
 	}
 }
+
+// ─── PB-19: esperar al ffmpeg en marcha en vez de reiniciarlo ───
+
+func TestManager_SegmentPending(t *testing.T) {
+	m := newTestManager(t)
+	defer m.Shutdown()
+
+	dir := t.TempDir()
+	for _, name := range []string{"segment00010.ts", "segment00011.ts", "segment00012.ts.tmp"} {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte("x"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	alive := &Session{ID: "k", OutputDir: dir, done: make(chan struct{})}
+	SetSessionForTest(m, "k", &ManagedSession{Session: alive, LastRestartSegment: 10})
+
+	cases := []struct {
+		seg  int
+		want bool
+	}{
+		{9, false},  // antes del arranque: hay que reiniciar hacia atrás
+		{12, true},  // el siguiente (el .tmp no cuenta como hecho)
+		{14, true},  // último hecho (11) + 3
+		{15, false}, // demasiado lejos: reiniciar ya
+	}
+	for _, c := range cases {
+		if got := m.SegmentPending("k", c.seg); got != c.want {
+			t.Errorf("SegmentPending(%d) = %v, want %v", c.seg, got, c.want)
+		}
+	}
+
+	// ffmpeg muerto: nada va a llegar.
+	SetSessionForTest(m, "dead", &ManagedSession{
+		Session:            &Session{ID: "dead", OutputDir: dir, done: closedChan()},
+		LastRestartSegment: 10,
+	})
+	if m.SegmentPending("dead", 12) {
+		t.Error("con ffmpeg muerto no se debe esperar")
+	}
+	if m.SegmentPending("missing", 0) {
+		t.Error("sesión inexistente no está pendiente")
+	}
+}

@@ -32,13 +32,14 @@ la TV, `192.168.1.100:8097`) **sin desplegar** desde antes del
 
 Revisión por bloques buscando fallos reales y mejoras. Cada bloque: leer
 el código, arreglar lo verificado con test que falle sin el arreglo,
-apuntar aquí lo que quede. Bloques del backend:
+apuntar aquí solo lo que quede (el detalle de lo arreglado está en los
+commits). Bloques:
 
 | # | Bloque | Estado |
 |---|---|---|
-| 1 | `auth`, `user`, middleware HTTP (`internal/api`) | ✅ 2026-11-30 (abajo) |
-| 2 | `stream` + handlers de streaming | ⏳ siguiente |
-| 3 | `library`, `scanner`, `provider`, `imaging` | ⏳ |
+| 1 | `auth`, `user`, middleware HTTP (`internal/api`) | ✅ 2026-11-30: 6 fallos (sesiones al cambiar clave, `sid` en el token, usuarios borrados/degradados, enumeración en login, emparejado TV, lockout) |
+| 2 | `stream`, `probe` + handlers de streaming | ✅ 2026-11-30: pausa larga rompía la reproducción, bucle de reinicios con HW lento (PB-19) y salto lejano sin espera fija, PB-26, PB-39 |
+| 3 | `library`, `scanner`, `provider`, `imaging` | ⏳ siguiente |
 | 4 | `iptv` | ⏳ |
 | 5 | `federation` | ⏳ |
 | 6 | `torrentstream`, `upload` | ⏳ |
@@ -48,25 +49,29 @@ apuntar aquí lo que quede. Bloques del backend:
 Al revisar cada bloque, recortar su doc de `docs/reference/` si lo tiene
 (`federation.md` aún describe la rotación de claves como si existiera).
 
-**Bloque 1 — arreglado (2026-11-30):**
-- Cambiar la clave desde "Mi cuenta" no cerraba las demás sesiones: una
-  sesión robada seguía refrescando 30 días. Ahora se cierran todas menos
-  la del que llama.
-- El access token lleva `sid` (id de sesión). Con eso la web marca por fin
-  "Este dispositivo" en `/me/sessions` (la cookie de refresh, con
-  `Path=/api/v1/auth`, nunca llegaba a `/me/*`) y revocar la propia sesión
-  borra las cookies.
-- El token de un usuario **borrado** seguía valiendo hasta caducar (hasta
-  15 min); ahora 401 al momento. El rol se relee de BD: un admin degradado
-  deja de serlo en la siguiente request.
-- Login: la clave se comprueba antes que el estado de la cuenta (antes se
-  podía saber, sin la clave, si una cuenta estaba desactivada/caducada) y
-  un usuario inexistente cuesta lo mismo (bcrypt de relleno).
-- Emparejado de TV: el código se consume con un UPDATE condicional
-  **antes** de emitir la sesión (dos polls simultáneos ya no dan dos
-  sesiones).
-- Rate-limit de login: con `login_lockout` > `login_window` el bloqueo
-  duraba menos de lo configurado.
+**Después de los bloques: pasada de claridad** (pedida por el usuario:
+código más claro, más corto, mejor organizado; sin cambiar
+comportamiento). Candidatos vistos hasta ahora:
+- `handlers/media/stream.go`: el parseo de `?audio=`/`?subtitle=` está
+  copiado 4 veces; el comentario de `DisableWriteDeadline`, 7.
+- `stream.Manager.TouchSession` no lo llama nadie.
+- `federation` tiene su propia copia de `waitForFile`.
+- `auth.Service`: fachada con 4 sub-servicios embebidos y campos
+  duplicados para esquivar la ambigüedad del embedding; probablemente
+  sobra.
+- Comentarios largos en inglés en handlers (la regla es cortos y en
+  español).
+
+**Bloque 2 — visto y sin arreglar:**
+- Los topes de sesiones de transcode se comprueban y luego se arranca
+  sin reservar el hueco: dos usuarios a la vez pueden pasarse del tope
+  en uno. No observado.
+- `ManagedSession.Session` lo cambia el reinicio bajo `m.mu`, pero el
+  handler lo lee sin lock (`OutputDir`, `SegmentPlan`): carrera de datos
+  teórica (el puntero es atómico en la práctica).
+- Federación: el transcode federado sirve el manifest progresivo de
+  ffmpeg (el amigo no puede saltar más allá de lo codificado) y su
+  sesión probablemente también muere en pausas largas. Ver en bloque 5.
 
 **Bloque 1 — visto y sin arreglar (decisiones del usuario o menores):**
 - Un perfil hijo sin PIN puede cambiar al perfil titular (admin) si el
@@ -87,10 +92,9 @@ Al revisar cada bloque, recortar su doc de `docs/reference/` si lo tiene
    `docs/operations/panel-admin.md`, `docs/operations/servidores-amigos.md`
    y el `project-status.md` de la app (§0).
 2. Lo que salga de probar en la TV, primero.
-3. Seguir la revisión: **bloque 2 (`stream`)**.
-4. Pilar 2: indexar keyframes tras el escaneo + reinicio inmediato del
-   transcode en saltos lejanos (`handlers/media/stream.go`, `waitForFile`
-   de 2 s).
+3. Seguir la revisión: **bloque 3 (`library`, `scanner`, `provider`,
+   `imaging`)**.
+4. Pilar 2: indexar keyframes en segundo plano tras el escaneo.
 5. Federación F-5/F-6 (ver pendientes).
 
 ## Pendientes abiertos
@@ -99,16 +103,12 @@ Heredados de los audits de 2026 (ya borrados; el detalle está en el git
 log de `docs/memory/`). **Sin verificar desde junio–septiembre**: se
 confirman al revisar su bloque.
 
-**Reproducción (bloque 2)**
-- PB-19: con hardware lento el handler reinicia ffmpeg tras 2 s y pierde
-  lo hecho; si lo pedido está pocos segmentos por delante, esperar.
-- PB-26: duración "N/A" en ffprobe → 0; usar la mayor de los streams.
+**Reproducción / IPTV (bloques 2 y 4)**
 - PB-29/30 (+B2): `net.LookupIP` síncrono por segmento en el proxy IPTV y
   DNS-rebinding en los guardas SSRF; validar la IP en el `Control` del
   `net.Dialer`.
 - PB-31: sin watchdog de cuerpo parado en el passthrough TS sin transmux.
 - PB-33 (web): atajos de teclado del reproductor activos con modales.
-- PB-39: índice de pista de subtítulos fuera de rango → debería ser 400.
 - Tests que faltan: integración ffmpeg real en `stream/transcode`;
   `rewriteHLSPlaylist`/`resolveURL` de IPTV; restart por seek / 429 /
   Stop↔Restart con `-race`; trickplay TryLock.

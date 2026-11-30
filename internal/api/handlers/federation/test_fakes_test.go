@@ -67,6 +67,8 @@ func (m *fakeStreamManager) RestartSessionAt(_ string, _ int, _ float64) error {
 	return nil
 }
 
+func (m *fakeStreamManager) SegmentPending(string, int) bool { return false }
+
 func (m *fakeStreamManager) StopSession(key string) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
