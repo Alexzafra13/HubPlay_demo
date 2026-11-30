@@ -1,6 +1,7 @@
 import { useTranslation } from "react-i18next";
 import { usePreflightM3U } from "@/api/hooks";
 import type { PreflightResult, PreflightStatus } from "@/api/types";
+import { formatBytes } from "@/utils/formatBytes";
 
 interface Props {
   m3uURL: string;
@@ -118,11 +119,4 @@ function PreflightVerdict({
       </div>
     </div>
   );
-}
-
-function formatBytes(n: number): string {
-  if (n < 1024) return `${n} B`;
-  if (n < 1024 * 1024) return `${(n / 1024).toFixed(1)} KB`;
-  if (n < 1024 * 1024 * 1024) return `${(n / 1024 / 1024).toFixed(1)} MB`;
-  return `${(n / 1024 / 1024 / 1024).toFixed(2)} GB`;
 }

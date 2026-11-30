@@ -22,6 +22,7 @@ import {
 } from "@/api/hooks";
 import type { Library } from "@/api/types";
 import { originLabel, originTitle, scanStatusVariant } from "./helpers";
+import { formatBytes } from "@/utils/formatBytes";
 
 export interface RefreshMessage {
   type: "success" | "error";
@@ -261,20 +262,6 @@ export function LibraryCard({
   );
 }
 
-// formatBytes compacto. "8.2 TB" / "320 GB" / "0 B". Local al
-// LibraryCard - no merece su propio helpers.ts para 12 LOC.
-function formatBytesCompact(n: number): string {
-  if (!n || n <= 0) return "0 B";
-  const units = ["B", "KB", "MB", "GB", "TB"];
-  let i = 0;
-  let v = n;
-  while (v >= 1024 && i < units.length - 1) {
-    v /= 1024;
-    i++;
-  }
-  return i <= 1 ? `${Math.round(v)} ${units[i]}` : `${v.toFixed(1)} ${units[i]}`;
-}
-
 function DiskUsageRow({
   info,
   t,
@@ -299,7 +286,7 @@ function DiskUsageRow({
             {t("admin.libraries.diskWeight", { defaultValue: "Peso:" })}
           </span>
           <span className="font-medium text-text-secondary tabular-nums">
-            {formatBytesCompact(info.sizeBytes)}
+            {formatBytes(info.sizeBytes)}
           </span>
           {info.fileCount > 0 && (
             <span className="text-text-muted">
@@ -323,8 +310,8 @@ function DiskUsageRow({
           <span className="text-text-muted">
             {t("admin.libraries.diskUsedOfTotal", {
               defaultValue: "{{used}} / {{total}} ({{pct}}%)",
-              used: formatBytesCompact(info.mountUsedBytes),
-              total: formatBytesCompact(info.mountTotalBytes),
+              used: formatBytes(info.mountUsedBytes),
+              total: formatBytes(info.mountTotalBytes),
               pct: pct.toFixed(0),
             })}
           </span>

@@ -13,6 +13,7 @@ import {
 import { useMediaSources } from "@/hooks/useMediaSources";
 import { useAuthStore } from "@/store/auth";
 import { Button, Spinner } from "@/components/common";
+import { formatBytes } from "@/utils/formatBytes";
 
 interface SourceListProps {
   type: MediaSourceType;
@@ -28,12 +29,6 @@ interface SourceListProps {
    *  en el servidor (sin ellos muchos títulos salen "sin fuentes"). */
   mediaTitle?: string;
   year?: number;
-}
-
-// formatSize renders bytes as GB (decimal). Returns "" when unknown.
-function formatSize(bytes?: number): string {
-  if (!bytes || bytes <= 0) return "";
-  return `${(bytes / 1e9).toFixed(2)} GB`;
 }
 
 // langFlag maps a detected language tag to a flag/emoji (Torrentio-style).
@@ -254,7 +249,7 @@ function SourceRow({
   downloadType?: MediaSourceType;
 }) {
   const { t } = useTranslation();
-  const size = formatSize(source.size_bytes);
+  const size = formatBytes(source.size_bytes, "");
   const flags = languageFlags(source.languages);
   return (
     <li className="flex items-center gap-3 rounded-lg border border-border bg-bg-base/40 px-3 py-2">

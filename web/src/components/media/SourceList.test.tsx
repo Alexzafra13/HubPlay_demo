@@ -55,7 +55,7 @@ describe("SourceList", () => {
     expect(await screen.findByText("The Matrix 2160p UHD")).toBeInTheDocument();
     // Quality is now a group header.
     expect(screen.getByText("4K")).toBeInTheDocument();
-    expect(screen.getByText(/8\.00 GB/)).toBeInTheDocument();
+    expect(screen.getByText(/7\.5 GB/)).toBeInTheDocument();
     expect(screen.getByText(/👤 120/)).toBeInTheDocument();
     // Title/year are forwarded so the server can run the text-search pass.
     expect(api.getMediaSources).toHaveBeenCalledWith(

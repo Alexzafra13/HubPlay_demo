@@ -132,11 +132,8 @@ describe("BackupPanel restore", () => {
     await waitFor(() => {
       expect(apiMock.restoreBackup).toHaveBeenCalledWith(file);
     });
-    // Success copy mentions the staged size; the unit string varies
-    // (KiB/MiB/GiB) but the digits should land somewhere in the
-    // status banner.
     await screen.findByRole("status");
-    expect(screen.getByRole("status")).toHaveTextContent(/MiB/i);
+    expect(screen.getByRole("status")).toHaveTextContent("12.0 MB");
 
     confirmSpy.mockRestore();
   });
