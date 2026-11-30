@@ -55,14 +55,15 @@ cada paso con los tests en verde).** Ficheros más grandes (2026-11-30):
   `handlers/federation/federation_admin.go` 915, `handlers/me/me_home.go`
   906, `cmd/hubplay/main.go` 770.
 - Web:
-  `pages/admin/UsersAdmin.tsx` 1810, `player/PlayerControls.tsx` 1195,
+  `player/PlayerControls.tsx` 1195,
   `pages/Uploads.tsx` 1066, `pages/WhoIsWatching.tsx` 914.
 
-Hecho: `api/client.ts` y `api/types.ts` (4532 → ~2350 líneas) repartidos
-por áreas en `api/http.ts`, `api/endpoints/` y `api/types/`.
+Hecho: `api/client.ts` y `api/types.ts` (4532 → ~2550 líneas, en
+`api/http.ts`, `api/endpoints/`, `api/types/`); `UsersAdmin.tsx`
+(1810 → 136 + `pages/admin/users/`, ~1250 en total); un solo
+`utils/formatBytes`.
 
-Candidatos ya vistos: 6 formateadores de bytes en la web
-(`formatBytes`/`humanBytes`/`formatBytesCompact`) → uno en `utils`; parseo de `?audio=`/`?subtitle=` copiado 4 veces en
+Candidatos ya vistos: parseo de `?audio=`/`?subtitle=` copiado 4 veces en
 `handlers/media/stream.go` (y el comentario de `DisableWriteDeadline`, 7);
 `stream.Manager.TouchSession` sin uso; copia de `waitForFile` en
 `federation`; fachada `auth.Service` con 4 sub-servicios embebidos y
