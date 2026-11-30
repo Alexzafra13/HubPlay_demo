@@ -1,19 +1,18 @@
 import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { useListSize } from "@/hooks/useListSize";
 import {
   useDisableChannel,
   useResetChannelHealth,
   useUnhealthyChannels,
 } from "@/api/hooks";
 import type { UnhealthyChannel } from "@/api/types";
-import { Button } from "@/components/common";
+import { Button, ShowMore } from "@/components/common";
 
 /** Match ChannelsWithoutEPGPanel's pager. A library with 80+ unhealthy
  * channels (Spanish providers under court-ordered IP block routinely
  * lose dozens at once) would otherwise drop a wall of <li>s into the
  * DOM. */
-const INITIAL_VISIBLE = 20;
-const PAGE_INCREMENT = 40;
 
 /**
  * UnhealthyChannelsPanel — admin surface for channels the proxy has
@@ -42,7 +41,10 @@ export function UnhealthyChannelsPanel({ libraryId }: { libraryId: string }) {
   const disableChannel = useDisableChannel(libraryId);
 
   const [search, setSearch] = useState("");
-  const [visibleCount, setVisibleCount] = useState(INITIAL_VISIBLE);
+  // Batch size by device (25 phone / 60 desktop), see useListSize.
+  const step = useListSize("rows");
+  const [extra, setExtra] = useState(0);
+  const visibleCount = step + extra;
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -76,7 +78,7 @@ export function UnhealthyChannelsPanel({ libraryId }: { libraryId: string }) {
           value={search}
           onChange={(e) => {
             setSearch(e.target.value);
-            setVisibleCount(INITIAL_VISIBLE);
+            setExtra(0);
           }}
           placeholder={t("admin.health.searchPlaceholder", {
             defaultValue: "Buscar por nombre o motivo del fallo…",
@@ -121,18 +123,12 @@ export function UnhealthyChannelsPanel({ libraryId }: { libraryId: string }) {
       )}
 
       {hasMore ? (
-        <div className="flex justify-center pt-1">
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={() => setVisibleCount((n) => n + PAGE_INCREMENT)}
-          >
-            {t("admin.health.showMore", {
-              defaultValue: "Mostrar más ({{remaining}})",
-              remaining: filtered.length - visible.length,
-            })}
-          </Button>
-        </div>
+        <ShowMore
+          shown={visible.length}
+          total={filtered.length}
+          step={step}
+          onMore={() => setExtra((n) => n + step)}
+        />
       ) : null}
     </div>
   );

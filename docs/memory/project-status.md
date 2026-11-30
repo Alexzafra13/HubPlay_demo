@@ -365,6 +365,21 @@ Decidido con él: menú lateral agrupado y trabajo por fases.
   densas) y las cabeceras internas de los paneles (Auditoría, Claves,
   Copia, BD, CORS, Logs) que siguen con el estilo antiguo.
 
+**Misma sesión, quinta parte: listas con tamaño por dispositivo.**
+
+Petición del usuario: que logs y listas paginen o muestren un número
+coherente, distinto en móvil y PC. Piezas comunes:
+`web/src/hooks/useListSize.ts` (presets table 10/25, rows 25/60,
+lines 100/300; móvil = < md) y `web/src/components/common/ListPaging.tsx`
+(`Pager` numerado y `ShowMore` "Mostrar N más"). Aplicado a: Auditoría
+(paginada en servidor; filtros raros plegados en "Más filtros"; lista de
+2 líneas en móvil; eventos con nombre legible y el código en el title),
+Registros (mensaje a línea completa en móvil; solo las últimas N líneas
+con "Ver anteriores"), editor de orden de canales y listas Sin guía /
+Con fallos (por tandas). Ojo i18n: si una clave existe solo en `en`,
+i18next la usa en español antes que el defaultValue; añadir siempre las
+dos.
+
 ---
 
 ## ▶️ Próxima sesión (en orden)

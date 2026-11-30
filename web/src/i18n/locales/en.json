@@ -25,7 +25,14 @@
     "loadErrorTitle": "Could not load",
     "loadErrorHint": "Check your connection and try again.",
     "copy": "Copiar",
-    "add": "Añadir"
+    "add": "Añadir",
+    "pagination": "Pagination",
+    "showingRange": "{{from}}–{{to}} of {{total}}",
+    "previousPage": "Previous page",
+    "nextPage": "Next page",
+    "pageOf": "Page {{page}} of {{pages}}",
+    "shownOf": "{{shown}} of {{total}}",
+    "showMoreCount": "Show {{count}} more"
   },
   "nav": {
     "home": "Home",
@@ -1323,7 +1330,8 @@
       "pause": "Pausar",
       "clear": "Limpiar pantalla",
       "empty": "No hay entradas todavía. Se mostrarán aquí en cuanto el servidor escriba algo.",
-      "pausedHint": "Pausado · {{n}} entrada(s) en cola, se aplicarán al reanudar."
+      "pausedHint": "Pausado · {{n}} entrada(s) en cola, se aplicarán al reanudar.",
+      "showOlder": "Show {{count}} older"
     },
     "backup": {
       "downloadFailed": "No pudimos generar el backup.",
@@ -1508,6 +1516,40 @@
       "engineTitle": "Engine",
       "auditTitle": "Activity log",
       "keysTitle": "Session keys"
+    },
+    "audit": {
+      "title": "Activity log",
+      "hintShort": "Sign-ins, permission changes and other sensitive actions from the last 90 days.",
+      "searchPlaceholder": "Search user, IP…",
+      "filterTypeAll": "All events",
+      "cat": {
+        "auth": "Sessions",
+        "permission": "Permissions",
+        "upload": "Uploads",
+        "system": "System"
+      },
+      "moreFilters": "More filters",
+      "lessFilters": "Fewer filters",
+      "moreFiltersActive": "More filters ({{count}})",
+      "anonymous": "anonymous",
+      "events": {
+        "auth_login_ok": "Sign-in",
+        "auth_login_failed": "Failed sign-in",
+        "auth_logout": "Sign-out",
+        "auth_refresh": "Session renewed",
+        "user_created": "User created",
+        "user_deleted": "User deleted",
+        "user_updated": "User updated",
+        "user_password_changed": "Password changed",
+        "user_password_reset": "Password reset",
+        "permission_changed": "Permissions changed",
+        "library_created": "Library created",
+        "library_updated": "Library updated",
+        "library_deleted": "Library deleted",
+        "system_restart": "Server restart",
+        "system_backup": "Backup",
+        "system_restore": "Backup restored"
+      }
     }
   },
   "setup": {

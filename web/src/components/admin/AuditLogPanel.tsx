@@ -16,14 +16,13 @@ import {
   Save,
   Upload as UploadIcon,
   AlertTriangle,
-  ChevronLeft,
-  ChevronRight,
   Filter,
 } from "lucide-react";
 
 import { useAuditLog, useAuditEventTypes } from "@/api/hooks";
 import type { AuditLogEntry } from "@/api/types";
-import { Button, EmptyState, Input, Spinner } from "@/components/common";
+import { Button, EmptyState, Input, Pager, Spinner } from "@/components/common";
+import { useListSize } from "@/hooks/useListSize";
 
 // AuditLogPanel — owner-OR-can_view_audit panel para consultar el
 // audit log unificado (PR5).
@@ -52,10 +51,11 @@ import { Button, EmptyState, Input, Spinner } from "@/components/common";
 // sección expandible al final de /admin/system (junto con
 // LogsPanel/BackupPanel/etc.).
 
-const PAGE_SIZE = 50;
-
 export function AuditLogPanel() {
   const { t } = useTranslation();
+  // 10 rows on phones, 25 on desktop (see useListSize).
+  const PAGE_SIZE = useListSize("table");
+  const [showMoreFilters, setShowMoreFilters] = useState(false);
 
   const [appliedFilters, setAppliedFilters] = useState<{
     type: string;
@@ -122,135 +122,129 @@ export function AuditLogPanel() {
     });
   }
 
-  function pageBack() {
-    setAppliedFilters((prev) => ({
-      ...prev,
-      offset: Math.max(0, prev.offset - PAGE_SIZE),
-    }));
-  }
-
-  function pageForward() {
-    setAppliedFilters((prev) => ({
-      ...prev,
-      offset: prev.offset + PAGE_SIZE,
-    }));
-  }
-
   const total = data?.total ?? 0;
   const offset = appliedFilters.offset;
-  const showingFrom = total > 0 ? offset + 1 : 0;
-  const showingTo = Math.min(offset + PAGE_SIZE, total);
-  const hasPrev = offset > 0;
-  const hasNext = offset + PAGE_SIZE < total;
+  const activeExtraFilters = [appliedFilters.actor, appliedFilters.from, appliedFilters.to].filter(Boolean).length;
+  const anyFilter = activeExtraFilters > 0 || !!appliedFilters.type || !!appliedFilters.q;
 
   return (
-    <section
-      className="rounded-[--radius-lg] border border-border bg-bg-elevated p-4 sm:p-6"
-      aria-labelledby="audit-panel-title"
-    >
-      <header className="mb-4 flex items-start gap-2">
-        <ClipboardList size={18} className="text-accent mt-0.5 shrink-0" aria-hidden />
-        <div>
-          <h2
-            id="audit-panel-title"
-            className="text-base font-semibold text-text-primary"
-          >
-            {t("admin.audit.title", { defaultValue: "Auditoría" })}
-          </h2>
-          <p className="text-sm text-text-muted mt-1">
-            {t("admin.audit.hint", {
-              defaultValue:
-                "Historial de acciones sensibles: inicios de sesión, cambios de permisos, subidas, ediciones de catálogo. Se conserva 90 días.",
-            })}
-          </p>
-        </div>
+    <section aria-labelledby="audit-panel-title">
+      <header className="mb-4">
+        <h2 id="audit-panel-title" className="text-base font-semibold text-text-primary">
+          {t("admin.audit.title", { defaultValue: "Registro de actividad" })}
+        </h2>
+        <p className="mt-0.5 text-sm text-text-muted">
+          {t("admin.audit.hintShort", {
+            defaultValue: "Inicios de sesión, cambios de permisos y otras acciones sensibles de los últimos 90 días.",
+          })}
+        </p>
       </header>
 
-      {/* ── Filtros ────────────────────────────────────────────── */}
-      <div className="mb-4 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 rounded border border-border bg-bg-base p-3">
-        <label className="flex flex-col gap-1 text-sm">
-          <span className="text-text-muted text-xs">
-            {t("admin.audit.filterType", { defaultValue: "Tipo de evento" })}
-          </span>
-          <select
-            value={draftType}
-            onChange={(e) => setDraftType(e.target.value)}
-            className="rounded-md border border-border bg-bg-elevated px-2 py-1.5 text-sm"
-          >
-            <option value="">
-              {t("admin.audit.filterTypeAll", { defaultValue: "Todos" })}
-            </option>
-            {(types ?? []).map((tp) => (
-              <option key={tp} value={tp}>
-                {tp}
-              </option>
-            ))}
-            {/* Categorías prefix-matching como atajos */}
-            <option value="auth.">auth.* (todos los de auth)</option>
-            <option value="permission.">permission.* (todos los de permisos)</option>
-            <option value="upload.">upload.* (todos los de uploads)</option>
-            <option value="system.">system.* (todos los de sistema)</option>
-          </select>
-        </label>
-
-        <label className="flex flex-col gap-1 text-sm">
-          <span className="text-text-muted text-xs">
-            {t("admin.audit.filterActor", { defaultValue: "Actor (user id)" })}
-          </span>
-          <Input
-            value={draftActor}
-            onChange={(e) => setDraftActor(e.target.value)}
-            placeholder="u-alex"
-            className="text-sm"
-          />
-        </label>
-
-        <label className="flex flex-col gap-1 text-sm">
-          <span className="text-text-muted text-xs">
-            {t("admin.audit.filterSearch", { defaultValue: "Buscar en payload/IP/UA" })}
-          </span>
+      {/* ── Filtros: lo habitual a mano, lo raro plegado ─────────── */}
+      <form
+        className="mb-4 flex flex-col gap-3"
+        onSubmit={(e) => {
+          e.preventDefault();
+          applyFilters();
+        }}
+      >
+        <div className="flex flex-col gap-2 sm:flex-row">
           <Input
             value={draftQ}
             onChange={(e) => setDraftQ(e.target.value)}
-            placeholder="192.168 / username / etc"
-            className="text-sm"
+            placeholder={t("admin.audit.searchPlaceholder", {
+              defaultValue: "Buscar usuario, IP…",
+            })}
+            aria-label={t("admin.audit.filterSearch", { defaultValue: "Buscar en payload/IP/UA" })}
+            className="text-sm sm:flex-1"
           />
-        </label>
+          <select
+            value={draftType}
+            onChange={(e) => setDraftType(e.target.value)}
+            aria-label={t("admin.audit.filterType", { defaultValue: "Tipo de evento" })}
+            className="rounded-md border border-border bg-bg-card px-2 py-2 text-sm sm:w-56"
+          >
+            <option value="">
+              {t("admin.audit.filterTypeAll", { defaultValue: "Todos los eventos" })}
+            </option>
+            <option value="auth.">{t("admin.audit.cat.auth", { defaultValue: "Sesiones" })}</option>
+            <option value="permission.">{t("admin.audit.cat.permission", { defaultValue: "Permisos" })}</option>
+            <option value="upload.">{t("admin.audit.cat.upload", { defaultValue: "Subidas" })}</option>
+            <option value="system.">{t("admin.audit.cat.system", { defaultValue: "Sistema" })}</option>
+            {(types ?? []).map((tp) => (
+              <option key={tp} value={tp}>
+                {eventLabel(tp, t)}
+              </option>
+            ))}
+          </select>
+        </div>
 
-        <label className="flex flex-col gap-1 text-sm">
-          <span className="text-text-muted text-xs">
-            {t("admin.audit.filterFrom", { defaultValue: "Desde" })}
-          </span>
-          <Input
-            type="datetime-local"
-            value={draftFrom}
-            onChange={(e) => setDraftFrom(e.target.value)}
-            className="text-sm"
-          />
-        </label>
+        {showMoreFilters && (
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+            <label className="flex flex-col gap-1">
+              <span className="text-xs text-text-muted">
+                {t("admin.audit.filterActor", { defaultValue: "Actor (user id)" })}
+              </span>
+              <Input
+                value={draftActor}
+                onChange={(e) => setDraftActor(e.target.value)}
+                placeholder="u-alex"
+                className="text-sm"
+              />
+            </label>
+            <label className="flex flex-col gap-1">
+              <span className="text-xs text-text-muted">
+                {t("admin.audit.filterFrom", { defaultValue: "Desde" })}
+              </span>
+              <Input
+                type="datetime-local"
+                value={draftFrom}
+                onChange={(e) => setDraftFrom(e.target.value)}
+                className="text-sm"
+              />
+            </label>
+            <label className="flex flex-col gap-1">
+              <span className="text-xs text-text-muted">
+                {t("admin.audit.filterTo", { defaultValue: "Hasta" })}
+              </span>
+              <Input
+                type="datetime-local"
+                value={draftTo}
+                onChange={(e) => setDraftTo(e.target.value)}
+                className="text-sm"
+              />
+            </label>
+          </div>
+        )}
 
-        <label className="flex flex-col gap-1 text-sm">
-          <span className="text-text-muted text-xs">
-            {t("admin.audit.filterTo", { defaultValue: "Hasta" })}
-          </span>
-          <Input
-            type="datetime-local"
-            value={draftTo}
-            onChange={(e) => setDraftTo(e.target.value)}
-            className="text-sm"
-          />
-        </label>
-
-        <div className="flex items-end gap-2">
-          <Button onClick={applyFilters} size="sm">
-            <Filter size={14} className="mr-1" aria-hidden />
+        <div className="flex flex-wrap items-center gap-2">
+          <Button type="submit" size="sm">
+            <Filter size={14} aria-hidden />
             {t("admin.audit.apply", { defaultValue: "Aplicar" })}
           </Button>
-          <Button onClick={clearFilters} variant="secondary" size="sm">
-            {t("admin.audit.clear", { defaultValue: "Limpiar" })}
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            aria-expanded={showMoreFilters}
+            onClick={() => setShowMoreFilters((v) => !v)}
+          >
+            {showMoreFilters
+              ? t("admin.audit.lessFilters", { defaultValue: "Menos filtros" })
+              : activeExtraFilters > 0
+                ? t("admin.audit.moreFiltersActive", {
+                    defaultValue: "Más filtros ({{count}})",
+                    count: activeExtraFilters,
+                  })
+                : t("admin.audit.moreFilters", { defaultValue: "Más filtros" })}
           </Button>
+          {anyFilter && (
+            <Button type="button" onClick={clearFilters} variant="ghost" size="sm">
+              {t("admin.audit.clear", { defaultValue: "Limpiar" })}
+            </Button>
+          )}
         </div>
-      </div>
+      </form>
 
       {/* ── Resultados ─────────────────────────────────────────── */}
       {isLoading && <Spinner />}
@@ -277,90 +271,100 @@ export function AuditLogPanel() {
       )}
 
       {data && data.rows.length > 0 && (
-        <>
-          <div className="overflow-x-auto -mx-4 sm:mx-0">
-            <table className="w-full min-w-[760px] text-sm">
-              <thead>
-                <tr className="text-left border-b border-border text-text-muted">
-                  <th className="p-2 font-medium w-9"></th>
-                  <th className="p-2 font-medium">
-                    {t("admin.audit.colEvent", { defaultValue: "Evento" })}
-                  </th>
-                  <th className="p-2 font-medium">
-                    {t("admin.audit.colActor", { defaultValue: "Actor" })}
-                  </th>
-                  <th className="p-2 font-medium">
-                    {t("admin.audit.colTarget", { defaultValue: "Sobre" })}
-                  </th>
-                  <th className="p-2 font-medium">
-                    {t("admin.audit.colWhen", { defaultValue: "Cuándo" })}
-                  </th>
-                  <th className="p-2 font-medium">IP</th>
+        <div className="overflow-hidden rounded-[--radius-md] border border-border bg-bg-card">
+          {/* Desktop: table. */}
+          <table className="hidden w-full text-sm md:table">
+            <thead>
+              <tr className="border-b border-border text-left text-xs text-text-muted">
+                <th className="w-9 px-3 py-2 font-medium"></th>
+                <th className="px-3 py-2 font-medium">
+                  {t("admin.audit.colEvent", { defaultValue: "Evento" })}
+                </th>
+                <th className="px-3 py-2 font-medium">
+                  {t("admin.audit.colActor", { defaultValue: "Actor" })}
+                </th>
+                <th className="px-3 py-2 font-medium">
+                  {t("admin.audit.colTarget", { defaultValue: "Sobre" })}
+                </th>
+                <th className="px-3 py-2 font-medium">
+                  {t("admin.audit.colWhen", { defaultValue: "Cuándo" })}
+                </th>
+                <th className="px-3 py-2 font-medium">IP</th>
+              </tr>
+            </thead>
+            <tbody>
+              {data.rows.map((row) => (
+                <tr
+                  key={row.id}
+                  onClick={() => setOpenRow(row)}
+                  className="cursor-pointer border-b border-border/50 last:border-b-0 hover:bg-bg-hover"
+                >
+                  <td className="px-3 py-2.5 text-text-muted">
+                    <EventIcon type={row.event_type} />
+                  </td>
+                  <td className="px-3 py-2.5" title={row.event_type}>
+                    {eventLabel(row.event_type, t)}
+                  </td>
+                  <td className="px-3 py-2.5 text-xs">
+                    <ActorCell row={row} />
+                  </td>
+                  <td className="px-3 py-2.5 text-xs">
+                    <TargetCell row={row} />
+                  </td>
+                  <td className="px-3 py-2.5 text-xs text-text-muted">
+                    {new Date(row.created_at).toLocaleString()}
+                  </td>
+                  <td className="px-3 py-2.5 font-mono text-xs text-text-muted">
+                    {row.ip_address}
+                  </td>
                 </tr>
-              </thead>
-              <tbody>
-                {data.rows.map((row) => (
-                  <tr
-                    key={row.id}
-                    onClick={() => setOpenRow(row)}
-                    className="border-b border-border/50 hover:bg-bg-hover cursor-pointer"
-                  >
-                    <td className="p-2 text-text-muted">
-                      <EventIcon type={row.event_type} />
-                    </td>
-                    <td className="p-2 font-mono text-xs">
-                      {row.event_type}
-                    </td>
-                    <td className="p-2 text-xs">
-                      <ActorCell row={row} />
-                    </td>
-                    <td className="p-2 text-xs">
-                      <TargetCell row={row} />
-                    </td>
-                    <td className="p-2 text-xs text-text-muted">
-                      {new Date(row.created_at).toLocaleString()}
-                    </td>
-                    <td className="p-2 text-xs font-mono text-text-muted">
-                      {row.ip_address}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+              ))}
+            </tbody>
+          </table>
 
-          {/* Footer paginación */}
-          <div className="mt-3 flex items-center justify-between text-sm text-text-muted">
-            <span>
-              {t("admin.audit.showing", {
-                from: showingFrom,
-                to: showingTo,
-                total,
-                defaultValue: "Mostrando {{from}}–{{to}} de {{total}}",
-              })}
-            </span>
-            <div className="flex gap-1">
-              <button
-                type="button"
-                onClick={pageBack}
-                disabled={!hasPrev}
-                aria-label={t("common.previous", { defaultValue: "Anterior" })}
-                className="rounded p-1.5 hover:bg-bg-hover disabled:opacity-30 disabled:cursor-not-allowed"
-              >
-                <ChevronLeft size={16} aria-hidden />
-              </button>
-              <button
-                type="button"
-                onClick={pageForward}
-                disabled={!hasNext}
-                aria-label={t("common.next", { defaultValue: "Siguiente" })}
-                className="rounded p-1.5 hover:bg-bg-hover disabled:opacity-30 disabled:cursor-not-allowed"
-              >
-                <ChevronRight size={16} aria-hidden />
-              </button>
-            </div>
+          {/* Phone: two-line rows, no sideways scroll. */}
+          <ul className="divide-y divide-border md:hidden">
+            {data.rows.map((row) => (
+              <li key={row.id}>
+                <button
+                  type="button"
+                  onClick={() => setOpenRow(row)}
+                  className="flex w-full items-start gap-3 px-3 py-3 text-left hover:bg-bg-hover"
+                >
+                  <span className="mt-0.5 shrink-0">
+                    <EventIcon type={row.event_type} />
+                  </span>
+                  <span className="min-w-0 flex-1">
+                    <span className="flex items-baseline justify-between gap-2">
+                      <span className="truncate text-sm text-text-primary">
+                        {eventLabel(row.event_type, t)}
+                      </span>
+                      <span className="shrink-0 text-xs text-text-muted">
+                        {new Date(row.created_at).toLocaleString(undefined, {
+                          dateStyle: "short",
+                          timeStyle: "short",
+                        })}
+                      </span>
+                    </span>
+                    <span className="mt-0.5 block truncate text-xs text-text-muted">
+                      {row.actor_username || t("admin.audit.anonymous", { defaultValue: "anónimo" })}
+                      {row.ip_address ? ` · ${row.ip_address}` : ""}
+                    </span>
+                  </span>
+                </button>
+              </li>
+            ))}
+          </ul>
+
+          <div className="border-t border-border px-3 py-2">
+            <Pager
+              offset={offset}
+              pageSize={PAGE_SIZE}
+              total={total}
+              onPage={(o) => setAppliedFilters((prev) => ({ ...prev, offset: o }))}
+            />
           </div>
-        </>
+        </div>
       )}
 
       {/* Drawer del row */}
@@ -369,6 +373,36 @@ export function AuditLogPanel() {
       )}
     </section>
   );
+}
+
+// eventLabel turns the wire event type into words. Unknown types
+// fall back to the raw code so nothing is ever hidden.
+const EVENT_LABELS: Record<string, string> = {
+  "auth.login.ok": "Inicio de sesión",
+  "auth.login.failed": "Inicio de sesión fallido",
+  "auth.logout": "Cierre de sesión",
+  "auth.refresh": "Sesión renovada",
+  "user.created": "Usuario creado",
+  "user.deleted": "Usuario eliminado",
+  "user.updated": "Usuario modificado",
+  "user.password.changed": "Contraseña cambiada",
+  "user.password.reset": "Contraseña restablecida",
+  "permission.changed": "Permisos cambiados",
+  "library.created": "Biblioteca creada",
+  "library.updated": "Biblioteca modificada",
+  "library.deleted": "Biblioteca eliminada",
+  "system.restart": "Reinicio del servidor",
+  "system.backup": "Copia de seguridad",
+  "system.restore": "Restauración de copia",
+};
+
+function eventLabel(
+  type: string,
+  t: (key: string, opts?: Record<string, unknown>) => string,
+): string {
+  const fallback = EVENT_LABELS[type];
+  if (!fallback) return type;
+  return t(`admin.audit.events.${type.replace(/\./g, "_")}`, { defaultValue: fallback });
 }
 
 // ─── EventIcon ──────────────────────────────────────────────────────

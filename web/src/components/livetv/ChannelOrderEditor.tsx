@@ -30,6 +30,7 @@
 
 import { useCallback, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { useListSize } from "@/hooks/useListSize";
 import {
   DndContext,
   KeyboardSensor,
@@ -57,7 +58,7 @@ import {
   Search,
   X,
 } from "lucide-react";
-import { Button, EmptyState, Spinner } from "@/components/common";
+import { Button, EmptyState, ShowMore, Spinner } from "@/components/common";
 
 export interface DraftChannel {
   id: string;
@@ -128,6 +129,11 @@ export function ChannelOrderEditor({
   const [query, setQuery] = useState("");
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [editingPos, setEditingPos] = useState<string | null>(null);
+  // Rows render in batches (25 on phones, 60 on desktop) so a 300+
+  // channel playlist doesn't become one endless page. Moving a channel
+  // anywhere still works through its position number.
+  const step = useListSize("rows");
+  const [extraRows, setExtraRows] = useState(0);
 
   // Pointer needs a small drag distance before activation; otherwise
   // a normal click on the row body would steal the focus from the
@@ -182,9 +188,14 @@ export function ChannelOrderEditor({
 
   const clearSelection = useCallback(() => setSelected(new Set()), []);
 
+  const rendered = useMemo(
+    () => visible.slice(0, step + extraRows),
+    [visible, step, extraRows],
+  );
+
   const selectAllVisible = useCallback(() => {
-    setSelected(new Set(visible.map((v) => v.channel.id)));
-  }, [visible]);
+    setSelected(new Set(rendered.map((v) => v.channel.id)));
+  }, [rendered]);
 
   const handleBulkHide = useCallback(
     (hidden: boolean) => {
@@ -224,9 +235,9 @@ export function ChannelOrderEditor({
     );
   }
 
-  const visibleIds = visible.map((v) => v.channel.id);
+  const visibleIds = rendered.map((v) => v.channel.id);
   const allVisibleSelected =
-    visible.length > 0 && visible.every((v) => selected.has(v.channel.id));
+    rendered.length > 0 && rendered.every((v) => selected.has(v.channel.id));
   const someSelected = selected.size > 0;
   const hiddenCount = draft.filter((c) => c.hidden).length;
 
@@ -345,7 +356,7 @@ export function ChannelOrderEditor({
                 })}
               </li>
             ) : (
-              visible.map(({ channel, realIndex }) => (
+              rendered.map(({ channel, realIndex }) => (
                 <SortableRow
                   key={channel.id}
                   channel={channel}
@@ -367,6 +378,15 @@ export function ChannelOrderEditor({
           </ol>
         </SortableContext>
       </DndContext>
+
+      {visible.length > step && (
+        <ShowMore
+          shown={rendered.length}
+          total={visible.length}
+          step={step}
+          onMore={() => setExtraRows((n) => n + step)}
+        />
+      )}
 
       {savedMessage && (
         <div

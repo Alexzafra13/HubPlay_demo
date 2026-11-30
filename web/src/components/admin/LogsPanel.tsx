@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { useListSize } from "@/hooks/useListSize";
 import {
   Check,
   ChevronDown,
@@ -185,25 +186,23 @@ export function LogsPanel() {
     });
   };
 
+  // Only the newest N matching lines stay on screen (100 on phones,
+  // 300 on desktop); older ones are one click away. The buffer itself
+  // still keeps MAX_ENTRIES for search and filters.
+  const baseLimit = useListSize("lines");
+  const [extraOlder, setExtraOlder] = useState(0);
+  const limit = baseLimit + extraOlder;
+  const shown = visible.length > limit ? visible.slice(-limit) : visible;
+  const hiddenOlder = visible.length - shown.length;
+
   const containerCls = fullscreen
     ? "fixed inset-4 z-50 flex flex-col gap-3 rounded-[--radius-lg] border border-border bg-bg-card p-5 shadow-2xl"
     : "flex flex-col gap-3 rounded-[--radius-lg] border border-border bg-bg-card p-5";
 
   return (
     <div className={containerCls}>
-      {/* Header */}
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div className="min-w-0">
-          <h3 className="text-sm font-semibold text-text-primary">
-            {t("admin.logs.title", { defaultValue: "Logs en vivo" })}
-          </h3>
-          <p className="mt-1 text-xs text-text-muted">
-            {t("admin.logs.subtitle", {
-              defaultValue:
-                "Últimos eventos del servidor. Útil para diagnosticar fallos sin abrir la consola del contenedor.",
-            })}
-          </p>
-        </div>
+      {/* Controls. The page header already says what this is. */}
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-2">
           <ConnectionPill connected={connected} t={t} />
           <Button
@@ -345,7 +344,21 @@ export function LogsPanel() {
           </p>
         ) : (
           <ul className="flex flex-col divide-y divide-border-subtle/40">
-            {visible.map((e) => (
+            {hiddenOlder > 0 && (
+              <li className="px-3 py-2 text-center">
+                <button
+                  type="button"
+                  onClick={() => setExtraOlder((n) => n + baseLimit)}
+                  className="text-xs text-accent hover:underline"
+                >
+                  {t("admin.logs.showOlder", {
+                    defaultValue: "Ver {{count}} anteriores",
+                    count: Math.min(baseLimit, hiddenOlder),
+                  })}
+                </button>
+              </li>
+            )}
+            {shown.map((e) => (
               // ts + level + msg da una key compuesta única por entry
               // sin depender del índice (que cambia al filtrar).
               <LogRow
@@ -363,7 +376,7 @@ export function LogsPanel() {
         <span>
           {t("admin.logs.counter", {
             defaultValue: "{{v}} / {{n}} entradas",
-            v: visible.length,
+            v: shown.length,
             n: entries.length,
           })}
         </span>
@@ -550,7 +563,7 @@ function LogRow({
           hasDetail ? "cursor-pointer" : "cursor-default",
         ].join(" ")}
       >
-        <div className="flex items-baseline gap-2">
+        <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
           <span className="flex-none text-text-muted tabular-nums">
             {time}
           </span>
@@ -575,7 +588,8 @@ function LogRow({
               {mod}
             </button>
           )}
-          <span className="min-w-0 flex-1 break-words text-text-primary">
+          {/* Phones: the message takes its own full-width line. */}
+          <span className="order-last min-w-0 basis-full break-words text-text-primary sm:order-none sm:flex-1 sm:basis-auto">
             {entry.msg}
           </span>
           {/* Acciones por entrada — solo visibles en hover para no
@@ -613,7 +627,7 @@ function LogRow({
         {/* Preview de attrs cuando NO esta expandido — formato
             compacto k=v para no romper la lectura rapida del msg. */}
         {!expanded && attrsWithoutModule && (
-          <div className="mt-0.5 pl-[140px] text-text-muted/80 truncate">
+          <div className="mt-0.5 truncate text-text-muted/80 sm:pl-[140px]">
             {Object.entries(attrsWithoutModule)
               .slice(0, 6)
               .map(([k, v]) => `${k}=${formatAttr(v)}`)

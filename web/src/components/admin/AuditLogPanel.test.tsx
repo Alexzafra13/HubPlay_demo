@@ -80,16 +80,16 @@ describe("AuditLogPanel — rendering", () => {
     });
 
     render(wrap(<AuditLogPanel />));
-    // "auth.login.ok" aparece dos veces: una en el dropdown de tipos
-    // y otra en la columna del row. Buscamos por la celda <td>
-    // específicamente para desambiguar.
+    // Event types render as words ("Inicio de sesión"), with the raw
+    // code kept in the cell title. The label also appears in the type
+    // dropdown and the phone list, so look for the table cell.
     await waitFor(() => {
-      const cells = screen.getAllByText("auth.login.ok");
-      expect(cells.some((el) => el.tagName === "TD")).toBe(true);
+      const td = document.querySelector('td[title="auth.login.ok"]');
+      expect(td?.textContent).toMatch(/inicio de sesión|sign-in/i);
     });
-    const cells = screen.getAllByText("permission.changed");
-    expect(cells.some((el) => el.tagName === "TD")).toBe(true);
-    expect(screen.getByText("10.0.0.5")).toBeInTheDocument();
+    const td2 = document.querySelector('td[title="permission.changed"]');
+    expect(td2?.textContent).toMatch(/permisos|permission/i);
+    expect(screen.getAllByText("10.0.0.5").length).toBeGreaterThan(0);
   });
 });
 
@@ -119,7 +119,8 @@ describe("AuditLogPanel — filtros", () => {
     render(wrap(<AuditLogPanel />));
     await waitFor(() => expect(api.queryAuditLog).toHaveBeenCalled());
 
-    // Pone un filtro y aplica.
+    // Actor lives under "Más filtros". Pone un filtro y aplica.
+    await user.click(screen.getByRole("button", { name: /más filtros|more filters/i }));
     const actorInput = screen.getByPlaceholderText(/u-alex/i);
     await user.type(actorInput, "u-x");
     await user.click(screen.getByRole("button", { name: /aplicar|apply/i }));
@@ -136,6 +137,12 @@ describe("AuditLogPanel — filtros", () => {
 });
 
 describe("AuditLogPanel — paginación", () => {
+  it("pide 25 filas por página en escritorio", async () => {
+    render(wrap(<AuditLogPanel />));
+    await waitFor(() => expect(api.queryAuditLog).toHaveBeenCalled());
+    expect(vi.mocked(api.queryAuditLog).mock.calls[0][0].limit).toBe(25);
+  });
+
   it("muestra X-Y de N en el footer", async () => {
     vi.mocked(api.queryAuditLog).mockResolvedValue({
       rows: [
@@ -195,15 +202,11 @@ describe("AuditLogPanel — drawer detalle", () => {
     });
 
     render(wrap(<AuditLogPanel />));
-    // "permission.changed" aparece en el dropdown y en la fila;
-    // queremos la celda (TD) de la fila.
+    // Click the table cell for the event (raw code kept as title).
     await waitFor(() => {
-      const cells = screen.getAllByText("permission.changed");
-      const td = cells.find((el) => el.tagName === "TD");
-      expect(td).toBeDefined();
+      expect(document.querySelector('td[title="permission.changed"]')).not.toBeNull();
     });
-    const td = screen.getAllByText("permission.changed")
-      .find((el) => el.tagName === "TD")!;
+    const td = document.querySelector<HTMLElement>('td[title="permission.changed"]')!;
     await user.click(td);
 
     // Drawer abierto: aparece el dialog con el user agent.

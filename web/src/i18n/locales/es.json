@@ -25,7 +25,14 @@
     "loadErrorTitle": "No se pudo cargar",
     "loadErrorHint": "Comprueba tu conexión e inténtalo de nuevo.",
     "copy": "Copiar",
-    "add": "Añadir"
+    "add": "Añadir",
+    "pagination": "Paginación",
+    "showingRange": "{{from}}–{{to}} de {{total}}",
+    "previousPage": "Página anterior",
+    "nextPage": "Página siguiente",
+    "pageOf": "Página {{page}} de {{pages}}",
+    "shownOf": "{{shown}} de {{total}}",
+    "showMoreCount": "Mostrar {{count}} más"
   },
   "nav": {
     "home": "Inicio",
@@ -1323,7 +1330,8 @@
       "pause": "Pausar",
       "clear": "Limpiar pantalla",
       "empty": "No hay entradas todavía. Se mostrarán aquí en cuanto el servidor escriba algo.",
-      "pausedHint": "Pausado · {{n}} entrada(s) en cola, se aplicarán al reanudar."
+      "pausedHint": "Pausado · {{n}} entrada(s) en cola, se aplicarán al reanudar.",
+      "showOlder": "Ver {{count}} anteriores"
     },
     "backup": {
       "downloadFailed": "No pudimos generar el backup.",
@@ -1508,6 +1516,40 @@
       "engineTitle": "Motor",
       "auditTitle": "Registro de actividad",
       "keysTitle": "Claves de sesión"
+    },
+    "audit": {
+      "title": "Registro de actividad",
+      "hintShort": "Inicios de sesión, cambios de permisos y otras acciones sensibles de los últimos 90 días.",
+      "searchPlaceholder": "Buscar usuario, IP…",
+      "filterTypeAll": "Todos los eventos",
+      "cat": {
+        "auth": "Sesiones",
+        "permission": "Permisos",
+        "upload": "Subidas",
+        "system": "Sistema"
+      },
+      "moreFilters": "Más filtros",
+      "lessFilters": "Menos filtros",
+      "moreFiltersActive": "Más filtros ({{count}})",
+      "anonymous": "anónimo",
+      "events": {
+        "auth_login_ok": "Inicio de sesión",
+        "auth_login_failed": "Inicio de sesión fallido",
+        "auth_logout": "Cierre de sesión",
+        "auth_refresh": "Sesión renovada",
+        "user_created": "Usuario creado",
+        "user_deleted": "Usuario eliminado",
+        "user_updated": "Usuario modificado",
+        "user_password_changed": "Contraseña cambiada",
+        "user_password_reset": "Contraseña restablecida",
+        "permission_changed": "Permisos cambiados",
+        "library_created": "Biblioteca creada",
+        "library_updated": "Biblioteca modificada",
+        "library_deleted": "Biblioteca eliminada",
+        "system_restart": "Reinicio del servidor",
+        "system_backup": "Copia de seguridad",
+        "system_restore": "Restauración de copia"
+      }
     }
   },
   "setup": {

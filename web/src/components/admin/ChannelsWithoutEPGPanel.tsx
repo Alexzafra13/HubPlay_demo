@@ -1,19 +1,12 @@
 import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { useListSize } from "@/hooks/useListSize";
 import {
   useChannelsWithoutEPG,
   usePatchChannel,
 } from "@/api/hooks";
 import type { ChannelWithoutEPG } from "@/api/types";
-import { Button } from "@/components/common";
-
-/** How many rows we render on first expand. A library with 250 orphans
- * would otherwise drop 250 <li>s into the DOM up front — fine for
- * performance, terrible for the admin scrolling past them every day. */
-const INITIAL_VISIBLE = 20;
-
-/** How many more rows the "Mostrar más" button appends on each click. */
-const PAGE_INCREMENT = 40;
+import { Button, ShowMore } from "@/components/common";
 
 /**
  * ChannelsWithoutEPGPanel — lists every active channel in the library
@@ -34,7 +27,10 @@ export function ChannelsWithoutEPGPanel({ libraryId }: { libraryId: string }) {
   const { data: channels = [], isLoading } = useChannelsWithoutEPG(libraryId);
 
   const [search, setSearch] = useState("");
-  const [visibleCount, setVisibleCount] = useState(INITIAL_VISIBLE);
+  // Batch size by device (25 phone / 60 desktop), see useListSize.
+  const step = useListSize("rows");
+  const [extra, setExtra] = useState(0);
+  const visibleCount = step + extra;
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -66,7 +62,7 @@ export function ChannelsWithoutEPGPanel({ libraryId }: { libraryId: string }) {
           value={search}
           onChange={(e) => {
             setSearch(e.target.value);
-            setVisibleCount(INITIAL_VISIBLE);
+            setExtra(0);
           }}
           placeholder={t("admin.withoutEPG.searchPlaceholder", {
             defaultValue: "Buscar por número, nombre o grupo…",
@@ -105,18 +101,12 @@ export function ChannelsWithoutEPGPanel({ libraryId }: { libraryId: string }) {
       )}
 
       {hasMore ? (
-        <div className="flex justify-center pt-1">
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={() => setVisibleCount((n) => n + PAGE_INCREMENT)}
-          >
-            {t("admin.withoutEPG.showMore", {
-              defaultValue: "Mostrar más ({{remaining}})",
-              remaining: filtered.length - visible.length,
-            })}
-          </Button>
-        </div>
+        <ShowMore
+          shown={visible.length}
+          total={filtered.length}
+          step={step}
+          onMore={() => setExtra((n) => n + step)}
+        />
       ) : null}
     </div>
   );

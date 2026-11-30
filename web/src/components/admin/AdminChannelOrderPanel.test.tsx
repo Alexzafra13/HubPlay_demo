@@ -46,6 +46,24 @@ beforeEach(() => {
   apiMock.getChannelOrderPresets.mockResolvedValue([]);
 });
 
+describe("AdminChannelOrderPanel — batches", () => {
+  it("renders long lists in batches with a show-more button", async () => {
+    apiMock.getChannelsForLibraryAdmin.mockResolvedValue(
+      Array.from({ length: 70 }, (_, i) => ({
+        id: `ch-${i}`,
+        name: `Canal ${i}`,
+        group_name: null,
+        hidden: false,
+      })),
+    );
+    render(wrap(<AdminChannelOrderPanel libraryId="lib-1" />));
+    // Desktop batch = 60 rows.
+    await waitFor(() => expect(screen.getAllByTestId("customize-row")).toHaveLength(60));
+    fireEvent.click(screen.getByRole("button", { name: /mostrar 10 más|show 10 more/i }));
+    await waitFor(() => expect(screen.getAllByTestId("customize-row")).toHaveLength(70));
+  });
+});
+
 describe("AdminChannelOrderPanel", () => {
   it("renders the channel list with admin scope hint and saves the reordered set", async () => {
     apiMock.getChannelsForLibraryAdmin.mockResolvedValue([
