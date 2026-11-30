@@ -7,7 +7,6 @@ import (
 	"net/http"
 
 	"hubplay/internal/api/handlers"
-	"hubplay/internal/auth"
 	"hubplay/internal/domain"
 	"hubplay/internal/notification"
 )
@@ -75,9 +74,8 @@ func notificationToWire(n *notification.Notification) notificationWire {
 // misma respuesta para que el frontend evite un segundo round-trip
 // — el componente Bell + el panel se hidratan con un solo fetch.
 func (h *NotificationsHandler) List(w http.ResponseWriter, r *http.Request) {
-	claims := auth.GetClaims(r.Context())
+	claims := handlers.RequireClaims(w, r)
 	if claims == nil {
-		handlers.RespondError(w, r, http.StatusUnauthorized, "UNAUTHORIZED", "not authenticated")
 		return
 	}
 	notifs, err := h.svc.ListForUser(r.Context(), claims.UserID, 50)
@@ -107,9 +105,8 @@ func (h *NotificationsHandler) List(w http.ResponseWriter, r *http.Request) {
 // errores convierte domain.ErrNotFound a 204 silencioso porque
 // el dropdown puede llamar varias veces durante la misma sesion).
 func (h *NotificationsHandler) MarkRead(w http.ResponseWriter, r *http.Request) {
-	claims := auth.GetClaims(r.Context())
+	claims := handlers.RequireClaims(w, r)
 	if claims == nil {
-		handlers.RespondError(w, r, http.StatusUnauthorized, "UNAUTHORIZED", "not authenticated")
 		return
 	}
 	id := handlers.RequireParam(w, r, "id")
@@ -133,9 +130,8 @@ func (h *NotificationsHandler) MarkRead(w http.ResponseWriter, r *http.Request) 
 // MarkAllRead — POST /me/notifications/read-all. Devuelve cuantas
 // se actualizaron por si el frontend quiere mostrar "5 marcadas".
 func (h *NotificationsHandler) MarkAllRead(w http.ResponseWriter, r *http.Request) {
-	claims := auth.GetClaims(r.Context())
+	claims := handlers.RequireClaims(w, r)
 	if claims == nil {
-		handlers.RespondError(w, r, http.StatusUnauthorized, "UNAUTHORIZED", "not authenticated")
 		return
 	}
 	n, err := h.svc.MarkAllReadForUser(r.Context(), claims.UserID)

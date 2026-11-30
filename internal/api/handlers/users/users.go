@@ -51,9 +51,8 @@ func (h *UserHandler) auditEmit() handlers.AuditEmitter {
 
 // Me returns the currently authenticated user's profile.
 func (h *UserHandler) Me(w http.ResponseWriter, r *http.Request) {
-	claims := auth.GetClaims(r.Context())
+	claims := handlers.RequireClaims(w, r)
 	if claims == nil {
-		handlers.RespondError(w, r, http.StatusUnauthorized, "UNAUTHORIZED", "not authenticated")
 		return
 	}
 
@@ -225,9 +224,8 @@ func (h *UserHandler) SetAvatarColor(w http.ResponseWriter, r *http.Request) {
 	if id == "" {
 		return
 	}
-	claims := auth.GetClaims(r.Context())
+	claims := handlers.RequireClaims(w, r)
 	if claims == nil {
-		handlers.RespondError(w, r, http.StatusUnauthorized, "UNAUTHORIZED", "not authenticated")
 		return
 	}
 	target, err := h.users.GetByID(r.Context(), id)
@@ -265,9 +263,8 @@ func (h *UserHandler) SetDisplayName(w http.ResponseWriter, r *http.Request) {
 	if id == "" {
 		return
 	}
-	claims := auth.GetClaims(r.Context())
+	claims := handlers.RequireClaims(w, r)
 	if claims == nil {
-		handlers.RespondError(w, r, http.StatusUnauthorized, "UNAUTHORIZED", "not authenticated")
 		return
 	}
 
@@ -560,9 +557,8 @@ func (h *UserHandler) CreatePersonalIPTV(w http.ResponseWriter, r *http.Request)
 // JPEG) y la guarda en disco + DB. Devuelve la URL pública lista
 // para consumir en el frontend.
 func (h *UserHandler) UploadMyAvatar(w http.ResponseWriter, r *http.Request) {
-	claims := auth.GetClaims(r.Context())
+	claims := handlers.RequireClaims(w, r)
 	if claims == nil {
-		handlers.RespondError(w, r, http.StatusUnauthorized, "UNAUTHORIZED", "not authenticated")
 		return
 	}
 	// Cap el cuerpo total con http.MaxBytesReader: si el cliente
@@ -606,9 +602,8 @@ func (h *UserHandler) UploadMyAvatar(w http.ResponseWriter, r *http.Request) {
 // DeleteMyAvatar borra el avatar subido del usuario autenticado.
 // Idempotente: 204 incluso si no había avatar previo.
 func (h *UserHandler) DeleteMyAvatar(w http.ResponseWriter, r *http.Request) {
-	claims := auth.GetClaims(r.Context())
+	claims := handlers.RequireClaims(w, r)
 	if claims == nil {
-		handlers.RespondError(w, r, http.StatusUnauthorized, "UNAUTHORIZED", "not authenticated")
 		return
 	}
 	if err := h.users.DeleteAvatar(r.Context(), claims.UserID); err != nil {

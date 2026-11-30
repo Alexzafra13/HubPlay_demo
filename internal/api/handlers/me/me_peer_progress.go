@@ -13,7 +13,6 @@ import (
 	"strconv"
 
 	"hubplay/internal/api/handlers"
-	"hubplay/internal/auth"
 	"hubplay/internal/federation"
 )
 
@@ -31,9 +30,8 @@ type peerProgressWire struct {
 //
 // GET /api/v1/me/peers/{peerID}/items/{itemId}/progress
 func (h *MePeersHandler) GetPeerItemProgress(w http.ResponseWriter, r *http.Request) {
-	claims := auth.GetClaims(r.Context())
+	claims := handlers.RequireClaims(w, r)
 	if claims == nil {
-		handlers.RespondError(w, r, http.StatusUnauthorized, "UNAUTHORIZED", "not authenticated")
 		return
 	}
 	peerID := handlers.RequireParam(w, r, "peerID")
@@ -75,9 +73,8 @@ type updatePeerProgressRequest struct {
 //
 // POST /api/v1/me/peers/{peerID}/items/{itemId}/progress
 func (h *MePeersHandler) UpdatePeerItemProgress(w http.ResponseWriter, r *http.Request) {
-	claims := auth.GetClaims(r.Context())
+	claims := handlers.RequireClaims(w, r)
 	if claims == nil {
-		handlers.RespondError(w, r, http.StatusUnauthorized, "UNAUTHORIZED", "not authenticated")
 		return
 	}
 	peerID := handlers.RequireParam(w, r, "peerID")
@@ -148,9 +145,8 @@ type peerContinueWatchingItemWire struct {
 //
 // GET /api/v1/me/peers/continue-watching?limit=20
 func (h *MePeersHandler) PeerContinueWatching(w http.ResponseWriter, r *http.Request) {
-	claims := auth.GetClaims(r.Context())
+	claims := handlers.RequireClaims(w, r)
 	if claims == nil {
-		handlers.RespondError(w, r, http.StatusUnauthorized, "UNAUTHORIZED", "not authenticated")
 		return
 	}
 	limit := 20
