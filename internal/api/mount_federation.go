@@ -224,6 +224,10 @@ func mountAdminAuthAndFederation(r chi.Router, deps Dependencies) {
 		r.Delete("/identity/avatar", adminFed.DeleteServerAvatar)
 		r.Post("/probe", adminFed.ProbePeer)
 		r.Post("/accept", adminFed.AcceptInvite)
+		// One-paste invite links (federation/invite_link.go): preview
+		// + accept, inviter key verified automatically.
+		r.Post("/invite-link/inspect", adminFed.InspectInviteLink)
+		r.Post("/invite-link/accept", adminFed.AcceptInviteLink)
 		// Pairing requests Steam-style: 5 admin endpoints
 		// (migration 048). Reemplazan funcionalmente el flow
 		// Invite + AcceptInvite + handshake para admins que

@@ -747,7 +747,11 @@
         "fingerprint": "Huella (fingerprint)",
         "fingerprintHint": "Lee esta huella en voz alta o pásala por chat al admin del otro servidor. La huella debe coincidir exactamente con la que él vea al hacer probe a tu URL — esa coincidencia es la garantía de que no hay un MITM en el medio.",
         "words": "Palabras de confirmación",
-        "wordsHint": "Lista corta para confirmación oral. Útil cuando estás al teléfono y el chat tiene problemas: 'mi huella empieza con aardvark, barbados…'."
+        "wordsHint": "Lista corta para confirmación oral. Útil cuando estás al teléfono y el chat tiene problemas: 'mi huella empieza con aardvark, barbados…'.",
+        "headingYours": "Tu servidor",
+        "hintYours": "Así te ven tus amigos. Pon un nombre que reconozcan, como «Casa de Ana».",
+        "securityDetails": "Detalles de seguridad",
+        "securityDetailsHint": "Los enlaces de invitación ya comprueban esta huella solos. Solo la necesitas si quieres verificarla a mano con tu amigo."
       },
       "invite": {
         "heading": "Generar invite",
@@ -756,7 +760,27 @@
         "generating": "Generando…",
         "expiresAt": "Expira: {{when}}",
         "tab": "Generar invite",
-        "activeHeading": "Códigos activos"
+        "activeHeading": "Códigos activos",
+        "cardTitle": "Invitar a un amigo",
+        "cardHint": "Crea un enlace y envíaselo por WhatsApp, Telegram o email.",
+        "validity": "Caduca en {{hours}} h y solo sirve una vez.",
+        "validityNone": "Cada enlace caduca en 24 horas y solo sirve una vez.",
+        "create": "Crear invitación",
+        "createAnother": "Crear otro enlace",
+        "step1": "Pulsa «Crear invitación».",
+        "step2": "Envía el enlace a tu amigo.",
+        "step3": "Él lo pega en su HubPlay y listo: os aparecéis aquí.",
+        "qrLabel": "Código QR de la invitación",
+        "linkLabel": "Tu enlace de invitación",
+        "copy": "Copiar enlace",
+        "copied": "¡Copiado!",
+        "share": "Compartir",
+        "shareTitle": "Invitación a mi HubPlay",
+        "shareText": "Pega este enlace en tu HubPlay, en Servidores amigos → Tengo una invitación:",
+        "localWarning": "Este enlace usa una dirección de tu casa ({{host}}). Solo funcionará si tu amigo está en tu misma red.",
+        "localFix": "Configurar la URL pública",
+        "httpNote": "Tu servidor no usa HTTPS: la conexión entre servidores está firmada pero no cifrada. Recomendable activarlo.",
+        "createFailed": "No se ha podido crear la invitación. Inténtalo de nuevo."
       },
       "accept": {
         "heading": "Emparejar con otro servidor",
@@ -774,10 +798,10 @@
       "peers": {
         "heading": "Servidores emparejados",
         "empty": "No hay servidores emparejados todavía. Genera un invite o pega uno arriba para empezar.",
-        "revoke": "Revocar",
+        "revoke": "Desconectar",
         "manageShares": "Compartir bibliotecas",
         "collapseShares": "Cerrar",
-        "revokeConfirm": "¿Revocar el emparejamiento con {{name}}? Todas las sesiones futuras serán rechazadas y el peer tendrá que rehacer el handshake si queréis volver a conectaros.",
+        "revokeConfirm": "¿Desconectar de {{name}}? Dejaréis de ver vuestras bibliotecas. Para volver a conectar hará falta una invitación nueva.",
         "col": {
           "name": "Nombre",
           "status": "Estado",
@@ -786,7 +810,7 @@
         },
         "status": {
           "pending": "Pendiente",
-          "paired": "Emparejado",
+          "paired": "Conectado",
           "revoked": "Revocado",
           "online": "Online"
         },
@@ -796,15 +820,19 @@
         },
         "emptyTitle": "Aún no has emparejado con nadie",
         "emptyHint": "Genera un invite y compártelo con otro admin, o pega aquí el invite que te hayan enviado. El handshake es directo entre servidores y revocable en cualquier momento.",
-        "emptyShort": "Aún no has emparejado con nadie. Usa «Conectar con otro servidor» para empezar."
+        "emptyShort": "Aún no tienes servidores amigos. Crea una invitación o pega la que te hayan enviado.",
+        "headingFriends": "Tus servidores amigos",
+        "actionsFor": "Acciones para {{name}}",
+        "whatYouShare": "Qué compartes",
+        "refreshBranding": "Actualizar nombre y foto"
       },
       "shares": {
         "heading": "Bibliotecas compartidas con {{name}}",
-        "hint": "Marca \"Compartida\" para que el peer pueda ver y reproducir esa biblioteca. Los scopes adicionales (Reproducir / Descargar / Live TV) se pueden ajustar por biblioteca. Los cambios se guardan automáticamente.",
+        "hint": "Marca las bibliotecas que quieres que vea tu amigo. Puedes permitir también descargar o ver tu TV en directo. Los cambios se guardan solos.",
         "noLibraries": "No tienes bibliotecas locales todavía. Crea una en la pestaña Bibliotecas antes de compartir.",
         "col": {
           "library": "Biblioteca",
-          "shared": "Compartida",
+          "shared": "Ver",
           "play": "Reproducir",
           "download": "Descargar",
           "livetv": "Live TV"
@@ -812,6 +840,31 @@
       },
       "connect": {
         "heading": "Conectar con otro servidor"
+      },
+      "link": {
+        "errInvalid": "Esto no parece un enlace de invitación de HubPlay. Pide a tu amigo que te lo vuelva a enviar.",
+        "errUnsafe": "La invitación apunta a una dirección que no se puede usar.",
+        "errKey": "Por seguridad no se ha conectado: quien respondió no es el servidor que creó la invitación. Pide un enlace nuevo.",
+        "errUnreachable": "No se puede llegar al servidor de tu amigo. Puede que esté apagado o que no sea accesible desde Internet.",
+        "errExpired": "La invitación ha caducado (duran 24 horas). Pide una nueva.",
+        "errUsed": "Esta invitación ya se usó. Cada enlace sirve una sola vez; pide uno nuevo.",
+        "errNotFound": "El otro servidor no reconoce esta invitación. Pide una nueva.",
+        "errAlready": "Ya estás conectado con este servidor.",
+        "errOwn": "Este enlace lo has creado tú. Envíaselo a tu amigo para que lo pegue en su HubPlay.",
+        "errGeneric": "No se ha podido conectar. Inténtalo de nuevo en un momento."
+      },
+      "join": {
+        "cardTitle": "Tengo una invitación",
+        "cardHint": "Pega aquí el enlace que te ha enviado tu amigo.",
+        "safety": "HubPlay comprueba automáticamente que el servidor es quien dice ser.",
+        "inputLabel": "Pega aquí el enlace de invitación",
+        "checking": "Comprobando la invitación…",
+        "notALink": "Pega el enlace completo; empieza por http y contiene /join#.",
+        "verified": "Identidad verificada",
+        "connect": "Conectar con {{name}}",
+        "connectedTitle": "Conectado con {{name}}",
+        "connectedHint": "Ya veis vuestros servidores. Elige qué bibliotecas tuyas puede ver {{name}}; lo puedes cambiar cuando quieras.",
+        "done": "Hecho"
       }
     },
     "summary": {
@@ -1968,5 +2021,16 @@
     "failed": "Error",
     "dismiss": "Descartar",
     "cancel": "Cancelar descarga"
+  },
+  "join": {
+    "title": "Te han invitado a conectar vuestros HubPlay",
+    "intro": "Solo te queda un paso, y se hace desde TU HubPlay:",
+    "step1": "Copia este enlace.",
+    "step2": "Abre tu HubPlay → Administración → Servidores amigos.",
+    "step3": "Pégalo en «Tengo una invitación» y pulsa Conectar.",
+    "copy": "Copiar enlace",
+    "copied": "¡Copiado!",
+    "noServer": "¿No tienes HubPlay? Pídele a quien te invitó que te cree un usuario en su servidor.",
+    "invalid": "Este enlace está incompleto. Pide a tu amigo que te lo vuelva a enviar."
   }
 }

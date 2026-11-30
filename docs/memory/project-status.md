@@ -401,6 +401,32 @@ recorte. Bibliotecas: acción principal + "⋯" (la tarjeta perdió
 overflow-hidden por la misma razón). Servidores amigos: pendientes solo
 si hay alguna, estado vacío de una línea.
 
+**Misma sesión, séptima parte: unir servidores con un solo enlace.**
+
+Petición: emparejar servidores "plug and play, seguro y muy amigable" para
+gente no técnica. Antes: 3 pestañas, URL + código por separado y comparar
+a mano una huella. Ahora (ver `docs/architecture/federation.md` §1 y §3):
+- `internal/federation/invite_link.go`: enlace `BASE/join#hp1.<CODE>.<SHA256(pubkey) b64url>`.
+  `Manager.InspectInviteLink` (vista previa, sin persistir) y
+  `AcceptInviteLink` verifican la clave dos veces (sondeo y respuesta del
+  handshake) contra el hash del enlace; si no coincide → `ErrPeerKeyMismatch`
+  y no se fija nada. Errores remotos (caducada, usada, ya emparejado)
+  traducidos a sentinels; "ya conectado" se detecta en la vista previa.
+- Endpoints `POST /admin/peers/invite-link/{inspect,accept}`; la invitación
+  devuelve `link`, `base_url`, `reach` (public/local) y `https`.
+- UI: `InviteFriendCard` (enlace + QR + copiar con fallback HTTP + compartir;
+  aviso si la URL es solo de casa → Red y acceso), `JoinWithLinkCard`
+  (pegar → "Identidad verificada" → Conectar → elegir qué compartir con
+  `SharesPanel`), página pública `/join`. Huella/palabras plegadas en
+  "Detalles de seguridad". Fuera las 3 pestañas antiguas y
+  `@radix-ui/react-tabs`. Probado de extremo a extremo con dos HubPlay
+  reales (Playwright): emparejan, reutilizar el enlace avisa al pegar.
+- Ojo para probar en local: `validatePeerURL` bloquea loopback; hay que
+  usar la IP de red y `server.base_url` en cada servidor.
+- Límite conocido: uno de los dos servidores debe ser accesible desde
+  Internet (o ambos en la misma red/Tailscale). Un relay tipo Plex sería
+  otro proyecto.
+
 ---
 
 ## ▶️ Próxima sesión (en orden)

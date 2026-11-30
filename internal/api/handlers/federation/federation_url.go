@@ -1,7 +1,9 @@
 package fedhandler
 
 import (
+	"net"
 	"net/http"
+	"net/url"
 	"strings"
 )
 
@@ -54,4 +56,31 @@ func deriveURLFromRequest(r *http.Request) string {
 		return ""
 	}
 	return scheme + "://" + host
+}
+
+// classifyReach guesses whether a friend OUTSIDE this network can use
+// base. "local" for loopback, private/link-local IPs, single-label
+// hosts and LAN-only suffixes (.local, .lan, .home, .internal);
+// "public" otherwise. A hint for the UI, not a security decision.
+func classifyReach(base string) string {
+	u, err := url.Parse(base)
+	if err != nil || u.Hostname() == "" {
+		return "local"
+	}
+	host := strings.ToLower(u.Hostname())
+	if ip := net.ParseIP(host); ip != nil {
+		if ip.IsLoopback() || ip.IsPrivate() || ip.IsLinkLocalUnicast() || ip.IsUnspecified() {
+			return "local"
+		}
+		return "public"
+	}
+	if host == "localhost" || !strings.Contains(host, ".") {
+		return "local"
+	}
+	for _, suf := range []string{".local", ".lan", ".home", ".internal", ".localdomain", ".home.arpa"} {
+		if strings.HasSuffix(host, suf) {
+			return "local"
+		}
+	}
+	return "public"
 }

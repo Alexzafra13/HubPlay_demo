@@ -2077,15 +2077,6 @@ export class ApiClient {
     return this.request("GET", "/admin/peers/pairing-requests");
   }
 
-  /** Envia una pairing request al servidor en `baseURL`. */
-  async sendPairingRequest(
-    baseURL: string,
-  ): Promise<import("./types").FederationPendingRequest> {
-    return this.request("POST", "/admin/peers/pairing-requests/send", {
-      body: { base_url: baseURL },
-    });
-  }
-
   /** Acepta una incoming pending. Devuelve el Peer ya paired. */
   async acceptPairingRequest(
     id: string,
@@ -2125,12 +2116,13 @@ export class ApiClient {
     return this.request("POST", "/me/notifications/read-all");
   }
 
-  async probePeer(baseURL: string): Promise<import("./types").FederationServerInfo> {
-    return this.request("POST", "/admin/peers/probe", { body: { base_url: baseURL } });
+  /** Preview who sent an invite link; the server verifies their key. */
+  async inspectInviteLink(link: string): Promise<import("./types").FederationServerInfo> {
+    return this.request("POST", "/admin/peers/invite-link/inspect", { body: { link } });
   }
 
-  async acceptInvite(baseURL: string, code: string): Promise<import("./types").FederationPeer> {
-    return this.request("POST", "/admin/peers/accept", { body: { base_url: baseURL, code } });
+  async acceptInviteLink(link: string): Promise<import("./types").FederationPeer> {
+    return this.request("POST", "/admin/peers/invite-link/accept", { body: { link } });
   }
 
   async listInvites(): Promise<import("./types").FederationInvite[]> {

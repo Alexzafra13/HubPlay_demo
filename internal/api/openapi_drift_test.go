@@ -140,6 +140,8 @@ var outOfScopeExact = map[string]string{
 	"GET /admin/system/storage/disks":                 "admin disk usage + per-library size",
 	"POST /admin/peers/probe":                         "federation pairing admin",
 	"POST /admin/peers/accept":                        "federation pairing admin",
+	"POST /admin/peers/invite-link/inspect":           "admin federation: preview invite link (key verified)",
+	"POST /admin/peers/invite-link/accept":            "admin federation: pair via invite link",
 	"GET /admin/peers/{id}":                           "federation pairing admin",
 	"POST /admin/peers/{id}/refresh":                  "federation pairing admin",
 	"DELETE /admin/peers/{id}":                        "federation pairing admin",

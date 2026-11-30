@@ -49,6 +49,7 @@ const PeerItemDetail = lazyWithRetry(() => import("@/pages/PeerItemDetail"));
 const LinkDevice = lazyWithRetry(() => import("@/pages/LinkDevice"));
 const MyNotifications = lazyWithRetry(() => import("@/pages/MyNotifications"));
 const PairThisDevice = lazyWithRetry(() => import("@/pages/PairThisDevice"));
+const JoinInvite = lazyWithRetry(() => import("@/pages/JoinInvite"));
 const SystemStatus = lazyWithRetry(() => import("@/pages/admin/system/SystemStatus"));
 const PlaybackSettings = lazyWithRetry(() => import("@/pages/admin/system/PlaybackSettings"));
 const NetworkSettings = lazyWithRetry(() => import("@/pages/admin/system/NetworkSettings"));
@@ -140,6 +141,10 @@ export function App() {
             needsSetup ? <Navigate to="/setup" replace /> : <PairThisDevice />
           }
         />
+
+        {/* Server invite links land here when tapped instead of pasted.
+            Public: it only explains where to paste the link. */}
+        <Route path="/join" element={<JoinInvite />} />
 
         {/* Forced password change. Mounted outside the AppLayout
             tree so the page renders standalone (no TopBar / Sidebar

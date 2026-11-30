@@ -4,7 +4,6 @@ import {
   ChevronDown,
   ChevronRight,
   Globe,
-  RefreshCw,
   ShieldOff,
 } from "lucide-react";
 import {
@@ -15,8 +14,7 @@ import {
   useRevokePeer,
 } from "@/api/hooks/federation";
 import { useLibraries } from "@/api/hooks/media";
-import { Spinner, UserAvatar } from "@/components/common";
-import { Button } from "@/components/common/Button";
+import { KebabMenu, Spinner, UserAvatar } from "@/components/common";
 import type {
   FederationLibraryShare,
   FederationPeer,
@@ -82,7 +80,8 @@ export function PeersTable({ peers }: { peers: FederationPeer[] }) {
           })}
         />
       )}
-      <div className="overflow-hidden rounded-lg border border-border">
+      {/* No overflow clipping: each row's "⋯" menu drops below it. */}
+      <div className="rounded-lg border border-border">
         <ul className="divide-y divide-border">
         {peers.map((peer) => {
           const isPaired = peer.status === "paired";
@@ -92,8 +91,8 @@ export function PeersTable({ peers }: { peers: FederationPeer[] }) {
 
           return (
             <Fragment key={peer.id}>
-              <li className="bg-bg-card hover:bg-bg-elevated transition-colors">
-                <div className="flex flex-wrap items-center gap-3 px-4 py-3">
+              <li className="bg-bg-card transition-colors first:rounded-t-lg last:rounded-b-lg hover:bg-bg-elevated">
+                <div className="flex items-center gap-3 px-3 py-3 sm:px-4">
                   {/* Expand chevron — only on paired peers, since
                       that's the only state with shares to manage. */}
                   <button
@@ -151,46 +150,44 @@ export function PeersTable({ peers }: { peers: FederationPeer[] }) {
                         </span>
                       )}
                     </div>
-                    <p className="mt-0.5 truncate font-mono text-[10px] text-text-muted/80">
-                      {peer.fingerprint}
-                    </p>
                   </div>
 
-                  <div className="flex flex-none flex-wrap items-center justify-end gap-2">
-                    {isPaired && (
-                      <button
-                        type="button"
-                        onClick={() => handleRefresh(peer)}
-                        disabled={isRefreshing}
-                        title={t("admin.federation.peers.refreshHint", {
-                          defaultValue:
-                            "Re-probea al peer y refresca su nombre / color / foto",
-                        })}
-                        aria-label={t("admin.federation.peers.refresh", {
-                          defaultValue: "Actualizar",
-                        })}
-                        className="inline-flex size-8 items-center justify-center rounded-md text-text-muted transition-colors hover:bg-bg-base hover:text-text-primary disabled:cursor-not-allowed disabled:opacity-50"
-                      >
-                        <RefreshCw
-                          className={[
-                            "size-4",
-                            isRefreshing ? "animate-spin" : "",
-                          ].join(" ")}
-                          aria-hidden
-                        />
-                      </button>
-                    )}
-                    {peer.status !== "revoked" && (
-                      <Button
-                        variant="danger"
-                        size="sm"
-                        onClick={() => handleRevoke(peer)}
-                        disabled={revoke.isPending}
-                      >
-                        {t("admin.federation.peers.revoke")}
-                      </Button>
-                    )}
-                  </div>
+                  {/* One "⋯" like every other admin row; "Desconectar" is
+                      destructive, so it lives in the menu, not as a red
+                      button competing with the friend's name. */}
+                  {peer.status !== "revoked" && (
+                    <KebabMenu
+                      ariaLabel={t("admin.federation.peers.actionsFor", {
+                        defaultValue: "Acciones para {{name}}",
+                        name: peer.name,
+                      })}
+                      items={[
+                        {
+                          label: isExpanded
+                            ? t("admin.federation.peers.collapseShares")
+                            : t("admin.federation.peers.whatYouShare", {
+                                defaultValue: "Qué compartes",
+                              }),
+                          onClick: () => toggle(peer.id),
+                          hidden: !isPaired,
+                        },
+                        {
+                          label: t("admin.federation.peers.refreshBranding", {
+                            defaultValue: "Actualizar nombre y foto",
+                          }),
+                          onClick: () => handleRefresh(peer),
+                          disabled: isRefreshing,
+                          hidden: !isPaired,
+                        },
+                        {
+                          label: t("admin.federation.peers.revoke"),
+                          onClick: () => handleRevoke(peer),
+                          disabled: revoke.isPending,
+                          danger: true,
+                        },
+                      ]}
+                    />
+                  )}
                 </div>
                 {isPaired && isExpanded && (
                   <div className="border-t border-border bg-bg-base p-4">
@@ -216,7 +213,7 @@ function EmptyPeers() {
     <p className="rounded-[--radius-md] border border-dashed border-border px-4 py-5 text-sm text-text-muted">
       {t("admin.federation.peers.emptyShort", {
         defaultValue:
-          "Aún no has emparejado con nadie. Usa «Conectar con otro servidor» para empezar.",
+          "Aún no tienes servidores amigos. Crea una invitación o pega la que te hayan enviado.",
       })}
     </p>
   );
@@ -309,7 +306,7 @@ function peerLastSeen(peer: FederationPeer): {
 // with toggles for "shared" + scope (play / download / livetv).
 // browse defaults to true when shared. Auto-saves on each change
 // (idempotent UPSERT on the backend).
-function SharesPanel({ peer }: { peer: FederationPeer }) {
+export function SharesPanel({ peer }: { peer: FederationPeer }) {
   const { t } = useTranslation();
   const libraries = useLibraries();
   const shares = usePeerShares(peer.id, true);

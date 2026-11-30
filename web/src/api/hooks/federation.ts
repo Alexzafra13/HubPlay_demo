@@ -103,20 +103,17 @@ export function useListInvites() {
   });
 }
 
-// useProbePeer — non-mutating; we use mutation flavour because the
-// admin triggers it explicitly per attempt rather than on mount, and
-// useMutation gives us mutateAsync + isPending which fits the
-// "click probe button → wait → show result" UX cleanly.
-export function useProbePeer() {
+// Invite links: one paste, the server checks the inviter's key.
+export function useInspectInviteLink() {
   return useMutation<FederationServerInfo, Error, string>({
-    mutationFn: (baseURL) => api.probePeer(baseURL),
+    mutationFn: (link) => api.inspectInviteLink(link),
   });
 }
 
-export function useAcceptInvite() {
+export function useAcceptInviteLink() {
   const queryClient = useQueryClient();
-  return useMutation<FederationPeer, Error, { baseURL: string; code: string }>({
-    mutationFn: ({ baseURL, code }) => api.acceptInvite(baseURL, code),
+  return useMutation<FederationPeer, Error, string>({
+    mutationFn: (link) => api.acceptInviteLink(link),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: queryKeys.federationPeers });
       queryClient.invalidateQueries({ queryKey: queryKeys.federationInvites });
@@ -158,18 +155,6 @@ export function usePairingRequests() {
     queryKey: queryKeys.federationPairingRequests,
     queryFn: () => api.listPairingRequests(),
     staleTime: 30 * 1000,
-  });
-}
-
-export function useSendPairingRequest() {
-  const queryClient = useQueryClient();
-  return useMutation<FederationPendingRequest, Error, string>({
-    mutationFn: (baseURL) => api.sendPairingRequest(baseURL),
-    onSuccess: () => {
-      queryClient.invalidateQueries({
-        queryKey: queryKeys.federationPairingRequests,
-      });
-    },
   });
 }
 

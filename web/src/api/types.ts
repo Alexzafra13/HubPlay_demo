@@ -50,6 +50,13 @@ export interface FederationInvite {
   id: string;
   code: string;
   expires_at: string;
+  /** The one thing to share: base URL + code + hash of our key. */
+  link: string;
+  /** Address embedded in the link. */
+  base_url: string;
+  /** "local" = only reachable inside this network (LAN name / private IP). */
+  reach: "public" | "local";
+  https: boolean;
 }
 
 // FederationPendingRequest — una entrada del inbox de pairing

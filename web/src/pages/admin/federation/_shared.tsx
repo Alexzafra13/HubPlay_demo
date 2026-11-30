@@ -11,39 +11,6 @@ export function Label({ children }: { children: React.ReactNode }) {
   return <p className="text-xs uppercase tracking-wide text-text-muted">{children}</p>;
 }
 
-export function Value({ children, mono = false }: { children: React.ReactNode; mono?: boolean }) {
-  return (
-    <p className={`mt-1 break-all text-sm text-text-primary ${mono ? "font-mono" : ""}`}>
-      {children}
-    </p>
-  );
-}
-
-export function FieldInput({
-  label,
-  placeholder,
-  value,
-  onChange,
-}: {
-  label: string;
-  placeholder?: string;
-  value: string;
-  onChange: (v: string) => void;
-}) {
-  return (
-    <label className="flex flex-col gap-1">
-      <span className="text-xs uppercase tracking-wide text-text-muted">{label}</span>
-      <input
-        type="text"
-        className="rounded border border-border bg-bg-base px-3 py-2 text-sm text-text-primary placeholder:text-text-muted focus:border-accent focus:outline-none"
-        placeholder={placeholder}
-        value={value}
-        onChange={(e) => onChange(e.target.value)}
-      />
-    </label>
-  );
-}
-
 export function CopyButton({ text }: { text: string }) {
   const { t } = useTranslation();
   const [copied, setCopied] = useState(false);

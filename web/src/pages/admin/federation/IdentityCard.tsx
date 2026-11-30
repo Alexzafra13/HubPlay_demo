@@ -52,50 +52,42 @@ export function IdentityCard({ info }: Props) {
         <IdentityHeader info={info} onEdit={() => setEditing(true)} />
       )}
 
-      {/* Hero: fingerprint. Large mono, accent ring, copy button
-          inline. El centro visual de la tarjeta. */}
-      <div className="pt-5">
-        <div className="flex items-center justify-between gap-2">
-          <Label>
-            <span className="inline-flex items-center gap-1.5">
-              <Fingerprint className="size-3" />
-              {t("admin.federation.identity.fingerprint")}
-            </span>
-          </Label>
-          <CopyButton text={info.pubkey_fingerprint} />
-        </div>
-        <div className="mt-2 rounded-md border border-accent/30 bg-bg-base px-4 py-3">
-          <code className="block break-all text-center font-mono text-xl tracking-[0.15em] text-accent">
+      {/* Fingerprint + words: invite links verify them automatically,
+          so they're folded away for whoever wants to double-check. */}
+      <details className="group mt-5 border-t border-border-subtle pt-4">
+        <summary className="flex cursor-pointer list-none items-center justify-between text-sm text-text-secondary hover:text-text-primary [&::-webkit-details-marker]:hidden">
+          <span className="inline-flex items-center gap-1.5">
+            <Fingerprint className="size-3.5" aria-hidden="true" />
+            {t("admin.federation.identity.securityDetails", {
+              defaultValue: "Detalles de seguridad",
+            })}
+          </span>
+          <span aria-hidden="true" className="text-text-muted transition-transform group-open:rotate-180">▾</span>
+        </summary>
+        <p className="mt-3 text-xs leading-relaxed text-text-muted">
+          {t("admin.federation.identity.securityDetailsHint", {
+            defaultValue:
+              "Los enlaces de invitación ya comprueban esta huella solos. Solo la necesitas si quieres verificarla a mano con tu amigo.",
+          })}
+        </p>
+        <div className="mt-3 flex items-center justify-between gap-2">
+          <code className="break-all font-mono text-base tracking-[0.12em] text-accent">
             {info.pubkey_fingerprint}
           </code>
+          <CopyButton text={info.pubkey_fingerprint} />
         </div>
-        <p className="mt-2 text-xs leading-relaxed text-text-muted">
-          {t("admin.federation.identity.fingerprintHint")}
-        </p>
-      </div>
-
-      {/* Phonetic words — chips legibles a brazo. */}
-      <div className="mt-5 border-t border-border-subtle pt-5">
-        <Label>
-          <span className="inline-flex items-center gap-1.5">
-            <Volume2 className="size-3" />
-            {t("admin.federation.identity.words")}
-          </span>
-        </Label>
-        <div className="mt-2 flex flex-wrap gap-2">
+        <div className="mt-3 flex flex-wrap items-center gap-1.5">
+          <Volume2 className="size-3.5 text-text-muted" aria-hidden="true" />
           {info.pubkey_words.map((word) => (
             <span
               key={word}
-              className="rounded-md border border-border bg-bg-base px-3 py-1.5 font-mono text-sm font-semibold tracking-wide text-text-primary"
+              className="rounded border border-border bg-bg-base px-2 py-0.5 font-mono text-xs text-text-secondary"
             >
               {word}
             </span>
           ))}
         </div>
-        <p className="mt-2 text-xs leading-relaxed text-text-muted">
-          {t("admin.federation.identity.wordsHint")}
-        </p>
-      </div>
+      </details>
     </div>
   );
 }

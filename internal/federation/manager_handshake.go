@@ -44,12 +44,12 @@ func (m *Manager) ProbePeer(ctx context.Context, baseURL string) (*ServerInfo, e
 	req.Header.Set("Accept", "application/json")
 	resp, err := m.httpClt.Do(req)
 	if err != nil {
-		return nil, fmt.Errorf("federation: probe %s: %w", baseURL, err)
+		return nil, fmt.Errorf("federation: probe %s: %w: %v", baseURL, domain.ErrPeerOffline, err)
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
 		body, _ := io.ReadAll(io.LimitReader(resp.Body, 1<<10))
-		return nil, fmt.Errorf("federation: probe %s: status %d: %s", baseURL, resp.StatusCode, body)
+		return nil, fmt.Errorf("federation: probe %s: %w: status %d: %s", baseURL, domain.ErrPeerOffline, resp.StatusCode, body)
 	}
 	var info ServerInfo
 	if err := json.NewDecoder(resp.Body).Decode(&info); err != nil {
@@ -80,7 +80,15 @@ func (m *Manager) ProbePeer(ctx context.Context, baseURL string) (*ServerInfo, e
 // admin handler derives this from the admin's session request so a
 // fresh deployment that hasn't set HUBPLAY_SERVER_BASE_URL still
 // pairs successfully — plug-and-play.
-func (m *Manager) AcceptInvite(ctx context.Context, baseURL, code, fallbackAdvertisedURL string) (out *Peer, err error) {
+func (m *Manager) AcceptInvite(ctx context.Context, baseURL, code, fallbackAdvertisedURL string) (*Peer, error) {
+	return m.acceptInvite(ctx, baseURL, code, fallbackAdvertisedURL, nil)
+}
+
+// acceptInvite is AcceptInvite with an optional pinned expectation:
+// when link is non-nil the key returned by the remote handshake must
+// match the hash carried in the invite link, otherwise nothing is
+// persisted on our side.
+func (m *Manager) acceptInvite(ctx context.Context, baseURL, code, fallbackAdvertisedURL string, link *InviteLink) (out *Peer, err error) {
 	start := m.clock.Now()
 	defer func() {
 		outcome := "ok"
@@ -123,11 +131,17 @@ func (m *Manager) AcceptInvite(ctx context.Context, baseURL, code, fallbackAdver
 
 	resp, err := m.httpClt.Do(req)
 	if err != nil {
-		return nil, fmt.Errorf("federation: handshake %s: %w", baseURL, err)
+		return nil, fmt.Errorf("federation: handshake %s: %w: %v", baseURL, domain.ErrPeerOffline, err)
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
 		raw, _ := io.ReadAll(io.LimitReader(resp.Body, 4<<10))
+		// Surface the remote's own verdict (expired / used / unknown
+		// code, already paired) as our sentinels so the UI can say
+		// it in plain words instead of "handshake failed".
+		if sentinel := remoteHandshakeError(raw); sentinel != nil {
+			return nil, fmt.Errorf("federation: handshake %s: %w", baseURL, sentinel)
+		}
 		return nil, fmt.Errorf("federation: handshake %s: status %d: %s", baseURL, resp.StatusCode, raw)
 	}
 	var theirs ServerInfo
@@ -136,6 +150,12 @@ func (m *Manager) AcceptInvite(ctx context.Context, baseURL, code, fallbackAdver
 	}
 	if len(theirs.PublicKey) == 0 || theirs.ServerUUID == "" {
 		return nil, fmt.Errorf("federation: handshake %s: malformed response", baseURL)
+	}
+	if link != nil && !link.MatchesKey(theirs.PublicKey) {
+		// The server that completed the handshake is not the one the
+		// link was issued by. Refuse before pinning anything.
+		m.logger.Warn("federation: handshake key does not match invite link", "base_url", baseURL)
+		return nil, fmt.Errorf("federation: handshake %s: %w", baseURL, domain.ErrPeerKeyMismatch)
 	}
 
 	// Persist them as a paired peer. Capturamos el branding (color +
@@ -308,4 +328,75 @@ func (m *Manager) HandleInboundHandshake(ctx context.Context, code string, remot
 		"fingerprint": peer.Fingerprint(),
 	})
 	return peer, m.PublicServerInfo(), nil
+}
+
+// remoteHandshakeError maps the error code in a remote's JSON error
+// body ({"error":{"code":...}}) to the matching domain sentinel.
+func remoteHandshakeError(raw []byte) error {
+	var body struct {
+		Error struct {
+			Code string `json:"code"`
+		} `json:"error"`
+	}
+	if err := json.Unmarshal(raw, &body); err != nil {
+		return nil
+	}
+	switch body.Error.Code {
+	case "INVITE_EXPIRED":
+		return domain.ErrInviteExpired
+	case "INVITE_ALREADY_USED":
+		return domain.ErrInviteAlreadyUsed
+	case "INVITE_NOT_FOUND":
+		return domain.ErrInviteNotFound
+	case "INVITE_INVALID_FORMAT":
+		return domain.ErrInviteInvalidFormat
+	case "PEER_ALREADY_PAIRED":
+		return domain.ErrAlreadyExists
+	}
+	return nil
+}
+
+// ────────────────────────────────────────────────────────────────────
+// Invite links (one paste, key verified by software)
+// ────────────────────────────────────────────────────────────────────
+
+// InspectInviteLink decodes a pasted link, contacts the inviting
+// server and checks it holds the key the link was issued for. Nothing
+// is persisted on either side: this powers the "¿Conectar con …?"
+// preview before the admin commits.
+func (m *Manager) InspectInviteLink(ctx context.Context, rawLink string) (*ServerInfo, *InviteLink, error) {
+	link, err := ParseInviteLink(rawLink)
+	if err != nil {
+		return nil, nil, err
+	}
+	if err := validatePeerURL(link.BaseURL); err != nil {
+		return nil, nil, err
+	}
+	info, err := m.ProbePeer(ctx, link.BaseURL)
+	if err != nil {
+		return nil, nil, err
+	}
+	if !link.MatchesKey(info.PublicKey) {
+		m.logger.Warn("federation: invite link key mismatch on probe", "base_url", link.BaseURL)
+		return nil, nil, fmt.Errorf("federation: probe %s: %w", link.BaseURL, domain.ErrPeerKeyMismatch)
+	}
+	if info.ServerUUID == m.PublicServerInfo().ServerUUID {
+		return nil, nil, fmt.Errorf("federation: %w: this is our own invite", domain.ErrValidation)
+	}
+	// Already friends: say so now instead of after "Conectar".
+	if _, err := m.LookupByServerUUID(info.ServerUUID); err == nil {
+		return nil, nil, fmt.Errorf("federation: %w: already paired with %s", domain.ErrAlreadyExists, info.ServerUUID)
+	}
+	return info, link, nil
+}
+
+// AcceptInviteLink pairs with the server that issued rawLink. The key
+// is verified twice: on the probe (before we send our own info) and
+// on the handshake response (before we pin anything).
+func (m *Manager) AcceptInviteLink(ctx context.Context, rawLink, fallbackAdvertisedURL string) (*Peer, error) {
+	_, link, err := m.InspectInviteLink(ctx, rawLink)
+	if err != nil {
+		return nil, err
+	}
+	return m.acceptInvite(ctx, link.BaseURL, link.Code, fallbackAdvertisedURL, link)
 }

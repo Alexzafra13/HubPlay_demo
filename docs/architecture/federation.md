@@ -11,11 +11,21 @@ This is a **v1 feature** — built into the core from day one.
 ## 1. How It Works (User Perspective)
 
 ### Linking two servers
-1. Admin of Server A goes to Settings → Federation → "Generate Invite Code"
-2. Gets a code like `hp-invite-a8f3k2m9x4` (valid 24h)
-3. Sends code to their friend who runs Server B
-4. Admin of Server B goes to Settings → Federation → "Add Server" → pastes code
-5. Both servers exchange keys → appear as "Linked" with a green status
+1. Admin of Server A goes to Administración → Servidores amigos → **Invitar a un amigo**.
+2. Gets ONE link (plus QR), e.g. `https://ana.example.com/join#hp1.<CODE>.<KEYHASH>`
+   (single use, valid 24h), and sends it by chat / email.
+3. Admin of Server B pastes it in **Tengo una invitación**. Server B contacts A,
+   checks A holds the key whose hash is in the link, and shows
+   "¿Conectar con «Casa de Ana»?" with "Identidad verificada".
+4. B presses **Conectar**, then picks which libraries A may see. Both servers
+   appear in each other's "Tus servidores amigos".
+
+If the link is tapped instead of pasted it opens `/join` on A, a public page
+that explains where to paste it. The `#fragment` (code + key hash) never
+reaches a web server, so it doesn't end up in access logs.
+
+The older flows (URL + code + manual fingerprint, and "pairing requests" by
+URL) remain in the API for compatibility; the admin UI only offers the link.
 
 ### Browsing remote content
 1. User on Server A sees a "Federated Servers" section in the sidebar
@@ -149,7 +159,27 @@ type PeerPermissions struct {
 
 The first handshake between two servers establishes trust by **exchanging Ed25519 public keys over an out-of-band channel**: the invite code (carried via chat / email / paper) authenticates the introduction. After the handshake, each side **pins** the peer's public key.
 
-#### Fingerprint confirmation (out-of-band channel)
+#### Invite links: key check done by software
+
+`federation/invite_link.go`. The link carries `base64url(SHA-256(pubkey))` —
+the full 256-bit hash, not the 64-bit display fingerprint. The accepting
+server refuses to pair unless:
+
+1. the server answering `/federation/info` at the link's address has a key
+   with that hash (checked before we send our own ServerInfo), and
+2. the key returned by `/peer/handshake` has that hash too (checked before
+   anything is pinned).
+
+This is the Syncthing / Tailscale model: the chat the link travels over
+authenticates the introduction, and the comparison humans used to skip is
+done every time. Covered by `invite_link_test.go` (impostor server, key
+swapped in the handshake response, expired, reused, own invite).
+
+#### Fingerprint confirmation (out-of-band channel, optional)
+
+Still shown under "Tu servidor → Detalles de seguridad" for admins who want
+to double-check by voice; no longer a required step.
+
 
 The handshake UI shows both admins an **SSH-style fingerprint** of the peer's pubkey before completion: 16 hex chars in groups of 4 (`a8f3:k2m9:x4p1:c7e2`), plus the optional [BIP-39 / NATO-phonetic mnemonic](https://en.wikipedia.org/wiki/PGP_word_list) representation for voice confirmation. Both admins paste / read the fingerprint to each other in their out-of-band chat ("¿te casa este fingerprint?"); only when both confirm does the handshake commit.
 
