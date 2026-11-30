@@ -31,7 +31,6 @@ interface ChartCardProps {
 }
 
 export function ChartCard({
-  icon: Icon,
   title,
   subtitle,
   trailing,
@@ -45,11 +44,7 @@ export function ChartCard({
     <div className="flex h-full min-w-0 flex-col gap-3 rounded-[--radius-lg] border border-border bg-bg-card p-4">
       <header className="flex items-start justify-between gap-3">
         <div className="flex items-start gap-2 min-w-0">
-          {Icon && (
-            <div className="flex-none rounded-md bg-bg-elevated p-1.5 text-text-secondary">
-              <Icon className="size-3.5" />
-            </div>
-          )}
+{/* icon intentionally not drawn: the title says what it is */}
           <div className="min-w-0">
             <h3 className="text-sm font-semibold text-text-primary truncate">
               {title}

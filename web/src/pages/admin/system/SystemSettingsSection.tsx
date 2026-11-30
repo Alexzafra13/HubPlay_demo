@@ -7,7 +7,7 @@ import {
   useUpdateSystemSetting,
 } from "@/api/hooks";
 import type { SystemSetting } from "@/api/types";
-import { Badge, Button, Input, Spinner } from "@/components/common";
+import { Button, Input, Spinner } from "@/components/common";
 
 // SystemSettingsSection renders the runtime-editable subset of the
 // server config (server.base_url, hardware_acceleration.*) the admin
@@ -27,7 +27,15 @@ import { Badge, Button, Input, Spinner } from "@/components/common";
 // settings have heterogeneous restart semantics (HWAccel needs a
 // container restart, base_url applies live), so a single Save would
 // have to either lie about that or render a per-row banner anyway.
-export function SystemSettingsSection() {
+/** Setting groups by backend key prefix. Pages pick which ones they
+ *  show: Reproducción → streaming + playback, Red y acceso → connection. */
+export type SettingGroupId = "connection" | "streaming" | "playback" | "other";
+
+export function SystemSettingsSection({
+  groups: only,
+}: {
+  groups?: SettingGroupId[];
+} = {}) {
   const { t } = useTranslation();
   const { data, isLoading, error } = useSystemSettings();
 
@@ -47,28 +55,29 @@ export function SystemSettingsSection() {
     );
   }
 
-  // Agrupacion por categoria - el panel anterior apilaba 6+ cards
-  // full-width que con la descripcion + control + save sumaban
-  // ~750px de scroll. La gente con muchos setting trabajan en
-  // categorias mentales ("queria ajustar streaming"); agrupandolos
-  // visualmente vamos directos a esa lectura y los cards pasan a
-  // un grid 2-col compacto.
-  const grouped = groupSettings(data.settings);
+  const grouped = groupSettings(data.settings).filter(
+    (g) => !only || only.includes(g.id as SettingGroupId),
+  );
+  const showHeadings = grouped.length > 1;
 
   return (
-    <div className="flex flex-col gap-6">
+    <div className="flex flex-col gap-8">
       {grouped.map((group) => (
-        <div key={group.id} className="flex flex-col gap-3">
-          <h4 className="text-[10px] font-semibold uppercase tracking-[0.1em] text-text-muted">
-            {t(`admin.system.settingsGroup.${group.id}`, {
-              defaultValue: group.fallbackLabel,
-            })}
-          </h4>
-          <div className="grid gap-3 lg:grid-cols-2">
+        <div key={group.id} className="flex flex-col gap-2">
+          {showHeadings && (
+            <h3 className="text-sm font-medium text-text-secondary">
+              {t(`admin.system.settingsGroup.${group.id}`, {
+                defaultValue: group.fallbackLabel,
+              })}
+            </h3>
+          )}
+          <ul className="divide-y divide-border rounded-[--radius-md] border border-border bg-bg-card">
             {group.settings.map((s) => (
-              <SettingRow key={s.key} setting={s} />
+              <li key={s.key}>
+                <SettingRow setting={s} />
+              </li>
             ))}
-          </div>
+          </ul>
         </div>
       ))}
     </div>
@@ -221,56 +230,48 @@ function SettingRow({ setting }: SettingRowProps) {
     setting.hint,
   );
 
+  const showActions = dirty || setting.override;
+
   return (
-    <div className="flex h-full min-w-0 flex-col gap-3 rounded-[--radius-lg] bg-bg-card border border-border p-4">
-      {/* Label + badge (top row). Hint queda debajo en texto fino
-          - mas legible que en columna izquierda al lado del control,
-          y deja el card uniforme en altura entre todos los settings
-          del grid 2-col. */}
-      <div className="flex flex-col gap-1">
+    <div className="grid min-w-0 gap-3 px-4 py-4 sm:grid-cols-[minmax(0,1fr)_minmax(0,260px)] sm:gap-8">
+      {/* Left: what it is. */}
+      <div className="min-w-0">
         <div className="flex flex-wrap items-center gap-2">
-          <span className="text-sm font-medium text-text-primary">
-            {labelText}
-          </span>
+          <span className="text-sm font-medium text-text-primary">{labelText}</span>
           {setting.override && (
-            <Badge variant="success">
-              {t("admin.system.overrideBadge", {
-                defaultValue: "Personalizado",
-              })}
-            </Badge>
+            <span className="text-xs text-accent">
+              {t("admin.system.overrideBadge", { defaultValue: "Personalizado" })}
+            </span>
           )}
         </div>
         {hintText && (
-          <span className="text-[11px] text-text-muted leading-relaxed">
-            {hintText}
-          </span>
+          <p className="mt-1 text-[13px] leading-relaxed text-text-muted">{hintText}</p>
+        )}
+        {setting.restart_needed && setting.override ? (
+          <p className="mt-1 text-xs text-warning">{t("admin.system.restartHint")}</p>
+        ) : !setting.override && setting.default ? (
+          <p className="mt-1 text-xs text-text-muted">
+            {t("admin.system.currentDefault", { value: prettyValue(setting.default, t) })}
+          </p>
+        ) : null}
+        {setting.key === "playback.force_direct_play" && setting.effective === "true" && (
+          <p role="alert" className="mt-2 text-xs text-error">
+            {t("admin.system.forceDirectPlayActiveWarning", {
+              defaultValue:
+                "Transcodificación deshabilitada para todos los clientes. Si un reproductor no decodifica un archivo, la reproducción fallará sin fallback.",
+            })}
+          </p>
         )}
       </div>
 
-      {/* Control + actions + footer. Flex-col en el card vertical
-          para que cada card del grid tenga la misma estructura. */}
-      <div className="flex flex-col gap-2 mt-auto">
-        {/* Force-direct-play danger banner. Renders only when the
-            override is currently active so the row visually stands
-            out from the rest — the operator should never miss that
-            the safety net is off. */}
-        {setting.key === "playback.force_direct_play" &&
-          setting.effective === "true" && (
-            <div
-              role="alert"
-              className="rounded-md border border-error/40 bg-error/10 px-3 py-2 text-xs text-error"
-            >
-              {t("admin.system.forceDirectPlayActiveWarning", {
-                defaultValue:
-                  "Transcodificación deshabilitada para todos los clientes. Si un reproductor no decodifica un archivo, la reproducción fallará sin fallback.",
-              })}
-            </div>
-          )}
+      {/* Right: the control, and Save / Reset only when relevant. */}
+      <div className="flex min-w-0 flex-col gap-2 sm:items-stretch">
         {isMultiEnum ? (
           <select
             value={draft}
             onChange={(e) => setDraft(e.target.value)}
-            className="rounded-md border border-border bg-bg-base px-3 py-2 text-sm text-text-primary focus:outline-none focus:ring-2 focus:ring-accent/30 focus:border-accent"
+            aria-label={labelText}
+            className="w-full rounded-md border border-border bg-bg-base px-3 py-2 text-sm text-text-primary focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/30"
             disabled={isSaving || isResetting}
           >
             {setting.allowed_values!.map((v) => (
@@ -280,73 +281,60 @@ function SettingRow({ setting }: SettingRowProps) {
             ))}
           </select>
         ) : isLockedEnum ? (
-          <div
-            className="rounded-md border border-border bg-bg-base px-3 py-2 text-sm text-text-secondary"
+          <p
+            className="py-2 text-sm text-text-secondary"
             title={t("admin.system.singleOptionHint", {
-              defaultValue:
-                "Solo hay una opción disponible — se aplicará automáticamente.",
+              defaultValue: "Solo hay una opción disponible — se aplicará automáticamente.",
             })}
           >
-            <span className="font-mono">{prettyValue(draft, t)}</span>
-            <span className="ml-2 text-xs text-text-muted">
-              {t("admin.system.singleOptionLabel", {
-                defaultValue: "(única opción detectada)",
-              })}
+            {prettyValue(draft, t)}{" "}
+            <span className="text-xs text-text-muted">
+              {t("admin.system.singleOptionLabel", { defaultValue: "(única opción detectada)" })}
             </span>
-          </div>
+          </p>
         ) : (
           <Input
             value={draft}
             onChange={(e) => setDraft(e.target.value)}
             placeholder={setting.default || t("admin.system.unset")}
             error={errorMsg}
+            aria-label={labelText}
             disabled={isSaving || isResetting}
           />
         )}
 
-        <div className="flex flex-wrap items-center gap-2">
-          <Button
-            size="sm"
-            onClick={onSave}
-            disabled={!canSave}
-            isLoading={isSaving}
-            title={
-              draftEmpty && dirty
-                ? t("admin.system.emptyDraftHint", {
-                    defaultValue:
-                      "Para borrar el valor usa 'Por defecto'.",
-                  })
-                : undefined
-            }
-          >
-            {t("admin.system.save")}
-          </Button>
-          {setting.override && (
-            <Button
-              size="sm"
-              variant="ghost"
-              onClick={onReset}
-              disabled={isSaving || isResetting}
-              isLoading={isResetting}
-            >
-              {t("admin.system.resetToDefault")}
-            </Button>
-          )}
-        </div>
-
-        {/* Footer hint line: restart pointer wins if both apply
-            (operator's first concern is "do I need to restart?"). */}
-        {setting.restart_needed && setting.override ? (
-          <span className="text-xs text-warning">
-            {t("admin.system.restartHint")}
-          </span>
-        ) : !setting.override && setting.default ? (
-          <span className="text-xs text-text-muted">
-            {t("admin.system.currentDefault", {
-              value: prettyValue(setting.default, t),
-            })}
-          </span>
-        ) : null}
+        {showActions && (
+          <div className="flex flex-wrap items-center justify-end gap-2">
+            {setting.override && (
+              <Button
+                size="sm"
+                variant="ghost"
+                onClick={onReset}
+                disabled={isSaving || isResetting}
+                isLoading={isResetting}
+              >
+                {t("admin.system.resetToDefault")}
+              </Button>
+            )}
+            {dirty && (
+              <Button
+                size="sm"
+                onClick={onSave}
+                disabled={!canSave}
+                isLoading={isSaving}
+                title={
+                  draftEmpty
+                    ? t("admin.system.emptyDraftHint", {
+                        defaultValue: "Para borrar el valor usa 'Por defecto'.",
+                      })
+                    : undefined
+                }
+              >
+                {t("admin.system.save")}
+              </Button>
+            )}
+          </div>
+        )}
       </div>
     </div>
   );

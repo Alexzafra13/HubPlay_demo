@@ -3,6 +3,7 @@ import { useProviders, useUpdateProvider } from "@/api/hooks";
 import { Badge, Skeleton } from "@/components/common";
 import { Button } from "@/components/common/Button";
 import { useTranslation } from 'react-i18next';
+import { AdminPageHeader } from "./AdminPageHeader";
 
 const LANGUAGES = [
   { code: "es-ES", label: "Español" },
@@ -283,9 +284,7 @@ export default function ProvidersAdmin() {
   if (!providers || providers.length === 0) {
     return (
       <div className="flex flex-col gap-4">
-        <h2 className="text-lg font-semibold text-text-primary">
-          {t('admin.providers.title')}
-        </h2>
+        <AdminPageHeader section="metadata" flush />
         <p className="text-sm text-text-secondary">
           {t('admin.providers.noProviders')}
         </p>
@@ -295,14 +294,10 @@ export default function ProvidersAdmin() {
 
   return (
     <div className="flex flex-col gap-6">
-      <div>
-        <h2 className="text-lg font-semibold text-text-primary">
-          {t('admin.providers.title')}
-        </h2>
-        <p className="mt-1 text-sm text-text-secondary">
-          {t('admin.providers.description')}
-        </p>
-      </div>
+      <AdminPageHeader section="metadata" flush />
+      <p className="-mt-2 text-sm text-text-muted">
+        {t('admin.providers.description')}
+      </p>
 
       <div className="flex flex-col gap-4">
         {providers.map((provider) => (

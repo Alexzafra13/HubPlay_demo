@@ -1206,7 +1206,8 @@
       "singleOptionLabel": "(única opción detectada)",
       "emptyDraftHint": "Para borrar el valor usa ",
       "boolEnabled": "Activado",
-      "boolDisabled": "Desactivado"
+      "boolDisabled": "Desactivado",
+      "storageTitle": "Storage & connection"
     },
     "authKeys": {
       "title": "Signing keys",
@@ -1469,6 +1470,44 @@
       "resetHint": "Borra el contador. Úsalo si sabes que el canal funciona.",
       "markOK": "Marcar OK",
       "disable": "Desactivar"
+    },
+    "nav": {
+      "groups": {
+        "panel": "Overview",
+        "content": "Content",
+        "people": "People",
+        "server": "Server"
+      },
+      "home": "Home",
+      "homeDesc": "What is happening on your server right now.",
+      "libraries": "Libraries",
+      "librariesDesc": "Movie and show folders, and live TV playlists.",
+      "metadata": "Metadata",
+      "metadataDesc": "Where artwork, synopses and subtitles come from.",
+      "indexers": "Indexers",
+      "indexersDesc": "Prowlarr or Jackett to search torrent sources.",
+      "users": "Users",
+      "usersDesc": "Who can sign in, what they can watch and manage.",
+      "servers": "Friend servers",
+      "serversDesc": "Share libraries with other HubPlay servers.",
+      "status": "Status",
+      "statusDesc": "CPU, memory, disk and component health.",
+      "playback": "Playback",
+      "playbackDesc": "Transcoding, hardware acceleration and limits.",
+      "network": "Network & access",
+      "networkDesc": "How the server is reached from outside.",
+      "database": "Database",
+      "databaseDesc": "Backups and database engine.",
+      "security": "Security",
+      "securityDesc": "Session keys and the log of sensitive actions.",
+      "logs": "Logs",
+      "logsDesc": "What the server is writing, live.",
+      "corsTitle": "Allowed origins (CORS)",
+      "corsHint": "Only needed if another site or app calls the HubPlay API.",
+      "backupTitle": "Backup",
+      "engineTitle": "Engine",
+      "auditTitle": "Activity log",
+      "keysTitle": "Session keys"
     }
   },
   "setup": {

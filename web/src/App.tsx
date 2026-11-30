@@ -50,6 +50,11 @@ const LinkDevice = lazyWithRetry(() => import("@/pages/LinkDevice"));
 const MyNotifications = lazyWithRetry(() => import("@/pages/MyNotifications"));
 const PairThisDevice = lazyWithRetry(() => import("@/pages/PairThisDevice"));
 const SystemStatus = lazyWithRetry(() => import("@/pages/admin/system/SystemStatus"));
+const PlaybackSettings = lazyWithRetry(() => import("@/pages/admin/system/PlaybackSettings"));
+const NetworkSettings = lazyWithRetry(() => import("@/pages/admin/system/NetworkSettings"));
+const DatabaseSettings = lazyWithRetry(() => import("@/pages/admin/system/DatabaseSettings"));
+const SecuritySettings = lazyWithRetry(() => import("@/pages/admin/system/SecuritySettings"));
+const ServerLogs = lazyWithRetry(() => import("@/pages/admin/system/ServerLogs"));
 
 function LazyFallback() {
   return (
@@ -232,6 +237,11 @@ export function App() {
                     better. The legacy paths redirect so external
                     bookmarks survive. */}
                 <Route path="system" element={<SystemStatus />} />
+                <Route path="system/playback" element={<PlaybackSettings />} />
+                <Route path="system/network" element={<NetworkSettings />} />
+                <Route path="system/database" element={<DatabaseSettings />} />
+                <Route path="system/security" element={<SecuritySettings />} />
+                <Route path="system/logs" element={<ServerLogs />} />
                 <Route
                   path="system/status"
                   element={<Navigate to="/admin/system" replace />}
@@ -242,7 +252,7 @@ export function App() {
                 />
                 <Route
                   path="system/advanced"
-                  element={<Navigate to="/admin/system" replace />}
+                  element={<Navigate to="/admin/system/security" replace />}
                 />
               </Route>
             </Route>

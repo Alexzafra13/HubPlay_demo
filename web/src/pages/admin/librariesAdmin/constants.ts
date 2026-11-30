@@ -121,28 +121,24 @@ export const IPTV_ORG_PATH_BY_KIND: Record<LiveKind, string> = {
 export const LIBRARY_SECTIONS: {
   type: ContentType;
   labelKey: string;
-  headerClass: string;
   dotClass: string;
   textClass: string;
 }[] = [
   {
     type: "movies",
     labelKey: "contentTypes.movies",
-    headerClass: "bg-bg-card border-border hover:bg-bg-elevated",
     dotClass: "bg-warning",
     textClass: "text-text-secondary",
   },
   {
     type: "shows",
     labelKey: "contentTypes.tvShows",
-    headerClass: "bg-bg-card border-border hover:bg-bg-elevated",
     dotClass: "bg-accent-light",
     textClass: "text-text-secondary",
   },
   {
     type: "livetv",
     labelKey: "contentTypes.liveTV",
-    headerClass: "bg-bg-card border-border hover:bg-bg-elevated",
     dotClass: "bg-live",
     textClass: "text-text-secondary",
   },

@@ -17,7 +17,7 @@ import {
   type RefreshMessage,
 } from "./librariesAdmin/LibraryCard";
 import { LibraryEditModal } from "./librariesAdmin/LibraryEditModal";
-import ProvidersAdmin from "./ProvidersAdmin";
+import { AdminPageHeader } from "./AdminPageHeader";
 
 export default function LibrariesAdmin() {
   const { t } = useTranslation();
@@ -125,31 +125,17 @@ export default function LibrariesAdmin() {
     );
   }
 
-  const totalLibraries = libraries?.length ?? 0;
-
   return (
-    <div className="flex flex-col gap-5">
-      {/* Header — title + meta on the left, primary action on the
-          right. Tabular nums on the count so it doesn't twitch as
-          libraries are added/removed. */}
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <div className="min-w-0 flex-1">
-          <h2 className="text-[19px] font-semibold tracking-tight text-text-primary">
-            {t("admin.libraries.title")}
-          </h2>
-          <p className="mt-0.5 text-[12px] text-text-muted tabular-nums">
-            {totalLibraries === 0
-              ? t("admin.libraries.totalNone", { defaultValue: "Sin bibliotecas" })
-              : t("admin.libraries.total", {
-                  defaultValue: "{{count}} bibliotecas",
-                  count: totalLibraries,
-                })}
-          </p>
-        </div>
-        <Button className="shrink-0" onClick={() => navigate("/admin/libraries/new")}>
-          {t("admin.libraries.addLibrary")}
-        </Button>
-      </div>
+    <div className="flex flex-col gap-4">
+      <AdminPageHeader
+        flush
+        section="libraries"
+        actions={
+          <Button onClick={() => navigate("/admin/libraries/new")}>
+            {t("admin.libraries.addLibrary")}
+          </Button>
+        }
+      />
 
       {refreshMessage && (
         <div
@@ -167,8 +153,8 @@ export default function LibrariesAdmin() {
       <ScanProgressBanner />
 
       {libraries && libraries.length > 0 ? (
-        <div className="flex flex-col gap-3">
-          {LIBRARY_SECTIONS.map(({ type, labelKey, headerClass, dotClass, textClass }) => {
+        <div className="flex flex-col gap-5">
+          {LIBRARY_SECTIONS.map(({ type, labelKey, dotClass, textClass }) => {
             const libs = libraries.filter((l) => l.content_type === type);
             if (libs.length === 0) return null;
             const isOpen = !collapsedSections.has(type);
@@ -178,11 +164,7 @@ export default function LibrariesAdmin() {
                   type="button"
                   onClick={() => toggleSection(type)}
                   aria-expanded={isOpen}
-                  className={[
-                    "flex items-center gap-3 px-3 py-2 rounded-[--radius-md] border text-left transition-colors",
-                    headerClass,
-                    isOpen ? "rounded-b-none" : "",
-                  ].join(" ")}
+                  className="flex items-center gap-2.5 px-1 py-2 text-left"
                 >
                   <span className={textClass}>
                     <SectionChevron open={isOpen} />
@@ -193,18 +175,18 @@ export default function LibrariesAdmin() {
                   />
                   <span
                     className={[
-                      "text-[11px] font-semibold tracking-[0.08em] uppercase",
+                      "text-sm font-medium",
                       textClass,
                     ].join(" ")}
                   >
                     {t(labelKey)}
                   </span>
-                  <span className="text-[11px] text-text-muted tabular-nums">
+                  <span className="text-sm text-text-muted tabular-nums">
                     {libs.length}
                   </span>
                 </button>
                 {isOpen && (
-                  <ul className="flex flex-col gap-2 p-2 rounded-b-[--radius-md] border border-t-0 border-border bg-bg-base/40">
+                  <ul className="flex flex-col gap-2">
                     {libs.map((lib) => (
                       <LibraryCard
                         key={lib.id}
@@ -274,16 +256,6 @@ export default function LibrariesAdmin() {
         </div>
       </Modal>
 
-      {/* Providers used to be its own top-level admin tab. It's a
-          property of the catalogue (TMDb match policy, Fanart,
-          OpenSubtitles credentials), not its own entity, so it
-          lives here as a section under the libraries grid. The
-          dedicated /admin/providers route still works for direct
-          links — it just renders the same surface without the
-          libraries grid above it. */}
-      <section className="mt-6 pt-6 border-t border-border-subtle">
-        <ProvidersAdmin />
-      </section>
     </div>
   );
 }

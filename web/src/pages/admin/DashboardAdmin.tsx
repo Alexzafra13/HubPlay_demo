@@ -43,6 +43,7 @@ import { Spinner, EmptyState } from "@/components/common";
 import { SectionHeader } from "@/components/admin/SectionHeader";
 import { AreaTimeline } from "@/components/admin/dashboard/AreaTimeline";
 import { NowPlayingPanel } from "./dashboard/NowPlayingPanel";
+import { AdminPageHeader } from "./AdminPageHeader";
 
 // formatUptime — Plex-style "12d 3h 7m". Reused in SystemStatus too;
 // inlined here because lifting one helper to web/src/utils for two
@@ -146,6 +147,7 @@ export default function DashboardAdmin() {
 
   return (
     <div className="flex flex-col gap-8">
+      <AdminPageHeader section="home" flush />
       {/* Health strip — one line of trust. No card chrome, no
           padding around its own bg — just a row of facts ending in
           a "ver detalles" link. The dot uses the success / error

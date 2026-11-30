@@ -342,6 +342,29 @@ principal en TV, y "Actualizar guía" ya no se desactiva sin `epg_url`
 legado (la guía sale de `library_epg_sources`). Pestañas raíz del admin
 con iconos.
 
+**Misma sesión, cuarta parte: rediseño del admin, fase 1 (navegación + Sistema repartido).**
+
+El usuario veía el admin "cargado, mal organizado y con aspecto IA".
+Decidido con él: menú lateral agrupado y trabajo por fases.
+- `web/src/pages/admin/adminNav.ts` es la fuente única de la estructura:
+  Panel (Inicio) · Contenido (Bibliotecas, Metadatos, Indexadores) ·
+  Personas (Usuarios, Servidores amigos) · Servidor (Estado,
+  Reproducción, Red y acceso, Base de datos, Seguridad, Registros).
+  `AdminLayout` pinta el menú (lg) o un selector desplegable (móvil);
+  `AdminPageHeader` pone título + una frase + acciones en cada página.
+- La antigua página Sistema (~15 bloques) se reparte en
+  `/admin/system` (Estado), `/admin/system/{playback,network,database,security,logs}`.
+  Se quitaron de ahí "Sesiones activas" y "Actividad" (duplicaban Inicio,
+  que ya permite cerrar sesiones). Metadatos sale de Bibliotecas a
+  `/admin/providers`.
+- Lenguaje visual: sin icono-en-cuadradito en cabeceras (`SectionHeader`,
+  `ChartCard`), ajustes como filas (texto izquierda, control derecha,
+  Guardar solo si hay cambios), cabeceras de grupo sin cajas.
+- Pendiente fase 2: Usuarios (tabla con 5 botones por fila + matriz de
+  permisos), Servidores amigos, Estado (tarjetas KPI y gráficas aún
+  densas) y las cabeceras internas de los paneles (Auditoría, Claves,
+  Copia, BD, CORS, Logs) que siguen con el estilo antiguo.
+
 ---
 
 ## ▶️ Próxima sesión (en orden)

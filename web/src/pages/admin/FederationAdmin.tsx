@@ -1,6 +1,6 @@
 import { useTranslation } from "react-i18next";
 import * as Tabs from "@radix-ui/react-tabs";
-import { Handshake, Inbox, Send, Shield } from "lucide-react";
+import { Handshake, Inbox, Send } from "lucide-react";
 import { usePeers, useServerIdentity } from "@/api/hooks/federation";
 import { Spinner } from "@/components/common";
 import { AcceptSection } from "./federation/AcceptSection";
@@ -10,6 +10,7 @@ import { InviteSection } from "./federation/InviteSection";
 import { PeersTable } from "./federation/PeersTable";
 import { PendingRequestsSection } from "./federation/PendingRequestsSection";
 import { SendPairingSection } from "./federation/SendPairingSection";
+import { AdminPageHeader } from "./AdminPageHeader";
 
 // FederationAdmin — admin tab for HubPlay-to-HubPlay peering. Pure
 // orchestrator. The page reads as three blocks of decreasing
@@ -38,19 +39,7 @@ export default function FederationAdmin() {
 
   return (
     <div className="flex flex-col gap-8">
-      <header className="flex items-start gap-3">
-        <div className="rounded-lg bg-accent/10 p-2.5 text-accent">
-          <Shield className="size-5" />
-        </div>
-        <div className="flex-1">
-          <h2 className="text-xl font-semibold text-text-primary">
-            {t("admin.federation.title")}
-          </h2>
-          <p className="mt-1 max-w-3xl text-sm text-text-muted">
-            {t("admin.federation.subtitle")}
-          </p>
-        </div>
-      </header>
+      <AdminPageHeader section="servers" flush />
 
       {/* Hero row: identity (anchor) on the left, connect tabs on
           the right. Identity stays visible during handshake so the

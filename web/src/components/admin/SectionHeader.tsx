@@ -1,7 +1,8 @@
-// SectionHeader — the editorial-block header used across the admin
-// pages (Sistema, Resumen, …). An icon-tinted square + title + a
-// one-line subhead, with optional trailing slot for a value or
-// action. Cheap consistency mechanism: every section on every admin
+// SectionHeader — block heading inside admin pages: plain title + a
+// short subhead, optional trailing slot. The icon-in-a-tinted-square
+// it used to draw was dropped in the admin redesign (it repeated on
+// every block and read as template chrome); `icon` is still accepted
+// so existing call sites keep compiling. Cheap consistency mechanism: every section on every admin
 // page reads with the same rhythm regardless of what's inside.
 //
 // Lives under components/admin/ rather than common/ because the
@@ -11,7 +12,7 @@
 import type { ComponentType, ReactNode } from "react";
 
 interface SectionHeaderProps {
-  icon: ComponentType<{ className?: string }>;
+  icon?: ComponentType<{ className?: string }>;
   title: string;
   subtitle?: string;
   /** Optional right-aligned content (totals, status pills, count
@@ -21,20 +22,16 @@ interface SectionHeaderProps {
 }
 
 export function SectionHeader({
-  icon: Icon,
   title,
   subtitle,
   trailing,
 }: SectionHeaderProps) {
   return (
-    <header className="flex items-start gap-3">
-      <div className="rounded-md bg-bg-elevated p-2 text-text-secondary">
-        <Icon className="size-4" />
-      </div>
+    <header className="flex items-end gap-3">
       <div className="flex-1 min-w-0">
-        <h2 className="text-sm font-semibold text-text-primary">{title}</h2>
+        <h2 className="text-base font-semibold text-text-primary">{title}</h2>
         {subtitle && (
-          <p className="mt-0.5 text-xs text-text-muted">{subtitle}</p>
+          <p className="mt-0.5 text-sm text-text-muted">{subtitle}</p>
         )}
       </div>
       {trailing && <div className="flex-none">{trailing}</div>}

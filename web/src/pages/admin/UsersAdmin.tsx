@@ -40,6 +40,7 @@ import {
   makeInitialLiveTvFormState,
   resolveLiveTvForm,
 } from "./librariesAdmin/liveTvFormState";
+import { AdminPageHeader } from "./AdminPageHeader";
 
 export default function UsersAdmin() {
   const { t } = useTranslation();
@@ -883,11 +884,11 @@ export default function UsersAdmin() {
 
   return (
     <div className="flex flex-col gap-6">
-      {/* Header */}
-      <div className="flex items-center justify-between">
-        <h2 className="text-lg font-semibold text-text-primary">{t('admin.users.title')}</h2>
-        <Button onClick={() => setShowAddModal(true)}>{t('admin.users.addUser')}</Button>
-      </div>
+      <AdminPageHeader
+        section="users"
+        flush
+        actions={<Button onClick={() => setShowAddModal(true)}>{t('admin.users.addUser')}</Button>}
+      />
 
       {/* Table — render the chrome immediately. While `isLoading`,
           fill the body with skeleton rows that match the real row's

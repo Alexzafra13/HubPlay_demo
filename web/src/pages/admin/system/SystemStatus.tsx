@@ -1,33 +1,21 @@
 import { useEffect, useRef, useState } from "react";
 import {
-  Activity,
   Box,
   Cpu,
   Database,
   HardDrive,
-  KeyRound,
   MemoryStick,
   MonitorPlay,
   Network,
   RefreshCw,
-  Server,
-  Settings2,
-  Square,
-  Trophy,
   Users,
   Zap,
 } from "lucide-react";
 import {
-  useAdminStreamActivity,
-  useAdminStreamSessions,
-  useAdminTopItems,
-  useKillAdminStreamSession,
   useSystemStats,
 } from "@/api/hooks";
 import { usePeers } from "@/api/hooks/federation";
 import type {
-  AdminStreamSession,
-  AdminTopItem,
   SystemStats,
 } from "@/api/types";
 import {
@@ -36,16 +24,9 @@ import {
   EmptyState,
   Spinner,
 } from "@/components/common";
-import { AuditLogPanel } from "@/components/admin/AuditLogPanel";
 import { UpdateBanner } from "@/components/admin/UpdateBanner";
-import { AuthKeysPanel } from "@/components/admin/AuthKeysPanel";
-import { BackupPanel } from "@/components/admin/BackupPanel";
-import { CorsOriginsPanel } from "@/components/admin/CorsOriginsPanel";
-import { DatabasePanel } from "@/components/admin/DatabasePanel";
-import { LogsPanel } from "@/components/admin/LogsPanel";
-import { SectionHeader } from "@/components/admin/SectionHeader";
+import { AdminBlock, AdminPageHeader } from "../AdminPageHeader";
 import { AreaTimeline } from "@/components/admin/dashboard/AreaTimeline";
-import { BarTimeline } from "@/components/admin/dashboard/BarTimeline";
 import { ChartCard } from "@/components/admin/dashboard/ChartCard";
 import {
   HealthPill,
@@ -53,8 +34,6 @@ import {
 } from "@/components/admin/dashboard/HealthPill";
 import { KpiTile } from "@/components/admin/dashboard/KpiTile";
 import { useTranslation } from "react-i18next";
-
-import { SystemSettingsSection } from "./SystemSettingsSection";
 
 // SystemStatus — admin "Sistema" page, rediseño bento.
 //
@@ -187,33 +166,37 @@ export default function SystemStatus() {
   }
 
   return (
-    <div className="flex flex-col gap-6">
-      <IdentityStrip
-        stats={stats}
-        dataUpdatedAt={dataUpdatedAt}
-        isFetching={isFetching}
-        onRefresh={() => refetch()}
+    <div>
+      <AdminPageHeader
+        section="status"
+        actions={
+          <Button variant="secondary" size="sm" onClick={() => refetch()} isLoading={isFetching}>
+            <RefreshCw className="size-3.5" aria-hidden="true" />
+            {isFetching ? t("admin.system.refreshing") : t("admin.system.refresh")}
+          </Button>
+        }
       />
-
-      <UpdateBanner />
-
-      <HealthStrip stats={stats} />
-
-      <KpiRow stats={stats} history={history} />
-
-      <HostChartsRow history={history} />
-
-      <ActiveSessionsList />
-
-      <ActivityRow />
-
-      <InfraRow stats={stats} />
-
-      <RuntimeRow stats={stats} history={history} />
-
-      <SettingsSection />
-
-      <AdvancedSection />
+      <div className="flex flex-col gap-6">
+        <IdentityStrip stats={stats} dataUpdatedAt={dataUpdatedAt} />
+        <UpdateBanner />
+        <HealthStrip stats={stats} />
+        <KpiRow stats={stats} history={history} />
+        <HostChartsRow history={history} />
+      </div>
+      <AdminBlock
+        title={t("admin.system.storageTitle", { defaultValue: "Almacenamiento y conexión" })}
+      >
+        <InfraRow stats={stats} />
+      </AdminBlock>
+      <AdminBlock
+        title={t("admin.systemRuntime.title", { defaultValue: "Proceso" })}
+        hint={t("admin.systemRuntime.subtitle", {
+          defaultValue:
+            "Internals del runtime de Go. Diferente de la RAM total del host de arriba.",
+        })}
+      >
+        <RuntimeRow stats={stats} history={history} />
+      </AdminBlock>
     </div>
   );
 }
@@ -223,13 +206,9 @@ export default function SystemStatus() {
 function IdentityStrip({
   stats,
   dataUpdatedAt,
-  isFetching,
-  onRefresh,
 }: {
   stats: SystemStats;
   dataUpdatedAt: number;
-  isFetching: boolean;
-  onRefresh: () => void;
 }) {
   const { t } = useTranslation();
   const allHealthy = stats.database.ok && stats.ffmpeg.found;
@@ -250,7 +229,7 @@ function IdentityStrip({
     hostBits.push(stats.ffmpeg.hw_accel_selected.toUpperCase());
   }
   return (
-    <header className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
+    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
       <span
         aria-hidden
         className="size-2 rounded-full"
@@ -294,30 +273,14 @@ function IdentityStrip({
       <span className="text-text-secondary tabular-nums">
         {formatServerTime(stats.server.server_time)} {stats.server.timezone}
       </span>
-      <span className="ml-auto flex items-center gap-3 text-xs text-text-muted">
-        {dataUpdatedAt > 0 && (
-          <span>
-            {t("admin.system.updated", {
-              time: new Date(dataUpdatedAt).toLocaleTimeString(),
-            })}
-          </span>
-        )}
-        <Button
-          variant="ghost"
-          size="sm"
-          onClick={onRefresh}
-          isLoading={isFetching}
-        >
-          <RefreshCw
-            className={[
-              "-ml-0.5 mr-1 size-3.5",
-              isFetching ? "animate-spin" : "",
-            ].join(" ")}
-          />
-          {isFetching ? t("admin.system.refreshing") : t("admin.system.refresh")}
-        </Button>
-      </span>
-    </header>
+      {dataUpdatedAt > 0 && (
+        <span className="ml-auto text-xs text-text-muted">
+          {t("admin.system.updated", {
+            time: new Date(dataUpdatedAt).toLocaleTimeString(),
+          })}
+        </span>
+      )}
+    </div>
   );
 }
 
@@ -600,210 +563,6 @@ function HostChartsRow({ history }: { history: MetricsSample[] }) {
   );
 }
 
-// ─── Active sessions list ──────────────────────────────────────────
-
-function ActiveSessionsList() {
-  const { t } = useTranslation();
-  const sessions = useAdminStreamSessions();
-  const kill = useKillAdminStreamSession();
-  const data = sessions.data ?? [];
-
-  const handleKill = (s: AdminStreamSession) => {
-    if (
-      !window.confirm(
-        t("admin.systemSessions.killConfirm", {
-          defaultValue:
-            "¿Cerrar la sesión de {{user}}? El cliente volverá a la pantalla anterior.",
-          user: s.username || s.user_id,
-        }),
-      )
-    ) {
-      return;
-    }
-    kill.mutate({ sessionID: s.session_id });
-  };
-
-  return (
-    <section className="flex flex-col gap-3">
-      <SectionHeader
-        icon={MonitorPlay}
-        title={t("admin.systemSessions.title", {
-          defaultValue: "Sesiones activas",
-        })}
-        subtitle={t("admin.systemSessions.subtitle", {
-          defaultValue:
-            "Quién está reproduciendo qué ahora mismo. Refresca cada 5 s.",
-        })}
-        trailing={
-          <span className="rounded-full border border-border-subtle bg-bg-elevated px-2 py-0.5 text-[10px] font-medium tabular-nums text-text-secondary">
-            {data.length}
-          </span>
-        }
-      />
-      {data.length === 0 ? (
-        <div className="rounded-[--radius-lg] border border-dashed border-border bg-bg-card px-5 py-6 text-center text-xs text-text-muted">
-          {t("admin.systemSessions.empty", {
-            defaultValue: "Nadie está reproduciendo nada ahora mismo.",
-          })}
-        </div>
-      ) : (
-        <div className="overflow-hidden rounded-[--radius-lg] border border-border bg-bg-card">
-          <ul className="divide-y divide-border-subtle">
-            {data.map((s) => (
-              <li
-                key={s.session_id}
-                className="flex flex-wrap items-center gap-3 px-5 py-3 text-sm"
-              >
-                <span className="font-medium text-text-primary">
-                  {s.username || s.user_id}
-                </span>
-                <span className="text-text-muted">·</span>
-                <span className="truncate text-text-secondary">
-                  {s.item_title || s.item_id}
-                </span>
-                <span className="ml-auto inline-flex items-center gap-2 text-xs text-text-muted">
-                  <span
-                    className={[
-                      "rounded-full px-2 py-0.5 text-[10px] font-medium",
-                      s.method === "Transcode"
-                        ? "bg-warning/15 text-warning"
-                        : "bg-success/15 text-success",
-                    ].join(" ")}
-                  >
-                    {s.method}
-                  </span>
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    onClick={() => handleKill(s)}
-                    isLoading={kill.isPending}
-                    title={t("admin.systemSessions.kill", {
-                      defaultValue: "Cerrar sesión",
-                    })}
-                  >
-                    <Square className="size-3.5" />
-                  </Button>
-                </span>
-              </li>
-            ))}
-          </ul>
-        </div>
-      )}
-    </section>
-  );
-}
-
-// ─── Activity row (watch days + top items) ──────────────────────────
-
-function ActivityRow() {
-  const { t } = useTranslation();
-  const activity = useAdminStreamActivity(14);
-  const top = useAdminTopItems(7, 5);
-
-  const buckets = activity.data?.buckets ?? [];
-  const totalMinutes = buckets.reduce((s, b) => s + b.watch_minutes, 0);
-  const activityData = buckets.map((b) => ({
-    date: b.date,
-    minutes: b.watch_minutes,
-  }));
-  const topItems = top.data?.items ?? [];
-
-  return (
-    <div className="grid grid-cols-1 gap-3 lg:grid-cols-[3fr_2fr]">
-      <ChartCard
-        icon={Activity}
-        title={t("admin.systemActivity.title", {
-          defaultValue: "Actividad de visionado",
-        })}
-        subtitle={t("admin.systemActivity.subtitle", {
-          defaultValue: "Minutos totales por día (últimos 14 días).",
-        })}
-        trailing={
-          <span className="text-[11px] text-text-muted tabular-nums">
-            {t("admin.systemActivity.total", {
-              defaultValue: "{{n}} min totales",
-              n: totalMinutes.toLocaleString(),
-            })}
-          </span>
-        }
-        loading={activity.isLoading}
-        empty={!activity.isLoading && totalMinutes === 0}
-        emptyText={t("admin.systemActivity.empty", {
-          defaultValue: "Nadie ha reproducido nada en estos 14 días.",
-        })}
-        height={200}
-      >
-        <BarTimeline
-          data={activityData}
-          xKey="date"
-          yKey="minutes"
-          color="var(--color-accent)"
-          unit=" min"
-          formatX={(v) => {
-            const d = new Date(String(v));
-            return d.toLocaleDateString(undefined, {
-              day: "2-digit",
-              month: "2-digit",
-            });
-          }}
-          formatY={(n) => `${n} min`}
-        />
-      </ChartCard>
-      <ChartCard
-        icon={Trophy}
-        title={t("admin.systemTopItems.title", {
-          defaultValue: "Top reproducciones",
-        })}
-        subtitle={t("admin.systemTopItems.subtitle", {
-          defaultValue: "Lo más visto en los últimos 7 días.",
-        })}
-        loading={top.isLoading}
-        empty={!top.isLoading && topItems.length === 0}
-        emptyText={t("admin.systemTopItems.empty", {
-          defaultValue: "Sin reproducciones en la última semana.",
-        })}
-        height={200}
-      >
-        <TopItemsList items={topItems} />
-      </ChartCard>
-    </div>
-  );
-}
-
-function TopItemsList({ items }: { items: AdminTopItem[] }) {
-  const max = items.reduce((m, x) => Math.max(m, x.play_count), 1);
-  return (
-    <ol className="flex h-full flex-col justify-around gap-1.5 px-1">
-      {items.map((it, idx) => {
-        const pct = (it.play_count / max) * 100;
-        return (
-          <li key={it.id} className="flex flex-col gap-1">
-            <div className="flex items-baseline justify-between gap-2 text-xs">
-              <span className="flex min-w-0 items-baseline gap-1.5">
-                <span className="tabular-nums text-text-muted/70">
-                  {idx + 1}
-                </span>
-                <span className="truncate font-medium text-text-primary">
-                  {it.title}
-                </span>
-              </span>
-              <span className="tabular-nums text-text-secondary">
-                {it.play_count}
-              </span>
-            </div>
-            <div className="h-1 w-full overflow-hidden rounded-full bg-bg-elevated">
-              <div
-                className="h-full bg-accent/70 transition-all"
-                style={{ width: `${pct}%` }}
-              />
-            </div>
-          </li>
-        );
-      })}
-    </ol>
-  );
-}
-
 // ─── Infra row (Storage + Database + Connection) ───────────────────
 
 function InfraRow({ stats }: { stats: SystemStats }) {
@@ -1046,14 +805,6 @@ function RuntimeRow({
   const r = stats.runtime;
   return (
     <section className="flex flex-col gap-3">
-      <SectionHeader
-        icon={Server}
-        title={t("admin.systemRuntime.title", { defaultValue: "Proceso" })}
-        subtitle={t("admin.systemRuntime.subtitle", {
-          defaultValue:
-            "Internals del runtime de Go. Diferente de la RAM total del host de arriba.",
-        })}
-      />
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
         <KpiTile
           label={t("admin.systemRuntime.memAlloc", {
@@ -1090,59 +841,6 @@ function RuntimeRow({
           tone="neutral"
         />
       </div>
-    </section>
-  );
-}
-
-// ─── Settings ───────────────────────────────────────────────────────
-
-function SettingsSection() {
-  const { t } = useTranslation();
-  return (
-    <section className="flex flex-col gap-3 pt-3 border-t border-border-subtle">
-      <SectionHeader
-        icon={Settings2}
-        title={t("admin.systemSettings.title", {
-          defaultValue: "Configuración",
-        })}
-        subtitle={t("admin.systemSettings.subtitle", {
-          defaultValue:
-            "Valores en tiempo de ejecución que se aplican sin reiniciar el servidor.",
-        })}
-      />
-      <SystemSettingsSection />
-    </section>
-  );
-}
-
-// ─── Advanced ──────────────────────────────────────────────────────
-
-function AdvancedSection() {
-  const { t } = useTranslation();
-  return (
-    <section className="flex flex-col gap-3 pt-3 border-t border-border-subtle">
-      <SectionHeader
-        icon={KeyRound}
-        title={t("admin.system.sectionAdvanced", {
-          defaultValue: "Avanzado",
-        })}
-        subtitle={t("admin.systemAdvanced.subtitle", {
-          defaultValue:
-            "Operaciones destructivas y rotación de llaves. Nada que tocar en el día a día.",
-        })}
-      />
-      <div
-        role="note"
-        className="rounded-[--radius-md] border border-warning/30 bg-warning/10 px-4 py-3 text-sm text-warning"
-      >
-        {t("admin.advanced.warning")}
-      </div>
-      <AuditLogPanel />
-      <LogsPanel />
-      <BackupPanel />
-      <DatabasePanel />
-      <AuthKeysPanel />
-      <CorsOriginsPanel />
     </section>
   );
 }

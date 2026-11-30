@@ -1811,7 +1811,7 @@ export interface AdminStreamActivityResponse {
  * episodes get rolled up to their parent series so the list stays
  * meaningful without per-episode noise.
  */
-export interface AdminTopItem {
+interface AdminTopItem {
   id: string;
   type: "movie" | "series";
   title: string;

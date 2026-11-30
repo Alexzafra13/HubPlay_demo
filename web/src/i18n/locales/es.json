@@ -1206,7 +1206,8 @@
       "singleOptionLabel": "(única opción detectada)",
       "emptyDraftHint": "Para borrar el valor usa ",
       "boolEnabled": "Activado",
-      "boolDisabled": "Desactivado"
+      "boolDisabled": "Desactivado",
+      "storageTitle": "Almacenamiento y conexión"
     },
     "authKeys": {
       "title": "Claves de firma",
@@ -1469,6 +1470,44 @@
       "resetHint": "Borra el contador. Úsalo si sabes que el canal funciona.",
       "markOK": "Marcar OK",
       "disable": "Desactivar"
+    },
+    "nav": {
+      "groups": {
+        "panel": "Panel",
+        "content": "Contenido",
+        "people": "Personas",
+        "server": "Servidor"
+      },
+      "home": "Inicio",
+      "homeDesc": "Qué está pasando ahora en tu servidor.",
+      "libraries": "Bibliotecas",
+      "librariesDesc": "Carpetas de películas y series, y listas de TV en directo.",
+      "metadata": "Metadatos",
+      "metadataDesc": "De dónde salen carátulas, sinopsis y subtítulos.",
+      "indexers": "Indexadores",
+      "indexersDesc": "Prowlarr o Jackett para buscar fuentes de torrent.",
+      "users": "Usuarios",
+      "usersDesc": "Quién entra, qué puede ver y qué puede administrar.",
+      "servers": "Servidores amigos",
+      "serversDesc": "Comparte bibliotecas con otros HubPlay.",
+      "status": "Estado",
+      "statusDesc": "CPU, memoria, disco y salud de los componentes.",
+      "playback": "Reproducción",
+      "playbackDesc": "Transcodificación, aceleración por hardware y límites.",
+      "network": "Red y acceso",
+      "networkDesc": "Cómo se llega al servidor desde fuera.",
+      "database": "Base de datos",
+      "databaseDesc": "Copias de seguridad y motor de base de datos.",
+      "security": "Seguridad",
+      "securityDesc": "Claves de sesión y registro de acciones sensibles.",
+      "logs": "Registros",
+      "logsDesc": "Lo que el servidor va escribiendo, en directo.",
+      "corsTitle": "Orígenes permitidos (CORS)",
+      "corsHint": "Solo hace falta si usas otra web o app que llame a la API de HubPlay.",
+      "backupTitle": "Copia de seguridad",
+      "engineTitle": "Motor",
+      "auditTitle": "Registro de actividad",
+      "keysTitle": "Claves de sesión"
     }
   },
   "setup": {
