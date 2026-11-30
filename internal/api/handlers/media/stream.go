@@ -12,7 +12,6 @@ import (
 	"time"
 
 	"hubplay/internal/api/handlers"
-	"hubplay/internal/auth"
 	"hubplay/internal/domain"
 	librarymodel "hubplay/internal/library/model"
 	"hubplay/internal/stream"
@@ -106,14 +105,6 @@ func (h *StreamHandler) authorizeItem(w http.ResponseWriter, r *http.Request, it
 	}
 	handlers.RespondError(w, r, http.StatusNotFound, "NOT_FOUND", "item not found")
 	return false
-}
-
-func requireClaims(w http.ResponseWriter, r *http.Request) *auth.Claims {
-	claims := auth.GetClaims(r.Context())
-	if claims == nil {
-		handlers.RespondError(w, r, http.StatusUnauthorized, "UNAUTHORIZED", "not authenticated")
-	}
-	return claims
 }
 
 // trackSelection lee ?audio= y ?subtitle= (índices por tipo). -1 si no
@@ -233,7 +224,7 @@ func (h *StreamHandler) QualityPlaylist(w http.ResponseWriter, r *http.Request) 
 	if quality == "" {
 		return
 	}
-	claims := requireClaims(w, r)
+	claims := handlers.RequireClaims(w, r)
 	if claims == nil {
 		return
 	}
@@ -325,7 +316,7 @@ func (h *StreamHandler) StopSession(w http.ResponseWriter, r *http.Request) {
 	if itemID == "" {
 		return
 	}
-	claims := requireClaims(w, r)
+	claims := handlers.RequireClaims(w, r)
 	if claims == nil {
 		return
 	}

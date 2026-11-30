@@ -13,6 +13,7 @@ import (
 	"github.com/go-chi/chi/v5/middleware"
 
 	"hubplay/internal/api/apperror"
+	"hubplay/internal/auth"
 	"hubplay/internal/domain"
 	"hubplay/internal/federation"
 )
@@ -26,6 +27,15 @@ func RequireParam(w http.ResponseWriter, r *http.Request, name string) string {
 		RespondError(w, r, http.StatusBadRequest, "MISSING_PARAM", "missing path parameter: "+name)
 	}
 	return v
+}
+
+// RequireClaims devuelve el usuario autenticado o responde 401 y nil.
+func RequireClaims(w http.ResponseWriter, r *http.Request) *auth.Claims {
+	claims := auth.GetClaims(r.Context())
+	if claims == nil {
+		RespondError(w, r, http.StatusUnauthorized, "UNAUTHORIZED", "not authenticated")
+	}
+	return claims
 }
 
 // RequirePeer extrae el *federation.Peer del contexto que pone

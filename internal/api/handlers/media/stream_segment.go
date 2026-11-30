@@ -57,7 +57,7 @@ func (h *StreamHandler) Segment(w http.ResponseWriter, r *http.Request) {
 	if segmentFile == "" {
 		return
 	}
-	claims := requireClaims(w, r)
+	claims := handlers.RequireClaims(w, r)
 	if claims == nil {
 		return
 	}
