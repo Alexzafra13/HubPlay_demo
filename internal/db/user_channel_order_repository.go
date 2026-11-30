@@ -12,7 +12,7 @@ import (
 // dual-dialect. Pattern B (raw SQL with RewritePlaceholders) because
 // sqlc 1.31.1 truncates the trailing identifier of queries ending
 // in `ORDER BY ... ASC` — half of the queries here would have been
-// silently corrupted at generation time. See docs/memory/conventions.md.
+// silently corrupted at generation time. See docs/CONVENTIONS.md.
 type UserChannelOrderRepository struct {
 	db     *sql.DB
 	driver string

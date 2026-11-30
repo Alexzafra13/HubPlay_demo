@@ -27,7 +27,7 @@ Abre `http://localhost:8097` y completa el asistente de primer arranque
 - Postgres: el compose levanta uno; el panel admin ofrece el cambio SQLite →
   Postgres con un clic (ver `docs/operations/postgres.md`).
 - Aceleración por hardware (VAAPI / NVENC, amd64): target `hwaccel` del
-  `Dockerfile` y `docs/architecture/deployment-production.md`.
+  `Dockerfile`.
 - Stack con descargas torrent (Prowlarr + FlareSolverr):
   `docker compose -f docker-compose.torrent.yml up -d`.
 - Producción detrás de nginx con TLS: `deploy/docker-compose.prod.yml` +
@@ -90,7 +90,7 @@ go build -o bin/hubplay ./cmd/hubplay
 - Entorno de desarrollo con Docker (Postgres incluido):
   `docker compose -f docker-compose.dev.yml up --build` (puerto 8097).
 - Notas para Windows (Go sin admin, pnpm sin TTY, rutas):
-  `docs/memory/conventions.md` § "Desarrollo en Windows".
+  `docs/CONVENTIONS.md` § "Desarrollo en Windows".
 
 ## Conectar con el HubPlay de un amigo
 
@@ -102,14 +102,15 @@ Guía completa, requisitos de red y mensajes de error:
 
 ## Documentación
 
-- `docs/operations/` — guías de uso y operación: panel de administración
-  (`panel-admin.md`), servidores amigos (`servidores-amigos.md`), Postgres
-  (`postgres.md`).
-- `docs/architecture/` — diseño del sistema (30+ documentos).
-- `docs/api/` y `internal/api/handlers/system/openapi.yaml` — contrato de la
-  API REST (la usa la app de TV).
-- `docs/memory/` — estado del proyecto, decisiones y auditorías vivas.
-- `CLAUDE.md` — resumen del stack y convenciones.
+- `docs/operations/` — guías de uso: panel de administración, servidores
+  amigos, Postgres, medir rendimiento.
+- `docs/ARCHITECTURE.md` — cómo está hecho el sistema;
+  `docs/reference/` — detalle de streaming y federación.
+- `internal/api/handlers/system/openapi.yaml` — contrato de la API REST
+  (servido en `/api/v1/openapi.yaml`; lo usa la app de TV).
+- `docs/STATUS.md` (estado y pendientes), `docs/ROADMAP.md` (visión),
+  `docs/CONVENTIONS.md` (reglas del código).
+- `CLAUDE.md` — punto de entrada para sesiones con Claude Code.
 
 ## Licencia
 

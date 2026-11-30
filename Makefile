@@ -20,7 +20,7 @@ LDFLAGS=-ldflags "-s -w \
 # of sqlc has historically introduced subtle changes to the generated
 # code (param detection, NULL-type handling, comment placement). After
 # bumping, regenerate locally, run the full test suite, and inspect the
-# diff carefully before committing. See docs/memory/conventions.md
+# diff carefully before committing. See docs/CONVENTIONS.md
 # section "Regeneración sqlc".
 SQLC_VERSION=v1.31.1
 
@@ -98,7 +98,7 @@ sqlc-verify: sqlc-install
 		echo ""; \
 		echo "  if you edited a query: run 'make sqlc' and commit the regen."; \
 		echo "  if you didn't:         the parser may have hit a bug; see"; \
-		echo "                         docs/memory/conventions.md 'Regeneración sqlc'."; \
+		echo "                         docs/CONVENTIONS.md (Base de datos)."; \
 		echo ""; \
 		echo "  drift:"; \
 		git --no-pager diff --stat internal/db/sqlc/; \

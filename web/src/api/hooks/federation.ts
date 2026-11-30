@@ -1,6 +1,6 @@
 // Federation admin hooks. The federation feature lets two HubPlay
 // servers pair so users on either side can browse / play each other's
-// content — see docs/architecture/federation.md.
+// content — see docs/reference/federation.md.
 //
 // Backend: internal/federation/manager.go + handlers/federation_admin.go.
 

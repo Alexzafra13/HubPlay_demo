@@ -10,7 +10,7 @@
 //
 // For measuring the FULL app (transcoding, scanning real files, hwaccel,
 // frontend) point HubPlay at a real media folder instead — see
-// docs/perf-measurement.md.
+// docs/operations/perf-measurement.md.
 package main
 
 import (

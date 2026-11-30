@@ -30,7 +30,7 @@ sql:
   #
   # Both packages implement the SAME emit_interface contract; the
   # repo layer holds whichever was constructed at boot based on
-  # cfg.Database.Driver. See docs/architecture/postgres-migration.md
+  # cfg.Database.Driver. See docs/operations/postgres.md
   # for the full plan + translation rules.
   - engine: "postgresql"
     queries: "internal/db/queries-postgres/"

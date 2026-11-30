@@ -87,7 +87,7 @@ ssl_protocols TLSv1.3;
 add_header Strict-Transport-Security "max-age=63072000; includeSubDomains; preload" always;
 
 # CSP estricta (requiere ajustar al inventario de orígenes externos: TMDb posters, Fanart, etc.)
-# Mira docs/architecture/security.md antes de aplicar.
+# Mira docs/ARCHITECTURE.md antes de aplicar.
 ```
 
 ## Troubleshooting

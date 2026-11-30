@@ -5,7 +5,7 @@ scrapes the metrics HubPlay already emits and renders them in a
 ready-made Grafana dashboard — no app changes needed.
 
 > For a Plex-style app this dashboard + `pprof` (see
-> `docs/perf-measurement.md`) are the core you'll actually use day to day.
+> `docs/operations/perf-measurement.md`) are the core you'll actually use day to day.
 > The defining bottleneck — transcoding capacity — is measured by watching
 > CPU/GPU under real playback, not by load-testing the API.
 

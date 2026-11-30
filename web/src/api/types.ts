@@ -349,7 +349,7 @@ export interface UserLibraryAccess {
 /**
  * Flags granulares del admin (migración 055). is_owner es inmutable
  * de por vida (no hay endpoint para cambiarlo, ver
- * docs/architecture/admin-permissions.md cuando aterrice). Los
+ * docs/ARCHITECTURE.md cuando aterrice). Los
  * demás flags son editables vía PUT /users/{id}/permissions con las
  * reglas:
  *   - el owner es inmutable: pasarlo como target devuelve 403.

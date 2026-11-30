@@ -6,7 +6,7 @@ installs). The same binary works against either; the choice lives in
 `hubplay.yaml`.
 
 This document is for operators. For the internal design of the
-dual-dialect refactor see `docs/architecture/postgres-migration.md`.
+dual-dialect refactor see `docs/operations/postgres.md`.
 
 ---
 

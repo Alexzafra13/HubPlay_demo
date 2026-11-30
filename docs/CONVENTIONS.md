@@ -1,0 +1,132 @@
+# Convenciones y decisiones
+
+Reglas que el código ya sigue. Si una no coincide con la realidad, gana
+el código y se corrige aquí. Cada regla: qué hacer y, si no es obvio, por
+qué.
+
+## Cómo trabajar
+
+- **Empírico > especulativo.** Bug verificado → arreglo inmediato con test
+  que falle sin el arreglo. Caso límite hipotético → no se añade código
+  defensivo hasta verlo. Estructura (UNIQUE, CHECK, tipo) antes que
+  código de recuperación. Sin abstracciones que nadie necesita aún.
+- **Cada arreglo con su test**, y comprobar que el test falla sin el
+  arreglo (si pasa igual, el test no prueba nada: cambiarlo).
+- Antes de subir: `go build ./... && go vet ./... && go test ./...`
+  **completo** (los tests de drift de OpenAPI y sqlc solo saltan así) y,
+  si se toca la web, `tsc -b`, `pnpm test --run`, `knip`, `eslint`.
+- No mergear sin el CI terminado en verde.
+- Commits cortos y descriptivos; un commit de formato (`gofmt -w`) nunca
+  mezclado con trabajo real.
+
+## Go
+
+- **Capas:** handler (fino) → servicio → repo → sqlc. Los handlers no
+  hablan con la BD salvo a través de un repo.
+- **Errores:** `domain.AppError` y sentinels de `internal/domain`,
+  comparados con `errors.Is`. Envolver con `fmt.Errorf("op: %w", err)`.
+  `sql.ErrNoRows` → `domain.ErrNotFound` en el repo.
+- **Respuestas:** siempre por los helpers de `internal/api/handlers`
+  (`RespondData`, `RespondError`, `HandleServiceError`), con sobre
+  `{"data"}`/`{"error"}`. El handler construye su propio mapa de
+  respuesta; nunca serializa structs de BD (pueden llevar secretos).
+- **Anti-ciclos:** la interfaz va en el paquete que la consume (estrecha,
+  solo lo que usa). Observabilidad por *sink*: el paquete declara su
+  interfaz de métricas con `noop` por defecto y `observability` la
+  implementa; nunca importar `observability` desde `stream`, handlers, etc.
+- **Seams de test:** `var timeNow = time.Now` o `clock.Clock` inyectado;
+  nada de `time.Sleep` en tests: canal de aviso + deadline.
+- **Event bus:** `Subscribe` devuelve `func()`; quien tenga ciclo de vida
+  (SSE, jobs) debe llamarlo al terminar.
+- **Logs (slog):** `Info` = eventos esperados (arranque, mutaciones);
+  `Warn` = algo raro recuperable; `Error` = fallo que alguien debe mirar;
+  `Debug` = rutas calientes y fallos fail-soft. Sub-logger con
+  `logger.With("module", …)`. Nunca secretos ni tokens en logs.
+- **Comentarios en español**, identificadores en inglés. Cortos (1–3
+  líneas), explican el *por qué*. Sin historia del fichero ni
+  alternativas descartadas (eso va al commit).
+- **Ficheros grandes:** se trocean por responsabilidad cuando cuesta
+  navegarlos, no por número de líneas.
+
+## Base de datos
+
+- Queries en `internal/db/queries/*.sql` **y** `queries-postgres/*.sql`
+  (los dos dialectos siempre a la par, igual que `migrations/sqlite` y
+  `migrations/postgres`). `make sqlc` y commitear lo generado.
+- Trampas de sqlc: comentarios SQL **solo ASCII** (un acento desplaza el
+  parser y trunca queries); nada de `?` dentro de `NOT (…)` (reescribir
+  con De Morgan); `?` posicional, no `sqlc.arg()`; alias en subqueries de
+  la misma tabla. Lo que sqlc no traga vive como SQL a mano en el repo
+  con un comentario del porqué.
+- Repos: alias `type X = sqlc.X` si los campos coinciden 1:1; si no,
+  struct propio + conversión en el repo. Features con persistencia propia
+  (`federation/storage`, `notification`) tienen su repo dentro del paquete
+  y no exponen tipos sqlc.
+- **Acceso a contenido:** toda query que filtre por usuario usa el
+  predicado `EXISTS (… library_access … COALESCE(u.parent_user_id, u.id))`.
+  Los grants se guardan contra el titular, nunca contra un perfil.
+- Escrituras concurrentes en SQLite: DSN con `_txlock=immediate` (si no,
+  dos transacciones de escritura chocan con `SQLITE_BUSY` sin esperar).
+- Texto de usuario **nunca** crudo en un lenguaje de consulta (FTS5
+  `MATCH`, `to_tsquery`): sanear en la frontera, en todos los dialectos.
+
+## Seguridad
+
+- **SSRF:** toda descarga de URL externa pasa por los clientes seguros de
+  `imaging` (valida IP en cada redirección, tamaño y tipo). Pendiente:
+  validar la IP en el `Dial` (DNS rebinding).
+- **Rutas:** validar que un path está dentro de su raíz con
+  `EvalSymlinks` antes de `filepath.Rel`; ids en nombres de fichero con
+  `IsSafePathSegment`.
+- **Auth:** el rol y el estado de la cuenta se leen de BD en cada request;
+  cambiar la clave cierra las demás sesiones; login no revela si la
+  cuenta existe o está desactivada.
+- **Ajustes que se escriben desde la API:** lista blanca explícita
+  (`switch`), nunca un registro dinámico de claves.
+- gosec en CI a severidad alta; exclusiones (G104, G304, G703) en
+  `.golangci.yml` con el motivo al lado.
+
+## ffmpeg y procesos
+
+- Prototipar la receta de ffmpeg a mano y validarla con ffprobe antes de
+  codificarla; fijarla con tests de integración con ffmpeg real.
+- Leer stderr de ffmpeg con pipe propio (`os.Pipe`) si su contenido
+  decide algo: `cmd.StderrPipe()` + `Wait()` pierde líneas.
+- Directorio de trabajo versionado por arranque para procesos efímeros
+  (evita que un respawn pise al anterior).
+- HW accel: `-hwaccel <tipo>` en la entrada + encoder HW; sin
+  `-hwaccel_output_format` ni filtros de escala HW.
+
+## Configuración
+
+- YAML + `HUBPLAY_*` para lo que necesita reinicio (puertos, BD, rutas,
+  secreto inicial). Preferencias cambiables en caliente en `app_settings`.
+- Imágenes: siempre descargadas a disco; al cliente nunca se le da una
+  URL externa. Una imagen elegida a mano queda bloqueada frente a
+  refrescos automáticos.
+
+## Frontend
+
+- Un solo cliente HTTP (`web/src/api/client.ts`); el refresh de token se
+  deduplica ahí.
+- React Compiler activo: sin `useMemo`/`useCallback` manuales; estados
+  derivados en render, no en `useEffect`.
+- i18n: claves en `es` **y** `en` siempre (si solo existe en `en`, la UI
+  en español la muestra en inglés). `t("clave", { defaultValue })`.
+- Tests con Vitest + Testing Library: con temporizadores falsos usar
+  `fireEvent`, no `user-event` (se cuelga). Fixtures con la forma del
+  **wire**, no del tipo TS.
+- Cambios visuales: comprobarlos en navegador real (jsdom no ve layout).
+- `knip` en 0: nada de código muerto.
+
+## Entorno
+
+- Go: versión de `go.mod` (`GOTOOLCHAIN=auto` la descarga). Mantenerla en
+  una versión con soporte: una sin parches acumula CVEs de stdlib.
+- `golangci-lint` v2.15.0, compilado con Go ≥ el de `go.mod`.
+- `-race` necesita CGO (en Linux/CI sí; en Windows sin gcc, no).
+- Windows: Go por zip en `~/sdk/go`; `CI=true pnpm install
+  --frozen-lockfile`; `gofmt -l` da ruido por CRLF (usar `gofmt -d` sobre
+  los ficheros tocados).
+- `gofmt -l internal/` lista ~145 ficheros por listas en doc-comments
+  (gofmt ≥1.19). El CI no lo exige; si se limpia, en un commit aparte.

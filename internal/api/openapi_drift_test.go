@@ -55,7 +55,7 @@ func (r route) key() string { return r.method + " " + r.path }
 //   - **First-run wizard** (/setup/*) — web-only, user types into a browser.
 //   - **Server-to-server federation** (/peer/*, /federation/info) —
 //     authenticated by Ed25519-signed peer JWTs, not user sessions.
-//     Documented separately in docs/architecture/federation.md.
+//     Documented separately in docs/reference/federation.md.
 //
 // New entry rule: if you're adding a route that the Kotlin TV / a third-party
 // consumer won't touch, list it here with a one-line justification. If the
@@ -311,7 +311,7 @@ var outOfScopeExact = map[string]string{
 	// Las rutas POST/PATCH/HEAD/DELETE /uploads/* las sirve tusd vía
 	// chi.Mount (protocolo tus, no es REST clásico — el cliente usa
 	// la lib tus-js-client / tus-android, no un SDK derivado del
-	// OpenAPI). Documentadas en docs/architecture/uploads.md cuando
+	// OpenAPI). Documentadas en docs/ARCHITECTURE.md cuando
 	// aterrice. Aquí listamos los dos endpoints custom de lectura,
 	// que sí son específicos del frontend (panel "tus uploads").
 	"GET /uploads/mine":   "frontend upload panel, listará audit del propio usuario",

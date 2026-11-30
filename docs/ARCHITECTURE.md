@@ -1,0 +1,108 @@
+# Arquitectura
+
+Mapa de cómo funciona HubPlay **hoy**. Si algo de aquí no coincide con el
+código, manda el código y se corrige este fichero. El detalle fino vive en
+el propio código (doc-comments) y en `docs/reference/` para las dos piezas
+más complejas.
+
+## En una frase
+
+Un binario Go que sirve una API REST (`/api/v1`) y la web React embebida;
+guarda todo en SQLite (o Postgres) y usa ffmpeg/ffprobe como procesos
+externos. Clientes: la web y la app de TV Kotlin
+(`Alexzafra13/Hubplay_Demo_Android`).
+
+## Arranque y ciclo de vida (`cmd/hubplay/`)
+
+`main.go` cablea a mano (sin framework de DI), en fases:
+foundation (config, logger, clock) → DB (abrir + migrar, copia previa) →
+infra (event bus, keystore, métricas) → servicios y módulos → HTTP.
+Apagado en tres fases: workers → drenar HTTP → servicios en orden LIFO.
+Los `build_*.go` agrupan el cableado por área (BD, federación, streaming,
+subidas).
+
+## Capas
+
+```
+HTTP (chi)  internal/api            middleware global + mount_*.go por área
+  └ handlers internal/api/handlers/* thin: parsean, llaman al servicio, responden
+      └ servicios  internal/<feature>  lógica (auth, library, stream, iptv, federation…)
+          └ repos    internal/db          wrappers finos sobre código sqlc
+              └ SQLite / Postgres
+```
+
+- Respuestas JSON siempre con sobre `{"data": …}` / `{"error": {code, message}}`.
+  Errores de servicio = `domain.AppError` / sentinels de `internal/domain`
+  (`errors.Is`), traducidos a HTTP en un único sitio.
+- Spec de la API: `internal/api/handlers/system/openapi.yaml`, embebida y
+  servida en `GET /api/v1/openapi.yaml`. Un test (`openapi_drift_test.go`)
+  falla si una ruta del router no está en la spec. La app de TV se apoya
+  en ella.
+- Tiempo real: **SSE** (`/api/v1/events` global, `/api/v1/me/events` por
+  usuario) alimentado por el bus interno `internal/event`.
+
+## Middleware HTTP (`internal/api/router.go`)
+
+En orden: IP del cliente (solo se fía de `X-Forwarded-For` si el proxy
+está en `server.trusted_proxies`) → limpieza de `X-Forwarded-Proto` de
+peers no fiables → request id → log → recoverer propio (slog + métrica) →
+cabeceras de seguridad → métricas → CORS (estáticos del YAML + dinámicos
+de BD, comparación exacta) → CSRF (doble cookie, solo si la petición trae
+cookie de sesión). Dentro de `/api/v1`, el grupo protegido añade auth JWT
+y `EnforcePasswordChange`.
+
+`/metrics` (Prometheus) fuera de `/api/v1`; `/debug/pprof` solo con
+`observability.metrics_token`.
+
+## Módulos
+
+| Paquete | Qué hace |
+|---|---|
+| `auth` | Login (bcrypt + rate-limit por IP y usuario@IP), access JWT HS256 con `kid` (claves en BD, rotables: `keystore.go`) + refresh opaco rotado en cada uso con detección de reutilización. Perfiles con PIN ("¿Quién está viendo?"). Emparejado de TV por código RFC 8628 (`device.go`). El access token lleva `sid` (sesión) y el rol se relee de BD en cada request |
+| `user` | CRUD de usuarios, rol, admin principal (inmutable), permisos (`can_upload`…), acceso por biblioteca |
+| `library`, `scanner` | Bibliotecas, escaneo de carpetas (pelis/series, jerarquía de series por estructura de directorios), watcher, scheduler, refresco de imágenes |
+| `provider` | Metadatos e imágenes: TMDb, Fanart, OpenSubtitles, detrás de una interfaz con registro |
+| `imaging`, `blurhash` | Miniaturas, blurhash, paleta de colores, trickplay; descarga SSRF-safe y guarda anti decompression-bomb |
+| `probe` | Wrapper de ffprobe |
+| `stream` | Decisión DirectPlay / DirectStream (remux) / Transcode según capacidades del cliente; sesiones HLS con ffmpeg; **remux por segmentos** sobre índice de keyframes (`keyframes.go`, `segplan.go`, `remux.go`); aceleración HW (VAAPI/NVENC/QSV). Detalle: `docs/reference/streaming.md` |
+| `iptv` | Listas M3U (import reconciliando ids para no perder orden/favoritos), EPG XMLTV, orden de canales (usuario/admin/presets por país), proxy con URLs firmadas HMAC, transmux ffmpeg, prober de salud, logos |
+| `federation` | Servidores amigos: identidad Ed25519, emparejado por enlace de invitación (`invite_link.go`), JWT entre servidores, compartir bibliotecas, proxy de catálogo/pósters/streaming (`/peer/*` en el origen, `/me/peers/*` en el consumidor). Detalle: `docs/reference/federation.md` |
+| `torrentstream` | Streaming/descarga torrent de contenido legal vía indexadores Torznab; descarga a biblioteca |
+| `upload` | Subidas resumibles (tus) a una biblioteca, con saneado de rutas |
+| `notification`, `audit` | Bandeja de notificaciones genérica; registro de auditoría |
+| `retention` | Barrido diario de tablas que solo crecen (EPG, auditoría federación) |
+| `discovery`, `mdns` | Descubrimiento en LAN: broadcast UDP (atraviesa Docker) + mDNS |
+| `updates` | Comprueba GitHub Releases |
+| `observability`, `sysmetrics`, `logging`, `runtimetune` | Métricas Prometheus, CPU/RAM del host, logger + buffer en memoria para el panel, ajuste del runtime a cgroups |
+| `config`, `setup` | YAML + overrides `HUBPLAY_*`, preflight (ffmpeg, permisos), ajustes runtime en `app_settings`; asistente de primera ejecución |
+| `domain`, `event`, `clock`, `procutil`, `testutil` | Errores, bus pub/sub, reloj inyectable, grupos de procesos, helpers de test |
+
+## Base de datos
+
+- SQLite por defecto (`modernc.org/sqlite`, sin CGO; WAL, `_txlock=immediate`).
+  Postgres opcional (guía: `docs/operations/postgres.md`).
+- Migraciones solo-subida en `migrations/sqlite` y `migrations/postgres`
+  (goose); un test verifica que ambas existen a la par.
+- Queries en `internal/db/queries/*.sql` y `queries-postgres/*.sql` →
+  `make sqlc` → `internal/db/sqlc` y `sqlc_pg` (commiteados; test de
+  drift en CI). Los repos de `internal/db` eligen dialecto en cada método.
+- Acceso a contenido: predicado `library_access` + perfil → titular
+  (ver `docs/CONVENTIONS.md`).
+
+## Frontend (`web/`)
+
+React 19 + Vite + TS estricto, Tailwind v4, Zustand, TanStack Query,
+react-router v7 (rutas lazy), hls.js, i18next (`es`/`en`). Se compila a
+`web/dist` y se embebe en el binario. `web/src/api/client.ts` es el único
+cliente HTTP; `pages/admin/adminNav.ts` define el menú del admin. Tests
+con Vitest; `knip` bloquea código muerto; smokes Playwright en `web/e2e`
+(necesitan Chrome real por H.264).
+
+## Despliegue
+
+Dockerfile multi-stage (target `hwaccel` para VAAPI/NVENC, amd64),
+`docker-compose.yml`, `deploy/` (compose de prod, nginx, TLS,
+observabilidad). Releases con binarios + instalador Windows
+(`docs/reference/windows-installer-signing.md`). CI en
+`.github/workflows/` (tests Go con SQLite y Postgres, lint, web, E2E,
+govulncheck, Docker, Release).

@@ -2,7 +2,7 @@
 
 Smoke de la cadena de playback **real**: binario de producción con la
 SPA embebida, ffmpeg de verdad, navegador de verdad. Es el gap de test
-nº 7 del audit `docs/memory/audit-2026-06-10-playback-chain.md` — jsdom
+nº 7 del audit `docs/STATUS.md` — jsdom
 no ve nada de esto (layout, MSE, hls.js, sesiones de transcode).
 
 ## Qué cubre

@@ -26,7 +26,7 @@
 #   ✗ Setup wizard (/setup/*). Web-only first-run flow.
 #   ✗ Peer-to-peer endpoints (/peer/*). Server-to-server, authenticated
 #     by Ed25519-signed JWTs from a paired peer's keypair, not by user
-#     sessions. Documented separately in docs/architecture/federation.md.
+#     sessions. Documented separately in docs/reference/federation.md.
 #
 # Drift detection: a Go test (internal/api/openapi_drift_test.go) walks
 # the chi router AST and fails CI if a handler is registered without a

@@ -19,7 +19,7 @@ import (
 // already in the right shape by the time any method runs. This is the
 // pattern shared with the other ~7 raw-SQL repos in the project (most
 // of which bypass sqlc due to the 1.31.1 parser bugs documented in
-// docs/memory/architecture-decisions.md).
+// docs/CONVENTIONS.md).
 //
 // Why raw SQL and not sqlc here: settings is 4 trivial queries.
 // sqlc's typed-struct generation gains nothing over four string

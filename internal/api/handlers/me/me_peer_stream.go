@@ -62,7 +62,7 @@ func (h *MePeersHandler) StartPeerStreamSession(w http.ResponseWriter, r *http.R
 	// → nil → peer applies its own conservative defaults. We keep
 	// this on the way through so a Kotlin TV or Chromecast caller's
 	// caps reach the peer's stream.Decide() unchanged, mirroring the
-	// guarantee documented in docs/architecture/federation.md
+	// guarantee documented in docs/reference/federation.md
 	// section 8 ("A's user's caps travel end-to-end").
 	caps := stream.CapabilitiesFromRequest(r)
 	body := federation.PeerStreamSessionRequest{

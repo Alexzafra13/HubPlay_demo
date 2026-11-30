@@ -7,7 +7,7 @@
 // the catalog was cached cannot keep pulling artwork from us.
 //
 // Why proxy posters at all (vs. shipping the local image URL to the
-// peer): two reasons that mirror Section 8 of docs/architecture/
+// peer): two reasons that mirror Section 8 of docs/ARCHITECTURE.md
 // federation.md.
 //
 //   1. Authorisation locality. The peer never holds a token that

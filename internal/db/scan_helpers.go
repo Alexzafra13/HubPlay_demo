@@ -8,7 +8,7 @@ import (
 // itemNullables holds the sql.Null* intermediaries used when scanning an
 // item row for the list/children raw-SQL queries (the two queries that
 // didn't migrate to sqlc because of FTS5 + keyset cursors — see
-// docs/memory/architecture-decisions.md ADR-001).
+// docs/CONVENTIONS.md ADR-001).
 //
 // The "full" variant (with fingerprint / content_rating / premiere_date
 // columns) used to live here too but those code paths are now served by

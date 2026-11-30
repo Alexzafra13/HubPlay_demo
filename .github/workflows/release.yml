@@ -341,7 +341,7 @@ jobs:
       # SmartScreen, pero el binario funciona). Cuando SignPath
       # Foundation apruebe el proyecto, basta con configurar los 3
       # secrets/vars de abajo y activar la variable. Ver
-      # docs/architecture/windows-installer-signing.md para el flujo
+      # docs/reference/windows-installer-signing.md para el flujo
       # completo de aplicación + configuración.
       #
       # Necesario al activar:
