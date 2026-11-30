@@ -94,7 +94,8 @@ y `EnforcePasswordChange`.
 React 19 + Vite + TS estricto, Tailwind v4, Zustand, TanStack Query,
 react-router v7 (rutas lazy), hls.js, i18next (`es`/`en`). Se compila a
 `web/dist` y se embebe en el binario. `web/src/api/client.ts` es el único
-cliente HTTP; `pages/admin/adminNav.ts` define el menú del admin. Tests
+cliente HTTP (núcleo en `api/http.ts`, un fichero por área en
+`api/endpoints/`); `pages/admin/adminNav.ts` define el menú del admin. Tests
 con Vitest; `knip` bloquea código muerto; smokes Playwright en `web/e2e`
 (necesitan Chrome real por H.264).
 

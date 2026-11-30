@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, vi } from "vitest";
-import { ApiClient } from "./client";
+import { createApiClient } from "./client";
 import { ApiError } from "./types";
 
 function mockFetch(
@@ -16,10 +16,10 @@ function mockFetch(
 }
 
 describe("ApiClient", () => {
-  let client: ApiClient;
+  let client: ReturnType<typeof createApiClient>;
 
   beforeEach(() => {
-    client = new ApiClient("http://test/api/v1");
+    client = createApiClient("http://test/api/v1");
     localStorage.clear();
     vi.restoreAllMocks();
   });
@@ -338,7 +338,7 @@ describe("ApiClient — normalización de media_streams", () => {
       ],
     };
     vi.stubGlobal("fetch", mockFetch({ data: wireItem }));
-    const client = new ApiClient("http://test/api/v1");
+    const client = createApiClient("http://test/api/v1");
 
     const item = await client.getItem("it-1");
     const subs = item.media_streams!.filter((s) => s.type === "subtitle");
@@ -386,7 +386,7 @@ describe("ApiClient — fallos de la revisión", () => {
         json: () => Promise.resolve({ data: { avatar_image_url: "/x.png" } }),
       });
     vi.stubGlobal("fetch", fetch);
-    const client = new ApiClient("http://test/api/v1");
+    const client = createApiClient("http://test/api/v1");
 
     await client.uploadMyAvatar(new File(["x"], "a.png"));
 
@@ -398,12 +398,32 @@ describe("ApiClient — fallos de la revisión", () => {
   it("migrateDatabase manda CSRF y usa la base del cliente", async () => {
     const fetch = vi.fn().mockResolvedValue({ ok: true, status: 200 });
     vi.stubGlobal("fetch", fetch);
-    const client = new ApiClient("http://test/api/v1");
+    const client = createApiClient("http://test/api/v1");
 
     await client.migrateDatabase({} as never);
 
     const [url, init] = fetch.mock.calls[0];
     expect(url).toBe("http://test/api/v1/admin/system/db/migrate");
     expect(init.headers["X-CSRF-Token"]).toBe("tok123");
+  });
+});
+
+// Al dividir el cliente, las query strings escritas a mano pasaron a
+// `params`; estas URLs deben ser las mismas que antes.
+describe("createApiClient — URLs", () => {
+  it.each([
+    ["scanLibrary", (c: ReturnType<typeof createApiClient>) => c.scanLibrary("L", true), "/libraries/L/scan?refresh_metadata=true"],
+    ["scanLibrary sin refresh", (c: ReturnType<typeof createApiClient>) => c.scanLibrary("L"), "/libraries/L/scan"],
+    ["deleteUploadEntry", (c: ReturnType<typeof createApiClient>) => c.deleteUploadEntry("L", "a/b", true), "/libraries/L/files?path=a%2Fb&recursive=true"],
+    ["browseUploadFolders raíz", (c: ReturnType<typeof createApiClient>) => c.browseUploadFolders("L", ""), "/libraries/L/upload-browse"],
+    ["queryAuditLog", (c: ReturnType<typeof createApiClient>) => c.queryAuditLog({ type: "", actor: "u", limit: 0 }), "/admin/system/audit-log?actor=u"],
+    ["leaveChannelStream", (c: ReturnType<typeof createApiClient>) => c.leaveChannelStream("C", "v1"), "/channels/C/hls/viewer?v=v1"],
+    ["getMediaSources", (c: ReturnType<typeof createApiClient>) => c.getMediaSources("movie", "tt1", { title: "X", year: 0 }), "/torrent/sources/movie/tt1?title=X"],
+    ["deleteCorsOrigin", (c: ReturnType<typeof createApiClient>) => c.deleteCorsOrigin("https://a.b"), "/admin/system/cors-origins?origin=https%3A%2F%2Fa.b"],
+  ])("%s", async (_name, call, path) => {
+    const fetch = vi.fn().mockResolvedValue({ ok: true, status: 204 });
+    vi.stubGlobal("fetch", fetch);
+    await call(createApiClient("http://test/api/v1"));
+    expect(fetch.mock.calls[0][0]).toBe(`http://test/api/v1${path}`);
   });
 });

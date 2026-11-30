@@ -48,6 +48,7 @@ import {
 
 import { FolderBrowser } from "@/components/uploads/FolderBrowser";
 import { api } from "@/api/client";
+import { getCookie } from "@/api/http";
 import {
   useMe,
   useLibraries,
@@ -190,7 +191,7 @@ export default function Uploads() {
     // o fetch hostil.  tus-js-client no sabe del CSRF, así que se lo
     // pasamos en `headers` y lo añade a TODAS las peticiones
     // (POST creación, PATCH chunks, HEAD, DELETE).
-    const csrfToken = readCookie("hubplay_csrf");
+    const csrfToken = getCookie("hubplay_csrf");
 
     const upload = new tus.Upload(file, {
       endpoint: api.uploadsEndpoint(),
@@ -1037,16 +1038,6 @@ function CollisionDecisionPill({
 }
 
 // ─── helpers ─────────────────────────────────────────────────────────
-
-// readCookie lee un cookie por nombre del document.cookie. tus-js-client
-// necesita el valor del CSRF para pasarlo en X-CSRF-Token; en el resto
-// del cliente la función equivalente vive en client.ts (no exportada).
-// Aquí no la importamos para no acoplar Uploads.tsx con el módulo del
-// API client por algo tan pequeño.
-function readCookie(name: string): string {
-  const m = document.cookie.match(new RegExp(`(?:^|; )${name}=([^;]*)`));
-  return m ? decodeURIComponent(m[1]) : "";
-}
 
 // humanBytes formatea bytes a "X.Y MiB" / "X.Y GiB". Suficiente para
 // la página de uploads donde el rango va de KB a decenas de GB; no

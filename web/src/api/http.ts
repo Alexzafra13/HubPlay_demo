@@ -1,0 +1,196 @@
+import type { ApiErrorBody, AuthResponse } from "./types";
+import { ApiError } from "./types";
+import { getClientCapabilitiesHeader } from "./clientCapabilities";
+
+const USER_KEY = "hubplay_user";
+
+/** Borra el usuario guardado para la UI (los tokens van en cookies HttpOnly). */
+export function clearStoredUser() {
+  localStorage.removeItem(USER_KEY);
+}
+
+export function getCookie(name: string): string | undefined {
+  const match = document.cookie.match(new RegExp(`(?:^|; )${name}=([^;]*)`));
+  return match ? decodeURIComponent(match[1]) : undefined;
+}
+
+export type Params = Record<string, string | number | boolean | undefined>;
+
+interface RequestOptions {
+  params?: Params;
+  body?: unknown;
+  /** Sobrevive al cierre de la página (beacons, progreso al salir). Máx. 64 KB. */
+  keepalive?: boolean;
+  /** Devuelve el Response sin leer (descargas y streams NDJSON). */
+  raw?: boolean;
+}
+
+type Extra = Omit<RequestOptions, "body">;
+
+// Sin timeout, iOS deja colgadas las peticiones al pasar a segundo plano o
+// cambiar de red y la UI se queda en "Cargando…" para siempre. Solo cubre
+// hasta recibir las cabeceras: los streams largos no se cortan.
+const REQUEST_TIMEOUT_MS = 30_000;
+const MAX_RETRIES = 2;
+
+async function fetchWithTimeout(url: string, init: RequestInit): Promise<Response> {
+  const controller = new AbortController();
+  const id = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
+  try {
+    return await fetch(url, { ...init, signal: controller.signal });
+  } finally {
+    clearTimeout(id);
+  }
+}
+
+async function unwrap<T>(res: Response): Promise<T> {
+  if (res.status === 204) return undefined as T;
+  const json = await res.json();
+  // Todas las respuestas van en {"data": ...}.
+  if (json && typeof json === "object" && "data" in json) return json.data as T;
+  return json as T;
+}
+
+async function toApiError(res: Response): Promise<ApiError> {
+  let body: ApiErrorBody;
+  try {
+    body = (await res.json()) as ApiErrorBody;
+  } catch {
+    body = { error: { code: "unknown_error", message: res.statusText || "An unknown error occurred" } };
+  }
+  return new ApiError(res.status, body);
+}
+
+function sessionExpired(): ApiError {
+  return new ApiError(401, { error: { code: "session_expired", message: "Session expired" } });
+}
+
+export interface AuthEventListener {
+  onTokenRefresh?: (accessToken: string, refreshToken: string) => void;
+  onAuthFailure?: () => void;
+}
+
+/** Núcleo HTTP: cookies, CSRF, reintentos, refresco de sesión y sobre {"data"}. */
+export class Http {
+  private authListener: AuthEventListener = {};
+  // Un único refresco en vuelo: si varias queries reciben 401 a la vez,
+  // todas esperan al mismo y se avisa de fallo una sola vez.
+  private refreshInFlight: Promise<AuthResponse> | null = null;
+
+  private readonly baseUrl: string;
+
+  constructor(baseUrl: string) {
+    this.baseUrl = baseUrl;
+  }
+
+  setAuthListener(listener: AuthEventListener) {
+    this.authListener = listener;
+  }
+
+  url(path: string): string {
+    return `${this.baseUrl}${path}`;
+  }
+
+  get<T>(path: string, params?: Params): Promise<T> {
+    return this.request<T>("GET", path, { params });
+  }
+
+  post<T = void>(path: string, body?: unknown, extra?: Extra): Promise<T> {
+    return this.request<T>("POST", path, { ...extra, body });
+  }
+
+  put<T = void>(path: string, body?: unknown, extra?: Extra): Promise<T> {
+    return this.request<T>("PUT", path, { ...extra, body });
+  }
+
+  patch<T = void>(path: string, body?: unknown): Promise<T> {
+    return this.request<T>("PATCH", path, { body });
+  }
+
+  del<T = void>(path: string, extra?: Extra): Promise<T> {
+    return this.request<T>("DELETE", path, extra);
+  }
+
+  async request<T>(method: string, path: string, options: RequestOptions = {}): Promise<T> {
+    const { params, body, keepalive, raw } = options;
+
+    let url = this.url(path);
+    if (params) {
+      const qs = new URLSearchParams();
+      for (const [key, value] of Object.entries(params)) {
+        if (value !== undefined && value !== null) qs.set(key, String(value));
+      }
+      const query = qs.toString();
+      if (query) url += `?${query}`;
+    }
+
+    const headers: Record<string, string> = {};
+    // Con FormData el navegador pone el Content-Type con su boundary.
+    const isFormData = typeof FormData !== "undefined" && body instanceof FormData;
+    if (body !== undefined && !isFormData) headers["Content-Type"] = "application/json";
+    const serializedBody: BodyInit | undefined =
+      body === undefined ? undefined : isFormData ? (body as FormData) : JSON.stringify(body);
+
+    // Capacidades de códec del navegador para que el servidor elija
+    // DirectPlay / DirectStream / Transcode.
+    const caps = getClientCapabilitiesHeader();
+    if (caps) headers["X-Hubplay-Client-Capabilities"] = caps;
+
+    // CSRF de doble envío: la cookie la pone el servidor.
+    if (method !== "GET" && method !== "HEAD") {
+      const csrf = getCookie("hubplay_csrf");
+      if (csrf) headers["X-CSRF-Token"] = csrf;
+    }
+
+    const init: RequestInit = { method, headers, credentials: "include", body: serializedBody, keepalive };
+
+    // Reintento con backoff (500 ms, 1 s): errores de red con cualquier
+    // método (no llegó al servidor) y 5xx solo en GET.
+    let response: Response;
+    for (let attempt = 0; ; attempt++) {
+      try {
+        response = await fetchWithTimeout(url, init);
+        if (response.status < 500 || method !== "GET" || attempt >= MAX_RETRIES) break;
+      } catch (err) {
+        if (attempt >= MAX_RETRIES) throw err;
+      }
+      await new Promise((r) => setTimeout(r, 500 * 2 ** attempt));
+    }
+
+    if (response.status === 401 && path !== "/auth/refresh" && path !== "/auth/login") {
+      let retry: Response | undefined;
+      try {
+        await this.refresh();
+        retry = await fetchWithTimeout(url, init);
+      } catch {
+        // El refresco falló: se trata abajo como sesión caducada.
+      }
+      if (!retry?.ok) {
+        clearStoredUser();
+        this.authListener.onAuthFailure?.();
+        throw sessionExpired();
+      }
+      response = retry;
+    }
+
+    if (!response.ok) throw await toApiError(response);
+    if (raw) return response as T;
+    return unwrap<T>(response);
+  }
+
+  refresh(): Promise<AuthResponse> {
+    if (this.refreshInFlight) return this.refreshInFlight;
+    const inflight = this.post<AuthResponse>("/auth/refresh", {}).then((data) => {
+      this.authListener.onTokenRefresh?.(data.access_token, data.refresh_token);
+      return data;
+    });
+    this.refreshInFlight = inflight;
+    // then(clear, clear) y no finally(): finally crea otra promesa que
+    // repite el rechazo y nadie la espera (unhandled rejection).
+    const clear = () => {
+      if (this.refreshInFlight === inflight) this.refreshInFlight = null;
+    };
+    inflight.then(clear, clear);
+    return inflight;
+  }
+}
