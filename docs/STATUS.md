@@ -48,8 +48,7 @@ Al revisar un bloque, recortar su doc de `docs/reference/` si lo tiene.
 **Fase 2 — claridad (pedida por el usuario; sin cambiar comportamiento,
 cada paso con los tests en verde).** Ficheros más grandes (2026-11-30):
 
-- Go: `handlers/auth/auth.go` 1086,
-  `db/channel_repository.go` 999, `db/user_repository.go` 981,
+- Go: `db/channel_repository.go` 999, `db/user_repository.go` 981,
   `iptv/proxy.go` 968, `db/item_repository.go` 930,
   `handlers/federation/federation_admin.go` 915, `handlers/me/me_home.go`
   906, `cmd/hubplay/main.go` 770.
@@ -63,7 +62,9 @@ Hecho: `api/client.ts` y `api/types.ts` (4532 → ~2550 líneas, en
 `utils/formatBytes`; `stream/manager.go` (930 + `seek.go`) y
 `handlers/media/stream.go` (en `stream.go`, `stream_segment.go`,
 `stream_subtitles.go`, 1106 → 876); `iptv/transmux.go` (1250 → 854 en
-`transmux.go`, `transmux_spawn.go`, `transmux_reap.go`).
+`transmux.go`, `transmux_spawn.go`, `transmux_reap.go`); `handlers/auth`
+(1086 → 820 en cuatro ficheros); `handlers.RequireClaims` en vez del 401
+copiado.
 
 Candidatos ya vistos: comentario de `DisableWriteDeadline` repetido en
 otros handlers (en media ya es `longResponse`); copia de `waitForFile` en
