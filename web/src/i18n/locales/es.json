@@ -795,7 +795,8 @@
           "other": "{{count}} servidores"
         },
         "emptyTitle": "Aún no has emparejado con nadie",
-        "emptyHint": "Genera un invite y compártelo con otro admin, o pega aquí el invite que te hayan enviado. El handshake es directo entre servidores y revocable en cualquier momento."
+        "emptyHint": "Genera un invite y compártelo con otro admin, o pega aquí el invite que te hayan enviado. El handshake es directo entre servidores y revocable en cualquier momento.",
+        "emptyShort": "Aún no has emparejado con nadie. Usa «Conectar con otro servidor» para empezar."
       },
       "shares": {
         "heading": "Bibliotecas compartidas con {{name}}",
@@ -974,7 +975,8 @@
       "channelCount": "{{count}} canales",
       "itemCountN": "{{count}} elementos",
       "refreshGuide": "Actualizar guía",
-      "noEPGSourceHint": "Añade una fuente en la pestaña Guía EPG."
+      "noEPGSourceHint": "Añade una fuente en la pestaña Guía EPG.",
+      "moreActions": "Más acciones para {{name}}"
     },
     "providers": {
       "title": "Proveedores de metadatos",
@@ -994,7 +996,11 @@
       "noProviders": "No hay proveedores registrados. Los proveedores se registran automáticamente al iniciar el servidor. Asegúrate de que TMDb, Fanart.tv u OpenSubtitles estén habilitados en la configuración del servidor.",
       "tmdbDescription": "TMDb proporciona metadatos, posters, fondos e información del reparto para películas y series.",
       "fanartDescription": "Fanart.tv proporciona logos, banners y arte adicional para películas y series.",
-      "opensubsDescription": "Subtítulos en múltiples idiomas para películas y series."
+      "opensubsDescription": "Subtítulos en múltiples idiomas para películas y series.",
+      "apiKeyLabel": "Clave API",
+      "apiKeySetShort": "configurada",
+      "replaceKeyPlaceholder": "•••••••• (escribe otra para cambiarla)",
+      "preferredLanguageLabel": "Idioma"
     },
     "users": {
       "title": "Usuarios",
@@ -1105,7 +1111,8 @@
       "permissionsOwnerOnlyTooltip": "Sólo el administrador principal puede otorgar este permiso.",
       "permissionsErrorOwnerImmutable": "El administrador principal no se puede modificar.",
       "permissionsErrorOwnerOnly": "Sólo el administrador principal puede otorgar este permiso.",
-      "permissionsErrorGeneric": "No se pudo guardar el cambio."
+      "permissionsErrorGeneric": "No se pudo guardar el cambio.",
+      "actionsFor": "Acciones para {{name}}"
     },
     "system": {
       "tabs": {
@@ -1128,7 +1135,7 @@
       "databasePath": "Ruta de la BD",
       "ffmpeg": "FFmpeg",
       "ffmpegFound": "Encontrado",
-      "ffmpegMissing": "No encontrado",
+      "ffmpegMissing": "no encontrado: no se podrá transcodificar",
       "hwAccel": "Aceleración por hardware",
       "hwAccelSelected": "Acelerador activo",
       "hwAccelNone": "Software (libx264)",
@@ -1155,7 +1162,7 @@
       "sectionLibraries": "Bibliotecas",
       "sectionAdvanced": "Avanzado",
       "sectionSettings": "Configuración",
-      "bindAddress": "Dirección de escucha",
+      "bindAddress": "Escucha en",
       "baseURL": "URL pública",
       "baseURLUnset": "Sin configurar — establécela debajo en Configuración.",
       "serverTime": "Hora del servidor",
@@ -1214,7 +1221,8 @@
       "emptyDraftHint": "Para borrar el valor usa ",
       "boolEnabled": "Activado",
       "boolDisabled": "Desactivado",
-      "storageTitle": "Almacenamiento y conexión"
+      "storageTitle": "Almacenamiento y conexión",
+      "mdnsURL": "Red local (mDNS)"
     },
     "authKeys": {
       "title": "Claves de firma",
@@ -1237,7 +1245,9 @@
       "pruneSuccess": "Se eliminaron {{count}} claves retiradas.",
       "pruneFailed": "No se pudieron purgar las claves.",
       "noKeys": "Aún no hay claves de firma.",
-      "loadFailed": "No se pudieron cargar las claves de firma."
+      "loadFailed": "No se pudieron cargar las claves de firma.",
+      "descriptionShort": "Firman las sesiones. Rótala si sospechas que alguien ha podido copiarla.",
+      "footerHint": "Al rotar, las sesiones abiertas siguen valiendo durante el margen que elijas."
     },
     "systemHealth": {
       "dbOk": "Operativo · {{size}}",
@@ -1269,7 +1279,9 @@
       "memAllocHint": "Heap de Go en uso (no la RAM total del host).",
       "memSys": "Memoria reservada",
       "memSysHint": "Lo que el runtime ha pedido al SO.",
-      "goroutines": "Goroutines"
+      "goroutines": "Goroutines",
+      "diagTitle": "Diagnóstico del proceso",
+      "diagHint": "Memoria y goroutines de HubPlay. Útil si algo va lento."
     },
     "systemStorage": {
       "subtitle": "Espacio que ocupan los caches y la base de datos en disco.",
@@ -1314,7 +1326,11 @@
       "activeNow": "activo",
       "customDSN": "DSN personalizado (avanzado)",
       "customDSNHint": "Úsalo sólo si tienes un PostgreSQL externo (cloud gestionado, servidor remoto, etc.). En otro caso, las tarjetas de arriba son más cómodas.",
-      "testFailed": "Falló la prueba de conexión."
+      "testFailed": "Falló la prueba de conexión.",
+      "engineTitle": "Motor actual",
+      "dangerTitle": "Cambiar de motor o migrar",
+      "dangerHint": "Solo si sabes lo que haces: requiere reiniciar HubPlay.",
+      "engineHint": "Dónde guarda HubPlay todos sus datos y cómo de ocupada está la conexión."
     },
     "logs": {
       "title": "Logs en vivo",
@@ -1341,7 +1357,9 @@
       "title": "Copia de seguridad",
       "subtitle": "Descarga una copia consistente de la base de datos o restaura una previa. La restauración se aplica al reiniciar HubPlay; la BD anterior se guarda al lado con marca de tiempo.",
       "download": "Descargar backup",
-      "restore": "Restaurar copia"
+      "restore": "Restaurar copia",
+      "subtitleShort": "Toda la configuración, usuarios y progreso de visionado en un solo fichero.",
+      "restoreHint": "Restaurar se aplica al reiniciar; la base actual se guarda al lado con fecha."
     },
     "scan": {
       "scanning": "Escaneando '{{name}}'",
@@ -1550,6 +1568,15 @@
         "system_backup": "Copia de seguridad",
         "system_restore": "Restauración de copia"
       }
+    },
+    "network": {
+      "addressesTitle": "Direcciones",
+      "addressesHint": "Dónde responde HubPlay ahora mismo. Se cambian en el fichero de configuración."
+    },
+    "cors": {
+      "title": "Orígenes permitidos (CORS)",
+      "hintShort": "Webs o apps externas que pueden llamar a la API de HubPlay. Solo hace falta si usas una.",
+      "fixedLabel": "Configuración"
     }
   },
   "setup": {

@@ -380,6 +380,27 @@ Con fallos (por tandas). Ojo i18n: si una clave existe solo en `en`,
 i18next la usa en español antes que el defaultValue; añadir siempre las
 dos.
 
+**Misma sesión, sexta parte: auditoría de paneles (qué sobra, qué se mueve).**
+
+Petición: revisar todos los paneles con criterio profesional y copiar
+patrones de interfaces bien resueltas. Patrones adoptados:
+`components/admin/AdminCard.tsx` → `AdminCard` (tarjeta de ajustes con
+pie: pista a la izquierda, acción a la derecha; Vercel/Stripe),
+`DangerZone` (operaciones peligrosas plegadas y en rojo al final;
+GitHub), `AdminBlock`; menú "⋯" por fila (`KebabMenu`; GitHub/Linear).
+Decisiones: Estado sin "Biblioteca" (repetía Inicio) ni tarjetas BD y
+Conexión (repetían sus páginas); "Proceso" plegado como diagnóstico;
+direcciones de escucha/mDNS a Red y acceso (`system/ServerFacts.tsx`) y
+FFmpeg a Reproducción. CORS en lista compacta. BD: copia de seguridad
+como tarjeta y cambio de motor/DSN/migración en zona de peligro. Claves
+de sesión y proveedores de metadatos como tarjetas con pie (sin
+insignia "Activo" redundante). Usuarios: sin columnas "Nombre para
+mostrar"/"Creado", acciones en "⋯", matriz de permisos solo si hay otro
+admin además del principal; tabla sin overflow para que el menú no se
+recorte. Bibliotecas: acción principal + "⋯" (la tarjeta perdió
+overflow-hidden por la misma razón). Servidores amigos: pendientes solo
+si hay alguna, estado vacío de una línea.
+
 ---
 
 ## ▶️ Próxima sesión (en orden)

@@ -899,28 +899,24 @@ export default function UsersAdmin() {
             <thead>
               <tr className="border-b border-border bg-bg-elevated text-left text-text-muted">
                 <th className="px-4 py-3 font-medium">{t('admin.users.username')}</th>
-                <th className="px-4 py-3 font-medium">{t('admin.users.displayName')}</th>
                 <th className="px-4 py-3 font-medium">{t('admin.users.role')}</th>
                 <th className="px-4 py-3 font-medium">{t('admin.users.rating', { defaultValue: 'Edad máxima' })}</th>
                 <th className="px-4 py-3 font-medium">{t('admin.users.access', { defaultValue: 'Acceso' })}</th>
                 <th className="px-4 py-3 font-medium">{t('admin.users.status', { defaultValue: 'Estado' })}</th>
-                <th className="px-4 py-3 font-medium">{t('admin.users.created')}</th>
-                <th className="px-4 py-3 font-medium text-right">{t('admin.users.actions')}</th>
+                <th className="w-12 px-4 py-3 font-medium"><span className="sr-only">{t('admin.users.actions')}</span></th>
               </tr>
             </thead>
             <tbody className="divide-y divide-border">
               {Array.from({ length: 4 }, (_, i) => (
                 <tr key={`users-skeleton-${i}`} className="bg-bg-card">
                   <td className="px-4 py-3"><Skeleton variant="text" width="60%" /></td>
-                  <td className="px-4 py-3"><Skeleton variant="text" width="75%" /></td>
                   <td className="px-4 py-3"><Skeleton variant="rectangular" width={56} height={20} /></td>
                   <td className="px-4 py-3"><Skeleton variant="rectangular" width={70} height={20} /></td>
                   <td className="px-4 py-3"><Skeleton variant="rectangular" width={90} height={20} /></td>
                   <td className="px-4 py-3"><Skeleton variant="rectangular" width={70} height={20} /></td>
-                  <td className="px-4 py-3"><Skeleton variant="text" width="55%" /></td>
                   <td className="px-4 py-3">
                     <div className="flex justify-end">
-                      <Skeleton variant="rectangular" width={68} height={28} />
+                      <Skeleton variant="rectangular" width={28} height={28} />
                     </div>
                   </td>
                 </tr>
@@ -938,18 +934,18 @@ export default function UsersAdmin() {
           // height stays bounded.
           renderMobileUserList()
         ) : (
-        <div className="overflow-x-auto rounded-[--radius-lg] border border-border">
+        // No overflow clipping: the per-row "⋯" menu must be able to
+        // drop below the last row. Six columns fit without scrolling.
+        <div className="rounded-[--radius-lg] border border-border">
           <table className="w-full text-sm">
             <thead>
-              <tr className="border-b border-border bg-bg-elevated text-left text-text-muted">
+              <tr className="border-b border-border text-left text-xs text-text-muted">
                 <th className="px-4 py-3 font-medium">{t('admin.users.username')}</th>
-                <th className="px-4 py-3 font-medium">{t('admin.users.displayName')}</th>
                 <th className="px-4 py-3 font-medium">{t('admin.users.role')}</th>
                 <th className="px-4 py-3 font-medium">{t('admin.users.rating', { defaultValue: 'Edad máxima' })}</th>
                 <th className="px-4 py-3 font-medium">{t('admin.users.access', { defaultValue: 'Acceso' })}</th>
                 <th className="px-4 py-3 font-medium">{t('admin.users.status', { defaultValue: 'Estado' })}</th>
-                <th className="px-4 py-3 font-medium">{t('admin.users.created')}</th>
-                <th className="px-4 py-3 font-medium text-right">{t('admin.users.actions')}</th>
+                <th className="w-12 px-4 py-3 font-medium"><span className="sr-only">{t('admin.users.actions')}</span></th>
               </tr>
             </thead>
             <tbody className="divide-y divide-border">
@@ -1046,8 +1042,13 @@ export default function UsersAdmin() {
                           <span className="inline-block w-5 shrink-0" aria-hidden />
                         )}
                         <UserAvatar user={user} size={isProfile ? "sm" : "md"} />
-                        <span className="truncate">
-                          {username}
+                        <span className="min-w-0">
+                          <span className="block truncate text-text-primary">
+                            {user.display_name || username}
+                          </span>
+                          {user.display_name && user.display_name !== username && (
+                            <span className="block truncate text-xs text-text-muted">@{username}</span>
+                          )}
                         </span>
                         {isProfile && (
                           <span className="text-[10px] uppercase tracking-wider text-accent shrink-0">
@@ -1104,9 +1105,6 @@ export default function UsersAdmin() {
                           </span>
                         )}
                       </div>
-                    </td>
-                    <td className="px-4 py-3 text-text-secondary">
-                      {user.display_name}
                     </td>
                     <td className="px-4 py-3">
                       {/* Role select — disabled on self (no admin
@@ -1241,37 +1239,18 @@ export default function UsersAdmin() {
                         </button>
                       )}
                     </td>
-                    <td className="px-4 py-3 text-text-secondary">
-                      {formatDate(user.created_at)}
-                    </td>
                     <td className="px-4 py-3">
-                      {/* Desktop reuses the same KebabMenuItem[] the
-                          mobile card menu consumes (getUserActions
-                          above). `hidden` filters out actions that
-                          don't apply to this row (profile vs parent,
-                          self, primary admin); `disabled`/`hint`/`danger`
-                          map straight onto the Button props. The
-                          icons attached to each item are intentionally
-                          ignored here — the strip stays text-only to
-                          keep table rows compact. */}
-                      <div className="flex justify-end gap-2 flex-wrap">
-                        {/* flatMap = filter + map en una sola pasada. */}
-                        {getUserActions(user).flatMap((action) =>
-                          action.hidden
-                            ? []
-                            : [
-                                <Button
-                                  key={action.label}
-                                  variant={action.danger ? 'danger' : 'secondary'}
-                                  size="sm"
-                                  disabled={action.disabled}
-                                  onClick={action.onClick}
-                                  title={action.hint}
-                                >
-                                  {action.label}
-                                </Button>,
-                              ],
-                        )}
+                      {/* Same actions as the phone card's menu
+                          (getUserActions): one "⋯" per row instead of
+                          a strip of five buttons. */}
+                      <div className="flex justify-end">
+                        <KebabMenu
+                          items={getUserActions(user)}
+                          ariaLabel={t('admin.users.actionsFor', {
+                            defaultValue: 'Acciones para {{name}}',
+                            name: user.display_name || username,
+                          })}
+                        />
                       </div>
                     </td>
                   </tr>
@@ -1319,7 +1298,9 @@ export default function UsersAdmin() {
           Va aquí (después de la tabla, antes de los modales) para
           que la gestión "quién es admin" y "qué puede tocar cada
           uno" estén en la misma pantalla. */}
-      {!isMobile && users && (users.some((u) => u.role === 'admin' && !u.parent_user_id)) && (
+      {/* Only meaningful with a second admin: the primary admin always
+          has every permission and can't be edited. */}
+      {!isMobile && users && users.filter((u) => u.role === 'admin' && !u.parent_user_id && !u.is_primary).length > 0 && (
         <AdminPermissionsMatrix users={users} me={me} />
       )}
 

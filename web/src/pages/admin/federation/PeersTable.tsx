@@ -4,7 +4,6 @@ import {
   ChevronDown,
   ChevronRight,
   Globe,
-  Inbox,
   RefreshCw,
   ShieldOff,
 } from "lucide-react";
@@ -214,24 +213,12 @@ export function PeersTable({ peers }: { peers: FederationPeer[] }) {
 function EmptyPeers() {
   const { t } = useTranslation();
   return (
-    <div className="flex flex-col items-center gap-3 rounded-lg border border-dashed border-border bg-bg-elevated px-6 py-12 text-center">
-      <div className="rounded-full bg-bg-base p-3 text-text-muted">
-        <Inbox className="size-6" />
-      </div>
-      <div>
-        <p className="text-sm font-medium text-text-primary">
-          {t("admin.federation.peers.emptyTitle", {
-            defaultValue: "Aún no has emparejado con nadie",
-          })}
-        </p>
-        <p className="mt-1 max-w-md text-xs text-text-muted">
-          {t("admin.federation.peers.emptyHint", {
-            defaultValue:
-              "Genera un invite y compártelo con otro admin, o pega aquí el invite que te hayan enviado. El handshake es directo entre servidores y revocable en cualquier momento.",
-          })}
-        </p>
-      </div>
-    </div>
+    <p className="rounded-[--radius-md] border border-dashed border-border px-4 py-5 text-sm text-text-muted">
+      {t("admin.federation.peers.emptyShort", {
+        defaultValue:
+          "Aún no has emparejado con nadie. Usa «Conectar con otro servidor» para empezar.",
+      })}
+    </p>
   );
 }
 

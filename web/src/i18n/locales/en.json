@@ -795,7 +795,8 @@
           "other": "{{count}} servidores"
         },
         "emptyTitle": "Aún no has emparejado con nadie",
-        "emptyHint": "Genera un invite y compártelo con otro admin, o pega aquí el invite que te hayan enviado. El handshake es directo entre servidores y revocable en cualquier momento."
+        "emptyHint": "Genera un invite y compártelo con otro admin, o pega aquí el invite que te hayan enviado. El handshake es directo entre servidores y revocable en cualquier momento.",
+        "emptyShort": "You have not paired with anyone yet. Use \"Connect to another server\" to start."
       },
       "shares": {
         "heading": "Libraries shared with {{name}}",
@@ -974,7 +975,8 @@
       "channelCount": "{{count}} channels",
       "itemCountN": "{{count}} items",
       "refreshGuide": "Refresh guide",
-      "noEPGSourceHint": "Add a source in the EPG guide tab."
+      "noEPGSourceHint": "Add a source in the EPG guide tab.",
+      "moreActions": "More actions for {{name}}"
     },
     "providers": {
       "title": "Metadata Providers",
@@ -994,7 +996,11 @@
       "noProviders": "No providers registered. Providers are registered automatically on server startup. Make sure TMDb, Fanart.tv, or OpenSubtitles providers are enabled in the server configuration.",
       "tmdbDescription": "The Movie Database — provides metadata, posters, backdrops, cast and crew information for movies and TV shows.",
       "fanartDescription": "High-quality fan art, logos, disc art, and additional artwork for movies and TV shows.",
-      "opensubsDescription": "Subtitles in multiple languages for movies and TV shows."
+      "opensubsDescription": "Subtitles in multiple languages for movies and TV shows.",
+      "apiKeyLabel": "API key",
+      "apiKeySetShort": "set",
+      "replaceKeyPlaceholder": "•••••••• (type a new one to replace)",
+      "preferredLanguageLabel": "Language"
     },
     "users": {
       "title": "Users",
@@ -1105,7 +1111,8 @@
       "permissionsOwnerOnlyTooltip": "Only the primary admin can grant this permission.",
       "permissionsErrorOwnerImmutable": "The primary admin cannot be modified.",
       "permissionsErrorOwnerOnly": "Only the primary admin can grant this permission.",
-      "permissionsErrorGeneric": "Could not save the change."
+      "permissionsErrorGeneric": "Could not save the change.",
+      "actionsFor": "Actions for {{name}}"
     },
     "system": {
       "tabs": {
@@ -1128,7 +1135,7 @@
       "databasePath": "Database path",
       "ffmpeg": "FFmpeg",
       "ffmpegFound": "Found",
-      "ffmpegMissing": "Missing",
+      "ffmpegMissing": "not found: transcoding will not work",
       "hwAccel": "Hardware acceleration",
       "hwAccelSelected": "Active accelerator",
       "hwAccelNone": "Software (libx264)",
@@ -1155,7 +1162,7 @@
       "sectionLibraries": "Libraries",
       "sectionAdvanced": "Advanced",
       "sectionSettings": "Settings",
-      "bindAddress": "Listen address",
+      "bindAddress": "Listening on",
       "baseURL": "Public URL",
       "baseURLUnset": "Not configured — set it below in Settings.",
       "serverTime": "Server time",
@@ -1214,7 +1221,8 @@
       "emptyDraftHint": "Para borrar el valor usa ",
       "boolEnabled": "Activado",
       "boolDisabled": "Desactivado",
-      "storageTitle": "Storage & connection"
+      "storageTitle": "Storage & connection",
+      "mdnsURL": "Local network (mDNS)"
     },
     "authKeys": {
       "title": "Signing keys",
@@ -1237,7 +1245,9 @@
       "pruneSuccess": "Removed {{count}} retired keys.",
       "pruneFailed": "Could not prune keys.",
       "noKeys": "No signing keys yet.",
-      "loadFailed": "Could not load signing keys."
+      "loadFailed": "Could not load signing keys.",
+      "descriptionShort": "They sign sessions. Rotate if you suspect it was copied.",
+      "footerHint": "When rotating, open sessions stay valid for the overlap you choose."
     },
     "systemHealth": {
       "dbOk": "Operativo · {{size}}",
@@ -1269,7 +1279,9 @@
       "memAllocHint": "Heap de Go en uso (no la RAM total del host).",
       "memSys": "Memoria reservada",
       "memSysHint": "Lo que el runtime ha pedido al SO.",
-      "goroutines": "Goroutines"
+      "goroutines": "Goroutines",
+      "diagTitle": "Process diagnostics",
+      "diagHint": "HubPlay memory and goroutines. Useful when something is slow."
     },
     "systemStorage": {
       "subtitle": "Espacio que ocupan los caches y la base de datos en disco.",
@@ -1314,7 +1326,11 @@
       "activeNow": "active",
       "customDSN": "Custom DSN (advanced)",
       "customDSNHint": "Use this only if you have an external PostgreSQL (managed cloud, remote server, etc.). Otherwise the cards above are easier.",
-      "testFailed": "Test connection failed."
+      "testFailed": "Test connection failed.",
+      "engineTitle": "Current engine",
+      "dangerTitle": "Switch engine or migrate",
+      "dangerHint": "Only if you know what you are doing: requires a restart.",
+      "engineHint": "Where HubPlay stores its data and how busy the connection is."
     },
     "logs": {
       "title": "Logs en vivo",
@@ -1341,7 +1357,9 @@
       "title": "Copia de seguridad",
       "subtitle": "Descarga una copia consistente de la base de datos o restaura una previa. La restauración se aplica al reiniciar HubPlay; la BD anterior se guarda al lado con marca de tiempo.",
       "download": "Descargar backup",
-      "restore": "Restaurar copia"
+      "restore": "Restaurar copia",
+      "subtitleShort": "All settings, users and watch progress in a single file.",
+      "restoreHint": "Restore applies on restart; the current database is kept alongside with a date."
     },
     "scan": {
       "scanning": "Scanning '{{name}}'",
@@ -1550,6 +1568,15 @@
         "system_backup": "Backup",
         "system_restore": "Backup restored"
       }
+    },
+    "network": {
+      "addressesTitle": "Addresses",
+      "addressesHint": "Where HubPlay answers right now. Change them in the config file."
+    },
+    "cors": {
+      "title": "Allowed origins (CORS)",
+      "hintShort": "External sites or apps allowed to call the HubPlay API. Only needed if you use one.",
+      "fixedLabel": "Config file"
     }
   },
   "setup": {

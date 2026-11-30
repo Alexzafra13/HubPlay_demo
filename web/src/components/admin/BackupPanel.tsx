@@ -1,5 +1,6 @@
 import { useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { AdminCard } from "./AdminCard";
 import { Download, Upload } from "lucide-react";
 import { api } from "@/api/client";
 import { Button } from "@/components/common";
@@ -107,50 +108,47 @@ export function BackupPanel() {
   };
 
   return (
-    <div className="flex flex-col gap-3 rounded-[--radius-lg] border border-border bg-bg-card p-5">
-      <div>
-        <h3 className="text-sm font-semibold text-text-primary">
-          {t("admin.backup.title", { defaultValue: "Copia de seguridad" })}
-        </h3>
-        <p className="mt-1 text-xs text-text-muted leading-relaxed">
-          {t("admin.backup.subtitle", {
-            defaultValue:
-              "Descarga una copia consistente de la base de datos o restaura una previa. La restauración se aplica al reiniciar HubPlay; la BD anterior se guarda al lado con marca de tiempo.",
-          })}
-        </p>
-      </div>
-
-      <div className="flex flex-wrap gap-2">
-        <Button
-          variant="secondary"
-          size="sm"
-          onClick={() => void handleDownload()}
-          isLoading={downloading}
-          disabled={uploading}
-        >
-          <Download className="-ml-0.5 mr-1.5 size-3.5" />
-          {t("admin.backup.download", { defaultValue: "Descargar backup" })}
-        </Button>
-        <Button
-          variant="secondary"
-          size="sm"
-          onClick={() => fileInputRef.current?.click()}
-          isLoading={uploading}
-          disabled={downloading}
-        >
-          <Upload className="-ml-0.5 mr-1.5 size-3.5" />
-          {t("admin.backup.restore", { defaultValue: "Restaurar copia" })}
-        </Button>
-        <input
-          ref={fileInputRef}
-          type="file"
-          accept=".db,application/octet-stream"
-          onChange={(e) => void handleFilePicked(e)}
-          className="hidden"
-        />
-      </div>
-
-      {status && (
+    <AdminCard
+      title={t("admin.backup.title", { defaultValue: "Copia de seguridad" })}
+      description={t("admin.backup.subtitleShort", {
+        defaultValue: "Toda la configuración, usuarios y progreso de visionado en un solo fichero.",
+      })}
+      footerHint={t("admin.backup.restoreHint", {
+        defaultValue:
+          "Restaurar se aplica al reiniciar; la base actual se guarda al lado con fecha.",
+      })}
+      footerActions={
+        <>
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={() => fileInputRef.current?.click()}
+            isLoading={uploading}
+            disabled={downloading}
+          >
+            <Upload className="size-3.5" aria-hidden="true" />
+            {t("admin.backup.restore", { defaultValue: "Restaurar copia" })}
+          </Button>
+          <Button
+            size="sm"
+            onClick={() => void handleDownload()}
+            isLoading={downloading}
+            disabled={uploading}
+          >
+            <Download className="size-3.5" aria-hidden="true" />
+            {t("admin.backup.download", { defaultValue: "Descargar backup" })}
+          </Button>
+          <input
+            ref={fileInputRef}
+            type="file"
+            accept=".db,application/octet-stream"
+            onChange={(e) => void handleFilePicked(e)}
+            className="hidden"
+          />
+        </>
+      }
+    >
+      {status ? (
         <p
           role="status"
           className={[
@@ -162,8 +160,8 @@ export function BackupPanel() {
         >
           {status.text}
         </p>
-      )}
-    </div>
+      ) : null}
+    </AdminCard>
   );
 }
 

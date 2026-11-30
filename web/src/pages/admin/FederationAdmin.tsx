@@ -1,7 +1,7 @@
 import { useTranslation } from "react-i18next";
 import * as Tabs from "@radix-ui/react-tabs";
 import { Handshake, Inbox, Send } from "lucide-react";
-import { usePeers, useServerIdentity } from "@/api/hooks/federation";
+import { usePairingRequests, usePeers, useServerIdentity } from "@/api/hooks/federation";
 import { Spinner } from "@/components/common";
 import { AcceptSection } from "./federation/AcceptSection";
 import { ErrorBanner } from "./federation/_shared";
@@ -36,6 +36,8 @@ export default function FederationAdmin() {
   const identity = useServerIdentity();
   const peers = usePeers();
   const peerCount = peers.data?.length ?? 0;
+  const pairing = usePairingRequests();
+  const hasPending = (pairing.data ?? []).some((r) => r.status === "pending");
 
   return (
     <div className="flex flex-col gap-8">
@@ -75,6 +77,8 @@ export default function FederationAdmin() {
           paired peers para que el admin la vea antes que el listado
           ya estable: una peticion entrante recien llegada es lo mas
           accionable de la pagina. */}
+      {/* Pending requests only take space when there is one to act on. */}
+      {hasPending && (
       <section>
         <SectionHeading>
           {t("admin.federation.pending.heading", {
@@ -83,6 +87,7 @@ export default function FederationAdmin() {
         </SectionHeading>
         <PendingRequestsSection />
       </section>
+      )}
 
       <section>
         <div className="mb-3 flex items-center justify-between">
@@ -123,7 +128,7 @@ function SectionHeading({
 }) {
   return (
     <h3
-      className={`text-xs font-semibold uppercase tracking-[0.08em] text-text-muted ${className}`}
+      className={`text-base font-semibold text-text-primary ${className}`}
     >
       {children}
     </h3>

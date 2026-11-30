@@ -1,12 +1,9 @@
 import { useEffect, useRef, useState } from "react";
 import {
-  Box,
   Cpu,
-  Database,
   HardDrive,
   MemoryStick,
   MonitorPlay,
-  Network,
   RefreshCw,
   Users,
   Zap,
@@ -20,12 +17,12 @@ import type {
 } from "@/api/types";
 import {
   Button,
-  CopyToClipboardButton,
   EmptyState,
   Spinner,
 } from "@/components/common";
 import { UpdateBanner } from "@/components/admin/UpdateBanner";
-import { AdminBlock, AdminPageHeader } from "../AdminPageHeader";
+import { AdminPageHeader } from "../AdminPageHeader";
+import { AdminBlock } from "@/components/admin/AdminCard";
 import { AreaTimeline } from "@/components/admin/dashboard/AreaTimeline";
 import { ChartCard } from "@/components/admin/dashboard/ChartCard";
 import {
@@ -184,19 +181,30 @@ export default function SystemStatus() {
         <HostChartsRow history={history} />
       </div>
       <AdminBlock
-        title={t("admin.system.storageTitle", { defaultValue: "Almacenamiento y conexión" })}
+        title={t("admin.system.sectionStorage", { defaultValue: "Almacenamiento" })}
       >
         <InfraRow stats={stats} />
       </AdminBlock>
-      <AdminBlock
-        title={t("admin.systemRuntime.title", { defaultValue: "Proceso" })}
-        hint={t("admin.systemRuntime.subtitle", {
-          defaultValue:
-            "Internals del runtime de Go. Diferente de la RAM total del host de arriba.",
-        })}
-      >
-        <RuntimeRow stats={stats} history={history} />
-      </AdminBlock>
+      {/* Go runtime internals are for troubleshooting, not for running
+          the server day to day: folded at the bottom. */}
+      <details className="group mt-10 rounded-[--radius-md] border border-border">
+        <summary className="flex cursor-pointer list-none items-center justify-between gap-3 px-4 py-3 text-sm [&::-webkit-details-marker]:hidden">
+          <span>
+            <span className="font-medium text-text-primary">
+              {t("admin.systemRuntime.diagTitle", { defaultValue: "Diagnóstico del proceso" })}
+            </span>
+            <span className="ml-2 text-text-muted">
+              {t("admin.systemRuntime.diagHint", {
+                defaultValue: "Memoria y goroutines de HubPlay. Útil si algo va lento.",
+              })}
+            </span>
+          </span>
+          <span aria-hidden="true" className="text-text-muted transition-transform group-open:rotate-180">▾</span>
+        </summary>
+        <div className="border-t border-border p-4">
+          <RuntimeRow stats={stats} history={history} />
+        </div>
+      </details>
     </div>
   );
 }
@@ -379,21 +387,11 @@ function KpiRow({
   const sessionsRatio =
     sessionsMax > 0 ? Math.min(1, sessionsActive / sessionsMax) : undefined;
 
-  // Storage: usamos image + transcode + DB como aproximacion a "lo
-  // que HubPlay ocupa". Si quisieramos disk-total-vs-free habria
-  // que añadirlo en /admin/system/stats (futuro).
-  const storageUsed =
-    (stats.storage?.image_dir_bytes ?? 0) +
-    (stats.storage?.transcode_cache_bytes ?? 0) +
-    stats.database.size_bytes;
-
-  const itemsTotal = stats.libraries?.items_total ?? 0;
-  const librariesCount = stats.libraries?.total ?? 0;
 
   return (
     <section
       aria-label={t("admin.systemKpi.title", { defaultValue: "Resumen" })}
-      className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5"
+      className="grid grid-cols-2 gap-3 lg:grid-cols-4"
     >
       <KpiTile
         label={t("admin.systemHost.cpu", { defaultValue: "CPU" })}
@@ -462,24 +460,6 @@ function KpiRow({
                 defaultValue: "Sin límite configurado",
               })
         }
-      />
-      <KpiTile
-        label={t("admin.systemKpi.library", { defaultValue: "Biblioteca" })}
-        icon={Box}
-        value={itemsTotal.toLocaleString()}
-        unit={t("admin.systemKpi.items", { defaultValue: "items" })}
-        hint={
-          librariesCount > 0
-            ? t("admin.systemKpi.libraries", {
-                defaultValue: "{{n}} bibliotecas · {{size}} en disco",
-                n: librariesCount,
-                size: formatBytes(storageUsed),
-              })
-            : t("admin.systemKpi.libraryEmpty", {
-                defaultValue: "Sin bibliotecas configuradas",
-              })
-        }
-        tone="neutral"
       />
     </section>
   );
@@ -574,7 +554,7 @@ function InfraRow({ stats }: { stats: SystemStats }) {
   const total = imageBytes + transcodeBytes + dbBytes;
   const denom = Math.max(imageBytes, transcodeBytes, dbBytes, 1);
   return (
-    <div className="grid grid-cols-1 gap-3 lg:grid-cols-3">
+    <div className="grid grid-cols-1 gap-3">
       <InfraCard
         icon={HardDrive}
         title={t("admin.system.sectionStorage", {
@@ -609,85 +589,6 @@ function InfraRow({ stats }: { stats: SystemStats }) {
           denom={denom}
         />
       </InfraCard>
-      <InfraCard
-        icon={Database}
-        title={t("admin.systemInfra.databaseTitle", {
-          defaultValue: "Base de datos",
-        })}
-      >
-        <dl className="flex flex-col gap-2 text-xs">
-          <InfraRowKV
-            label={t("admin.systemInfra.dbStatus", { defaultValue: "Estado" })}
-            value={
-              <HealthPill
-                label={stats.database.ok ? "OK" : "FALLO"}
-                tone={stats.database.ok ? "success" : "error"}
-              />
-            }
-          />
-          <InfraRowKV
-            label={t("admin.systemInfra.dbSize", { defaultValue: "Tamaño" })}
-            value={formatBytes(dbBytes)}
-            mono
-          />
-          <InfraRowKV
-            label={t("admin.systemInfra.dbPath", { defaultValue: "Ruta" })}
-            value={stats.database.path}
-            mono
-            truncate
-          />
-        </dl>
-      </InfraCard>
-      <InfraCard
-        icon={Network}
-        title={t("admin.systemInfra.networkTitle", {
-          defaultValue: "Conexión",
-        })}
-      >
-        <dl className="flex flex-col gap-2 text-xs">
-          <InfraRowKV
-            label={t("admin.system.bindAddress", {
-              defaultValue: "Bind address",
-            })}
-            value={stats.server.bind_address || "—"}
-            mono
-          />
-          {stats.server.mdns_url && (
-            <InfraRowKV
-              label={t("admin.system.mdnsURL", {
-                defaultValue: "LAN (mDNS)",
-              })}
-              value={
-                <span className="inline-flex items-center gap-1.5 min-w-0">
-                  <span className="truncate">{stats.server.mdns_url}</span>
-                  <CopyToClipboardButton
-                    value={stats.server.mdns_url}
-                    label={t("admin.system.copyMdnsURL", {
-                      defaultValue: "Copiar URL de la LAN",
-                    })}
-                  />
-                </span>
-              }
-              mono
-              truncate
-            />
-          )}
-          <InfraRowKV
-            label={t("admin.system.baseURL", {
-              defaultValue: "URL pública",
-            })}
-            value={stats.server.base_url || "—"}
-            mono
-            truncate
-          />
-          <InfraRowKV
-            label="FFmpeg"
-            value={stats.ffmpeg.found ? stats.ffmpeg.path : "—"}
-            mono
-            truncate
-          />
-        </dl>
-      </InfraCard>
     </div>
   );
 }
@@ -719,33 +620,6 @@ function InfraCard({
         )}
       </header>
       {children}
-    </div>
-  );
-}
-
-function InfraRowKV({
-  label,
-  value,
-  mono,
-  truncate,
-}: {
-  label: string;
-  value: React.ReactNode;
-  mono?: boolean;
-  truncate?: boolean;
-}) {
-  return (
-    <div className="flex items-baseline justify-between gap-3 min-w-0">
-      <dt className="flex-none text-text-muted">{label}</dt>
-      <dd
-        className={[
-          "min-w-0 text-text-secondary text-right",
-          mono ? "font-mono" : "",
-          truncate ? "truncate" : "break-all",
-        ].join(" ")}
-      >
-        {value}
-      </dd>
     </div>
   );
 }

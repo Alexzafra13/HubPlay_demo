@@ -1,5 +1,6 @@
 import { useState, useEffect } from "react";
 import { useTranslation } from "react-i18next";
+import { AdminCard } from "./AdminCard";
 import {
   useAuthKeys,
   useRotateAuthKey,
@@ -95,31 +96,25 @@ export function AuthKeysPanel() {
   };
 
   return (
-    <section className="flex flex-col gap-4">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h3 className="text-lg font-semibold text-text-primary">
-            {t("admin.authKeys.title")}
-          </h3>
-          <p className="mt-1 max-w-2xl text-sm text-text-secondary">
-            {t("admin.authKeys.description")}
-          </p>
-        </div>
-        <div className="flex gap-2">
-          <Button
-            variant="secondary"
-            size="sm"
-            onClick={handlePrune}
-            isLoading={prune.isPending}
-          >
+    <AdminCard
+      title={t("admin.authKeys.title")}
+      description={t("admin.authKeys.descriptionShort", {
+        defaultValue: "Firman las sesiones. Rótala si sospechas que alguien ha podido copiarla.",
+      })}
+      footerHint={t("admin.authKeys.footerHint", {
+        defaultValue: "Al rotar, las sesiones abiertas siguen valiendo durante el margen que elijas.",
+      })}
+      footerActions={
+        <>
+          <Button variant="ghost" size="sm" onClick={handlePrune} isLoading={prune.isPending}>
             {prune.isPending ? t("admin.authKeys.pruning") : t("admin.authKeys.prune")}
           </Button>
-          <Button size="sm" onClick={() => setShowRotate(true)}>
+          <Button variant="secondary" size="sm" onClick={() => setShowRotate(true)}>
             {t("admin.authKeys.rotate")}
           </Button>
-        </div>
-      </div>
-
+        </>
+      }
+    >
       {feedback && (
         <div
           className={[
@@ -190,7 +185,7 @@ export function AuthKeysPanel() {
           </div>
         </div>
       </Modal>
-    </section>
+    </AdminCard>
   );
 }
 
@@ -205,10 +200,10 @@ function KeysTable({ keys }: { keys: AuthKey[] }) {
   });
 
   return (
-    <div className="overflow-x-auto rounded-[--radius-lg] border border-border">
+    <div className="-mx-4 overflow-x-auto sm:-mx-5">
       <table className="w-full text-sm">
         <thead>
-          <tr className="border-b border-border bg-bg-elevated text-left text-text-muted">
+          <tr className="border-b border-border text-left text-xs text-text-muted">
             <th className="px-4 py-3 font-medium">{t("admin.authKeys.id")}</th>
             <th className="px-4 py-3 font-medium">{t("admin.authKeys.primary")}</th>
             <th className="px-4 py-3 font-medium">{t("admin.authKeys.createdAt")}</th>
@@ -217,7 +212,7 @@ function KeysTable({ keys }: { keys: AuthKey[] }) {
         </thead>
         <tbody className="divide-y divide-border">
           {sorted.map((key) => (
-            <tr key={key.id} className="bg-bg-card">
+            <tr key={key.id}>
               <td className="px-4 py-3 font-mono text-xs text-text-primary" title={key.id}>
                 {shortKeyId(key.id)}
               </td>

@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Globe, Lock, Trash2, Plus } from "lucide-react";
+import { Lock, Trash2, Plus } from "lucide-react";
+import { AdminCard } from "./AdminCard";
 
 import {
   useCorsOrigins,
@@ -83,33 +84,27 @@ export function CorsOriginsPanel() {
     }
   }
 
-  return (
-    <section
-      className="rounded-[--radius-lg] border border-border bg-bg-elevated p-4 sm:p-6"
-      aria-labelledby="cors-panel-title"
-    >
-      <header className="mb-4 flex items-start gap-2">
-        <Globe size={18} className="text-accent mt-0.5 shrink-0" aria-hidden />
-        <div>
-          <h2 id="cors-panel-title" className="text-base font-semibold text-text-primary">
-            {t("admin.cors.title", { defaultValue: "Orígenes CORS permitidos" })}
-          </h2>
-          <p className="text-sm text-text-muted mt-1">
-            {t("admin.cors.hint", {
-              defaultValue:
-                "Frontends externos que pueden hablar con esta API. Los del YAML son inmutables; los añadidos aquí surten efecto al instante.",
-            })}
-          </p>
-        </div>
-      </header>
+  const fixedLabel = t("admin.cors.fixedLabel", { defaultValue: "Configuración" });
 
+  return (
+    <AdminCard
+      title={t("admin.cors.title", { defaultValue: "Orígenes permitidos (CORS)" })}
+      description={t("admin.cors.hintShort", {
+        defaultValue:
+          "Webs o apps externas que pueden llamar a la API de HubPlay. Solo hace falta si usas una.",
+      })}
+      footerHint={t("admin.cors.addExample", {
+        defaultValue:
+          "Formato: scheme://host[:port]. Sólo http o https; sin path ni wildcards.",
+      })}
+    >
       {feedback && (
         <div
           role="alert"
           className={`mb-3 rounded-md border px-3 py-2 text-sm ${
             feedback.type === "success"
-              ? "border-green-700 bg-green-900/30 text-green-200"
-              : "border-red-700 bg-red-900/30 text-red-200"
+              ? "border-success/30 bg-success/10 text-success"
+              : "border-error/30 bg-error/10 text-error"
           }`}
         >
           {feedback.text}
@@ -126,117 +121,71 @@ export function CorsOriginsPanel() {
       )}
 
       {data && (
-        <div className="flex flex-col gap-5">
-          {/* Statics (YAML) */}
-          <div>
-            <h3 className="text-sm font-medium text-text-secondary mb-2 flex items-center gap-1.5">
-              <Lock size={13} aria-hidden />
-              {t("admin.cors.staticsTitle", { defaultValue: "Desde YAML (inmutables)" })}
-            </h3>
-            {data.statics.length === 0 ? (
-              <p className="text-xs text-text-muted">
-                {t("admin.cors.staticsEmpty", { defaultValue: "Ninguno." })}
-              </p>
-            ) : (
-              <ul className="flex flex-col gap-1">
-                {data.statics.map((o) => (
-                  <li
-                    key={o}
-                    className="rounded border border-border bg-bg-base px-3 py-1.5 text-sm font-mono text-text-secondary"
-                  >
-                    {o}
-                  </li>
-                ))}
-              </ul>
-            )}
-          </div>
-
-          {/* Dynamics (DB) */}
-          <div>
-            <h3 className="text-sm font-medium text-text-secondary mb-2">
-              {t("admin.cors.dynamicsTitle", { defaultValue: "Añadidos en runtime" })}
-            </h3>
-            {data.dynamics.length === 0 ? (
-              <p className="text-xs text-text-muted">
-                {t("admin.cors.dynamicsEmpty", {
-                  defaultValue: "Aún no has añadido ninguno.",
-                })}
-              </p>
-            ) : (
-              <ul className="flex flex-col gap-1.5">
-                {data.dynamics.map((e) => (
-                  <li
-                    key={e.origin}
-                    className="flex items-center justify-between gap-3 rounded border border-border bg-bg-base px-3 py-2 text-sm"
-                  >
-                    <div className="min-w-0 flex-1">
-                      <p className="font-mono truncate">{e.origin}</p>
-                      {(e.note || e.created_at) && (
-                        <p className="mt-0.5 text-xs text-text-muted">
-                          {e.note && <span>{e.note}</span>}
-                          {e.note && e.created_at && <span> · </span>}
-                          {e.created_at && (
-                            <span>{new Date(e.created_at).toLocaleString()}</span>
-                          )}
-                        </p>
-                      )}
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => handleDelete(e.origin)}
-                      disabled={del.isPending}
-                      aria-label={t("common.remove", { defaultValue: "Eliminar" })}
-                      className="shrink-0 rounded p-1 text-text-muted hover:bg-bg-hover hover:text-red-400 transition-colors"
-                    >
-                      <Trash2 size={14} aria-hidden />
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </div>
-
-          {/* Add form */}
-          <form onSubmit={handleAdd} className="flex flex-col gap-2">
-            <h3 className="text-sm font-medium text-text-secondary">
-              {t("admin.cors.addTitle", { defaultValue: "Añadir origen" })}
-            </h3>
-            <div className="flex flex-wrap items-end gap-2">
-              <Input
-                value={newOrigin}
-                onChange={(e) => setNewOrigin(e.target.value)}
-                placeholder="https://app.example.com"
-                aria-label={t("admin.cors.originLabel", { defaultValue: "Origen" })}
-                className="flex-1 min-w-[260px] font-mono text-sm"
-                required
-              />
-              <Input
-                value={newNote}
-                onChange={(e) => setNewNote(e.target.value)}
-                placeholder={t("admin.cors.notePlaceholder", {
-                  defaultValue: "Nota (opcional)",
-                })}
-                aria-label={t("admin.cors.noteLabel", { defaultValue: "Nota" })}
-                className="flex-1 min-w-[180px] text-sm"
-              />
-              <Button
-                type="submit"
-                isLoading={add.isPending}
-                disabled={!newOrigin.trim()}
-              >
-                <Plus size={14} className="mr-1" aria-hidden />
-                {t("admin.cors.addCta", { defaultValue: "Añadir" })}
-              </Button>
-            </div>
+        <div className="flex flex-col gap-4">
+          <ul className="divide-y divide-border rounded-[--radius-sm] border border-border">
+            {data.statics.map((o) => (
+              <li key={o} className="flex items-center justify-between gap-3 px-3 py-2">
+                <span className="min-w-0 truncate font-mono text-[13px] text-text-secondary">{o}</span>
+                <span
+                  className="inline-flex shrink-0 items-center gap-1 text-xs text-text-muted"
+                  title={t("admin.cors.staticsTitle", { defaultValue: "Desde YAML (inmutables)" })}
+                >
+                  <Lock size={12} aria-hidden />
+                  {fixedLabel}
+                </span>
+              </li>
+            ))}
+            {data.dynamics.map((e) => (
+              <li key={e.origin} className="flex items-center justify-between gap-3 px-3 py-2">
+                <div className="min-w-0 flex-1">
+                  <p className="truncate font-mono text-[13px] text-text-primary">{e.origin}</p>
+                  {e.note && <p className="mt-0.5 truncate text-xs text-text-muted">{e.note}</p>}
+                </div>
+                <button
+                  type="button"
+                  onClick={() => handleDelete(e.origin)}
+                  disabled={del.isPending}
+                  aria-label={t("common.remove", { defaultValue: "Eliminar" })}
+                  className="shrink-0 rounded p-1 text-text-muted transition-colors hover:bg-bg-hover hover:text-error"
+                >
+                  <Trash2 size={14} aria-hidden />
+                </button>
+              </li>
+            ))}
+          </ul>
+          {data.dynamics.length === 0 && (
             <p className="text-xs text-text-muted">
-              {t("admin.cors.addExample", {
-                defaultValue:
-                  "Formato: scheme://host[:port]. Sólo http o https; sin path ni wildcards.",
+              {t("admin.cors.dynamicsEmpty", {
+                defaultValue: "Aún no has añadido ninguno.",
               })}
             </p>
+          )}
+
+          <form onSubmit={handleAdd} className="flex min-w-0 flex-col gap-2 sm:flex-row">
+            <Input
+              value={newOrigin}
+              onChange={(e) => setNewOrigin(e.target.value)}
+              placeholder="https://app.example.com"
+              aria-label={t("admin.cors.originLabel", { defaultValue: "Origen" })}
+              className="min-w-0 font-mono text-sm sm:flex-[2]"
+              required
+            />
+            <Input
+              value={newNote}
+              onChange={(e) => setNewNote(e.target.value)}
+              placeholder={t("admin.cors.notePlaceholder", {
+                defaultValue: "Nota (opcional)",
+              })}
+              aria-label={t("admin.cors.noteLabel", { defaultValue: "Nota" })}
+              className="min-w-0 text-sm sm:flex-1"
+            />
+            <Button type="submit" isLoading={add.isPending} disabled={!newOrigin.trim()}>
+              <Plus size={14} aria-hidden />
+              {t("admin.cors.addCta", { defaultValue: "Añadir" })}
+            </Button>
           </form>
         </div>
       )}
-    </section>
+    </AdminCard>
   );
 }

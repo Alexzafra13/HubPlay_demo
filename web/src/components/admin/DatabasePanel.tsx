@@ -21,7 +21,8 @@
 
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { ChevronDown, ChevronUp, Database, RefreshCcw, ShieldAlert } from "lucide-react";
+import { AdminCard, DangerZone } from "./AdminCard";
+import { ChevronDown, ChevronUp, RefreshCcw, ShieldAlert } from "lucide-react";
 
 import { Badge, Button, Input, Spinner } from "@/components/common";
 import { api } from "@/api/client";
@@ -208,23 +209,15 @@ export function DatabasePanel() {
   };
 
   return (
-    <section className="flex flex-col gap-4">
-      <header className="flex items-start gap-3">
-        <span className="rounded-[--radius-md] bg-accent/15 p-2 text-accent">
-          <Database className="size-5" />
-        </span>
-        <div className="flex-1">
-          <h3 className="text-base font-semibold text-text">
-            {t("admin.database.title")}
-          </h3>
-          <p className="text-sm text-text-muted">
-            {t("admin.database.subtitle")}
-          </p>
-        </div>
-      </header>
-
+    <div className="flex flex-col gap-6">
+      <AdminCard
+        title={t("admin.database.engineTitle", { defaultValue: "Motor actual" })}
+        description={t("admin.database.engineHint", {
+          defaultValue: "Dónde guarda HubPlay todos sus datos y cómo de ocupada está la conexión.",
+        })}
+      >
       {/* ── Live status ─────────────────────────────────────────────── */}
-      <div className="rounded-[--radius-md] border border-border bg-bg-elevated p-4">
+      <div>
         {status.isLoading ? (
           <Spinner size="sm" />
         ) : status.data ? (
@@ -269,6 +262,17 @@ export function DatabasePanel() {
         )}
       </div>
 
+      </AdminCard>
+
+      {/* Switching engine, custom DSN, restart and migration all
+          rewrite how the server stores everything: danger zone,
+          folded by default. */}
+      <DangerZone
+        title={t("admin.database.dangerTitle", { defaultValue: "Cambiar de motor o migrar" })}
+        description={t("admin.database.dangerHint", {
+          defaultValue: "Solo si sabes lo que haces: requiere reiniciar HubPlay.",
+        })}
+      >
       {/* ── One-click picker (only when bundled is available) ───────── */}
       {hasBundled && (
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
@@ -489,7 +493,8 @@ export function DatabasePanel() {
           )}
         </div>
       )}
-    </section>
+      </DangerZone>
+    </div>
   );
 }
 
