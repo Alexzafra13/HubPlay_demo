@@ -48,8 +48,7 @@ Al revisar un bloque, recortar su doc de `docs/reference/` si lo tiene.
 **Fase 2 — claridad (pedida por el usuario; sin cambiar comportamiento,
 cada paso con los tests en verde).** Ficheros más grandes (2026-11-30):
 
-- Go: `iptv/transmux.go` 1250, `stream/manager.go` 1213,
-  `handlers/media/stream.go` 1106, `handlers/auth/auth.go` 1086,
+- Go: `iptv/transmux.go` 1250, `handlers/auth/auth.go` 1086,
   `db/channel_repository.go` 999, `db/user_repository.go` 981,
   `iptv/proxy.go` 968, `db/item_repository.go` 930,
   `handlers/federation/federation_admin.go` 915, `handlers/me/me_home.go`
@@ -61,11 +60,12 @@ cada paso con los tests en verde).** Ficheros más grandes (2026-11-30):
 Hecho: `api/client.ts` y `api/types.ts` (4532 → ~2550 líneas, en
 `api/http.ts`, `api/endpoints/`, `api/types/`); `UsersAdmin.tsx`
 (1810 → 136 + `pages/admin/users/`, ~1250 en total); un solo
-`utils/formatBytes`.
+`utils/formatBytes`; `stream/manager.go` (930 + `seek.go`) y
+`handlers/media/stream.go` (en `stream.go`, `stream_segment.go`,
+`stream_subtitles.go`, 1106 → 876).
 
-Candidatos ya vistos: parseo de `?audio=`/`?subtitle=` copiado 4 veces en
-`handlers/media/stream.go` (y el comentario de `DisableWriteDeadline`, 7);
-`stream.Manager.TouchSession` sin uso; copia de `waitForFile` en
+Candidatos ya vistos: comentario de `DisableWriteDeadline` repetido en
+otros handlers (en media ya es `longResponse`); copia de `waitForFile` en
 `federation`; fachada `auth.Service` con 4 sub-servicios embebidos y
 campos duplicados; tests de TMDb/Fanart que no prueban el `get()` real
 (URL base constante); comentarios largos en inglés; ~145 ficheros sin

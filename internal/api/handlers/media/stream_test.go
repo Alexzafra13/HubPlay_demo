@@ -871,21 +871,6 @@ func TestContainerToMIME(t *testing.T) {
 	}
 }
 
-func TestParseFloat(t *testing.T) {
-	cases := map[string]float64{
-		"":      0,
-		"0":     0,
-		"3.14":  3.14,
-		"-1.5":  -1.5,
-		"bogus": 0, // error → 0
-	}
-	for in, want := range cases {
-		if got := parseFloat(in); got != want {
-			t.Errorf("parseFloat(%q) = %v want %v", in, got, want)
-		}
-	}
-}
-
 func TestWaitForFile_Appears(t *testing.T) {
 	dir := t.TempDir()
 	p := filepath.Join(dir, "late.txt")
