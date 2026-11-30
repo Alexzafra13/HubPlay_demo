@@ -54,11 +54,16 @@ cada paso con los tests en verde).** Ficheros más grandes (2026-11-30):
   `iptv/proxy.go` 968, `db/item_repository.go` 930,
   `handlers/federation/federation_admin.go` 915, `handlers/me/me_home.go`
   906, `cmd/hubplay/main.go` 770.
-- Web: `api/client.ts` 2498, `api/types.ts` 2034,
+- Web: `api/types.ts` 2034,
   `pages/admin/UsersAdmin.tsx` 1810, `player/PlayerControls.tsx` 1195,
   `pages/Uploads.tsx` 1066, `pages/WhoIsWatching.tsx` 914.
 
-Candidatos ya vistos: parseo de `?audio=`/`?subtitle=` copiado 4 veces en
+Hecho: `api/client.ts` (2498 → 1285 líneas en `api/http.ts` +
+`api/endpoints/*`). Siguiente: `api/types.ts` por las mismas áreas,
+reexportando desde `types.ts` para no tocar sus 150 imports.
+
+Candidatos ya vistos: 6 formateadores de bytes en la web
+(`formatBytes`/`humanBytes`/`formatBytesCompact`) → uno en `utils`; parseo de `?audio=`/`?subtitle=` copiado 4 veces en
 `handlers/media/stream.go` (y el comentario de `DisableWriteDeadline`, 7);
 `stream.Manager.TouchSession` sin uso; copia de `waitForFile` en
 `federation`; fachada `auth.Service` con 4 sub-servicios embebidos y
