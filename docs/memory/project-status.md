@@ -293,6 +293,33 @@ salud del probe. Queries sqlc nuevas en sqlite + postgres. Tests:
 `internal/db/channel_reimport_test.go` (fallan con el código viejo); se
 invirtieron dos asserts que daban por buena la regeneración de ids.
 
+**Misma sesión, segunda parte: importación completa + orden estándar por país.**
+
+- Filtro VOD (`IsVODChannel`, `internal/iptv/m3u.go`): iptv-org usa
+  `group-title="Movies"/"Series"` como *temática* de canales en directo
+  24/7 (AXN, TVE Star, Pluto TV, Rakuten TV...). El filtro por grupo
+  descartaba 43 de 317 canales de la lista de España. Ahora el grupo
+  solo cuenta si la URL no es un manifiesto en directo (.m3u8/.m3u/.mpd);
+  `/movie/` y `/series/` (Xtream) y los grupos adultos se siguen
+  filtrando siempre. Resultado con iptv-org ES: 315 en directo, 1 descartado.
+- Presets de "orden estándar" (`internal/iptv/channel_presets.go` +
+  `channel_order_presets_ops.go`): España TDT (26 huecos: La 1=1, La 2=2,
+  Antena 3=3, Cuatro=4, Telecinco=5, laSexta=6, autonómica=7, 24h=8...)
+  y presets cortos de PT/IT/FR/GB. El emparejamiento normaliza nombre y
+  tvg-id (`La 1 (1080p) [Geo-blocked]`/`La1.es@SD`/`La1.TV` -> `la1`).
+  Los huecos que faltan quedan vacíos (no se corre la numeración) y el
+  resto va detrás en su orden. Se guarda como orden admin
+  (`library_channel_order`, ahora `ReplaceAll` respeta posiciones
+  explícitas). Endpoints admin: `GET /libraries/{id}/channels/order/presets`
+  (preview: cuántos huecos llena cada país; la UI preselecciona el mejor)
+  y `POST /libraries/{id}/channels/order/preset`. UI: `ChannelPresetBar`
+  en el panel de orden de canales.
+- Hallazgo: ni iptv-org ni TDTChannels traen Antena 3, Cuatro,
+  Telecinco ni laSexta (Atresmedia/Mediaset no publican M3U). Con listas
+  públicas esos huecos se quedan vacíos.
+- Ojo: si el admin guarda el orden a mano en el panel, las posiciones se
+  compactan a índice+1 (los huecos del preset desaparecen).
+
 ---
 
 ## ▶️ Próxima sesión (en orden)

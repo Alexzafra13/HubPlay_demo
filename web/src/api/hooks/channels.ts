@@ -20,6 +20,7 @@ import { queryKeys } from "../queryKeys";
 import type {
   Channel,
   ChannelOrderRequest,
+  ChannelPresetResult,
   ContinueWatchingChannel,
   EPGProgram,
 } from "../types";
@@ -114,6 +115,33 @@ export function useResetLibraryChannelOrder() {
   return useMutation<void, Error, string>({
     mutationFn: (libraryId) => api.resetLibraryChannelOrder(libraryId),
     onSuccess: (_, libraryId) => {
+      qc.invalidateQueries({ queryKey: ["channels", libraryId, "admin-order"] });
+      qc.invalidateQueries({ queryKey: ["channels"] });
+    },
+  });
+}
+
+// Country presets ("order like the TV": La 1 → 1, La 2 → 2…). The
+// preview reports how many slots of each preset this library fills, so
+// the panel can pre-select the country that fits the playlist.
+export function useChannelOrderPresets(libraryId: string | undefined) {
+  return useQuery<ChannelPresetResult[]>({
+    queryKey: ["channels", libraryId, "order-presets"],
+    queryFn: () => api.getChannelOrderPresets(libraryId!),
+    enabled: !!libraryId,
+  });
+}
+
+export function useApplyChannelOrderPreset() {
+  const qc = useQueryClient();
+  return useMutation<
+    ChannelPresetResult,
+    Error,
+    { libraryId: string; preset: string }
+  >({
+    mutationFn: ({ libraryId, preset }) =>
+      api.applyChannelOrderPreset(libraryId, preset),
+    onSuccess: (_, { libraryId }) => {
       qc.invalidateQueries({ queryKey: ["channels", libraryId, "admin-order"] });
       qc.invalidateQueries({ queryKey: ["channels"] });
     },

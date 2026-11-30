@@ -203,8 +203,11 @@ func ParseM3UStream(r io.Reader, onChannel func(M3UChannel) error) (epgURL strin
 var vodGroupTokens = []string{
 	"vod", "movies", "movie", "películas", "peliculas", "pelis",
 	"cinema", "films", "series", "shows", "tv shows", "kids vod",
-	"adult", "adultos", "xxx",
 }
+
+// adultGroupTokens are always filtered, whatever the stream format:
+// skipping them is a content decision, not a live-vs-VOD guess.
+var adultGroupTokens = []string{"adult", "adultos", "xxx"}
 
 // IsVODChannel returns true when the entry looks like Video-On-Demand
 // (a movie or a series episode) rather than a live channel.
@@ -213,29 +216,54 @@ var vodGroupTokens = []string{
 //  1. Stream URL path contains the Xtream-Codes VOD path segments
 //     (`/movie/` or `/series/`). This is the strongest signal — Xtream
 //     servers serve those endpoints exclusively for VOD.
-//  2. Group-title contains a known VOD token (movies, series, vod,
-//     películas, etc., case-insensitive).
+//  2. Group-title contains an adult token (always skipped).
+//  3. Group-title contains a known VOD token (movies, series, vod,
+//     películas, etc., case-insensitive) AND the URL is not an HLS
+//     playlist. Public catalogues such as iptv-org use "Movies" /
+//     "Series" as the *theme* of 24/7 live channels (AXN, TVE Star,
+//     Pluto TV, Rakuten TV...) served as .m3u8, so the group alone
+//     is not enough: that rule used to drop ~15% of a country list.
+//     Xtream VOD is already caught by (1); what (3) still targets is
+//     progressive files (.mp4/.mkv) and opaque URLs from other panels.
 //
 // We deliberately err on the side of *under-filtering* — a false
 // negative (a movie classified as live) is harmless beyond list
 // clutter, while a false positive (a real channel skipped) loses
-// content. If a feed uses a non-obvious group-title naming scheme,
-// the user can still see the entry; conversely a Xtream URL is
-// near-impossible to confuse.
+// content.
 func IsVODChannel(ch M3UChannel) bool {
-	if u := strings.ToLower(ch.StreamURL); u != "" {
-		if strings.Contains(u, "/movie/") || strings.Contains(u, "/series/") {
+	u := strings.ToLower(ch.StreamURL)
+	if strings.Contains(u, "/movie/") || strings.Contains(u, "/series/") {
+		return true
+	}
+	g := strings.ToLower(ch.GroupName)
+	if g == "" {
+		return false
+	}
+	if containsAny(g, adultGroupTokens) {
+		return true
+	}
+	if isLiveManifestURL(u) {
+		return false
+	}
+	return containsAny(g, vodGroupTokens)
+}
+
+func containsAny(s string, tokens []string) bool {
+	for _, t := range tokens {
+		if strings.Contains(s, t) {
 			return true
 		}
 	}
-	if g := strings.ToLower(ch.GroupName); g != "" {
-		for _, token := range vodGroupTokens {
-			if strings.Contains(g, token) {
-				return true
-			}
-		}
-	}
 	return false
+}
+
+// isLiveManifestURL reports whether the (lower-cased) URL path ends in
+// a live-manifest extension (HLS .m3u8/.m3u, DASH .mpd), ignoring query string and fragment.
+func isLiveManifestURL(u string) bool {
+	if i := strings.IndexAny(u, "?#"); i >= 0 {
+		u = u[:i]
+	}
+	return strings.HasSuffix(u, ".m3u8") || strings.HasSuffix(u, ".m3u") || strings.HasSuffix(u, ".mpd")
 }
 
 // parseHeaderEPGURL extracts the XMLTV URL from the #EXTM3U header line.

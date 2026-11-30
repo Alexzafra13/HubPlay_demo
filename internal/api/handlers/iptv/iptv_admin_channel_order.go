@@ -6,16 +6,19 @@ import (
 	"net/http"
 
 	"hubplay/internal/api/handlers"
+	"hubplay/internal/iptv"
 	iptvmodel "hubplay/internal/iptv/model"
 )
 
 // adminChannelOrderManager es el contrato mínimo para la curación
-// admin de orden de canales. 4 de ~50 métodos.
+// admin de orden de canales. 6 de ~50 métodos.
 type adminChannelOrderManager interface {
 	GetChannelsForLibraryAdmin(ctx context.Context, libraryID string, includeHidden bool) ([]*iptvmodel.Channel, []iptvmodel.LibraryChannelOrderEntry, error)
 	ReplaceLibraryChannelOrder(ctx context.Context, libraryID string, orderedIDs []string, hiddenIDs map[string]bool) error
 	SetLibraryChannelVisibility(ctx context.Context, libraryID, channelID string, hidden bool) error
 	ResetLibraryChannelOrder(ctx context.Context, libraryID string) error
+	PreviewChannelOrderPresets(ctx context.Context, libraryID string) ([]iptv.ChannelPresetResult, error)
+	ApplyChannelOrderPreset(ctx context.Context, libraryID, code string) (iptv.ChannelPresetResult, error)
 }
 
 type iptvAdminOrderHandler struct {
@@ -138,4 +141,44 @@ func (h *iptvAdminOrderHandler) ListLibraryChannelsAdmin(w http.ResponseWriter, 
 		result = append(result, out)
 	}
 	handlers.RespondData(w, http.StatusOK, result)
+}
+
+// ListChannelOrderPresets returns every built-in country preset with
+// how many of its slots this library's channels fill, so the panel can
+// pre-select the best fit for the playlist (any country/language).
+func (h *iptvAdminOrderHandler) ListChannelOrderPresets(w http.ResponseWriter, r *http.Request) {
+	libraryID := handlers.RequireParam(w, r, "id")
+	if libraryID == "" {
+		return
+	}
+	presets, err := h.svc.PreviewChannelOrderPresets(r.Context(), libraryID)
+	if err != nil {
+		handlers.HandleServiceError(w, r, err)
+		return
+	}
+	handlers.RespondData(w, http.StatusOK, presets)
+}
+
+type applyChannelOrderPresetRequest struct {
+	Preset string `json:"preset"`
+}
+
+// ApplyChannelOrderPreset rewrites the admin order with a country
+// preset (La 1 -> 1, La 2 -> 2...). Hidden channels stay hidden.
+func (h *iptvAdminOrderHandler) ApplyChannelOrderPreset(w http.ResponseWriter, r *http.Request) {
+	libraryID := handlers.RequireParam(w, r, "id")
+	if libraryID == "" {
+		return
+	}
+	var req applyChannelOrderPresetRequest
+	if err := handlers.DecodeJSON(w, r, &req); err != nil {
+		handlers.RespondError(w, r, http.StatusBadRequest, "INVALID_JSON", "invalid or malformed JSON body")
+		return
+	}
+	res, err := h.svc.ApplyChannelOrderPreset(r.Context(), libraryID, req.Preset)
+	if err != nil {
+		handlers.HandleServiceError(w, r, err)
+		return
+	}
+	handlers.RespondData(w, http.StatusOK, res)
 }

@@ -1387,6 +1387,17 @@
         "empty": "No channels yet.",
         "emptyHint": "Click 'Refresh channels' in the Sources tab to import the M3U."
       },
+      "channelPreset": {
+        "title": "Standard order",
+        "hint": "Number channels the way TVs in your country do (e.g. BBC One on 1, BBC Two on 2…). The rest goes after and you can fine-tune it.",
+        "select": "Country for the standard order",
+        "apply": "Apply",
+        "confirm": "Order channels like {{name}}? This replaces the current order (hidden channels stay hidden).",
+        "noMatch": "No channel in the playlist matches {{name}}. Nothing was changed.",
+        "applied": "Ordered like {{name}}: {{count}} channels placed on their number.",
+        "missing": "Not in your playlist: {{list}}.",
+        "error": "Could not apply the order. Please try again."
+      },
       "tabsLabel": "Secciones de la biblioteca livetv",
       "stats": {
         "channels": "canales",

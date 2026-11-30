@@ -1152,6 +1152,28 @@ export interface Channel {
   user_position?: number;
 }
 
+/** A country's conventional channel numbering (e.g. Spain: La 1 → 1,
+ *  La 2 → 2, Antena 3 → 3…) previewed or applied against a library. */
+interface ChannelPresetMatch {
+  number: number;
+  label: string;
+  channel_id: string;
+  channel_name: string;
+}
+
+export interface ChannelPresetResult {
+  code: string;
+  name: string;
+  /** Total dial slots the preset defines. */
+  slots: number;
+  /** Slots that found a channel in this library. */
+  matched: ChannelPresetMatch[];
+  /** Labels of slots with no matching channel. */
+  missing: string[];
+  /** Only on apply: false when nothing matched and nothing was saved. */
+  applied: boolean;
+}
+
 export interface ChannelOrderRequest {
   /** Full reordered list of channel IDs. The position each ID gets
    *  is its index + 1. Omitting a channel removes its override row

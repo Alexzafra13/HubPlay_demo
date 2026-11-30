@@ -1387,6 +1387,17 @@
         "empty": "Aún no hay canales.",
         "emptyHint": "Pulsa 'Actualizar canales' en la pestaña Fuentes para importar el M3U."
       },
+      "channelPreset": {
+        "title": "Orden estándar",
+        "hint": "Numera los canales como en la tele de tu país (La 1 en el 1, La 2 en el 2…). El resto va detrás y luego puedes retocarlo.",
+        "select": "País del orden estándar",
+        "apply": "Aplicar",
+        "confirm": "¿Ordenar los canales como {{name}}? Se sustituye el orden actual (los canales ocultos siguen ocultos).",
+        "noMatch": "Ningún canal de la lista coincide con {{name}}. No se ha cambiado nada.",
+        "applied": "Ordenado como {{name}}: {{count}} canales colocados en su número.",
+        "missing": "No están en tu lista: {{list}}.",
+        "error": "No se ha podido aplicar el orden. Inténtalo de nuevo."
+      },
       "tabsLabel": "Secciones de la biblioteca livetv",
       "stats": {
         "channels": "canales",

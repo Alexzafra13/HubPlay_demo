@@ -25,6 +25,7 @@ import {
   type DraftChannel,
 } from "@/components/livetv/ChannelOrderEditor";
 import { ChannelLogoEditor } from "./ChannelLogoEditor";
+import { ChannelPresetBar } from "./ChannelPresetBar";
 
 interface Props {
   libraryId: string;
@@ -158,6 +159,13 @@ export function AdminChannelOrderPanel({ libraryId }: Props) {
     ? draft.find((c) => c.id === editingLogoFor)
     : null;
 
+  // Tras aplicar un preset de país el orden lo ha reescrito el backend:
+  // refetch + re-seed del draft (mismo truco que el refresh de logos).
+  const handlePresetApplied = useCallback(async () => {
+    await channelsQ.refetch();
+    setSeededFor(null);
+  }, [channelsQ]);
+
   const refreshLogos = useRefreshLogosFromIPTVOrg();
   const [iptvOrgMessage, setIPTVOrgMessage] = useState<string | null>(null);
 
@@ -262,6 +270,8 @@ export function AdminChannelOrderPanel({ libraryId }: Props) {
           {iptvOrgMessage}
         </div>
       )}
+
+      <ChannelPresetBar libraryId={libraryId} onApplied={handlePresetApplied} />
 
       <ChannelOrderEditor
         draft={draft}

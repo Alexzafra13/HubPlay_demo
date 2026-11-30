@@ -5,6 +5,7 @@ import type {
   BrowseResponse,
   Channel,
   ChannelOrderRequest,
+  ChannelPresetResult,
   ChannelWithoutEPG,
   ChannelHealthSummary,
   ContinueWatchingChannel,
@@ -1600,6 +1601,24 @@ export class ApiClient {
       "PUT",
       `/libraries/${libraryId}/channels/order`,
       { body: req },
+    );
+  }
+
+  async getChannelOrderPresets(libraryId: string): Promise<ChannelPresetResult[]> {
+    return this.request<ChannelPresetResult[]>(
+      "GET",
+      `/libraries/${libraryId}/channels/order/presets`,
+    );
+  }
+
+  async applyChannelOrderPreset(
+    libraryId: string,
+    preset: string,
+  ): Promise<ChannelPresetResult> {
+    return this.request<ChannelPresetResult>(
+      "POST",
+      `/libraries/${libraryId}/channels/order/preset`,
+      { body: { preset } },
     );
   }
 

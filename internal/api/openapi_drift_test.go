@@ -279,6 +279,8 @@ var outOfScopeExact = map[string]string{
 	"GET /libraries/{id}/channels/admin-view":                   "admin channel curation: view with admin overlay + hidden rows",
 	"PUT /libraries/{id}/channels/order":                        "admin channel reorder + hide",
 	"DELETE /libraries/{id}/channels/order":                     "admin channel reorder reset",
+	"GET /libraries/{id}/channels/order/presets":                "admin channel order presets preview",
+	"POST /libraries/{id}/channels/order/preset":                "admin apply channel order preset",
 	"PUT /libraries/{id}/channels/{channelId}/admin-visibility": "admin channel hide/show",
 
 	// ── IPTV admin operations ─────────────────────────────────────────

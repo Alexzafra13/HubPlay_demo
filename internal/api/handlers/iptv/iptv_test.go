@@ -17,6 +17,7 @@ import (
 	"hubplay/internal/api/handlers"
 	"hubplay/internal/auth"
 	"hubplay/internal/db"
+	"hubplay/internal/domain"
 	"hubplay/internal/iptv"
 	iptvmodel "hubplay/internal/iptv/model"
 	librarymodel "hubplay/internal/library/model"
@@ -27,6 +28,8 @@ import (
 
 type iptvFakeService struct {
 	mu sync.Mutex
+
+	lastPresetApplied string
 
 	channels     map[string][]*iptvmodel.Channel // by libraryID
 	channelByID  map[string]*iptvmodel.Channel   // by channelID
@@ -549,6 +552,20 @@ func (s *iptvFakeService) SetLibraryChannelVisibility(_ context.Context, _, _ st
 
 func (s *iptvFakeService) ResetLibraryChannelOrder(_ context.Context, _ string) error {
 	return nil
+}
+
+func (s *iptvFakeService) PreviewChannelOrderPresets(_ context.Context, _ string) ([]iptv.ChannelPresetResult, error) {
+	return []iptv.ChannelPresetResult{{Code: "es", Name: "España (TDT)", Slots: 26}}, nil
+}
+
+func (s *iptvFakeService) ApplyChannelOrderPreset(_ context.Context, libraryID, code string) (iptv.ChannelPresetResult, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.lastPresetApplied = libraryID + ":" + code
+	if code != "es" {
+		return iptv.ChannelPresetResult{}, domain.NewValidationError(map[string]string{"preset": "unknown channel order preset"})
+	}
+	return iptv.ChannelPresetResult{Code: code, Applied: true}, nil
 }
 
 // ── Channel logo overrides (admin) ────────────────────────────────

@@ -19,6 +19,8 @@ const apiMock = vi.hoisted(() => ({
   getChannelsForLibraryAdmin: vi.fn(),
   replaceLibraryChannelOrder: vi.fn(),
   resetLibraryChannelOrder: vi.fn(),
+  getChannelOrderPresets: vi.fn(),
+  applyChannelOrderPreset: vi.fn(),
 }));
 vi.mock("@/api/client", () => ({ api: apiMock }));
 
@@ -41,6 +43,7 @@ beforeEach(() => {
   apiMock.resetLibraryChannelOrder.mockReset();
   apiMock.replaceLibraryChannelOrder.mockResolvedValue(undefined);
   apiMock.resetLibraryChannelOrder.mockResolvedValue(undefined);
+  apiMock.getChannelOrderPresets.mockResolvedValue([]);
 });
 
 describe("AdminChannelOrderPanel", () => {

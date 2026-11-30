@@ -58,6 +58,38 @@ func TestIsVODChannel(t *testing.T) {
 			ch:   M3UChannel{Name: "CNN", GroupName: "News HD", StreamURL: "http://x.com/cnn/master.m3u8"},
 			want: false,
 		},
+		// iptv-org style: "Movies"/"Series" is the theme of a 24/7 live
+		// channel served as HLS. Regression: these used to be dropped.
+		{
+			name: "iptv-org live channel themed Movies survives",
+			ch:   M3UChannel{Name: "AXN (Spain)", GroupName: "Movies", StreamURL: "https://x.com/axn/playlist.m3u8"},
+			want: false,
+		},
+		{
+			name: "iptv-org live channel themed Series survives (query string)",
+			ch:   M3UChannel{Name: "TVE Star", GroupName: "Series", StreamURL: "https://x.com/star/main.m3u8?token=abc"},
+			want: false,
+		},
+		{
+			name: "multi-category group with HLS survives",
+			ch:   M3UChannel{Name: "Pluto TV Western", GroupName: "Movies;Entertainment", StreamURL: "https://x.com/w/master.M3U8"},
+			want: false,
+		},
+		{
+			name: "group VOD with progressive file is VOD",
+			ch:   M3UChannel{Name: "Some Movie", GroupName: "Peliculas", StreamURL: "http://x.com/files/movie123.mkv"},
+			want: true,
+		},
+		{
+			name: "adult group is skipped even when HLS",
+			ch:   M3UChannel{Name: "Foo", GroupName: "XXX", StreamURL: "http://x.com/foo/index.m3u8"},
+			want: true,
+		},
+		{
+			name: "Xtream movie URL wins over HLS extension",
+			ch:   M3UChannel{Name: "Inception", GroupName: "Movies", StreamURL: "http://provider.com/movie/u/p/1.m3u8"},
+			want: true,
+		},
 	}
 
 	for _, tc := range cases {

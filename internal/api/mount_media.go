@@ -355,6 +355,8 @@ func mountIPTVChannels(r chi.Router, deps Dependencies, fedImageDir string) {
 		r.Get("/libraries/{id}/channels/admin-view", iptvHandler.ListLibraryChannelsAdmin)
 		r.Put("/libraries/{id}/channels/order", iptvHandler.ReplaceLibraryChannelOrder)
 		r.Delete("/libraries/{id}/channels/order", iptvHandler.ResetLibraryChannelOrder)
+		r.Get("/libraries/{id}/channels/order/presets", iptvHandler.ListChannelOrderPresets)
+		r.Post("/libraries/{id}/channels/order/preset", iptvHandler.ApplyChannelOrderPreset)
 		r.Put("/libraries/{id}/channels/{channelId}/admin-visibility", iptvHandler.SetLibraryChannelVisibility)
 		r.Route("/libraries/{id}/iptv", func(r chi.Router) {
 			r.Post("/refresh-m3u", iptvHandler.RefreshM3U)

@@ -143,7 +143,13 @@ func (r *LibraryChannelOrderRepository) ReplaceAll(ctx context.Context, libraryI
 		} else {
 			hiddenArg = int64(0)
 		}
-		args = append(args, libraryID, e.ChannelID, i+1, hiddenArg, now)
+		// Explicit positions (channel-order presets keep real dial
+		// numbers, gaps included); otherwise position = index+1.
+		pos := e.Position
+		if pos <= 0 {
+			pos = i + 1
+		}
+		args = append(args, libraryID, e.ChannelID, pos, hiddenArg, now)
 	}
 	insQ := RewritePlaceholders(r.driver,
 		"INSERT INTO library_channel_order (library_id, channel_id, position, hidden, updated_at) VALUES " + strings.Join(placeholders, ", "))
