@@ -52,9 +52,11 @@ compartir por biblioteca (browse/play/download), navegar, buscar, seguir
 viendo, pósters en miniatura, streaming HLS (también de MP4 DirectPlay),
 series (temporadas/episodios) en servidor y app de TV. Límite de
 concurrencia por amigo.
-**Falta:** cortar el stream federado al desconectar (F-6) y sacar los
-segmentos del rate-limit (F-5); episodios de amigos en "Seguir viendo de
-tus amigos"; series de amigos en la web; probar con dos servidores reales.
+**Falta:** episodios de amigos en "Seguir viendo de tus amigos"; series
+de amigos en la web; saltar más allá de lo ya codificado cuando el amigo
+transcodifica; probar con dos servidores reales. Hecho 2026-11-30: sin
+429 a mitad de película (F-5) y la reproducción sobrevive a pausas
+largas.
 Sin cuota de ancho de banda ni descarga a tu servidor (no implementado).
 Uno de los dos servidores debe ser accesible desde Internet (o misma red /
 Tailscale).

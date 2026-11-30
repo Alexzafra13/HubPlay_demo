@@ -59,25 +59,30 @@ func (r *Repository) GetInviteByCode(ctx context.Context, code string) (*federat
 	return inviteFromPgRow(row), nil
 }
 
-func (r *Repository) MarkInviteUsed(ctx context.Context, inviteID, peerID string, at time.Time) error {
-	var err error
+// MarkInviteUsed marca la invitación como usada si aún no lo estaba y
+// dice si esta llamada fue la que la gastó.
+func (r *Repository) MarkInviteUsed(ctx context.Context, inviteID, peerID string, at time.Time) (bool, error) {
+	var (
+		n   int64
+		err error
+	)
 	if r.useSQLite() {
-		err = r.sq.MarkInviteUsed(ctx, sqlc.MarkInviteUsedParams{
+		n, err = r.sq.MarkInviteUsed(ctx, sqlc.MarkInviteUsedParams{
 			AcceptedByPeerID: sql.NullString{String: peerID, Valid: peerID != ""},
 			AcceptedAt:       sql.NullTime{Time: at, Valid: true},
 			ID:               inviteID,
 		})
 	} else {
-		err = r.pq.MarkInviteUsed(ctx, sqlc_pg.MarkInviteUsedParams{
+		n, err = r.pq.MarkInviteUsed(ctx, sqlc_pg.MarkInviteUsedParams{
 			AcceptedByPeerID: sql.NullString{String: peerID, Valid: peerID != ""},
 			AcceptedAt:       sql.NullTime{Time: at, Valid: true},
 			ID:               inviteID,
 		})
 	}
 	if err != nil {
-		return fmt.Errorf("mark invite used: %w", err)
+		return false, fmt.Errorf("mark invite used: %w", err)
 	}
-	return nil
+	return n == 1, nil
 }
 
 func (r *Repository) ListActiveInvites(ctx context.Context) ([]*federation.Invite, error) {

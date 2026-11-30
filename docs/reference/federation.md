@@ -189,9 +189,11 @@ Subsequent connections verify:
 1. The peer's TLS certificate is valid (system CA chain, OR pinned per-peer cert if the admin chose to pin one — for Tailscale / self-signed deployments).
 2. The peer's Ed25519 signature on the request matches the pinned public key.
 
-A pubkey mismatch is an alarm condition: the request is rejected and an `EventPeerKeyMismatch` event fires. This catches both network-level MITM (impossible if TLS verifies, but defence in depth) and a peer that has rotated keys without re-handshake.
+A pubkey mismatch is an alarm condition: the request is rejected (fail-closed). **Not implemented yet:** the `EventPeerKeyMismatch` event and an audit entry for the rejection (F-7 in `docs/STATUS.md`); today only a warn log is written. This catches both network-level MITM (impossible if TLS verifies, but defence in depth) and a peer that has rotated keys without re-handshake.
 
 ### Key Rotation
+
+> **Not implemented** (planned; `identity.go` marks it "Phase 2+"). Today the only way to change a server key is to revoke and re-pair. The design below is the plan, not current behaviour.
 
 Server identity keys are sticky — they identify the server across years. But operators occasionally need to rotate (key compromise, hardware migration, accidental disk leak). Rotation is **explicit and pairwise**:
 
@@ -207,7 +209,7 @@ Rotation announcements expire after their grace window — a peer that was offli
 Federation traffic is server-to-server, so reverse-proxy WAN rate limits would punish legitimate behaviour (a bulk catalog sync looks like a burst). Rate limiting is enforced at the **application layer per peer**:
 
 - Token bucket per peer (default: 60 req/min, burst 30). Configurable.
-- Streaming HLS segment endpoints are exempt from request rate (segments come in clusters).
+- Session assets (manifests, HLS segments, subtitles under `/peer/stream/session/*`) are exempt from the per-request rate (segments come in clusters); creating the session is rate-limited and capped per peer. Implemented 2026-11-30 (`RequirePeerJWTSessionAsset`).
 - Concurrent stream cap, transcode cap, and daily-bytes quota are orthogonal ceilings.
 - Exceeding the rate limit returns `429 Too Many Requests` with `Retry-After`. Peer HTTP clients implement exponential backoff.
 

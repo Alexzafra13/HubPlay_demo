@@ -305,14 +305,20 @@ func (m *Manager) HandleInboundHandshake(ctx context.Context, code string, remot
 	if err := m.repo.InsertPeer(ctx, peer); err != nil {
 		return nil, nil, fmt.Errorf("federation: persist inbound peer: %w", err)
 	}
-	if err := m.repo.MarkInviteUsed(ctx, inv.ID, peer.ID, now); err != nil {
-		// If marking the invite used failed, we already inserted the
-		// peer — log loudly; the admin can revoke + clean up. The
-		// alternative (rolling back the peer insert) would require a
-		// transaction across two repo methods which the rest of the
-		// codebase doesn't currently do.
-		m.logger.Error("federation: invite-used update failed AFTER peer insert",
-			"err", err, "invite_id", inv.ID, "peer_id", peer.ID)
+	// Gastar la invitación con un UPDATE condicional: si dos servidores
+	// usan el mismo enlace a la vez, ambos pasan IsUsable, pero solo uno
+	// gana aquí; el otro deshace su alta. Antes los dos quedaban
+	// emparejados con una invitación "de un solo uso" (F-9). El peer va
+	// primero porque accepted_by_peer_id tiene FK a federation_peers.
+	won, err := m.repo.MarkInviteUsed(ctx, inv.ID, peer.ID, now)
+	if err != nil || !won {
+		if delErr := m.repo.DeletePeer(ctx, peer.ID); delErr != nil {
+			m.logger.Error("federation: undo peer insert after losing invite", "err", delErr, "peer_id", peer.ID)
+		}
+		if err != nil {
+			return nil, nil, fmt.Errorf("federation: mark invite used: %w", err)
+		}
+		return nil, nil, domain.ErrInviteAlreadyUsed
 	}
 	if err := m.refreshPeerCache(ctx); err != nil {
 		m.logger.Warn("federation: peer cache refresh after inbound handshake failed", "err", err)

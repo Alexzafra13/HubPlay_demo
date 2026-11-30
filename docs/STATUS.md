@@ -41,8 +41,8 @@ commits). Bloques:
 | 2 | `stream`, `probe` + handlers de streaming | ✅ 2026-11-30: pausa larga rompía la reproducción, bucle de reinicios con HW lento (PB-19) y salto lejano sin espera fija, PB-26, PB-39 |
 | 3 | `library`, `scanner`, `provider`, `imaging` | ✅ 2026-11-30: carpeta desmontada vaciaba la biblioteca, watcher muerto si la carpeta aparecía tarde o se recreaba, escaneos del watcher descartados durante otro escaneo, API key de TMDb/Fanart en los logs, imágenes truncadas o HTML guardado como póster. Sin leer a fondo: detector de intros (`segment_*`, `fingerprint.go`) e `imagerefresh.go` |
 | 4 | `iptv` | ✅ 2026-11-30: DNS rebinding + DNS síncrono por segmento en el proxy (PB-29/30), passthrough colgado sin vigilante (PB-31), usuario/clave de las listas Xtream en los logs, tests de `rewriteHLSPlaylist`/`resolveURL`. Sin leer a fondo: `transmux.go` (1.250 líneas) |
-| 5 | `federation` | ⏳ siguiente |
-| 6 | `torrentstream`, `upload` | ⏳ |
+| 5 | `federation` | ✅ 2026-11-30: 429 a mitad de película (F-5), pausa larga rompía el stream del amigo (sesión de 5 min + ffmpeg reapeado), invitación de un solo uso emparejaba a varios (F-9). F-6 y F-8 cerrados por análisis (el reaper de stream ya para el ffmpeg; Continuar viendo ya filtra peers no emparejados) |
+| 6 | `torrentstream`, `upload` | ⏳ siguiente |
 | 7 | `db`, `config`, `cmd/hubplay` (cableado) | ⏳ |
 | 8 | Frontend (`web/`) | ⏳ |
 
@@ -72,8 +72,7 @@ comportamiento). Candidatos vistos hasta ahora:
   handler lo lee sin lock (`OutputDir`, `SegmentPlan`): carrera de datos
   teórica (el puntero es atómico en la práctica).
 - Federación: el transcode federado sirve el manifest progresivo de
-  ffmpeg (el amigo no puede saltar más allá de lo codificado) y su
-  sesión probablemente también muere en pausas largas. Ver en bloque 5.
+  ffmpeg (el amigo no puede saltar más allá de lo codificado).
 
 **Bloque 3 — visto y sin arreglar:**
 - Comportamiento nuevo a sabiendas: si una carpeta de biblioteca se vacía
@@ -102,9 +101,8 @@ comportamiento). Candidatos vistos hasta ahora:
    `docs/operations/panel-admin.md`, `docs/operations/servidores-amigos.md`
    y el `project-status.md` de la app (§0).
 2. Lo que salga de probar en la TV, primero.
-3. Seguir la revisión: **bloque 5 (`federation`)**.
+3. Seguir la revisión: **bloque 6 (`torrentstream`, `upload`)**.
 4. Pilar 2: indexar keyframes en segundo plano tras el escaneo.
-5. Federación F-5/F-6 (ver pendientes).
 
 ## Pendientes abiertos
 
@@ -126,12 +124,10 @@ confirman al revisar su bloque.
   segmento acaba en 502.
 
 **Federación (bloque 5)**
-- F-5: los segmentos HLS cuentan contra el rate-limit (60/min): dos
-  espectadores del mismo amigo → 429.
-- F-6: barrer sesiones federadas no para el ffmpeg (vive ~5 min).
-- F-7: los fallos de auth entre servidores no se auditan.
-- F-8: revocar un amigo no limpia shares, caché ni progreso.
-- F-9: invitación de un solo uso no atómica con el alta del peer.
+- F-7: los fallos de auth entre servidores no se auditan ni emiten
+  `EventPeerKeyMismatch` (solo log Warn).
+- F-8 (resto): revocar un amigo deja filas huérfanas (shares, caché,
+  progreso); ya no se ven, solo ocupan.
 - F-11: `advertised_url` se fía de `X-Forwarded-Host`.
 - F-12: `aud` multivaluado aceptado. F-13: goroutines de pairing sin
   drenar al apagar.

@@ -145,6 +145,8 @@ type Querier interface {
 	// when the same table appears twice in scope.
 	DeleteOldestSessionByUser(ctx context.Context, userID string) error
 	DeletePathsByLibrary(ctx context.Context, libraryID string) error
+	// Undo of an inbound handshake that lost the race for a single-use invite.
+	DeletePeer(ctx context.Context, id string) error
 	DeleteProvider(ctx context.Context, name string) error
 	DeleteRetiredSigningKeysBefore(ctx context.Context, retiredAt sql.NullTime) (int64, error)
 	DeleteSession(ctx context.Context, id string) error
@@ -440,7 +442,7 @@ type Querier interface {
 	ListStudios(ctx context.Context) ([]ListStudiosRow, error)
 	ListUsers(ctx context.Context, arg ListUsersParams) ([]ListUsersRow, error)
 	MarkAllNotificationsReadForUser(ctx context.Context, arg MarkAllNotificationsReadForUserParams) (int64, error)
-	MarkInviteUsed(ctx context.Context, arg MarkInviteUsedParams) error
+	MarkInviteUsed(ctx context.Context, arg MarkInviteUsedParams) (int64, error)
 	// execrows: el handler distingue "ya estaba leida o no existia" de
 	// "marcada ahora" para no devolver 404 espurio.
 	MarkNotificationRead(ctx context.Context, arg MarkNotificationReadParams) (int64, error)
