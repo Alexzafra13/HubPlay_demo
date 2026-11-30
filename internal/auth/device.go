@@ -298,15 +298,22 @@ func (s *DeviceCodeService) PollDevice(ctx context.Context, deviceCode, ip strin
 
 	// Issue the token via the same path as a password login. The
 	// session row gets the device_name we stored at start.
+	// Consumir ANTES de emitir la sesión, con un UPDATE condicional: de
+	// dos polls simultáneos solo uno gana y recibe tokens (antes ambos
+	// pasaban el check de consumed_at y salían dos sesiones del mismo
+	// código).
+	consumed, err := s.codes.Consume(ctx, deviceCode, now)
+	if err != nil {
+		return nil, err
+	}
+	if !consumed {
+		return nil, domain.ErrTokenExpired
+	}
+
 	deviceID := "device-code-" + deviceCode[:16]
 	token, err := s.auth.createSession(ctx, user, row.DeviceName, deviceID, ip)
 	if err != nil {
 		return nil, err
-	}
-	if err := s.codes.Consume(ctx, deviceCode, now); err != nil {
-		s.logger.Warn("device code: failed to mark consumed", "err", err, "device_code_prefix", deviceCode[:8])
-		// Don't fail the call — token is already issued; worst case is
-		// the row gets cleaned up by the periodic sweep.
 	}
 	s.logger.Info("device code consumed (token issued)",
 		"user_id", user.ID, "device_name", row.DeviceName)

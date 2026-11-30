@@ -33,7 +33,7 @@ func resolverFor(keys ...*authmodel.SigningKey) keyResolver {
 func TestGenerateAndValidateAccessToken(t *testing.T) {
 	key := newTestKey("kid-1", "test-secret-32-bytes-long-enough!")
 
-	token, expiresAt, err := generateAccessToken(key, "user-123", "alex", "admin", 15*time.Minute, time.Now())
+	token, expiresAt, err := generateAccessToken(key, "user-123", "alex", "admin", "", 15*time.Minute, time.Now())
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -63,7 +63,7 @@ func TestValidateAccessToken_Expired(t *testing.T) {
 	key := newTestKey("kid-1", "test-secret-32-bytes-long-enough!")
 
 	// Generate token that expired 1 minute ago.
-	token, _, err := generateAccessToken(key, "user-123", "alex", "user", -1*time.Minute, time.Now())
+	token, _, err := generateAccessToken(key, "user-123", "alex", "user", "", -1*time.Minute, time.Now())
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -79,7 +79,7 @@ func TestValidateAccessToken_WrongSecret(t *testing.T) {
 	signWith := newTestKey("kid-1", "test-secret-32-bytes-long-enough!")
 	validateWith := newTestKey("kid-1", "a-completely-different-secret!!!")
 
-	token, _, err := generateAccessToken(signWith, "user-123", "alex", "user", 15*time.Minute, time.Now())
+	token, _, err := generateAccessToken(signWith, "user-123", "alex", "user", "", 15*time.Minute, time.Now())
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -97,7 +97,7 @@ func TestValidateAccessToken_UnknownKid(t *testing.T) {
 	signWith := newTestKey("kid-a", "test-secret-32-bytes-long-enough!")
 	other := newTestKey("kid-b", "some-other-secret-32-bytes-long!!")
 
-	token, _, err := generateAccessToken(signWith, "user-123", "alex", "user", 15*time.Minute, time.Now())
+	token, _, err := generateAccessToken(signWith, "user-123", "alex", "user", "", 15*time.Minute, time.Now())
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -110,7 +110,7 @@ func TestValidateAccessToken_UnknownKid(t *testing.T) {
 
 func TestValidateAccessToken_Tampered(t *testing.T) {
 	key := newTestKey("kid-1", "test-secret-32-bytes-long-enough!")
-	token, _, err := generateAccessToken(key, "user-123", "alex", "user", 15*time.Minute, time.Now())
+	token, _, err := generateAccessToken(key, "user-123", "alex", "user", "", 15*time.Minute, time.Now())
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -134,7 +134,7 @@ func TestGenerateAccessToken_StampsKidHeader(t *testing.T) {
 	// route to the right key, and rotation would become impossible. If a
 	// future refactor drops the kid, this test fails immediately.
 	key := newTestKey("kid-specific", "test-secret-32-bytes-long-enough!")
-	token, _, err := generateAccessToken(key, "u", "n", "r", time.Minute, time.Now())
+	token, _, err := generateAccessToken(key, "u", "n", "r", "", time.Minute, time.Now())
 	if err != nil {
 		t.Fatalf("generate: %v", err)
 	}

@@ -26,7 +26,7 @@ type AuthService interface {
 	Logout(ctx context.Context, refreshToken string) error
 	Register(ctx context.Context, req auth.RegisterRequest) (*authmodel.User, error)
 	ResetPassword(ctx context.Context, userID string) (string, error)
-	ChangePassword(ctx context.Context, userID, current, next string) error
+	ChangePassword(ctx context.Context, userID, current, next, keepSessionID string) error
 	ListProfiles(ctx context.Context, userID string) ([]*authmodel.User, error)
 	SwitchProfile(ctx context.Context, currentUserID, targetProfileID, pin, deviceName, deviceID, ip string) (*auth.AuthToken, error)
 	SetPIN(ctx context.Context, userID, pin string) error

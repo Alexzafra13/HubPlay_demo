@@ -35,7 +35,7 @@ func (m *mockAuthService) Register(ctx context.Context, req auth.RegisterRequest
 	return &authmodel.User{ID: "u1", Username: req.Username, Role: "admin"}, nil
 }
 func (m *mockAuthService) ResetPassword(context.Context, string) (string, error)        { return "", nil }
-func (m *mockAuthService) ChangePassword(context.Context, string, string, string) error { return nil }
+func (m *mockAuthService) ChangePassword(context.Context, string, string, string, string) error { return nil }
 func (m *mockAuthService) ListProfiles(context.Context, string) ([]*authmodel.User, error) {
 	return nil, nil
 }

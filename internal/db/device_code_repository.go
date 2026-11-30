@@ -141,19 +141,28 @@ func (r *DeviceCodeRepository) Approve(ctx context.Context, userCode, userID str
 	})
 }
 
-// Consume marks the code as used (single-use after token issuance).
-// Called from the poll path immediately before tokens are returned.
-func (r *DeviceCodeRepository) Consume(ctx context.Context, deviceCode string, at time.Time) error {
+// Consume marca el código como usado con un UPDATE condicional y dice si
+// esta llamada fue la que lo consumió (false = ya estaba consumido).
+func (r *DeviceCodeRepository) Consume(ctx context.Context, deviceCode string, at time.Time) (bool, error) {
+	var (
+		n   int64
+		err error
+	)
 	if r.useSQLite() {
-		return r.sq.ConsumeDeviceCode(ctx, sqlc.ConsumeDeviceCodeParams{
+		n, err = r.sq.ConsumeDeviceCode(ctx, sqlc.ConsumeDeviceCodeParams{
+			ConsumedAt: sql.NullTime{Time: at, Valid: true},
+			DeviceCode: deviceCode,
+		})
+	} else {
+		n, err = r.pq.ConsumeDeviceCode(ctx, sqlc_pg.ConsumeDeviceCodeParams{
 			ConsumedAt: sql.NullTime{Time: at, Valid: true},
 			DeviceCode: deviceCode,
 		})
 	}
-	return r.pq.ConsumeDeviceCode(ctx, sqlc_pg.ConsumeDeviceCodeParams{
-		ConsumedAt: sql.NullTime{Time: at, Valid: true},
-		DeviceCode: deviceCode,
-	})
+	if err != nil {
+		return false, err
+	}
+	return n == 1, nil
 }
 
 // TouchPollAt updates last_polled_at for slow-down detection. Cheap

@@ -15,6 +15,10 @@ type Claims struct {
 	UserID   string `json:"sub"`
 	Username string `json:"username"`
 	Role     string `json:"role"`
+	// SessionID es la fila de `sessions` que emitió el token. Sirve para
+	// saber cuál es "este dispositivo" sin depender de la cookie de
+	// refresh (que solo viaja a /api/v1/auth/*). Vacío en tokens antiguos.
+	SessionID string `json:"sid,omitempty"`
 	jwt.RegisteredClaims
 }
 
@@ -28,16 +32,17 @@ type keyResolver func(kid string) (*authmodel.SigningKey, error)
 // secret by kid. Doing the lookup by kid (rather than trying every active
 // key) keeps validation O(1) and lets rotation retire keys without breaking
 // in-flight tokens signed with the previous primary.
-func generateAccessToken(key *authmodel.SigningKey, userID, username, role string, ttl time.Duration, now time.Time) (string, time.Time, error) {
+func generateAccessToken(key *authmodel.SigningKey, userID, username, role, sessionID string, ttl time.Duration, now time.Time) (string, time.Time, error) {
 	if key == nil {
 		return "", time.Time{}, fmt.Errorf("generateAccessToken: nil signing key")
 	}
 
 	expiresAt := now.Add(ttl)
 	claims := Claims{
-		UserID:   userID,
-		Username: username,
-		Role:     role,
+		UserID:    userID,
+		Username:  username,
+		Role:      role,
+		SessionID: sessionID,
 		RegisteredClaims: jwt.RegisteredClaims{
 			ExpiresAt: jwt.NewNumericDate(expiresAt),
 			IssuedAt:  jwt.NewNumericDate(now),

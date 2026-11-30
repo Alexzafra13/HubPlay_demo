@@ -65,7 +65,7 @@ func (m *mockAuthService) ResetPassword(_ context.Context, _ string) (string, er
 	return "stub-password", nil
 }
 
-func (m *mockAuthService) ChangePassword(_ context.Context, _, _, _ string) error {
+func (m *mockAuthService) ChangePassword(_ context.Context, _, _, _, _ string) error {
 	return nil
 }
 

@@ -98,3 +98,26 @@ func TestLoginRateLimiter_CleanupWithMockClock(t *testing.T) {
 		t.Fatalf("expected 0 entries after cleanup, got %d", remaining)
 	}
 }
+
+// Con lockout más largo que la ventana, el bloqueo dura el lockout entero
+// (antes la ventana vencida borraba el registro y acortaba el bloqueo).
+func TestLoginRateLimiter_LockoutOutlivesWindow(t *testing.T) {
+	t.Parallel()
+	clk := &clock.Mock{CurrentTime: time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)}
+	rl := newLoginRateLimiter(2, time.Minute, 10*time.Minute, clk)
+	t.Cleanup(rl.Stop)
+
+	rl.recordFailure("k")
+	if !rl.recordFailure("k") {
+		t.Fatal("expected lockout after 2 failures")
+	}
+	clk.Advance(5 * time.Minute)
+	rl.cleanup()
+	if !rl.isLocked("k") {
+		t.Fatal("lockout de 10 min no debe acabar a los 5 porque la ventana sea de 1")
+	}
+	clk.Advance(6 * time.Minute)
+	if rl.isLocked("k") {
+		t.Fatal("expected unlocked after lockout")
+	}
+}

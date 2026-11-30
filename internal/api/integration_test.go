@@ -380,10 +380,11 @@ func TestSetup_Validation(t *testing.T) {
 	}
 }
 
-// La app de TV no usa cookies: manda su refresh token en
-// X-Hubplay-Refresh-Token y /me/sessions marca su fila como `current`
-// ("Este dispositivo"); sin cabecera ni cookie ninguna sale marcada.
-func TestMySessions_CurrentByHeader(t *testing.T) {
+// /me/sessions marca la fila del que llama como `current` ("Este
+// dispositivo") a partir del `sid` del access token, con o sin la cabecera
+// X-Hubplay-Refresh-Token de la app de TV. La cookie de refresh no llega a
+// /me/* (Path=/api/v1/auth): antes la web nunca veía su sesión marcada.
+func TestMySessions_CurrentFromAccessToken(t *testing.T) {
 	app := newTestApp(t)
 	resp := app.do(t, "POST", "/api/v1/auth/setup", map[string]string{"username": "admin", "password": "admin12345"}, "")
 	_ = resp.Body.Close()
@@ -414,8 +415,8 @@ func TestMySessions_CurrentByHeader(t *testing.T) {
 		}
 		return n
 	}
-	if got := currentRows(false); got != 0 {
-		t.Errorf("without cookie or header no row is current, got %d", got)
+	if got := currentRows(false); got != 1 {
+		t.Errorf("solo con el access token exactamente una fila debe ser current, got %d", got)
 	}
 	if got := currentRows(true); got != 1 {
 		t.Errorf("with the refresh header exactly one row must be current, got %d", got)

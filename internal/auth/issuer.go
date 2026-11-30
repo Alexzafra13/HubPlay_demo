@@ -80,8 +80,9 @@ func (i *sessionIssuer) issue(
 	if err != nil {
 		return nil, fmt.Errorf("issue session: %w", err)
 	}
+	sessionID := uuid.New().String()
 	accessToken, expiresAt, err := generateAccessToken(
-		primary, user.ID, user.Username, user.Role, i.cfg.AccessTokenTTL, i.clock.Now(),
+		primary, user.ID, user.Username, user.Role, sessionID, i.cfg.AccessTokenTTL, i.clock.Now(),
 	)
 	if err != nil {
 		return nil, err
@@ -94,7 +95,7 @@ func (i *sessionIssuer) issue(
 	now := i.clock.Now()
 
 	session := &authmodel.Session{
-		ID:               uuid.New().String(),
+		ID:               sessionID,
 		UserID:           user.ID,
 		DeviceName:       deviceName,
 		DeviceID:         deviceID,

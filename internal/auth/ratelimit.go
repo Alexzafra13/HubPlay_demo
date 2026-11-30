@@ -72,6 +72,12 @@ func (rl *loginRateLimiter) isLocked(key string) bool {
 
 	now := rl.clock.Now()
 
+	// Un bloqueo vigente manda aunque la ventana de fallos ya haya pasado
+	// (con lockout > window, el orden contrario acortaba el bloqueo).
+	if !rec.lockedUntil.IsZero() && now.Before(rec.lockedUntil) {
+		return true
+	}
+
 	// Si el lockout expiró, limpiar.
 	if !rec.lockedUntil.IsZero() && now.After(rec.lockedUntil) {
 		delete(rl.attempts, key)
@@ -122,7 +128,7 @@ func (rl *loginRateLimiter) cleanup() {
 	for key, rec := range rl.attempts {
 		if !rec.lockedUntil.IsZero() && now.After(rec.lockedUntil) {
 			delete(rl.attempts, key)
-		} else if now.Sub(rec.firstFail) > rl.window {
+		} else if rec.lockedUntil.IsZero() && now.Sub(rec.firstFail) > rl.window {
 			delete(rl.attempts, key)
 		}
 	}

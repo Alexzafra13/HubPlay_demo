@@ -16,6 +16,16 @@ import (
 	"hubplay/internal/event"
 )
 
+// dummyPasswordHash: hash bcrypt de una clave aleatoria, solo para gastar
+// lo mismo que un login real cuando el usuario no existe.
+var dummyPasswordHash = func() []byte {
+	h, err := bcrypt.GenerateFromPassword([]byte("hubplay-dummy-password"), bcrypt.DefaultCost)
+	if err != nil {
+		panic(err)
+	}
+	return h
+}()
+
 // LoginService cubre el flujo de autenticación interactiva:
 // `Login`, `RefreshToken` y `ValidateToken`. Comparte el
 // `loginRateLimiter` con `ProfileService` (PIN de switch profile)
@@ -80,6 +90,9 @@ func (s *LoginService) Login(ctx context.Context, username, password, deviceName
 	user, err := s.users.GetByUsername(ctx, username)
 	if err != nil {
 		if errors.Is(err, domain.ErrNotFound) {
+			// Mismo coste que un usuario real (bcrypt), para que el tiempo
+			// de respuesta no revele qué usernames existen.
+			_ = bcrypt.CompareHashAndPassword(dummyPasswordHash, []byte(password))
 			s.rateLimiter.recordFailure(userKey)
 			s.rateLimiter.recordFailure(ipKey)
 			return nil, fmt.Errorf("login: %w", domain.ErrInvalidPassword)
@@ -87,7 +100,16 @@ func (s *LoginService) Login(ctx context.Context, username, password, deviceName
 		return nil, fmt.Errorf("login lookup: %w", err)
 	}
 
-	// Temporary-access window check. Lazy enforcement — no
+	if err := bcrypt.CompareHashAndPassword([]byte(user.PasswordHash), []byte(password)); err != nil {
+		s.rateLimiter.recordFailure(userKey)
+		s.rateLimiter.recordFailure(ipKey)
+		s.logger.Warn("failed login attempt", "username", username, "ip", ip)
+		return nil, fmt.Errorf("login: %w", domain.ErrInvalidPassword)
+	}
+
+	// Estado de la cuenta DESPUÉS de la clave: comprobarlo antes dejaba
+	// saber, sin conocer la clave, si una cuenta existe y está desactivada
+	// o caducada. Temporary-access window check. Lazy enforcement — no
 	// background job; la comparación ocurre aquí en cada login Y
 	// dentro del middleware JWT (así un token ya emitido no sobrevive
 	// más de un JWT TTL después del deadline). Sentinel distinto del
@@ -99,13 +121,6 @@ func (s *LoginService) Login(ctx context.Context, username, password, deviceName
 
 	if !user.IsActive {
 		return nil, fmt.Errorf("login: %w", domain.ErrAccountDisabled)
-	}
-
-	if err := bcrypt.CompareHashAndPassword([]byte(user.PasswordHash), []byte(password)); err != nil {
-		s.rateLimiter.recordFailure(userKey)
-		s.rateLimiter.recordFailure(ipKey)
-		s.logger.Warn("failed login attempt", "username", username, "ip", ip)
-		return nil, fmt.Errorf("login: %w", domain.ErrInvalidPassword)
 	}
 
 	s.rateLimiter.recordSuccess(userKey)
@@ -226,7 +241,7 @@ func (s *LoginService) RefreshToken(ctx context.Context, refreshToken, ip string
 		return nil, fmt.Errorf("refresh: %w", err)
 	}
 	accessToken, expiresAt, err := generateAccessToken(
-		primary, user.ID, user.Username, user.Role, s.cfg.AccessTokenTTL, s.clock.Now(),
+		primary, user.ID, user.Username, user.Role, session.ID, s.cfg.AccessTokenTTL, s.clock.Now(),
 	)
 	if err != nil {
 		return nil, err
@@ -269,20 +284,27 @@ func (s *LoginService) ValidateToken(ctx context.Context, tokenStr string) (*Cla
 	if err != nil {
 		return nil, fmt.Errorf("validate: %w", domain.ErrInvalidToken)
 	}
-	// Temporary-access window: el JWT puede seguir siendo cripto-
-	// válido pero la ventana del user puede haber cerrado desde que
-	// se emitió. Lazy check en cada request — staleness máxima =
-	// JWT TTL (15 min default), sin background job. Swallow del
-	// lookup error porque forzar cada request authenticada a un DB
-	// hit tankearía latencia del hot path; si el user desapareció
-	// mid-flight el repo call downstream devuelve NotFound igual.
-	if user, err := s.users.GetByID(ctx, claims.UserID); err == nil && user != nil {
+	// El JWT es cripto-válido, pero el usuario puede haber cambiado desde
+	// que se emitió. Ya hay que leerlo de la BD en cada request (ventana de
+	// acceso temporal y cuenta activa), así que se aprovecha para:
+	//   - rechazar el token de un usuario BORRADO (antes un NotFound se
+	//     ignoraba y el token seguía valiendo hasta caducar);
+	//   - tomar el rol de la BD, no del token: un admin degradado deja de
+	//     serlo en la siguiente request, no AccessTokenTTL después.
+	// Otros errores de BD no tumban la request (fail-open por
+	// disponibilidad, igual que antes); el rol queda el del token.
+	user, err := s.users.GetByID(ctx, claims.UserID)
+	switch {
+	case errors.Is(err, domain.ErrNotFound):
+		return nil, fmt.Errorf("validate: %w", domain.ErrInvalidToken)
+	case err == nil && user != nil:
 		if user.AccessExpiresAt != nil && !user.AccessExpiresAt.After(s.clock.Now()) {
 			return nil, fmt.Errorf("validate: %w", domain.ErrAccessExpired)
 		}
 		if !user.IsActive {
 			return nil, fmt.Errorf("validate: %w", domain.ErrAccountDisabled)
 		}
+		claims.Role = user.Role
 	}
 	return claims, nil
 }
