@@ -686,7 +686,7 @@ func (m *TransmuxManager) startLocked(channelID, upstreamURL string) (*TransmuxS
 		_ = os.RemoveAll(workDir)
 		m.logger.Warn("transmux spawn failed: ffmpeg start",
 			"channel", channelID,
-			"upstream", upstreamURL,
+			"upstream", redactURL(upstreamURL),
 			"mode", mode.String(),
 			"ffmpeg_path", m.cfg.FFmpegPath,
 			"error", err,
@@ -709,7 +709,7 @@ func (m *TransmuxManager) startLocked(channelID, upstreamURL string) (*TransmuxS
 	m.notifyChange()
 	m.logger.Info("transmux session started",
 		"channel", channelID,
-		"upstream", upstreamURL,
+		"upstream", redactURL(upstreamURL),
 		"work_dir", workDir,
 		"pid", cmd.Process.Pid,
 	)

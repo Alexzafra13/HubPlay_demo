@@ -113,13 +113,13 @@ func (c *LogoCache) Path(ctx context.Context, upstreamURL string) (string, error
 	data, _, err := imaging.SafeGet(upstreamURL, logoFetchMaxBytes, logoFetchTimeout)
 	if err != nil {
 		c.logger.Debug("upstream logo fetch failed",
-			"url", upstreamURL, "error", err)
+			"url", redactURL(upstreamURL), "error", err)
 		return "", fmt.Errorf("%w: %v", ErrLogoUnavailable, err)
 	}
 
 	if !looksLikeImage(data) {
 		c.logger.Debug("upstream logo is not an image",
-			"url", upstreamURL, "first_bytes", len(data))
+			"url", redactURL(upstreamURL), "first_bytes", len(data))
 		return "", fmt.Errorf("%w: not an image", ErrLogoUnavailable)
 	}
 
@@ -133,7 +133,7 @@ func (c *LogoCache) Path(ctx context.Context, upstreamURL string) (string, error
 	}
 
 	c.logger.Debug("logo cached",
-		"url", upstreamURL, "path", cachedPath, "bytes", len(data))
+		"url", redactURL(upstreamURL), "path", cachedPath, "bytes", len(data))
 	return cachedPath, nil
 }
 

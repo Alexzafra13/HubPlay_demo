@@ -258,17 +258,17 @@ func (s *Service) fetchURL(ctx context.Context, url string, tlsInsecure bool) (i
 	if tlsInsecure {
 		client = s.insecureFetchClient()
 		s.logger.Warn("fetching with TLS verification disabled",
-			"url", url,
+			"url", redactURL(url),
 			"hint", "library has tls_insecure=1 — only use for trusted providers with bad certs")
 	}
 	resp, err := client.Do(req)
 	if err != nil {
-		return nil, fmt.Errorf("fetch %s: %w", url, err)
+		return nil, fmt.Errorf("fetch %s: %w", redactURL(url), redactNetErr(err))
 	}
 
 	if resp.StatusCode != http.StatusOK {
 		_ = resp.Body.Close()
-		return nil, fmt.Errorf("fetch %s: status %d", url, resp.StatusCode)
+		return nil, fmt.Errorf("fetch %s: status %d", redactURL(url), resp.StatusCode)
 	}
 
 	return maybeDecompress(resp.Body, resp.Header.Get("Content-Encoding"), url)

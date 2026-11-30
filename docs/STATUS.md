@@ -40,8 +40,8 @@ commits). Bloques:
 | 1 | `auth`, `user`, middleware HTTP (`internal/api`) | ✅ 2026-11-30: 6 fallos (sesiones al cambiar clave, `sid` en el token, usuarios borrados/degradados, enumeración en login, emparejado TV, lockout) |
 | 2 | `stream`, `probe` + handlers de streaming | ✅ 2026-11-30: pausa larga rompía la reproducción, bucle de reinicios con HW lento (PB-19) y salto lejano sin espera fija, PB-26, PB-39 |
 | 3 | `library`, `scanner`, `provider`, `imaging` | ✅ 2026-11-30: carpeta desmontada vaciaba la biblioteca, watcher muerto si la carpeta aparecía tarde o se recreaba, escaneos del watcher descartados durante otro escaneo, API key de TMDb/Fanart en los logs, imágenes truncadas o HTML guardado como póster. Sin leer a fondo: detector de intros (`segment_*`, `fingerprint.go`) e `imagerefresh.go` |
-| 4 | `iptv` | ⏳ siguiente |
-| 5 | `federation` | ⏳ |
+| 4 | `iptv` | ✅ 2026-11-30: DNS rebinding + DNS síncrono por segmento en el proxy (PB-29/30), passthrough colgado sin vigilante (PB-31), usuario/clave de las listas Xtream en los logs, tests de `rewriteHLSPlaylist`/`resolveURL`. Sin leer a fondo: `transmux.go` (1.250 líneas) |
+| 5 | `federation` | ⏳ siguiente |
 | 6 | `torrentstream`, `upload` | ⏳ |
 | 7 | `db`, `config`, `cmd/hubplay` (cableado) | ⏳ |
 | 8 | Frontend (`web/`) | ⏳ |
@@ -102,7 +102,7 @@ comportamiento). Candidatos vistos hasta ahora:
    `docs/operations/panel-admin.md`, `docs/operations/servidores-amigos.md`
    y el `project-status.md` de la app (§0).
 2. Lo que salga de probar en la TV, primero.
-3. Seguir la revisión: **bloque 4 (`iptv`)**.
+3. Seguir la revisión: **bloque 5 (`federation`)**.
 4. Pilar 2: indexar keyframes en segundo plano tras el escaneo.
 5. Federación F-5/F-6 (ver pendientes).
 
@@ -113,13 +113,14 @@ log de `docs/memory/`). **Sin verificar desde junio–septiembre**: se
 confirman al revisar su bloque.
 
 **Reproducción / IPTV (bloques 2 y 4)**
-- PB-29/30 (+B2): `net.LookupIP` síncrono por segmento en el proxy IPTV y
-  DNS-rebinding en los guardas SSRF; validar la IP en el `Control` del
-  `net.Dialer`.
-- PB-31: sin watchdog de cuerpo parado en el passthrough TS sin transmux.
+- B2: los guardas SSRF de `imaging` (descarga de imágenes) siguen
+  resolviendo y luego conectando (DNS rebinding). En el proxy IPTV ya se
+  valida en el `Control` del dialer; en `imaging` el cliente respeta
+  `HTTP(S)_PROXY` y ahí el `Control` vería la IP del proxy: decidir antes.
+  El transmux no puede (conecta ffmpeg): solo comprobación previa.
 - PB-33 (web): atajos de teclado del reproductor activos con modales.
 - Tests que faltan: integración ffmpeg real en `stream/transcode`;
-  `rewriteHLSPlaylist`/`resolveURL` de IPTV; restart por seek / 429 /
+  restart por seek / 429 /
   Stop↔Restart con `-race`; trickplay TryLock.
 - IPTV: un upstream finito que ffmpeg procesa entero antes del primer
   segmento acaba en 502.

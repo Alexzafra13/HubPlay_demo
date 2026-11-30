@@ -237,7 +237,7 @@ func (p *Prober) probeOne(parent context.Context, streamURL string) probeOutcome
 
 	resp, err := p.client.Do(req)
 	if err != nil {
-		return probeOutcome{kind: probeKindFail, err: err}
+		return probeOutcome{kind: probeKindFail, err: redactNetErr(err)}
 	}
 	defer resp.Body.Close() //nolint:errcheck
 
