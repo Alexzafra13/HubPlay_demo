@@ -44,7 +44,9 @@ qué.
   `logger.With("module", …)`. Nunca secretos ni tokens en logs.
 - **Comentarios en español**, identificadores en inglés. Cortos (1–3
   líneas), explican el *por qué*. Sin historia del fichero ni
-  alternativas descartadas (eso va al commit).
+  alternativas descartadas (eso va al commit). Solo donde hacen falta:
+  nada que repita el nombre, el tipo o lo que el código ya dice. Que
+  suenen escritos por una persona, no un párrafo de documentación.
 - **Ficheros grandes:** se trocean por responsabilidad cuando cuesta
   navegarlos, no por número de líneas.
 

@@ -6,7 +6,6 @@ import (
 	"net/http"
 
 	"hubplay/internal/api/handlers"
-	"hubplay/internal/auth"
 	authmodel "hubplay/internal/auth/model"
 )
 
@@ -118,9 +117,8 @@ func (h *PermissionsHandler) PutPermissions(w http.ResponseWriter, r *http.Reque
 		return
 	}
 
-	claims := auth.GetClaims(r.Context())
+	claims := handlers.RequireClaims(w, r)
 	if claims == nil {
-		handlers.RespondError(w, r, http.StatusUnauthorized, "UNAUTHORIZED", "not authenticated")
 		return
 	}
 	requester, err := h.store.GetByID(r.Context(), claims.UserID)

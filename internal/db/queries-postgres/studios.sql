@@ -56,6 +56,6 @@ WHERE EXISTS (SELECT 1 FROM metadata m WHERE m.studio_id = s.id)
 ORDER BY item_count DESC, s.name ASC;
 
 -- ListItemsForStudio is intentionally implemented as raw SQL in the
--- repository (studio_repository.go::ListItemsForStudio) — sqlc v1.31.1
+-- repository (studio_repository.go::ListItemsForStudio) - sqlc v1.31.1
 -- truncates the trailing identifier of the final query in a file.
 -- Same workaround pattern as item_value_repository.go::ListGenres.

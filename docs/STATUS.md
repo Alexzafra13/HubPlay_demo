@@ -37,7 +37,7 @@ arreglado está en los commits).
 | 1 | `auth`, `user`, middleware HTTP | ✅ 6 fallos (sesiones al cambiar clave, `sid` en el token, usuarios borrados/degradados, enumeración en login, emparejado TV, lockout) |
 | 2 | `stream`, `probe`, handlers de streaming | ✅ pausa larga rompía la reproducción, bucle de reinicios con HW lento, salto lejano sin espera fija, duración N/A, pista de subtítulos inválida |
 | 3 | `library`, `scanner`, `provider`, `imaging` | ✅ carpeta desmontada vaciaba la biblioteca, watcher muerto, escaneos perdidos, API key en logs, imágenes truncadas/HTML. Sin leer a fondo: detector de intros e `imagerefresh.go` |
-| 4 | `iptv` | ✅ DNS rebinding y DNS por segmento en el proxy, passthrough colgado, credenciales Xtream en logs. Sin leer a fondo: `transmux.go` |
+| 4 | `iptv` | ✅ DNS rebinding y DNS por segmento en el proxy, passthrough colgado, credenciales Xtream en logs. Leído en la fase 2 |
 | 5 | `federation` | ✅ 429 a mitad de película, pausa larga, invitación de un solo uso que emparejaba a varios |
 | 6 | `torrentstream`, `upload` | ⏳ siguiente |
 | 7 | `db`, `config`, `cmd/hubplay` | ⏳ |
@@ -48,19 +48,26 @@ Al revisar un bloque, recortar su doc de `docs/reference/` si lo tiene.
 **Fase 2 — claridad (pedida por el usuario; sin cambiar comportamiento,
 cada paso con los tests en verde).** Ficheros más grandes (2026-11-30):
 
-- Go: `iptv/transmux.go` 1250, `stream/manager.go` 1213,
-  `handlers/media/stream.go` 1106, `handlers/auth/auth.go` 1086,
-  `db/channel_repository.go` 999, `db/user_repository.go` 981,
+- Go: `db/channel_repository.go` 999, `db/user_repository.go` 981,
   `iptv/proxy.go` 968, `db/item_repository.go` 930,
   `handlers/federation/federation_admin.go` 915, `handlers/me/me_home.go`
   906, `cmd/hubplay/main.go` 770.
-- Web: `api/client.ts` 2498, `api/types.ts` 2034,
-  `pages/admin/UsersAdmin.tsx` 1810, `player/PlayerControls.tsx` 1195,
+- Web:
+  `player/PlayerControls.tsx` 1195,
   `pages/Uploads.tsx` 1066, `pages/WhoIsWatching.tsx` 914.
 
-Candidatos ya vistos: parseo de `?audio=`/`?subtitle=` copiado 4 veces en
-`handlers/media/stream.go` (y el comentario de `DisableWriteDeadline`, 7);
-`stream.Manager.TouchSession` sin uso; copia de `waitForFile` en
+Hecho: `api/client.ts` y `api/types.ts` (4532 → ~2550 líneas, en
+`api/http.ts`, `api/endpoints/`, `api/types/`); `UsersAdmin.tsx`
+(1810 → 136 + `pages/admin/users/`, ~1250 en total); un solo
+`utils/formatBytes`; `stream/manager.go` (930 + `seek.go`) y
+`handlers/media/stream.go` (en `stream.go`, `stream_segment.go`,
+`stream_subtitles.go`, 1106 → 876); `iptv/transmux.go` (1250 → 854 en
+`transmux.go`, `transmux_spawn.go`, `transmux_reap.go`); `handlers/auth`
+(1086 → 820 en cuatro ficheros); `handlers.RequireClaims` en vez del 401
+copiado.
+
+Candidatos ya vistos: comentario de `DisableWriteDeadline` repetido en
+otros handlers (en media ya es `longResponse`); copia de `waitForFile` en
 `federation`; fachada `auth.Service` con 4 sub-servicios embebidos y
 campos duplicados; tests de TMDb/Fanart que no prueban el `get()` real
 (URL base constante); comentarios largos en inglés; ~145 ficheros sin

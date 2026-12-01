@@ -47,7 +47,7 @@ SELECT library_id, path FROM library_paths ORDER BY library_id, path;
 DELETE FROM library_paths WHERE library_id = $1;
 
 -- name: GrantLibraryAccess :exec
--- Postgres: INSERT OR IGNORE → ON CONFLICT DO NOTHING (sin target =
+-- Postgres: INSERT OR IGNORE -> ON CONFLICT DO NOTHING (sin target =
 -- match cualquier constraint, mismo comportamiento que SQLite).
 INSERT INTO library_access (user_id, library_id) VALUES ($1, $2)
 ON CONFLICT DO NOTHING;

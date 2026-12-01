@@ -6,7 +6,6 @@ import (
 	"strconv"
 
 	"hubplay/internal/api/handlers"
-	"hubplay/internal/auth"
 	"hubplay/internal/event"
 )
 
@@ -50,9 +49,8 @@ func (h *ProgressHandler) publish(t event.Type, userID, itemID string, extra map
 
 // GetProgress returns the user's data for a specific item.
 func (h *ProgressHandler) GetProgress(w http.ResponseWriter, r *http.Request) {
-	claims := auth.GetClaims(r.Context())
+	claims := handlers.RequireClaims(w, r)
 	if claims == nil {
-		handlers.RespondError(w, r, http.StatusUnauthorized, "UNAUTHORIZED", "not authenticated")
 		return
 	}
 
@@ -102,9 +100,8 @@ type updateProgressRequest struct {
 
 // UpdateProgress saves the current playback position.
 func (h *ProgressHandler) UpdateProgress(w http.ResponseWriter, r *http.Request) {
-	claims := auth.GetClaims(r.Context())
+	claims := handlers.RequireClaims(w, r)
 	if claims == nil {
-		handlers.RespondError(w, r, http.StatusUnauthorized, "UNAUTHORIZED", "not authenticated")
 		return
 	}
 
@@ -139,9 +136,8 @@ func (h *ProgressHandler) UpdateProgress(w http.ResponseWriter, r *http.Request)
 
 // MarkPlayed marks an item as fully played.
 func (h *ProgressHandler) MarkPlayed(w http.ResponseWriter, r *http.Request) {
-	claims := auth.GetClaims(r.Context())
+	claims := handlers.RequireClaims(w, r)
 	if claims == nil {
-		handlers.RespondError(w, r, http.StatusUnauthorized, "UNAUTHORIZED", "not authenticated")
 		return
 	}
 
@@ -164,9 +160,8 @@ func (h *ProgressHandler) MarkPlayed(w http.ResponseWriter, r *http.Request) {
 
 // MarkUnplayed resets an item's watch state.
 func (h *ProgressHandler) MarkUnplayed(w http.ResponseWriter, r *http.Request) {
-	claims := auth.GetClaims(r.Context())
+	claims := handlers.RequireClaims(w, r)
 	if claims == nil {
-		handlers.RespondError(w, r, http.StatusUnauthorized, "UNAUTHORIZED", "not authenticated")
 		return
 	}
 
@@ -189,9 +184,8 @@ func (h *ProgressHandler) MarkUnplayed(w http.ResponseWriter, r *http.Request) {
 
 // ToggleFavorite toggles the favorite state for an item.
 func (h *ProgressHandler) ToggleFavorite(w http.ResponseWriter, r *http.Request) {
-	claims := auth.GetClaims(r.Context())
+	claims := handlers.RequireClaims(w, r)
 	if claims == nil {
-		handlers.RespondError(w, r, http.StatusUnauthorized, "UNAUTHORIZED", "not authenticated")
 		return
 	}
 
@@ -238,9 +232,8 @@ func (h *ProgressHandler) ToggleFavorite(w http.ResponseWriter, r *http.Request)
 // it" (mark played) or "the user never watched it" (mark unplayed).
 // Idempotent: returns 204 even when no user_data row exists.
 func (h *ProgressHandler) RemoveFromContinueWatching(w http.ResponseWriter, r *http.Request) {
-	claims := auth.GetClaims(r.Context())
+	claims := handlers.RequireClaims(w, r)
 	if claims == nil {
-		handlers.RespondError(w, r, http.StatusUnauthorized, "UNAUTHORIZED", "not authenticated")
 		return
 	}
 
@@ -266,9 +259,8 @@ func (h *ProgressHandler) RemoveFromContinueWatching(w http.ResponseWriter, r *h
 
 // ContinueWatching returns items the user has started but not finished.
 func (h *ProgressHandler) ContinueWatching(w http.ResponseWriter, r *http.Request) {
-	claims := auth.GetClaims(r.Context())
+	claims := handlers.RequireClaims(w, r)
 	if claims == nil {
-		handlers.RespondError(w, r, http.StatusUnauthorized, "UNAUTHORIZED", "not authenticated")
 		return
 	}
 
@@ -433,9 +425,8 @@ func (h *ProgressHandler) ContinueWatching(w http.ResponseWriter, r *http.Reques
 
 // Favorites returns items the user has marked as favorite.
 func (h *ProgressHandler) Favorites(w http.ResponseWriter, r *http.Request) {
-	claims := auth.GetClaims(r.Context())
+	claims := handlers.RequireClaims(w, r)
 	if claims == nil {
-		handlers.RespondError(w, r, http.StatusUnauthorized, "UNAUTHORIZED", "not authenticated")
 		return
 	}
 
@@ -499,9 +490,8 @@ func (h *ProgressHandler) Favorites(w http.ResponseWriter, r *http.Request) {
 
 // NextUp returns the next unwatched episode per series.
 func (h *ProgressHandler) NextUp(w http.ResponseWriter, r *http.Request) {
-	claims := auth.GetClaims(r.Context())
+	claims := handlers.RequireClaims(w, r)
 	if claims == nil {
-		handlers.RespondError(w, r, http.StatusUnauthorized, "UNAUTHORIZED", "not authenticated")
 		return
 	}
 

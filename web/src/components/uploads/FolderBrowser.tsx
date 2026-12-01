@@ -24,6 +24,7 @@ import {
 } from "@/api/hooks";
 import type { Library } from "@/api/types";
 import { Button, Input } from "@/components/common";
+import { formatBytes } from "@/utils/formatBytes";
 
 // FolderBrowser — explorador de carpetas estilo SFTP/Termius dentro
 // de una librería destino (PR6 file explorer).
@@ -489,7 +490,7 @@ export function FolderBrowser({
                       />
                       <span className="truncate flex-1">{f.name}</span>
                       <span className="text-xs shrink-0 opacity-70">
-                        {formatFileSize(f.size)}
+                        {formatBytes(f.size, "—")}
                       </span>
                       <RowActions
                         onRename={() => beginRename(fullPath, f.name, false)}
@@ -711,22 +712,4 @@ function RenameRow({
       </button>
     </div>
   );
-}
-
-// formatFileSize convierte bytes a la representación binaria humana
-// más corta. Inline porque sólo lo usa este componente — la otra
-// instancia (humanBytes en Uploads.tsx) tiene la misma lógica pero
-// con mayor verbosidad de comentarios. Cuando exista un tercer
-// llamante, extraer a utils.
-function formatFileSize(n: number): string {
-  if (!Number.isFinite(n) || n < 0) return "—";
-  if (n < 1024) return `${n} B`;
-  const units = ["KiB", "MiB", "GiB", "TiB"];
-  let val = n / 1024;
-  let i = 0;
-  while (val >= 1024 && i < units.length - 1) {
-    val /= 1024;
-    i++;
-  }
-  return `${val.toFixed(1)} ${units[i]}`;
 }

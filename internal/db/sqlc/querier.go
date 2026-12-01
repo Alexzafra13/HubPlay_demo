@@ -32,7 +32,7 @@ type Querier interface {
 	// the play-count history and a favorited title remains favorited.
 	ClearProgress(ctx context.Context, arg ClearProgressParams) error
 	// Quita el avatar subido. El fichero en disco lo borra el service
-	// antes de llamar; aquí sólo desreferenciamos.
+	// antes de llamar; aqui solo desreferenciamos.
 	ClearUserAvatarPath(ctx context.Context, id string) error
 	ConsumeDeviceCode(ctx context.Context, arg ConsumeDeviceCodeParams) (int64, error)
 	// Two extra filters vs. the obvious "started but not completed" rail:
@@ -531,7 +531,7 @@ type Querier interface {
 	UpdateUserAvatarColor(ctx context.Context, arg UpdateUserAvatarColorParams) error
 	// Sube/actualiza la ruta en disco del avatar subido por el usuario.
 	// El path es relativo al directorio de avatares (config/avatars/<file>),
-	// no absoluto, para que la migración del volumen no rompa nada.
+	// no absoluto, para que la migracion del volumen no rompa nada.
 	// Service-layer escribe el fichero antes de llamar a esta query.
 	UpdateUserAvatarPath(ctx context.Context, arg UpdateUserAvatarPathParams) error
 	// Per-field update so callers (renaming a profile, an admin

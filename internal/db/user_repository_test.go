@@ -498,3 +498,34 @@ func TestUserRepository_ReleaseUploadBytes(t *testing.T) {
 		t.Fatalf("release negative: %v", err)
 	}
 }
+
+// sqlc cortaba estas dos consultas en SQLite por las tildes de sus
+// comentarios ("WHERE id =" sin parámetro): subir o quitar el avatar daba 500.
+func TestUserRepository_AvatarPath(t *testing.T) {
+	database := testutil.NewTestDB(t)
+	repo := db.NewUserRepository(testutil.Driver(), database)
+	ctx := context.Background()
+	u := createTestUser(t, repo, "avatar")
+
+	if err := repo.SetAvatarPath(ctx, u.ID, "u1.png"); err != nil {
+		t.Fatalf("SetAvatarPath: %v", err)
+	}
+	got, err := repo.GetByID(ctx, u.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.AvatarPath != "u1.png" {
+		t.Fatalf("AvatarPath = %q, want u1.png", got.AvatarPath)
+	}
+
+	if err := repo.ClearAvatarPath(ctx, u.ID); err != nil {
+		t.Fatalf("ClearAvatarPath: %v", err)
+	}
+	got, err = repo.GetByID(ctx, u.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.AvatarPath != "" {
+		t.Fatalf("AvatarPath = %q, want vacío", got.AvatarPath)
+	}
+}

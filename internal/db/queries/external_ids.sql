@@ -24,7 +24,7 @@ FROM external_ids
 WHERE item_id = ?;
 
 -- GetItemIDByExternalID is intentionally implemented as raw SQL in the
--- repository (external_id_repository.go::GetItemIDByExternalID) — sqlc
+-- repository (external_id_repository.go::GetItemIDByExternalID) - sqlc
 -- v1.31.1 truncates the trailing identifier of the final query in a
 -- file (here `LIMIT 1` becomes `LIMIT`, producing invalid SQL that
 -- fails at runtime). Same workaround as item_values.sql::ListGenres.

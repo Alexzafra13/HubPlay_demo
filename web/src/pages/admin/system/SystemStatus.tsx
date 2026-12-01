@@ -31,6 +31,7 @@ import {
 } from "@/components/admin/dashboard/HealthPill";
 import { KpiTile } from "@/components/admin/dashboard/KpiTile";
 import { useTranslation } from "react-i18next";
+import { formatBytes } from "@/utils/formatBytes";
 
 // SystemStatus — admin "Sistema" page, rediseño bento.
 //
@@ -66,18 +67,6 @@ function formatUptime(seconds: number): string {
   if (hours > 0 || days > 0) parts.push(`${hours}h`);
   parts.push(`${minutes}m`);
   return parts.join(" ");
-}
-
-function formatBytes(n: number): string {
-  if (!n || n <= 0) return "0 B";
-  const units = ["B", "KB", "MB", "GB", "TB"];
-  let i = 0;
-  let v = n;
-  while (v >= 1024 && i < units.length - 1) {
-    v /= 1024;
-    i++;
-  }
-  return i <= 1 ? `${Math.round(v)} ${units[i]}` : `${v.toFixed(1)} ${units[i]}`;
 }
 
 function formatServerTime(iso: string): string {

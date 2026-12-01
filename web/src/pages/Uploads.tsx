@@ -48,6 +48,7 @@ import {
 
 import { FolderBrowser } from "@/components/uploads/FolderBrowser";
 import { api } from "@/api/client";
+import { getCookie } from "@/api/http";
 import {
   useMe,
   useLibraries,
@@ -64,6 +65,7 @@ import {
   PageHeader,
   ProgressBar,
 } from "@/components/common";
+import { formatBytes } from "@/utils/formatBytes";
 
 // Extensiones aceptadas — espejo cliente-side del whitelist del backend.
 // Aquí sólo gatea el file picker / drag-drop antes de iniciar tus, para
@@ -190,7 +192,7 @@ export default function Uploads() {
     // o fetch hostil.  tus-js-client no sabe del CSRF, así que se lo
     // pasamos en `headers` y lo añade a TODAS las peticiones
     // (POST creación, PATCH chunks, HEAD, DELETE).
-    const csrfToken = readCookie("hubplay_csrf");
+    const csrfToken = getCookie("hubplay_csrf");
 
     const upload = new tus.Upload(file, {
       endpoint: api.uploadsEndpoint(),
@@ -623,7 +625,7 @@ function UploadDropzone({
                   <FileVideo size={14} className="text-text-muted shrink-0" aria-hidden />
                   <span className="truncate">{f.name}</span>
                   <span className="text-text-muted shrink-0">
-                    {humanBytes(f.size)}
+                    {formatBytes(f.size)}
                   </span>
                 </span>
                 <button
@@ -669,8 +671,8 @@ function UploadDropzone({
       {quotaTotal !== undefined && quotaTotal > 0 && (
         <p className="text-xs text-text-muted">
           {t("uploads.quotaLine", {
-            used: humanBytes(quotaUsed ?? 0),
-            total: humanBytes(quotaTotal),
+            used: formatBytes(quotaUsed ?? 0),
+            total: formatBytes(quotaTotal),
           })}
         </p>
       )}
@@ -744,7 +746,7 @@ function ActiveUploadRow({
 
       <div className="flex items-center justify-between text-xs text-text-muted">
         <span>{statusLabel}</span>
-        <span>{humanBytes(upload.size)}</span>
+        <span>{formatBytes(upload.size)}</span>
       </div>
 
       {upload.status === "error" && upload.errorMessage && (
@@ -782,7 +784,7 @@ function UploadHistoryList({ entries }: { entries: UploadAuditEntry[] }) {
             <span className="truncate">{e.original_name}</span>
           </span>
           <span className="text-xs text-text-muted">
-            {humanBytes(e.bytes)}
+            {formatBytes(e.bytes)}
           </span>
           <span className="text-xs text-text-muted">
             {new Date(e.started_at).toLocaleString()}
@@ -1034,33 +1036,4 @@ function CollisionDecisionPill({
       {label}
     </button>
   );
-}
-
-// ─── helpers ─────────────────────────────────────────────────────────
-
-// readCookie lee un cookie por nombre del document.cookie. tus-js-client
-// necesita el valor del CSRF para pasarlo en X-CSRF-Token; en el resto
-// del cliente la función equivalente vive en client.ts (no exportada).
-// Aquí no la importamos para no acoplar Uploads.tsx con el módulo del
-// API client por algo tan pequeño.
-function readCookie(name: string): string {
-  const m = document.cookie.match(new RegExp(`(?:^|; )${name}=([^;]*)`));
-  return m ? decodeURIComponent(m[1]) : "";
-}
-
-// humanBytes formatea bytes a "X.Y MiB" / "X.Y GiB". Suficiente para
-// la página de uploads donde el rango va de KB a decenas de GB; no
-// usamos una lib porque la conversión binaria es 4 líneas y añadir
-// "filesize" sólo para esto era overkill.
-function humanBytes(n: number): string {
-  if (!Number.isFinite(n) || n < 0) return "0 B";
-  if (n < 1024) return `${n} B`;
-  const units = ["KiB", "MiB", "GiB", "TiB"];
-  let val = n / 1024;
-  let i = 0;
-  while (val >= 1024 && i < units.length - 1) {
-    val /= 1024;
-    i++;
-  }
-  return `${val.toFixed(1)} ${units[i]}`;
 }

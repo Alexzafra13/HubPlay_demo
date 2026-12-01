@@ -80,7 +80,7 @@ export function App() {
     void bootstrap();
   }, [bootstrap]);
 
-  // Wire ApiClient auth events to Zustand store + React Router
+  // Wire api client auth events to Zustand store + React Router
   useEffect(() => {
     api.setAuthListener({
       onAuthFailure: () => {

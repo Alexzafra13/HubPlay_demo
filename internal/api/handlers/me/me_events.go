@@ -9,7 +9,6 @@ import (
 	"time"
 
 	"hubplay/internal/api/handlers"
-	"hubplay/internal/auth"
 	"hubplay/internal/event"
 	"hubplay/internal/notification"
 )
@@ -83,9 +82,8 @@ func (h *MeEventsHandler) Stream(w http.ResponseWriter, r *http.Request) {
 	// Streaming endpoint: opt-out del WriteTimeout 30s global
 	// (cierre olor Q). El segmento puede tardar > 30s con HW accel cold-start.
 	_ = handlers.DisableWriteDeadline(w)
-	claims := auth.GetClaims(r.Context())
+	claims := handlers.RequireClaims(w, r)
 	if claims == nil {
-		handlers.RespondError(w, r, http.StatusUnauthorized, "UNAUTHORIZED", "not authenticated")
 		return
 	}
 	userID := claims.UserID

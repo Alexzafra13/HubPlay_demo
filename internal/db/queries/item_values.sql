@@ -25,7 +25,7 @@ WHERE item_id = ? AND value_id IN (
 );
 
 -- ListItemValuesByType is intentionally implemented as raw SQL in the
--- repository (item_value_repository.go::ListGenres) — sqlc v1.31.1
+-- repository (item_value_repository.go::ListGenres) - sqlc v1.31.1
 -- truncates the last identifier of the final query in a file, which
 -- breaks the trailing ORDER BY / LIMIT regardless of phrasing.
 

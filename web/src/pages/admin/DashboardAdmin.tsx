@@ -41,6 +41,7 @@ import { SectionHeader } from "@/components/admin/SectionHeader";
 import { AreaTimeline } from "@/components/admin/dashboard/AreaTimeline";
 import { NowPlayingPanel } from "./dashboard/NowPlayingPanel";
 import { AdminPageHeader } from "./AdminPageHeader";
+import { formatBytes } from "@/utils/formatBytes";
 
 // formatUptime — Plex-style "12d 3h 7m". Reused in SystemStatus too;
 // inlined here because lifting one helper to web/src/utils for two
@@ -68,21 +69,6 @@ function formatHoursMinutes(minutes: number, t: (key: string, opts?: Record<stri
   if (hours === 0) return t("admin.summary.minutesShort", { minutes: rem });
   if (rem === 0) return t("admin.summary.hoursShort", { hours });
   return t("admin.summary.hoursMinutesShort", { hours, minutes: rem });
-}
-
-// formatBytesCompact — short "8.2 TB" / "320 GB" / "—". The Resumen
-// inventory line wants a single short token; sub-MiB never appears
-// in real catalogues so we don't bother formatting it.
-function formatBytesCompact(n: number | undefined | null): string {
-  if (!n || n <= 0) return "—";
-  const units = ["B", "KB", "MB", "GB", "TB"];
-  let i = 0;
-  let v = n;
-  while (v >= 1024 && i < units.length - 1) {
-    v /= 1024;
-    i++;
-  }
-  return i <= 1 ? `${Math.round(v)} ${units[i]}` : `${v.toFixed(1)} ${units[i]}`;
 }
 
 export default function DashboardAdmin() {
@@ -429,7 +415,7 @@ function CatalogueBlock({
         <span>·</span>
         <span>
           {t("admin.summary.databaseSize", {
-            size: formatBytesCompact(stats.database.size_bytes),
+            size: formatBytes(stats.database.size_bytes, "—"),
           })}
         </span>
         {disks.length > 0 && diskTotal > 0 && (
@@ -439,8 +425,8 @@ function CatalogueBlock({
               <HardDrive className="size-3" />
               {t("admin.summary.diskUsage", {
                 defaultValue: "{{used}} de {{total}} ({{pct}}%)",
-                used: formatBytesCompact(diskUsed),
-                total: formatBytesCompact(diskTotal),
+                used: formatBytes(diskUsed, "—"),
+                total: formatBytes(diskTotal, "—"),
                 pct: diskPct.toFixed(0),
               })}
             </span>

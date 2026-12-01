@@ -4,6 +4,7 @@ import { AdminCard } from "./AdminCard";
 import { Download, Upload } from "lucide-react";
 import { api } from "@/api/client";
 import { Button } from "@/components/common";
+import { formatBytes } from "@/utils/formatBytes";
 
 // BackupPanel — admin "Copia de seguridad" surface, mounted under
 // /admin/system → Avanzado. Two operations:
@@ -163,16 +164,4 @@ export function BackupPanel() {
       ) : null}
     </AdminCard>
   );
-}
-
-function formatBytes(n: number): string {
-  if (!n || n <= 0) return "0 B";
-  const units = ["B", "KiB", "MiB", "GiB", "TiB"];
-  let i = 0;
-  let v = n;
-  while (v >= 1024 && i < units.length - 1) {
-    v /= 1024;
-    i++;
-  }
-  return i <= 1 ? `${Math.round(v)} ${units[i]}` : `${v.toFixed(1)} ${units[i]}`;
 }

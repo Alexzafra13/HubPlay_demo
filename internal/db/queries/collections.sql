@@ -15,7 +15,7 @@ FROM collections
 WHERE tmdb_id = ?;
 
 -- UpsertCollection is intentionally implemented as raw SQL in the
--- repository (collection_repository.go::EnsureCollection) — the
+-- repository (collection_repository.go::EnsureCollection) - the
 -- ON CONFLICT clause uses CASE expressions to preserve non-empty
 -- artwork on re-scan, and sqlc v1.31.1 truncates the trailing `END`
 -- of the final query in a file. Same workaround pattern as
@@ -23,7 +23,7 @@ WHERE tmdb_id = ?;
 
 -- ListCollections + ListItemsForCollection are intentionally
 -- implemented as raw SQL in the repository (collection_repository.go)
--- — sqlc v1.31.1 truncates the trailing identifier of the final
+-- - sqlc v1.31.1 truncates the trailing identifier of the final
 -- query in a file (here `ASC` becomes `A`, producing invalid SQL
 -- that fails at runtime). Same workaround as
 -- item_value_repository.go::ListGenres.
