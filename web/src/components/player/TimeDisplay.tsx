@@ -1,24 +1,10 @@
 import { useEffect, useState, type FC } from "react";
 import { useTranslation } from "react-i18next";
+import { formatTime } from "./formatTime";
 
 interface TimeDisplayProps {
   currentTime: number;
   duration: number;
-}
-
-function formatTime(totalSeconds: number): string {
-  const s = Math.max(0, Math.floor(totalSeconds));
-  const hours = Math.floor(s / 3600);
-  const minutes = Math.floor((s % 3600) / 60);
-  const seconds = s % 60;
-
-  const mm = String(minutes).padStart(2, "0");
-  const ss = String(seconds).padStart(2, "0");
-
-  if (hours > 0) {
-    return `${hours}:${mm}:${ss}`;
-  }
-  return `${minutes}:${ss}`;
 }
 
 // Local-time HH:MM for the "ends at" badge. Browser locale picks

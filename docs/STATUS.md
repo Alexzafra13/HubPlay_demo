@@ -52,9 +52,7 @@ cada paso con los tests en verde).** Ficheros más grandes (2026-11-30):
   `iptv/proxy.go` 968, `db/item_repository.go` 930,
   `handlers/federation/federation_admin.go` 915, `handlers/me/me_home.go`
   906, `cmd/hubplay/main.go` 770.
-- Web:
-  `player/PlayerControls.tsx` 1195,
-  `pages/Uploads.tsx` 1066, `pages/WhoIsWatching.tsx` 914.
+- Web: `pages/Uploads.tsx` 1066, `pages/WhoIsWatching.tsx` 914.
 
 Hecho: `api/client.ts` y `api/types.ts` (4532 → ~2550 líneas, en
 `api/http.ts`, `api/endpoints/`, `api/types/`); `UsersAdmin.tsx`
@@ -64,7 +62,8 @@ Hecho: `api/client.ts` y `api/types.ts` (4532 → ~2550 líneas, en
 `stream_subtitles.go`, 1106 → 876); `iptv/transmux.go` (1250 → 854 en
 `transmux.go`, `transmux_spawn.go`, `transmux_reap.go`); `handlers/auth`
 (1086 → 820 en cuatro ficheros); `handlers.RequireClaims` en vez del 401
-copiado.
+copiado; `PlayerControls.tsx` (1195 → 316 + `SeekBar`, `PickerButton`,
+`SettingsButton`, `ControlButton`; 848 en total).
 
 Candidatos ya vistos: comentario de `DisableWriteDeadline` repetido en
 otros handlers (en media ya es `longResponse`); copia de `waitForFile` en
@@ -100,7 +99,8 @@ se confirman al revisar su bloque.
 - B2: la descarga de imágenes (`imaging`) aún resuelve y luego conecta
   (DNS rebinding). Respeta `HTTP(S)_PROXY`, así que validar en el
   `Control` del dialer vería la IP del proxy: decidir antes de tocar.
-- PB-33 (web): atajos de teclado del reproductor activos con modales.
+- PB-33 (web): con un menú del reproductor abierto, Escape ya solo cierra
+  el menú; espacio y flechas siguen actuando sobre el vídeo.
 - Tests que faltan: integración ffmpeg real en `stream/transcode`;
   restart por seek / 429 / Stop↔Restart con `-race`; trickplay TryLock.
 - IPTV: un upstream finito que ffmpeg procesa entero antes del primer

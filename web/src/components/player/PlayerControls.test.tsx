@@ -227,6 +227,44 @@ describe("PlayerControls — menu open reporting", () => {
   });
 });
 
+describe("PlayerControls — selector que desaparece abierto", () => {
+  // Si el selector de audio se desmontaba abierto (la lista de pistas se
+  // vacía al cambiar de fuente), el padre no se enteraba del cierre y los
+  // controles quedaban fijos en pantalla.
+  it("avisa del cierre si el selector se desmonta estando abierto", () => {
+    const onMenuOpenChange = vi.fn();
+    const { rerender } = render(
+      <PlayerControls
+        {...baseProps}
+        audioTracks={[{ id: 0, name: "English", lang: "eng" }]}
+        onMenuOpenChange={onMenuOpenChange}
+      />,
+    );
+    openPicker(/^audio$/i);
+    expect(onMenuOpenChange).toHaveBeenLastCalledWith(true);
+    rerender(<PlayerControls {...baseProps} audioTracks={[]} onMenuOpenChange={onMenuOpenChange} />);
+    expect(onMenuOpenChange).toHaveBeenLastCalledWith(false);
+  });
+});
+
+describe("PlayerControls — Escape con un menú abierto", () => {
+  // Escape cerraba el reproductor entero aunque hubiese un menú abierto:
+  // debe cerrar solo el menú (PB-33).
+  it("cierra el menú y no llega a los atajos del reproductor", () => {
+    const playerShortcut = vi.fn();
+    window.addEventListener("keydown", playerShortcut);
+    render(<PlayerControls {...baseProps} audioTracks={[{ id: 0, name: "English", lang: "eng" }]} />);
+    openPicker(/^audio$/i);
+    expect(screen.getByText("English")).toBeInTheDocument();
+
+    fireEvent.keyDown(window, { key: "Escape" });
+
+    expect(screen.queryByText("English")).toBeNull();
+    expect(playerShortcut).not.toHaveBeenCalled();
+    window.removeEventListener("keydown", playerShortcut);
+  });
+});
+
 describe("PlayerControls — top bar", () => {
   it("does not render the legacy STREAM-DIRECTO pill in the top bar", () => {
     // The pill was dropped in 2026-05-12 — the method indicator now
