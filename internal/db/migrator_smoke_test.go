@@ -3,11 +3,13 @@ package db_test
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	hubplay "hubplay"
 	"hubplay/internal/db"
@@ -136,17 +138,29 @@ func TestMigrateSQLiteToPostgres_RetryAfterPartialFailure(t *testing.T) {
 	}
 	targetDSN := newPgDBForTest(t)
 
-	// Primer intento: se corta al llegar a library_access.
+	// Primer intento: se corta al llegar a library_access. Antes, el
+	// servidor escribe en la SQLite: la lectura de la copia no debe
+	// bloquearle (con _txlock=immediate un BeginTx tomaba el lock).
 	cutCtx, cut := context.WithCancel(ctx)
 	defer cut()
+	var writeErr error
 	_, err = db.MigrateSQLiteToPostgres(cutCtx, db.MigrateOptions{
 		SourceDB: src, TargetDSN: targetDSN, Logger: logger,
 		Progress: func(p db.MigrateProgress) {
-			if p.Table == "library_access" {
+			if p.Table == "library_access" && writeErr == nil {
+				wctx, cancel := context.WithTimeout(ctx, 2*time.Second)
+				defer cancel()
+				_, writeErr = src.ExecContext(wctx, `UPDATE users SET display_name = 'Live' WHERE id = 'u1'`)
+				if writeErr == nil {
+					writeErr = errors.New("done") // una sola vez
+				}
 				cut()
 			}
 		},
 	})
+	if writeErr != nil && writeErr.Error() != "done" {
+		t.Fatalf("server write blocked by the migration: %v", writeErr)
+	}
 	if err == nil {
 		t.Fatal("first attempt should fail")
 	}

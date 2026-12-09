@@ -142,6 +142,8 @@ func MigrateSQLiteToPostgres(ctx context.Context, opts MigrateOptions) (*Migrate
 		return nil, fmt.Errorf("begin target transaction: %w", err)
 	}
 	defer conn.Rollback() //nolint:errcheck // no-op tras Commit
+	// ReadOnly importa: modernc abre entonces un BEGIN normal y no el
+	// IMMEDIATE de _txlock, que bloquearía al servidor durante la copia.
 	srcTx, err := opts.SourceDB.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
 	if err != nil {
 		return nil, fmt.Errorf("begin source transaction: %w", err)
