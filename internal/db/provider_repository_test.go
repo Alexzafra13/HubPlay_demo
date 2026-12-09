@@ -2,6 +2,8 @@ package db_test
 
 import (
 	"context"
+	"os"
+	"path/filepath"
 	"testing"
 
 	"hubplay/internal/db"
@@ -111,7 +113,7 @@ func TestProvider_ListByType(t *testing.T) {
 
 	_ = repo.Upsert(ctx, &providermodel.ProviderConfig{Name: "tmdb", Type: "metadata", Version: "1.0", Status: "active", Priority: 50})
 	_ = repo.Upsert(ctx, &providermodel.ProviderConfig{Name: "fanart", Type: "image", Version: "1.0", Status: "active", Priority: 100})
-	_ = repo.Upsert(ctx, &providermodel.ProviderConfig{Name: "opensubs", Type: "subtitle", Version: "1.0", Status: "active", Priority: 100})
+	_ = repo.Upsert(ctx, &providermodel.ProviderConfig{Name: "other", Type: "other", Version: "1.0", Status: "active", Priority: 100})
 
 	metadata, err := repo.ListByType(ctx, "metadata")
 	if err != nil {
@@ -179,5 +181,37 @@ func TestProvider_ListAll(t *testing.T) {
 	// Disabled one has lower priority number, so comes first
 	if all[0].Name != "disabled" {
 		t.Errorf("first = %q, want disabled (priority 50)", all[0].Name)
+	}
+}
+
+// La 060 borra la fila de OpenSubtitles (proveedor retirado) y deja el resto.
+func TestMigration060_DropsOpenSubtitles(t *testing.T) {
+	ctx := context.Background()
+	database := testutil.NewTestDB(t)
+	repo := db.NewRepositories(testutil.Driver(), database).Providers
+	for _, name := range []string{"tmdb", "opensubtitles"} {
+		if err := repo.Upsert(ctx, &providermodel.ProviderConfig{Name: name, Type: "metadata", Version: "1.0", Status: "active", Priority: 100}); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	dir := "migrations/sqlite"
+	if testutil.Driver() == db.DriverPostgres {
+		dir = "migrations/postgres"
+	}
+	sqlText, err := os.ReadFile(filepath.Join("..", "..", dir, "060_drop_opensubtitles_provider.sql"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := database.ExecContext(ctx, string(sqlText)); err != nil {
+		t.Fatalf("apply 060: %v", err)
+	}
+
+	all, err := repo.ListAll(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(all) != 1 || all[0].Name != "tmdb" {
+		t.Errorf("providers after 060 = %+v, want only tmdb", all)
 	}
 }

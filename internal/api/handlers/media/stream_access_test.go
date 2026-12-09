@@ -69,7 +69,7 @@ func newACLTestEnv(t *testing.T, access *fakeLibraryAccess) *aclTestEnv {
 		},
 	}}
 	streams := &streamFakeMediaStreamRepo{byItem: map[string][]*librarymodel.MediaStream{}}
-	h := NewStreamHandler(mgr, items, streams, nil, nil, access, nil, "http://test", testutil.NopLogger())
+	h := NewStreamHandler(mgr, items, streams, access, nil, "http://test", testutil.NopLogger())
 
 	r := chi.NewRouter()
 	r.Route("/api/v1/stream/{itemId}", func(r chi.Router) {

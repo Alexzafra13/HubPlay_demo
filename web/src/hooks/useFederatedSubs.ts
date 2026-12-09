@@ -32,7 +32,7 @@ interface UseFederatedSubsReturn {
  *
  * El master.m3u8 que devuelve un peer no transporta `EXT-X-MEDIA
  * SUBTITLES`, así que los pintamos como `<track>` hijos del `<video>`
- * (mismo plumbing que los subs externos de OpenSubtitles).
+ * (como los subtítulos de texto locales).
  */
 export function useFederatedSubs({
   peerId,
@@ -53,8 +53,7 @@ export function useFederatedSubs({
       })
       .catch(() => {
         // Silent: si falla el fetch, el dropdown sólo mostrará los
-        // HLS tracks (típicamente vacíos en federado) y el usuario
-        // mantiene la opción de subs externos via OpenSubtitles.
+        // HLS tracks (típicamente vacíos en federado).
       });
     return () => {
       cancelled = true;

@@ -698,10 +698,6 @@
         "label": "TMDB (The Movie Database)",
         "description": "Posters, backdrops, synopses, ratings, cast & crew"
       },
-      "opensubtitles": {
-        "label": "OpenSubtitles",
-        "description": "Automatic subtitle downloads"
-      },
       "getApiKey": "Consigue tu API key en"
     },
     "devices": {
@@ -1046,10 +1042,9 @@
       "preferredLanguage": "Preferred Language",
       "languageHint": "Metadata and artwork will be fetched in this language. Rescan libraries after changing.",
       "error": "Error",
-      "noProviders": "No providers registered. Providers are registered automatically on server startup. Make sure TMDb, Fanart.tv, or OpenSubtitles providers are enabled in the server configuration.",
+      "noProviders": "No providers registered. Providers are registered automatically on server startup. Make sure the TMDb or Fanart.tv providers are enabled in the server configuration.",
       "tmdbDescription": "The Movie Database — provides metadata, posters, backdrops, cast and crew information for movies and TV shows.",
       "fanartDescription": "High-quality fan art, logos, disc art, and additional artwork for movies and TV shows.",
-      "opensubsDescription": "Subtitles in multiple languages for movies and TV shows.",
       "apiKeyLabel": "API key",
       "apiKeySetShort": "set",
       "replaceKeyPlaceholder": "•••••••• (type a new one to replace)",

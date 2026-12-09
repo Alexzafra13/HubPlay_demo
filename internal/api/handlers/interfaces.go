@@ -266,8 +266,6 @@ type ProviderManager interface {
 	SearchMetadata(ctx context.Context, query provider.SearchQuery) ([]provider.SearchResult, error)
 	FetchMetadata(ctx context.Context, externalID string, itemType provider.ItemType) (*provider.MetadataResult, error)
 	FetchImages(ctx context.Context, externalIDs map[string]string, itemType provider.ItemType) ([]provider.ImageResult, error)
-	SearchSubtitles(ctx context.Context, query provider.SubtitleQuery) ([]provider.SubtitleResult, error)
-	DownloadSubtitle(ctx context.Context, sourceName, fileID string) ([]byte, error)
 	// FetchRecommendations alimenta el rail "más como esto" en la página
 	// de detalle. Las implementaciones devuelven (nil, nil) cuando ningún
 	// provider puede resolver recomendaciones para el external id dado —

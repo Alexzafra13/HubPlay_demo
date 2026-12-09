@@ -174,7 +174,7 @@ type FederationDeps struct {
 }
 
 // ProvidersDeps reúne el manager de providers de metadatos (TMDb,
-// Fanart, OpenSubtitles) + el repo de su config admin.
+// Fanart) + el repo de su config admin.
 type ProvidersDeps struct {
 	Manager *provider.Manager
 	Repo    ProvidersConfigRepo

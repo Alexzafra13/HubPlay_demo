@@ -147,7 +147,7 @@ func isSensitivePath(absPath string) bool {
 
 // CompleteSetup: marca setup hecho y persiste el YAML vía config.Save
 // (write atómico, 0600). Nunca world-readable: contiene secretos (JWT signing
-// seed, API keys de TMDb/Fanart/OpenSubtitles, DSN).
+// seed, API keys de TMDb/Fanart, DSN).
 func (s *Service) CompleteSetup(startScan bool) error {
 	s.config.SetupCompleted = true
 

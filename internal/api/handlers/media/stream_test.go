@@ -178,15 +178,11 @@ func newStreamTestEnv(t *testing.T) *streamTestEnv {
 		Container:   "mkv",
 		IsAvailable: true,
 	}
-	// nil externalIDs + providers — existing stream tests don't hit
-	// the external-subtitle endpoints, so the new handlers short-
-	// circuit to 503 via their nil-guard. Tests that need them wire
-	// fakes locally.
 	// access=nil → the per-library ACL gate passes through, so the
 	// existing endpoint behaviour tests below are unaffected. The ACL
 	// allow/deny paths are covered by stream_access_test.go, which wires
 	// a real access fake.
-	env.handler = NewStreamHandler(env.manager, env.items, env.streams, nil, nil, nil, nil, "http://test", testutil.NopLogger())
+	env.handler = NewStreamHandler(env.manager, env.items, env.streams, nil, nil, "http://test", testutil.NopLogger())
 
 	r := chi.NewRouter()
 	r.Route("/api/v1/stream/{itemId}", func(r chi.Router) {

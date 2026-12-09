@@ -698,10 +698,6 @@
         "label": "TMDB (The Movie Database)",
         "description": "Posters, fondos, sinopsis, valoraciones, reparto y equipo"
       },
-      "opensubtitles": {
-        "label": "OpenSubtitles",
-        "description": "Descarga automática de subtítulos"
-      },
       "getApiKey": "Consigue tu API key en"
     },
     "devices": {
@@ -1046,10 +1042,9 @@
       "preferredLanguage": "Idioma preferido",
       "languageHint": "Los metadatos y el arte se obtendrán en este idioma. Vuelve a escanear las bibliotecas después de cambiar.",
       "error": "Error",
-      "noProviders": "No hay proveedores registrados. Los proveedores se registran automáticamente al iniciar el servidor. Asegúrate de que TMDb, Fanart.tv u OpenSubtitles estén habilitados en la configuración del servidor.",
+      "noProviders": "No hay proveedores registrados. Los proveedores se registran automáticamente al iniciar el servidor. Asegúrate de que TMDb o Fanart.tv estén habilitados en la configuración del servidor.",
       "tmdbDescription": "TMDb proporciona metadatos, posters, fondos e información del reparto para películas y series.",
       "fanartDescription": "Fanart.tv proporciona logos, banners y arte adicional para películas y series.",
-      "opensubsDescription": "Subtítulos en múltiples idiomas para películas y series.",
       "apiKeyLabel": "Clave API",
       "apiKeySetShort": "configurada",
       "replaceKeyPlaceholder": "•••••••• (escribe otra para cambiarla)",

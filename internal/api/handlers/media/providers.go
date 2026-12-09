@@ -4,7 +4,6 @@ import (
 	"encoding/json"
 	"log/slog"
 	"net/http"
-	"strings"
 
 	"hubplay/internal/api/handlers"
 	"hubplay/internal/domain"
@@ -234,51 +233,6 @@ func (h *ProviderHandler) GetImages(w http.ResponseWriter, r *http.Request) {
 	handlers.RespondData(w, http.StatusOK, data)
 }
 
-// SearchSubtitles searches for subtitles across all providers.
-func (h *ProviderHandler) SearchSubtitles(w http.ResponseWriter, r *http.Request) {
-	title := r.URL.Query().Get("title")
-	if title == "" {
-		handlers.RespondError(w, r, http.StatusBadRequest, "MISSING_TITLE", "title parameter required")
-		return
-	}
-
-	query := provider.SubtitleQuery{
-		Title:    title,
-		ItemType: provider.ItemType(r.URL.Query().Get("type")),
-	}
-	if langs := r.URL.Query().Get("languages"); langs != "" {
-		query.Languages = splitComma(langs)
-	}
-
-	// Pass external IDs if available
-	query.ExternalIDs = make(map[string]string)
-	for _, key := range []string{"imdb", "tmdb"} {
-		if v := r.URL.Query().Get(key); v != "" {
-			query.ExternalIDs[key] = v
-		}
-	}
-
-	results, err := h.manager.SearchSubtitles(r.Context(), query)
-	if err != nil {
-		h.logger.Error("subtitle search failed", "error", err)
-		handlers.RespondError(w, r, http.StatusInternalServerError, "SEARCH_ERROR", "subtitle search failed")
-		return
-	}
-
-	data := make([]map[string]any, 0, len(results))
-	for _, s := range results {
-		data = append(data, map[string]any{
-			"language": s.Language,
-			"format":   s.Format,
-			"url":      s.URL,
-			"score":    s.Score,
-			"source":   s.Source,
-		})
-	}
-
-	handlers.RespondData(w, http.StatusOK, data)
-}
-
 // maskAPIKey returns a masked version of an API key for display.
 // Shows the first 4 and last 4 characters with asterisks in between.
 func maskAPIKey(key string) string {
@@ -289,16 +243,4 @@ func maskAPIKey(key string) string {
 		return "****"
 	}
 	return key[:4] + "****" + key[len(key)-4:]
-}
-
-func splitComma(s string) []string {
-	parts := strings.Split(s, ",")
-	result := make([]string, 0, len(parts))
-	for _, p := range parts {
-		p = strings.TrimSpace(p)
-		if p != "" {
-			result = append(result, p)
-		}
-	}
-	return result
 }

@@ -2,16 +2,11 @@ package model
 
 import "time"
 
-// ProviderConfig es la configuración persistida de un metadata/image/
-// subtitle provider (TMDb, Fanart.tv, OpenSubtitles). Extraído de
-// db/ para que handlers y provider manager no importen la capa de
-// persistencia.
-// ProviderConfig es la configuración persistida de un metadata/image/subtitle
-// provider. Alias: era db.ProviderConfig; movido aquí para que el
-// paquete provider sea dueño de su tipo de dominio (PP).
+// ProviderConfig es la configuración guardada de un proveedor (TMDb,
+// Fanart.tv). Vive aquí para que handlers y manager no importen db.
 type ProviderConfig struct {
 	Name       string
-	Type       string // metadata, image, subtitle
+	Type       string // metadata, image
 	Version    string
 	Status     string // active, disabled
 	Priority   int

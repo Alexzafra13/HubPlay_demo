@@ -557,7 +557,7 @@ type Querier interface {
 	// NOTE: Batch queries (GetOverviewBatch, GetMetadataBatch) use dynamic IN()
 	// and remain as raw SQL in the repository adapter.
 	UpsertMetadata(ctx context.Context, arg UpsertMetadataParams) error
-	// Provider configurations (TMDb, Fanart, OpenSubtitles, ...).
+	// Provider configurations (TMDb, Fanart).
 	//
 	// Table schema: migrations/sqlite/001_initial_schema.sql (CREATE TABLE providers).
 	// Runtime registry + api-key sourcing lives in internal/provider/manager.go.

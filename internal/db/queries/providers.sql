@@ -1,4 +1,4 @@
--- Provider configurations (TMDb, Fanart, OpenSubtitles, ...).
+-- Provider configurations (TMDb, Fanart).
 --
 -- Table schema: migrations/sqlite/001_initial_schema.sql (CREATE TABLE providers).
 -- Runtime registry + api-key sourcing lives in internal/provider/manager.go.

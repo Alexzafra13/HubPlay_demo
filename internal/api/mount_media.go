@@ -58,14 +58,14 @@ func subtitleCacheDir(s ServerDeps) string {
 
 // mountStreaming registra el surface de player: master playlist HLS,
 // per-quality playlist + segmento, direct play, stop session,
-// subtitles (internos + external providers tipo OpenSubtitles).
+// subtítulos embebidos.
 func mountStreaming(r chi.Router, deps Dependencies) {
 	if deps.Streaming.StreamManager == nil {
 		return
 	}
 	streamHandler := media.NewStreamHandler(
 		deps.Streaming.StreamManager, deps.Catalog.Items, deps.Catalog.MediaStreams,
-		deps.Catalog.ExternalIDs, deps.Providers.Manager, deps.Catalog.Libraries,
+		deps.Catalog.Libraries,
 		deps.Admin.Settings, deps.Server.ServerBaseURL, deps.Infra.Logger,
 	).WithSubtitleCache(subtitleCacheDir(deps.Server))
 
@@ -78,12 +78,6 @@ func mountStreaming(r chi.Router, deps Dependencies) {
 		r.Delete("/session", streamHandler.StopSession)
 		r.Get("/subtitles", streamHandler.Subtitles)
 		r.Get("/subtitles/{trackIndex}", streamHandler.SubtitleTrack)
-		// External subtitle providers (OpenSubtitles, ...).
-		// Search devuelve candidatos; el download endpoint pipea
-		// el SRT/ASS por ffmpeg → WebVTT y lo sirve para el
-		// <track> element del player.
-		r.Get("/subtitles/external", streamHandler.SearchExternalSubtitles)
-		r.Get("/subtitles/external/{fileId}", streamHandler.DownloadExternalSubtitle)
 	})
 }
 
@@ -486,7 +480,6 @@ func mountProviders(r chi.Router, deps Dependencies) {
 	r.Get("/providers/search/metadata", providerHandler.SearchMetadata)
 	r.Get("/providers/metadata/{externalId}", providerHandler.GetMetadata)
 	r.Get("/providers/images", providerHandler.GetImages)
-	r.Get("/providers/search/subtitles", providerHandler.SearchSubtitles)
 
 	// Provider management (migración 055): can_manage_libraries.
 	// El sourcing de metadatos es config de instalación de

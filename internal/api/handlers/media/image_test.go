@@ -190,12 +190,6 @@ func (p *fakeProviderManager) FetchImages(ctx context.Context, ids map[string]st
 	}
 	return nil, nil
 }
-func (p *fakeProviderManager) SearchSubtitles(_ context.Context, _ provider.SubtitleQuery) ([]provider.SubtitleResult, error) {
-	return nil, nil
-}
-func (p *fakeProviderManager) DownloadSubtitle(_ context.Context, _, _ string) ([]byte, error) {
-	return nil, nil
-}
 func (p *fakeProviderManager) FetchRecommendations(_ context.Context, _ string, _ provider.ItemType, _ int) ([]provider.RecommendationResult, error) {
 	return nil, nil
 }

@@ -129,7 +129,6 @@ func run(configPath string) error {
 	for _, p := range []provider.Provider{
 		provider.NewTMDbProvider(),
 		provider.NewFanartProvider(),
-		provider.NewOpenSubtitlesProvider(),
 	} {
 		if err := providerManager.Register(ctx, p); err != nil {
 			logger.Warn("provider registration failed", "provider", p.Name(), "error", err)

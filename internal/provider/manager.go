@@ -15,11 +15,10 @@ import (
 
 // Manager orchestrates all registered providers and persists their config.
 type Manager struct {
-	mu        sync.RWMutex
-	metadata  []MetadataProvider
-	images    []ImageProvider
-	subtitles []SubtitleProvider
-	all       map[string]Provider // keyed by name
+	mu       sync.RWMutex
+	metadata []MetadataProvider
+	images   []ImageProvider
+	all      map[string]Provider // keyed by name
 
 	repo   *db.ProviderRepository
 	logger *slog.Logger
@@ -100,9 +99,6 @@ func (m *Manager) Register(ctx context.Context, p Provider) error {
 	}
 	if ip, ok := p.(ImageProvider); ok {
 		m.images = append(m.images, ip)
-	}
-	if sp, ok := p.(SubtitleProvider); ok {
-		m.subtitles = append(m.subtitles, sp)
 	}
 
 	m.logger.Info("provider registered", "name", name)
@@ -305,54 +301,9 @@ func (m *Manager) FetchCollectionImages(ctx context.Context, tmdbCollectionID st
 	return nil, nil
 }
 
-// DownloadSubtitle locates the named provider and downloads the
-// subtitle bytes for the given file ID. The bytes returned are in
-// whatever format the provider serves (typically SRT, sometimes ASS) —
-// callers that need WebVTT for the browser should pipe through
-// `stream.ConvertSubtitleToVTT`.
-//
-// Returns ErrUnknownProvider when `sourceName` doesn't match a
-// registered subtitle provider, so the HTTP layer can map to a 404
-// instead of an opaque 500.
-func (m *Manager) DownloadSubtitle(ctx context.Context, sourceName, fileID string) ([]byte, error) {
-	m.mu.RLock()
-	providers := m.subtitles
-	m.mu.RUnlock()
-	for _, p := range providers {
-		if p.Name() != sourceName {
-			continue
-		}
-		return p.Download(ctx, fileID)
-	}
-	return nil, fmt.Errorf("%w: %s", ErrUnknownProvider, sourceName)
-}
-
 // ErrUnknownProvider is returned by Download* when the requested
 // source isn't a registered provider.
 var ErrUnknownProvider = errors.New("unknown provider")
-
-// SearchSubtitles queries all subtitle providers.
-func (m *Manager) SearchSubtitles(ctx context.Context, query SubtitleQuery) ([]SubtitleResult, error) {
-	m.mu.RLock()
-	providers := m.subtitles
-	m.mu.RUnlock()
-
-	var allResults []SubtitleResult
-	for _, p := range providers {
-		results, err := p.SearchSubtitles(ctx, query)
-		if err != nil {
-			m.logger.Warn("subtitle search failed", "provider", p.Name(), "error", err)
-			continue
-		}
-		allResults = append(allResults, results...)
-	}
-
-	sort.Slice(allResults, func(i, j int) bool {
-		return allResults[i].Score > allResults[j].Score
-	})
-
-	return allResults, nil
-}
 
 // GetProvider returns a provider by name.
 func (m *Manager) GetProvider(name string) (Provider, bool) {
@@ -383,8 +334,6 @@ func resolveType(p Provider) string {
 		return "metadata"
 	case isImage(p):
 		return "image"
-	case isSubtitle(p):
-		return "subtitle"
 	default:
 		return "unknown"
 	}
@@ -392,4 +341,3 @@ func resolveType(p Provider) string {
 
 func isMetadata(p Provider) bool { _, ok := p.(MetadataProvider); return ok }
 func isImage(p Provider) bool    { _, ok := p.(ImageProvider); return ok }
-func isSubtitle(p Provider) bool { _, ok := p.(SubtitleProvider); return ok }

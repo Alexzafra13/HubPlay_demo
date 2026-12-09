@@ -125,8 +125,7 @@ Los heredados de audits antiguos están sin verificar.
 - No usa aún los hijos de series de amigos. Fase 2 del rediseño del
   admin. ESLint sin reglas type-aware; páginas grandes sin tests.
 
-**Otros:** `SECURITY.md`, `CODEOWNERS`; quitar `/subtitles/external*` y
-OpenSubtitles (sin uso).
+**Otros:** `SECURITY.md`, `CODEOWNERS`.
 
 ## Acciones del operador
 

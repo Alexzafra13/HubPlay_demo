@@ -23,8 +23,6 @@ type StreamHandler struct {
 	manager        handlers.StreamManagerService
 	items          handlers.ItemRepository
 	streams        handlers.MediaStreamRepository
-	externalIDs    handlers.ExternalIDRepository
-	providers      handlers.ProviderManager
 	access         handlers.LibraryAccessService
 	settings       settingsReader
 	baseURLDefault string
@@ -38,15 +36,12 @@ type StreamHandler struct {
 	subtitleLocks sync.Map
 }
 
-// NewStreamHandler crea el handler. externalIDs, providers, access y
-// settings pueden ser nil (los endpoints que los necesitan responden 503
+// NewStreamHandler crea el handler. access y settings pueden ser nil (los endpoints que los necesitan responden 503
 // o dejan pasar, según el caso).
 func NewStreamHandler(
 	manager handlers.StreamManagerService,
 	items handlers.ItemRepository,
 	streams handlers.MediaStreamRepository,
-	externalIDs handlers.ExternalIDRepository,
-	providers handlers.ProviderManager,
 	access handlers.LibraryAccessService,
 	settings settingsReader,
 	baseURL string,
@@ -56,8 +51,6 @@ func NewStreamHandler(
 		manager:        manager,
 		items:          items,
 		streams:        streams,
-		externalIDs:    externalIDs,
-		providers:      providers,
 		access:         access,
 		settings:       settings,
 		baseURLDefault: strings.TrimRight(baseURL, "/"),

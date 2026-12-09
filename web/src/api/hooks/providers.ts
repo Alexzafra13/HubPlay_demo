@@ -1,4 +1,4 @@
-// Metadata-provider admin (TMDb / Fanart / OpenSubtitles): list and
+// Metadata-provider admin (TMDb / Fanart): list and
 // update API keys + priority + status. Self-hosted single-tenant
 // surface — only the admin user sees these endpoints.
 

@@ -12,7 +12,6 @@ import (
 	"github.com/go-chi/chi/v5"
 
 	"hubplay/internal/api/handlers"
-	"hubplay/internal/domain"
 	"hubplay/internal/provider"
 	providermodel "hubplay/internal/provider/model"
 	"hubplay/internal/testutil"
@@ -80,7 +79,6 @@ func newProviderTestEnv(t *testing.T) *providerTestEnv {
 		r.Get("/search/metadata", env.handler.SearchMetadata)
 		r.Get("/metadata/{externalId}", env.handler.GetMetadata)
 		r.Get("/images", env.handler.GetImages)
-		r.Get("/search/subtitles", env.handler.SearchSubtitles)
 	})
 	env.router = r
 	return env
@@ -339,50 +337,6 @@ func TestProviderHandler_GetImages_HappyPath(t *testing.T) {
 	}
 }
 
-// ─── SearchSubtitles ────────────────────────────────────────────────────────
-
-func TestProviderHandler_SearchSubtitles_MissingTitle_400(t *testing.T) {
-	env := newProviderTestEnv(t)
-	rr := env.do(http.MethodGet, "/api/v1/providers/search/subtitles", "")
-	if rr.Code != http.StatusBadRequest {
-		t.Fatalf("status: %d", rr.Code)
-	}
-}
-
-func TestProviderHandler_SearchSubtitles_Happy(t *testing.T) {
-	env := newProviderTestEnv(t)
-	mgr := &searchSubsMgr{fn: func(_ context.Context, q provider.SubtitleQuery) ([]provider.SubtitleResult, error) {
-		if q.Title != "Dune" {
-			t.Errorf("title: %q", q.Title)
-		}
-		if len(q.Languages) != 2 || q.Languages[0] != "en" || q.Languages[1] != "es" {
-			t.Errorf("languages parsed: %v", q.Languages)
-		}
-		if q.ExternalIDs["imdb"] != "tt123" {
-			t.Errorf("imdb: %q", q.ExternalIDs["imdb"])
-		}
-		return []provider.SubtitleResult{{Language: "en", Format: "srt", URL: "u", Source: "open"}}, nil
-	}}
-	env.handler = NewProviderHandler(mgr, env.repo, testutil.NopLogger())
-	r := chi.NewRouter()
-	r.Get("/api/v1/providers/search/subtitles", env.handler.SearchSubtitles)
-	env.router = r
-
-	rr := env.do(http.MethodGet, "/api/v1/providers/search/subtitles?title=Dune&languages=en,es&imdb=tt123", "")
-	if rr.Code != http.StatusOK {
-		t.Fatalf("status: %d", rr.Code)
-	}
-}
-
-type searchSubsMgr struct {
-	fakeProviderManager
-	fn func(ctx context.Context, q provider.SubtitleQuery) ([]provider.SubtitleResult, error)
-}
-
-func (m *searchSubsMgr) SearchSubtitles(ctx context.Context, q provider.SubtitleQuery) ([]provider.SubtitleResult, error) {
-	return m.fn(ctx, q)
-}
-
 // ─── Helpers ────────────────────────────────────────────────────────────────
 
 func TestMaskAPIKey(t *testing.T) {
@@ -397,22 +351,4 @@ func TestMaskAPIKey(t *testing.T) {
 			t.Errorf("maskAPIKey(%q) = %q want %q", in, got, want)
 		}
 	}
-}
-
-func TestSplitComma(t *testing.T) {
-	got := splitComma(" en , es,fr ")
-	want := []string{"en", "es", "fr"}
-	if len(got) != len(want) {
-		t.Fatalf("len: %d", len(got))
-	}
-	for i := range got {
-		if got[i] != want[i] {
-			t.Errorf("[%d] = %q want %q", i, got[i], want[i])
-		}
-	}
-	if len(splitComma("")) != 0 {
-		t.Errorf("empty should yield empty slice")
-	}
-	// Suppress unused-import warning for domain in edge cases.
-	_ = domain.ErrNotFound
 }

@@ -1,5 +1,5 @@
 // Package provider defines interfaces and a registry for metadata, image
-// and subtitle providers (TMDb, Fanart.tv, OpenSubtitles, etc.).
+// providers (TMDb, Fanart.tv).
 package provider
 
 import (
@@ -211,44 +211,11 @@ type ImageProvider interface {
 	GetImages(ctx context.Context, externalIDs map[string]string, itemType ItemType) ([]ImageResult, error)
 }
 
-// ──────────────────── Subtitles ────────────────────
-
-// SubtitleResult represents a downloadable subtitle file.
-type SubtitleResult struct {
-	Language string // ISO 639-1 (en, es, fr)
-	Format   string // srt, ass, vtt
-	URL      string
-	Score    float64
-	Source   string // provider name
-}
-
-// SubtitleProvider can search and download subtitles.
-type SubtitleProvider interface {
-	Provider
-	// SearchSubtitles finds subtitles for a media item.
-	SearchSubtitles(ctx context.Context, query SubtitleQuery) ([]SubtitleResult, error)
-	// Download downloads a subtitle file and returns its content.
-	Download(ctx context.Context, url string) ([]byte, error)
-}
-
-// SubtitleQuery describes what subtitles to look for.
-type SubtitleQuery struct {
-	Title         string
-	Year          int
-	ItemType      ItemType
-	SeasonNumber  *int
-	EpisodeNumber *int
-	Languages     []string          // desired languages (ISO 639-1)
-	ExternalIDs   map[string]string // imdb, tmdb, etc.
-	FileHash      string            // file hash for exact matching
-	FileSize      int64
-}
-
 // ──────────────────── Base ────────────────────
 
 // Provider is the base interface all providers implement.
 type Provider interface {
-	// Name returns the unique provider name (e.g. "tmdb", "fanart", "opensubtitles").
+	// Name returns the unique provider name (e.g. "tmdb", "fanart").
 	Name() string
 	// Init is called once at startup with the provider's config.
 	Init(cfg map[string]string) error

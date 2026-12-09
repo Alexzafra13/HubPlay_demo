@@ -1034,45 +1034,6 @@ paths:
             text/vtt:
               schema: { type: string }
 
-  /stream/{itemId}/subtitles/external:
-    parameters:
-      - { name: itemId, in: path, required: true, schema: { type: string } }
-      - { name: lang, in: query, schema: { type: string }, description: ISO 639 language code }
-    get:
-      tags: [stream]
-      summary: Search external subtitle providers (OpenSubtitles)
-      responses:
-        "200":
-          description: Candidates
-          content:
-            application/json:
-              schema:
-                type: object
-                properties:
-                  data:
-                    type: array
-                    items:
-                      type: object
-                      properties:
-                        file_id: { type: string }
-                        language: { type: string }
-                        release: { type: string }
-                        rating: { type: number, format: float }
-
-  /stream/{itemId}/subtitles/external/{fileId}:
-    parameters:
-      - { name: itemId, in: path, required: true, schema: { type: string } }
-      - { name: fileId, in: path, required: true, schema: { type: string } }
-    get:
-      tags: [stream]
-      summary: Download one external subtitle as WebVTT
-      responses:
-        "200":
-          description: WebVTT
-          content:
-            text/vtt:
-              schema: { type: string }
-
   # ─── User data ──────────────────────────────────────────────────────
   /me/continue-watching:
     get:

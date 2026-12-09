@@ -45,13 +45,6 @@ const PROVIDER_INFO: Record<string, { label: string; descriptionKey: string; key
     docsUrl: "https://fanart.tv/get-an-api-key/",
     hasLanguage: false,
   },
-  opensubtitles: {
-    label: "OpenSubtitles",
-    descriptionKey: "admin.providers.opensubsDescription",
-    keyPlaceholder: "Enter your OpenSubtitles API key",
-    docsUrl: "https://www.opensubtitles.com/en/consumers",
-    hasLanguage: false,
-  },
 };
 
 interface ProviderData {
@@ -235,7 +228,7 @@ export default function ProvidersAdmin() {
   if (isLoading) {
     // Skeleton matches the per-provider card shape: title + description
     // line + an input row. Two cards because that's the typical default
-    // population (TMDB + OpenSubtitles).
+    // population (TMDB + Fanart).
     return (
       <div className="flex flex-col gap-4">
         <Skeleton variant="text" width={200} height={20} />
