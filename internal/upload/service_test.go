@@ -376,6 +376,10 @@ func TestService_Finish_RejectsMimeMismatch(t *testing.T) {
 	if bus.terminalType() != event.UploadError {
 		t.Errorf("terminal = %s, want UploadError", bus.terminalType())
 	}
+	// El fichero rechazado no se queda ocupando disco hasta el GC.
+	if _, err := os.Stat(filepath.Dir(src)); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("staging dir still present after rejection: %v", err)
+	}
 }
 
 func TestService_Finish_RejectsTooShort(t *testing.T) {

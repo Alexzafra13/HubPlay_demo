@@ -7,7 +7,7 @@ import (
 	"testing"
 )
 
-func TestSanitizeSubpath_AcceptsValid(t *testing.T) {
+func TestCleanSubpath_AcceptsValid(t *testing.T) {
 	cases := []struct {
 		in, want string
 	}{
@@ -26,7 +26,7 @@ func TestSanitizeSubpath_AcceptsValid(t *testing.T) {
 		{"/Movies/Drama/", ""}, // Wait — leading slash es ABS, rechazo
 	}
 	for _, tc := range cases {
-		got, err := SanitizeSubpath(tc.in)
+		got, err := CleanSubpath(tc.in)
 		// El caso "/Movies/Drama/" debe fallar por leading slash; lo
 		// trato aparte abajo.
 		if strings.HasPrefix(tc.in, "/") && tc.in != "/" {
@@ -45,7 +45,7 @@ func TestSanitizeSubpath_AcceptsValid(t *testing.T) {
 	}
 }
 
-func TestSanitizeSubpath_RejectsTraversal(t *testing.T) {
+func TestCleanSubpath_RejectsTraversal(t *testing.T) {
 	cases := []string{
 		"..",
 		"../etc",
@@ -54,14 +54,14 @@ func TestSanitizeSubpath_RejectsTraversal(t *testing.T) {
 		`Movies\..\..\etc`,
 	}
 	for _, in := range cases {
-		_, err := SanitizeSubpath(in)
+		_, err := CleanSubpath(in)
 		if !errors.Is(err, ErrSubpathInvalid) {
 			t.Errorf("Sanitize(%q) = %v, want ErrSubpathInvalid", in, err)
 		}
 	}
 }
 
-func TestSanitizeSubpath_RejectsAbsoluteAndDrive(t *testing.T) {
+func TestCleanSubpath_RejectsAbsoluteAndDrive(t *testing.T) {
 	cases := []string{
 		"/etc/passwd",
 		"/var/lib/hubplay",
@@ -69,25 +69,32 @@ func TestSanitizeSubpath_RejectsAbsoluteAndDrive(t *testing.T) {
 		`D:\Movies`,
 	}
 	for _, in := range cases {
-		_, err := SanitizeSubpath(in)
+		_, err := CleanSubpath(in)
 		if !errors.Is(err, ErrSubpathInvalid) {
 			t.Errorf("Sanitize(%q) accepted absolute, err = %v", in, err)
 		}
 	}
 }
 
-func TestSanitizeSubpath_SanitizesSegments(t *testing.T) {
-	// Cada segmento pasa por SanitizeFilename — caracteres de control,
-	// path traversal por segmento, etc., quedan limpiados o rechazan.
-	got, err := SanitizeSubpath("Movies/Some Movie (2024)")
-	if err != nil || got != "Movies/Some Movie (2024)" {
+// Las carpetas existentes se nombran tal cual: sanear "Ocean's Eleven"
+// apuntaba a "Ocean_s Eleven", que no existe.
+func TestCleanSubpath_KeepsNamesVerbatim(t *testing.T) {
+	got, err := CleanSubpath("Películas/Ocean's Eleven (2001)/Extras, 1080p!")
+	if err != nil || got != "Películas/Ocean's Eleven (2001)/Extras, 1080p!" {
 		t.Errorf("got %q err %v", got, err)
 	}
+	if _, err := CleanSubpath("Movies/a\x00b"); !errors.Is(err, ErrSubpathInvalid) {
+		t.Errorf("control char accepted: %v", err)
+	}
+}
 
-	// Segmento con sólo caracteres inválidos → vacío → rechazo entero.
-	_, err = SanitizeSubpath("Movies/...")
-	if !errors.Is(err, ErrSubpathInvalid) {
-		t.Errorf("expected reject, got %v", err)
+func TestNewEntryPath_SanitizesOnlyTheNewName(t *testing.T) {
+	got, err := NewEntryPath("Ocean's Eleven (2001)/Nueva: carpeta?")
+	if err != nil || got != "Ocean's Eleven (2001)/Nueva_ carpeta" {
+		t.Errorf("got %q err %v", got, err)
+	}
+	if _, err := NewEntryPath("Movies/..."); !errors.Is(err, ErrSubpathInvalid) {
+		t.Errorf("name empty after sanitising accepted: %v", err)
 	}
 }
 

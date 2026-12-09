@@ -75,10 +75,8 @@ func (h *UploadBrowseHandler) Browse(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// Re-sanitize para construir el path canónico que devolvemos en
-	// la respuesta (lo que el frontend usa como base para construir
-	// breadcrumbs sin re-parsear).
-	canonical, _ := upload.SanitizeSubpath(subpath)
+	// Forma canónica para las migas de pan del frontend.
+	canonical, _ := upload.CleanSubpath(subpath)
 
 	entries, err := os.ReadDir(abs)
 	if err != nil {
@@ -178,7 +176,7 @@ func (h *UploadBrowseHandler) CreateFolder(w http.ResponseWriter, r *http.Reques
 		return
 	}
 
-	canonical, err := upload.SanitizeSubpath(req.Path)
+	canonical, err := upload.NewEntryPath(req.Path)
 	if err != nil {
 		handlers.RespondError(w, r, http.StatusBadRequest, "INVALID_PATH", err.Error())
 		return
@@ -236,7 +234,7 @@ func (h *UploadBrowseHandler) DeleteEntry(w http.ResponseWriter, r *http.Request
 	rawPath := r.URL.Query().Get("path")
 	recursive := r.URL.Query().Get("recursive") == "true"
 
-	canonical, err := upload.SanitizeSubpath(rawPath)
+	canonical, err := upload.CleanSubpath(rawPath)
 	if err != nil {
 		handlers.RespondError(w, r, http.StatusBadRequest, "INVALID_PATH", err.Error())
 		return
@@ -325,13 +323,13 @@ func (h *UploadBrowseHandler) RenameEntry(w http.ResponseWriter, r *http.Request
 		return
 	}
 
-	fromCanon, err := upload.SanitizeSubpath(req.From)
+	fromCanon, err := upload.CleanSubpath(req.From)
 	if err != nil || fromCanon == "" {
 		handlers.RespondError(w, r, http.StatusBadRequest, "INVALID_FROM",
 			"from path is invalid or empty")
 		return
 	}
-	toCanon, err := upload.SanitizeSubpath(req.To)
+	toCanon, err := upload.NewEntryPath(req.To)
 	if err != nil || toCanon == "" {
 		handlers.RespondError(w, r, http.StatusBadRequest, "INVALID_TO",
 			"to path is invalid or empty")
@@ -377,10 +375,6 @@ func (h *UploadBrowseHandler) RenameEntry(w http.ResponseWriter, r *http.Request
 	}
 
 	if err := os.Rename(fromAbs, toAbs); err != nil {
-		// Cross-device errors se identifican por mensaje (mismo
-		// patrón que upload.staging.isCrossDevice). Para v1 lo
-		// señalamos como UNSUPPORTED — mover entre filesystems
-		// requiere copy+remove que no haremos en este endpoint.
 		handlers.RespondError(w, r, http.StatusInternalServerError, "RENAME_FAILED", err.Error())
 		return
 	}

@@ -158,7 +158,7 @@ type PreCreateInput struct {
 	LibraryIDHint   string
 	// Subpath dentro de la librería destino (PR6 feature file
 	// explorer).  Vacío = raíz de la librería. Si viene un valor,
-	// SanitizeSubpath lo valida en PreCreate y Finish lo usa para
+	// CleanSubpath lo valida en PreCreate y Finish lo usa para
 	// componer el target path.
 	Subpath         string
 }
@@ -220,7 +220,7 @@ func (s *Service) PreCreate(ctx context.Context, in PreCreateInput) (PreCreateRe
 	// inválido debe rechazar el upload entero sin gastar slots de
 	// cuota. La forma canónica se guardará junto con la metadata
 	// tusd y Finish la reusará tal cual.
-	if _, err := SanitizeSubpath(in.Subpath); err != nil {
+	if _, err := CleanSubpath(in.Subpath); err != nil {
 		return res, err
 	}
 
@@ -337,8 +337,10 @@ func (s *Service) Finish(ctx context.Context, in FinishInput) FinishResult {
 				"final_path": finalPath,
 			})
 		} else {
-			// En cualquier fallo devolvemos los bytes a la cuota.
+			// En cualquier fallo devolvemos la cuota y borramos el fichero
+			// rechazado: si no, ocupa disco hasta que pasa el GC (24 h).
 			s.users.ReleaseUploadBytes(ctx, in.UserID, in.Size) //nolint:errcheck
+			_ = s.staging.RemoveUpload(in.UserID, in.UploadID)
 			s.publish(event.UploadError, map[string]any{
 				"id":      in.UploadID,
 				"user_id": in.UserID,
