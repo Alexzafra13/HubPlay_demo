@@ -64,6 +64,7 @@ Los heredados de audits antiguos están sin verificar.
   `HTTP(S)_PROXY` el dialer vería la IP del proxy. Decidir.
 - Con la ayuda de atajos abierta, espacio/flechas siguen mandando.
 - Upstream IPTV finito que ffmpeg procesa entero → 502.
+- IPTV con QSV no fija `-b:v`: desde ffmpeg 7 eso es CQP, no VBR.
 - Tests que faltan: ffmpeg real en transcode; seek/429/restart con
   `-race`; trickplay TryLock.
 
