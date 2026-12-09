@@ -51,13 +51,16 @@ async function unwrap<T>(res: Response): Promise<T> {
 }
 
 async function toApiError(res: Response): Promise<ApiError> {
-  let body: ApiErrorBody;
+  let body: Partial<ApiErrorBody> | null = null;
   try {
-    body = (await res.json()) as ApiErrorBody;
+    body = (await res.json()) as Partial<ApiErrorBody>;
   } catch {
+    // Cuerpo vacío o no JSON (un proxy delante, por ejemplo).
+  }
+  if (!body?.error) {
     body = { error: { code: "unknown_error", message: res.statusText || "An unknown error occurred" } };
   }
-  return new ApiError(res.status, body);
+  return new ApiError(res.status, body as ApiErrorBody);
 }
 
 function sessionExpired(): ApiError {
@@ -155,6 +158,10 @@ export class Http {
     }
 
     if (response.status === 401 && path !== "/auth/refresh" && path !== "/auth/login") {
+      // Un PIN o una contraseña errónea también son 401, pero la sesión
+      // está bien: refrescar y reintentar acababa sacando al usuario.
+      const err = await toApiError(response);
+      if (err.code === "INVALID_CREDENTIALS") throw err;
       const retry = await this.refresh()
         .then(() => fetchWithTimeout(url, init))
         .catch(() => undefined);

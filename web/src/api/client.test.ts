@@ -427,3 +427,24 @@ describe("createApiClient — URLs", () => {
     expect(fetch.mock.calls[0][0]).toBe(`http://test/api/v1${path}`);
   });
 });
+
+// Un PIN o una contraseña errónea también llegan como 401: el cliente los
+// tomaba por sesión caducada, refrescaba, reintentaba y acababa sacando al
+// usuario al login en vez de mostrar "PIN incorrecto".
+describe("createApiClient — 401 por credenciales", () => {
+  it("devuelve INVALID_CREDENTIALS sin refrescar ni cerrar sesión", async () => {
+    const fetch = vi.fn().mockResolvedValue({
+      ok: false,
+      status: 401,
+      json: () => Promise.resolve({ error: { code: "INVALID_CREDENTIALS", message: "invalid username or password" } }),
+    });
+    vi.stubGlobal("fetch", fetch);
+    const onAuthFailure = vi.fn();
+    const client = createApiClient("http://test/api/v1");
+    client.setAuthListener({ onAuthFailure });
+
+    await expect(client.switchProfile("p2", "0000")).rejects.toMatchObject({ status: 401, code: "INVALID_CREDENTIALS" });
+    expect(fetch).toHaveBeenCalledTimes(1);
+    expect(onAuthFailure).not.toHaveBeenCalled();
+  });
+});
