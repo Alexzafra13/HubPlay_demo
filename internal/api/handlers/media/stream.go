@@ -275,7 +275,7 @@ func (h *StreamHandler) QualityPlaylist(w http.ResponseWriter, r *http.Request) 
 	// Sin duración conocida (raro) no hay manifest sintético: se sirve el
 	// que va escribiendo ffmpeg y no se puede saltar.
 	manifestPath := ms.ManifestPath()
-	if err := waitForFile(r.Context(), manifestPath, 10*time.Second); err != nil {
+	if err := handlers.WaitForFile(r.Context(), manifestPath, 10*time.Second); err != nil {
 		handlers.HandleServiceError(w, r, domain.NewTranscodePending())
 		return
 	}

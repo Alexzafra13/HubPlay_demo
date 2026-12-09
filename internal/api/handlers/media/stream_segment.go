@@ -3,9 +3,7 @@ package media
 import (
 	"context"
 	"errors"
-	"fmt"
 	"net/http"
-	"os"
 	"path/filepath"
 	"regexp"
 	"strconv"
@@ -95,7 +93,7 @@ func (h *StreamHandler) Segment(w http.ResponseWriter, r *http.Request) {
 		handlers.RespondError(w, r, http.StatusBadRequest, "INVALID_SEGMENT", "invalid segment path")
 		return
 	}
-	if fileReady(segmentPath) {
+	if handlers.FileReady(segmentPath) {
 		serveSegment(w, r, segmentPath)
 		return
 	}
@@ -108,7 +106,7 @@ func (h *StreamHandler) Segment(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if h.manager.SegmentPending(key, segIdx) {
-		if err := waitForFile(r.Context(), segmentPath, segmentPendingWait); err == nil {
+		if err := handlers.WaitForFile(r.Context(), segmentPath, segmentPendingWait); err == nil {
 			serveSegment(w, r, segmentPath)
 			return
 		}
@@ -186,7 +184,7 @@ func (h *StreamHandler) serveSegmentedRemux(w http.ResponseWriter, r *http.Reque
 }
 
 func (h *StreamHandler) waitAndServe(w http.ResponseWriter, r *http.Request, path string, timeout time.Duration, notFound string) {
-	if err := waitForFile(r.Context(), path, timeout); err != nil {
+	if err := handlers.WaitForFile(r.Context(), path, timeout); err != nil {
 		handlers.RespondError(w, r, http.StatusNotFound, "SEGMENT_NOT_FOUND", notFound)
 		return
 	}
@@ -197,25 +195,4 @@ func serveSegment(w http.ResponseWriter, r *http.Request, path string) {
 	w.Header().Set("Content-Type", "video/mp2t")
 	w.Header().Set("Cache-Control", handlers.CacheControlHourly)
 	http.ServeFile(w, r, path)
-}
-
-func fileReady(path string) bool {
-	info, err := os.Stat(path)
-	return err == nil && info.Size() > 0
-}
-
-// waitForFile espera a que ffmpeg escriba path. Corta si el cliente se va.
-func waitForFile(ctx context.Context, path string, timeout time.Duration) error {
-	deadline := time.Now().Add(timeout)
-	for !fileReady(path) {
-		if !time.Now().Before(deadline) {
-			return fmt.Errorf("timeout waiting for %s", filepath.Base(path))
-		}
-		select {
-		case <-ctx.Done():
-			return ctx.Err()
-		case <-time.After(250 * time.Millisecond):
-		}
-	}
-	return nil
 }

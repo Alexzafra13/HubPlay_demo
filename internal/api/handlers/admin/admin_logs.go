@@ -71,8 +71,6 @@ func (h *AdminLogsHandler) Snapshot(w http.ResponseWriter, r *http.Request) {
 // nginx / cloudflare from coalescing chunks into 1 KB blocks that
 // ruin the live feel.
 func (h *AdminLogsHandler) Stream(w http.ResponseWriter, r *http.Request) {
-	// Streaming endpoint: opt-out del WriteTimeout 30s global
-	// (cierre olor Q). El segmento puede tardar > 30s con HW accel cold-start.
 	_ = handlers.DisableWriteDeadline(w)
 	if h.buffer == nil {
 		handlers.RespondError(w, r, http.StatusServiceUnavailable, "LOGS_UNAVAILABLE",

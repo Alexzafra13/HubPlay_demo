@@ -215,8 +215,6 @@ func (h *iptvChannelHandler) Groups(w http.ResponseWriter, r *http.Request) {
 // users keep the broken-on-MPEG-TS state we shipped before transmux,
 // but at least HLS providers continue to work.
 func (h *iptvChannelHandler) Stream(w http.ResponseWriter, r *http.Request) {
-	// Streaming endpoint: opt-out del WriteTimeout 30s global
-	// (cierre olor Q). El segmento puede tardar > 30s con HW accel cold-start.
 	_ = handlers.DisableWriteDeadline(w)
 	channelID := handlers.RequireParam(w, r, "channelId")
 	if channelID == "" {
@@ -323,8 +321,6 @@ func (h *iptvChannelHandler) HLSLeaveViewer(w http.ResponseWriter, r *http.Reque
 // window and any client-side cache breaks the player's ability to see
 // new segments.
 func (h *iptvChannelHandler) HLSManifest(w http.ResponseWriter, r *http.Request) {
-	// Streaming endpoint: opt-out del WriteTimeout 30s global
-	// (cierre olor Q). El segmento puede tardar > 30s con HW accel cold-start.
 	_ = handlers.DisableWriteDeadline(w)
 	if h.transmux == nil {
 		handlers.RespondError(w, r, http.StatusNotImplemented, "TRANSMUX_DISABLED",
@@ -429,8 +425,6 @@ func (h *iptvChannelHandler) HLSManifest(w http.ResponseWriter, r *http.Request)
 // initials/colour avatar, so the UI degrades gracefully without
 // any extra client wiring.
 func (h *iptvChannelHandler) ChannelLogo(w http.ResponseWriter, r *http.Request) {
-	// Streaming endpoint: opt-out del WriteTimeout 30s global
-	// (cierre olor Q). El segmento puede tardar > 30s con HW accel cold-start.
 	_ = handlers.DisableWriteDeadline(w)
 	if h.logoCache == nil {
 		// Negative-cache: el estado del cache no cambia sin reiniciar el
@@ -556,8 +550,6 @@ func (h *iptvChannelHandler) ChannelLogo(w http.ResponseWriter, r *http.Request)
 // paused for 60+ s and we reaped it): hls.js handles it by reloading
 // the manifest, which respawns the session and resumes playback.
 func (h *iptvChannelHandler) HLSSegment(w http.ResponseWriter, r *http.Request) {
-	// Streaming endpoint: opt-out del WriteTimeout 30s global
-	// (cierre olor Q). El segmento puede tardar > 30s con HW accel cold-start.
 	_ = handlers.DisableWriteDeadline(w)
 	if h.transmux == nil {
 		handlers.RespondError(w, r, http.StatusNotImplemented, "TRANSMUX_DISABLED",

@@ -199,8 +199,6 @@ func (h *FederationStreamHandler) StartSession(w http.ResponseWriter, r *http.Re
 //
 // GET /api/v1/peer/stream/session/{sessionId}/master.m3u8
 func (h *FederationStreamHandler) MasterPlaylist(w http.ResponseWriter, r *http.Request) {
-	// Streaming endpoint: opt-out del WriteTimeout 30s global
-	// (cierre olor Q). El segmento puede tardar > 30s con HW accel cold-start.
 	_ = handlers.DisableWriteDeadline(w)
 	peer := handlers.RequirePeer(w, r)
 	if peer == nil {
@@ -235,8 +233,6 @@ func (h *FederationStreamHandler) MasterPlaylist(w http.ResponseWriter, r *http.
 //
 // GET /api/v1/peer/stream/session/{sessionId}/{quality}/index.m3u8
 func (h *FederationStreamHandler) QualityPlaylist(w http.ResponseWriter, r *http.Request) {
-	// Streaming endpoint: opt-out del WriteTimeout 30s global
-	// (cierre olor Q). El segmento puede tardar > 30s con HW accel cold-start.
 	_ = handlers.DisableWriteDeadline(w)
 	peer := handlers.RequirePeer(w, r)
 	if peer == nil {
@@ -290,7 +286,7 @@ func (h *FederationStreamHandler) QualityPlaylist(w http.ResponseWriter, r *http
 	}
 
 	manifestPath := ms.ManifestPath()
-	if err := waitForFile(manifestPath, 10*time.Second); err != nil {
+	if err := handlers.WaitForFile(r.Context(), manifestPath, 10*time.Second); err != nil {
 		handlers.RespondError(w, r, http.StatusServiceUnavailable, "MANIFEST_NOT_READY", "manifest still being generated")
 		return
 	}
@@ -303,8 +299,6 @@ func (h *FederationStreamHandler) QualityPlaylist(w http.ResponseWriter, r *http
 //
 // GET /api/v1/peer/stream/session/{sessionId}/{quality}/{segment}
 func (h *FederationStreamHandler) Segment(w http.ResponseWriter, r *http.Request) {
-	// Streaming endpoint: opt-out del WriteTimeout 30s global
-	// (cierre olor Q). El segmento puede tardar > 30s con HW accel cold-start.
 	_ = handlers.DisableWriteDeadline(w)
 	peer := handlers.RequirePeer(w, r)
 	if peer == nil {
@@ -355,7 +349,7 @@ func (h *FederationStreamHandler) Segment(w http.ResponseWriter, r *http.Request
 		handlers.RespondError(w, r, http.StatusBadRequest, "INVALID_SEGMENT", "invalid segment path")
 		return
 	}
-	if err := waitForFile(segmentPath, 30*time.Second); err != nil {
+	if err := handlers.WaitForFile(r.Context(), segmentPath, 30*time.Second); err != nil {
 		handlers.RespondError(w, r, http.StatusNotFound, "SEGMENT_NOT_FOUND", "segment not available")
 		return
 	}
@@ -439,8 +433,6 @@ func (h *FederationStreamHandler) serveSegmentedRemux(w http.ResponseWriter, r *
 //
 // GET /api/v1/peer/stream/session/{sessionId}/subtitles
 func (h *FederationStreamHandler) Subtitles(w http.ResponseWriter, r *http.Request) {
-	// Streaming endpoint: opt-out del WriteTimeout 30s global
-	// (cierre olor Q). El segmento puede tardar > 30s con HW accel cold-start.
 	_ = handlers.DisableWriteDeadline(w)
 	peer := handlers.RequirePeer(w, r)
 	if peer == nil {
@@ -484,8 +476,6 @@ func (h *FederationStreamHandler) Subtitles(w http.ResponseWriter, r *http.Reque
 //
 // GET /api/v1/peer/stream/session/{sessionId}/subtitles/{trackIndex}
 func (h *FederationStreamHandler) SubtitleTrack(w http.ResponseWriter, r *http.Request) {
-	// Streaming endpoint: opt-out del WriteTimeout 30s global
-	// (cierre olor Q). El segmento puede tardar > 30s con HW accel cold-start.
 	_ = handlers.DisableWriteDeadline(w)
 	peer := handlers.RequirePeer(w, r)
 	if peer == nil {
