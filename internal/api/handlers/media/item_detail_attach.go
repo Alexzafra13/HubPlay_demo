@@ -1,0 +1,342 @@
+package media
+
+import (
+	"context"
+	"encoding/json"
+
+	"hubplay/internal/db"
+	librarymodel "hubplay/internal/library/model"
+)
+
+// attachImages escribe las imágenes del item + los URLs surfaceados
+// poster / backdrop / logo y la palette de colores dominantes en
+// resp. Backdrop palette gana; poster es el fallback para que items
+// poster-only sigan teniendo gradient hero colorido.
+func (h *ItemDetailHandler) attachImages(ctx context.Context, resp map[string]any, id string) {
+	images, _ := h.lib.GetItemImages(ctx, id)
+	if len(images) == 0 {
+		return
+	}
+	imgData := make([]map[string]any, len(images))
+	for i, img := range images {
+		imgData[i] = imageResponse(img)
+	}
+	resp["images"] = imgData
+
+	var (
+		backdropColors map[string]any
+		posterColors   map[string]any
+	)
+	for _, img := range images {
+		if !img.IsPrimary {
+			continue
+		}
+		switch img.Type {
+		case "primary":
+			resp["poster_url"] = img.Path
+			if img.DominantColor != "" || img.DominantColorMuted != "" {
+				posterColors = paletteResponse(img.DominantColor, img.DominantColorMuted)
+			}
+		case "backdrop":
+			resp["backdrop_url"] = img.Path
+			if img.DominantColor != "" || img.DominantColorMuted != "" {
+				backdropColors = paletteResponse(img.DominantColor, img.DominantColorMuted)
+			}
+		case "logo":
+			resp["logo_url"] = img.Path
+		case "thumb":
+			// "Miniatura" en la UI del image manager. 16:9 still que
+			// providers (TMDb / Fanart) suministran junto al pair
+			// poster/backdrop — purpose-built para listing cards
+			// landscape. La rail Continue Watching lo usa para
+			// películas para que el cartel-thumb reconocible se vea
+			// con la misma forma que los screencaps de episodios.
+			resp["thumb_url"] = img.Path
+		}
+	}
+	if backdropColors != nil {
+		resp["backdrop_colors"] = backdropColors
+	} else if posterColors != nil {
+		resp["backdrop_colors"] = posterColors
+	}
+}
+
+// attachMetadata escribe overview / tagline / genres / studio /
+// trailer cuando el item tiene una fila metadata. El trailer son dos
+// fields paired juntos — ambos deben estar presentes para una URL
+// embed válida.
+func (h *ItemDetailHandler) attachMetadata(ctx context.Context, resp map[string]any, id string) {
+	if h.metadata == nil {
+		return
+	}
+	meta, err := h.metadata.GetByItemID(ctx, id)
+	if err != nil || meta == nil {
+		return
+	}
+	if meta.Overview != "" {
+		resp["overview"] = meta.Overview
+	}
+	if meta.Tagline != "" {
+		resp["tagline"] = meta.Tagline
+	}
+	if meta.GenresJSON != "" {
+		var genres []string
+		if err := json.Unmarshal([]byte(meta.GenresJSON), &genres); err == nil && len(genres) > 0 {
+			resp["genres"] = genres
+		}
+	}
+	if meta.Studio != "" {
+		resp["studio"] = meta.Studio
+		// Slug para el click-through a /studios/{slug}. Derivado del
+		// mismo recipe Slugify que el scanner usa para insertar la
+		// fila canónica, así el link siempre es válido para studios
+		// que produjeron cualquier item del catálogo (la tabla
+		// studios está keyed sobre este slug). Studio vacío → sin
+		// slug, sin chip link en el frontend.
+		// Primero el slug de la fila ENLAZADA: el nombre del item puede no
+		// coincidir con el de la fila canónica ("Lucasfilm" frente a
+		// "Lucasfilm Ltd.", mismo tmdb_id) y el chip abría otro estudio
+		// vacío. Sin enlace, el de siempre a partir del nombre.
+		if slug := h.studioSlug(ctx, id, meta.Studio); slug != "" {
+			resp["studio_slug"] = slug
+		}
+	}
+	// Logo del studio (TMDb production-company brand mark) es
+	// opcional — studios más viejos sin logo on file producen
+	// strings vacíos y el frontend cae al texto `studio`. Persistido
+	// como URL absoluta por el scanner así sólo pasamos through.
+	if meta.StudioLogoURL != "" {
+		resp["studio_logo_url"] = meta.StudioLogoURL
+	}
+	if meta.TrailerKey != "" && meta.TrailerSite != "" {
+		resp["trailer"] = map[string]any{
+			"key":  meta.TrailerKey,
+			"site": meta.TrailerSite,
+		}
+	}
+	// Link movie-saga (Jellyfin-style "Movie Collection"). Sólo el
+	// id + name van por el wire; el frontend renderea "Part of: X"
+	// y linkea a /collections/{id}, que fetchea el hero completo
+	// (poster, backdrop, member list) por sí mismo. Skipea el
+	// lookup entero cuando no hay dep collections cableada o la
+	// fila metadata no tiene link.
+	if h.collections != nil && meta.CollectionID != "" {
+		if col, cErr := h.collections.GetByID(ctx, meta.CollectionID); cErr == nil && col != nil {
+			resp["collection"] = map[string]any{
+				"id":   col.ID,
+				"name": col.Name,
+			}
+		}
+	}
+}
+
+// attachChapters escribe la lista per-item de chapters cuando presente.
+// Un fichero chapter-less yields no field at all; clientes tratan
+// absence y empty array idénticos.
+func (h *ItemDetailHandler) attachChapters(ctx context.Context, resp map[string]any, id string) {
+	if h.chapters == nil {
+		return
+	}
+	ch, err := h.chapters.ListByItem(ctx, id)
+	if err != nil {
+		h.logger.Warn("list chapters", "item_id", id, "error", err)
+		return
+	}
+	if len(ch) == 0 {
+		return
+	}
+	out := make([]map[string]any, len(ch))
+	for i, c := range ch {
+		out[i] = chapterResponse(c)
+	}
+	resp["chapters"] = out
+}
+
+// attachSegments escribe markers intro / outro / recap cuando el
+// segment detector ha corrido para este item. El repo puede devolver
+// múltiples filas del mismo kind (sources distintos — chapter y
+// fingerprint pueden ambos disparar); colapsamos a una fila por kind
+// pickeando el highest-confidence source. Ordering estable: recap →
+// intro → outro, así el player puede iterar en orden de playback.
+//
+// Mismo contrato nil/empty que attachChapters: no field at all cuando
+// nada aplica. Devuelve ticks-as-seconds (float) para el frontend,
+// que habla `video.currentTime` nativo.
+func (h *ItemDetailHandler) attachSegments(ctx context.Context, resp map[string]any, id string) {
+	if h.segments == nil {
+		return
+	}
+	rows, err := h.segments.ListByItem(ctx, id)
+	if err != nil {
+		h.logger.Warn("list segments", "item_id", id, "error", err)
+		return
+	}
+	if len(rows) == 0 {
+		return
+	}
+	bestByKind := make(map[librarymodel.EpisodeSegmentKind]librarymodel.EpisodeSegment, 3)
+	for _, r := range rows {
+		prev, seen := bestByKind[r.Kind]
+		if !seen || r.Confidence > prev.Confidence {
+			bestByKind[r.Kind] = r
+		}
+	}
+	order := []librarymodel.EpisodeSegmentKind{
+		librarymodel.EpisodeSegmentRecap,
+		librarymodel.EpisodeSegmentIntro,
+		librarymodel.EpisodeSegmentOutro,
+	}
+	out := make([]map[string]any, 0, len(bestByKind))
+	for _, kind := range order {
+		seg, ok := bestByKind[kind]
+		if !ok {
+			continue
+		}
+		out = append(out, map[string]any{
+			"kind":          string(seg.Kind),
+			"source":        string(seg.Source),
+			"start_seconds": float64(seg.StartTicks) / 10_000_000,
+			"end_seconds":   float64(seg.EndTicks) / 10_000_000,
+			"confidence":    seg.Confidence,
+		})
+	}
+	resp["segments"] = out
+}
+
+// attachPeople escribe cast / crew cuando presente. image_url
+// apunta al per-person thumb endpoint cuando una foto de profile se
+// downloadeó; null en otro caso para que el cliente renderee un
+// placeholder de letra inicial.
+func (h *ItemDetailHandler) attachPeople(ctx context.Context, resp map[string]any, id string) {
+	if h.people == nil {
+		return
+	}
+	credits, err := h.people.ListByItem(ctx, id)
+	if err != nil {
+		h.logger.Warn("list item people", "item_id", id, "error", err)
+		return
+	}
+	if len(credits) == 0 {
+		return
+	}
+	peopleData := make([]map[string]any, len(credits))
+	for i, c := range credits {
+		entry := map[string]any{
+			"id":         c.PersonID,
+			"name":       c.Name,
+			"role":       c.Role,
+			"sort_order": c.SortOrder,
+		}
+		if c.CharacterName != "" {
+			entry["character"] = c.CharacterName
+		}
+		if c.ThumbPath != "" {
+			entry["image_url"] = "/api/v1/people/" + c.PersonID + "/thumb"
+		}
+		peopleData[i] = entry
+	}
+	resp["people"] = peopleData
+}
+
+// attachExternalIDs escribe un flat map provider→external-id (IMDb,
+// TMDb, TVDB, ...) para que el cliente pueda construir "Open in X"
+// links sin saber la lista de providers en build time.
+func (h *ItemDetailHandler) attachExternalIDs(ctx context.Context, resp map[string]any, id string) {
+	if h.externalIDs == nil {
+		return
+	}
+	extIDs, err := h.externalIDs.ListByItem(ctx, id)
+	if err != nil || len(extIDs) == 0 {
+		return
+	}
+	ids := make(map[string]string, len(extIDs))
+	for _, e := range extIDs {
+		ids[e.Provider] = e.ExternalID
+	}
+	resp["external_ids"] = ids
+}
+
+// attachSeriesContext walks episode → season → series y folds los
+// breadcrumb fields del show y (cuando el episode no tiene) los
+// image URLs en la respuesta del detail. Best-effort: cualquier DB
+// error along the way deja resp untouched — la página sigue
+// renderizando, sólo con la bare episode data que el caller ya tenía.
+func (h *ItemDetailHandler) attachSeriesContext(ctx context.Context, resp map[string]any, seasonID string) {
+	season, err := h.lib.GetItem(ctx, seasonID)
+	if err != nil || season == nil || season.ParentID == "" {
+		return
+	}
+	h.attachSeriesContextFromSeries(ctx, resp, season.ParentID)
+}
+
+// attachSeriesContextFromSeries es la mitad interna de
+// attachSeriesContext: dado el series id directamente, populate los
+// breadcrumb + image fallbacks. Lifted out así la season-detail
+// page (un hop más cerca de la series que un episode) puede reusar
+// el mismo enrichment sin hacer el climb episode→season que dead-
+// endearía inmediatamente.
+func (h *ItemDetailHandler) attachSeriesContextFromSeries(ctx context.Context, resp map[string]any, seriesID string) {
+	series, err := h.lib.GetItem(ctx, seriesID)
+	if err != nil || series == nil {
+		return
+	}
+	resp["series_id"] = series.ID
+	resp["series_title"] = series.Title
+
+	// Pull las primary images de la series para que la página
+	// episode/season pueda fall back a ellas cuando su propio still
+	// / poster está missing. Misma wire shape que `poster_url` /
+	// `backdrop_url` / `logo_url` — el cliente trata `series_*`
+	// como la "usa esta si la mía está empty" alternativa.
+	// También fold el backdrop palette de la series en
+	// `backdrop_colors` cuando el item actual no tiene palette
+	// propio (típico para filas season: TMDb les da poster pero no
+	// backdrop, así el gradient leans en la series).
+	seriesImgs, err := h.lib.GetItemImages(ctx, series.ID)
+	if err != nil {
+		return
+	}
+	_, hasBackdropColors := resp["backdrop_colors"]
+	for _, img := range seriesImgs {
+		if !img.IsPrimary {
+			continue
+		}
+		switch img.Type {
+		case "primary":
+			resp["series_poster_url"] = img.Path
+		case "backdrop":
+			resp["series_backdrop_url"] = img.Path
+			if !hasBackdropColors && (img.DominantColor != "" || img.DominantColorMuted != "") {
+				resp["backdrop_colors"] = paletteResponse(img.DominantColor, img.DominantColorMuted)
+			}
+		case "logo":
+			resp["series_logo_url"] = img.Path
+		}
+	}
+
+	// Inherit genres para episodes/seasons que no tienen su propia
+	// fila metadata — genres están guardados en la series, pero el
+	// hero los necesita para la meta line. Sólo heredamos cuando el
+	// lookup item-level produjo nada.
+	if _, hasGenres := resp["genres"]; !hasGenres && h.metadata != nil {
+		if meta, err := h.metadata.GetByItemID(ctx, series.ID); err == nil && meta != nil && meta.GenresJSON != "" {
+			var genres []string
+			if err := json.Unmarshal([]byte(meta.GenresJSON), &genres); err == nil && len(genres) > 0 {
+				resp["genres"] = genres
+			}
+		}
+	}
+}
+
+// studioSlug: slug del estudio enlazado al item o, sin enlace (o sin la
+// dependencia), el derivado del nombre.
+func (h *ItemDetailHandler) studioSlug(ctx context.Context, itemID, studioName string) string {
+	if h.studios != nil {
+		if slug, err := h.studios.SlugForItem(ctx, itemID); err == nil && slug != "" {
+			return slug
+		} else if err != nil {
+			h.logger.Debug("studio slug lookup failed", "item_id", itemID, "error", err)
+		}
+	}
+	return db.Slugify(studioName)
+}
