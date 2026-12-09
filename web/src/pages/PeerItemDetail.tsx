@@ -131,12 +131,10 @@ export default function PeerItemDetail() {
       setPlayError(null);
       try {
         const resp = await api.startPeerStreamSession(peerId, itemId);
-        const method: PlaybackMethod =
-          resp.strategy === "direct_play"
-            ? "direct_play"
-            : resp.strategy === "direct_stream"
-            ? "direct_stream"
-            : "transcode";
+        // Un item de un amigo siempre se ve por el HLS del origen (no hay
+        // URL directa), así que el reproductor va por la rama de
+        // transcode sea cual sea resp.strategy.
+        const method: PlaybackMethod = "transcode";
         setPlayerInfo({
           masterUrl: resp.master_playlist_url,
           method,

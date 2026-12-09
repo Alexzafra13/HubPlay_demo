@@ -219,7 +219,6 @@ export function catalogApi(h: Http) {
     getContinueWatching: () => h.get<MediaItem[]>("/me/continue-watching"),
     removeFromContinueWatching: (itemId: string) => h.del(`/me/continue-watching/${itemId}`),
     getNextUp: () => h.get<MediaItem[]>("/me/next-up"),
-    getFavorites: () => h.get<MediaItem[]>("/me/favorites"),
 
     // ─── Portada configurable ───
 

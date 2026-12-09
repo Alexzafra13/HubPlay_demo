@@ -78,11 +78,10 @@ describe("useUserDataSync", () => {
     expect(es.listeners.has("user.favorite.toggled")).toBe(true);
   });
 
-  it("invalidates item + progress + continue-watching on user.progress.updated", () => {
+  it("invalidates item + continue-watching on user.progress.updated", () => {
     const { wrapper, invalidateSpy, queryClient } = makeWrapper();
     // Per-item keys only invalidate when something already fetched them.
     queryClient.setQueryData(queryKeys.item("it-7"), { id: "it-7" });
-    queryClient.setQueryData(queryKeys.progress("it-7"), { position_ticks: 0 });
     renderHook(() => useUserDataSync(), { wrapper });
 
     const es = findInstance("user.progress.updated");
@@ -97,7 +96,6 @@ describe("useUserDataSync", () => {
 
     const calls = invalidateSpy.mock.calls.map((c) => c[0]);
     expect(calls).toContainEqual({ queryKey: queryKeys.item("it-7") });
-    expect(calls).toContainEqual({ queryKey: queryKeys.progress("it-7") });
     expect(calls).toContainEqual({ queryKey: queryKeys.continueWatching });
   });
 
@@ -121,7 +119,7 @@ describe("useUserDataSync", () => {
     expect(calls).toContainEqual({ queryKey: queryKeys.nextUp });
   });
 
-  it("invalidates item + favorites on user.favorite.toggled", () => {
+  it("invalidates item on user.favorite.toggled", () => {
     const { wrapper, invalidateSpy, queryClient } = makeWrapper();
     queryClient.setQueryData(queryKeys.item("it-3"), { id: "it-3" });
     renderHook(() => useUserDataSync(), { wrapper });
@@ -137,11 +135,10 @@ describe("useUserDataSync", () => {
 
     const calls = invalidateSpy.mock.calls.map((c) => c[0]);
     expect(calls).toContainEqual({ queryKey: queryKeys.item("it-3") });
-    expect(calls).toContainEqual({ queryKey: queryKeys.favorites });
   });
 
   it("skips per-item invalidations when no observer fetched the key, but still refreshes global rails", () => {
-    // Nothing reads items/it-99 or progress/it-99 — the user is on
+    // Nothing reads items/it-99 — the user is on
     // /home, not on the item detail page. We still want the
     // continue-watching rail (consumed by Home) to refresh; the
     // per-item invalidations are wasted work and we elide them.
@@ -159,7 +156,6 @@ describe("useUserDataSync", () => {
 
     const calls = invalidateSpy.mock.calls.map((c) => c[0]);
     expect(calls).not.toContainEqual({ queryKey: queryKeys.item("it-99") });
-    expect(calls).not.toContainEqual({ queryKey: queryKeys.progress("it-99") });
     expect(calls).toContainEqual({ queryKey: queryKeys.continueWatching });
   });
 

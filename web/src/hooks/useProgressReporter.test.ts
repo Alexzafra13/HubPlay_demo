@@ -50,9 +50,11 @@ describe("useProgressReporter", () => {
 
     vi.advanceTimersByTime(10_000);
 
-    expect(api.updateProgress).toHaveBeenCalledWith("item-1", {
-      position_ticks: Math.floor(42.5 * 10_000_000),
-    });
+    expect(api.updateProgress).toHaveBeenCalledWith(
+      "item-1",
+      { position_ticks: Math.floor(42.5 * 10_000_000) },
+      undefined,
+    );
   });
 
   it("does not save progress when paused", () => {

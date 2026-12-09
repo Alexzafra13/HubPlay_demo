@@ -1,7 +1,7 @@
 // Watch-progress + favorites toggling. Each mutation invalidates the
 // surfaces that changed: progress hits item detail + the
-// continue-watching rail; favorite toggles refresh the favourites
-// list; mark-played feeds both continue-watching and next-up.
+// continue-watching rail; favorite toggles refresh the item;
+// mark-played feeds both continue-watching and next-up.
 
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { api } from "../client";
@@ -24,7 +24,6 @@ export function useUpdateProgress() {
   >({
     mutationFn: ({ itemId, data }) => api.updateProgress(itemId, data),
     onSuccess: (_data, { itemId }) => {
-      queryClient.invalidateQueries({ queryKey: queryKeys.progress(itemId) });
       queryClient.invalidateQueries({ queryKey: queryKeys.item(itemId) });
       queryClient.invalidateQueries({ queryKey: queryKeys.continueWatching });
     },
@@ -37,7 +36,6 @@ export function useToggleFavorite() {
     mutationFn: (itemId) => api.toggleFavorite(itemId),
     onSuccess: (_data, itemId) => {
       queryClient.invalidateQueries({ queryKey: queryKeys.item(itemId) });
-      queryClient.invalidateQueries({ queryKey: queryKeys.favorites });
     },
   });
 }

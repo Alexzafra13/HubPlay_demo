@@ -399,21 +399,13 @@ export function useHls({
       setError(tRef.current("player.errors.noSource"));
     }
 
-    // Capture the listener-removal handle in scope: the `onSettledTime`
-    // closure is only defined inside the `useHlsPlayback` branch, so
-    // the cleanup needs a stable cleanup function regardless of which
-    // branch ran.
+    // Última posición buena, para cualquier rama (también direct_play):
+    // la recuperación tras un corte de red vuelve a ella.
     const settledListener = () => {
       if (video && !video.seeking && video.currentTime > 0.5) {
         lastGoodTimeRef.current = video.currentTime;
       }
     };
-    if (useHlsPlayback && masterPlaylistUrl) {
-      // The branch above already attached its own listener, but we
-      // still register this one so direct_play paths also benefit
-      // from the settled-time tracking — recovery works the same way
-      // when a flaky network blanks the <video> source mid-play.
-    }
     video.addEventListener("timeupdate", settledListener);
 
     // Las rutas de src directo (HLS nativo en Safari/iOS y direct_play)

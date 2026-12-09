@@ -17,8 +17,6 @@ export const queryKeys = {
   users: ["users"] as const,
   userLibraryAccess: (userId: string) =>
     ["users", userId, "library-access"] as const,
-  userPermissions: (userId: string) =>
-    ["users", userId, "permissions"] as const,
   myUploads: (limit: number) => ["uploads", "mine", limit] as const,
   corsOrigins: ["admin", "cors-origins"] as const,
   auditLog: (params: Record<string, unknown>) =>
@@ -41,7 +39,6 @@ export const queryKeys = {
   latestItems: (libraryId?: string) => ["items", "latest", libraryId] as const,
   continueWatching: ["continue-watching"] as const,
   nextUp: ["next-up"] as const,
-  favorites: ["favorites"] as const,
   channels: (libraryId?: string) => ["channels", libraryId] as const,
   channel: (id: string) => ["channels", id] as const,
   channelSchedule: (id: string) => ["channels", id, "schedule"] as const,
@@ -100,7 +97,6 @@ export const queryKeys = {
   systemCapabilities: ["system-capabilities"] as const,
   browseDirectories: (path?: string) => ["browse", path] as const,
   browseLibraryDirectories: (path?: string) => ["browse-library", path] as const,
-  progress: (itemId: string) => ["progress", itemId] as const,
   trickplay: (itemId: string) => ["trickplay", itemId] as const,
   itemRecommendations: (itemId: string) =>
     ["items", itemId, "recommendations"] as const,

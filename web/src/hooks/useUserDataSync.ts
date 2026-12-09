@@ -65,7 +65,6 @@ export function useUserDataSync({ enabled = true }: { enabled?: boolean } = {}) 
       const itemId = typeof data?.item_id === "string" ? data.item_id : null;
       if (!itemId) return;
       invalidateIfCached(queryClient, queryKeys.item(itemId));
-      invalidateIfCached(queryClient, queryKeys.progress(itemId));
       queryClient.invalidateQueries({ queryKey: queryKeys.continueWatching });
     },
     [queryClient],
@@ -89,7 +88,6 @@ export function useUserDataSync({ enabled = true }: { enabled?: boolean } = {}) 
       const itemId = typeof data?.item_id === "string" ? data.item_id : null;
       if (!itemId) return;
       invalidateIfCached(queryClient, queryKeys.item(itemId));
-      queryClient.invalidateQueries({ queryKey: queryKeys.favorites });
     },
     [queryClient],
   );

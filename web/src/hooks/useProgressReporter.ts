@@ -5,6 +5,37 @@ import { api } from "@/api/client";
 const PROGRESS_SAVE_INTERVAL = 10_000;
 const TICKS_PER_SECOND = 10_000_000;
 
+// saveProgress guarda la posición actual del vídeo (en el servidor local
+// también para items de amigos: federation_progress). No escribe a mitad
+// de un seek: currentTime aún es la muestra de antes del salto y el
+// "seguir viendo" volvería a la posición vieja.
+function saveProgress(
+  video: HTMLVideoElement,
+  itemId: string,
+  peerId: string | undefined,
+  keepalive: boolean,
+): void {
+  if (video.currentTime <= 0 || video.seeking) return;
+  const positionTicks = Math.floor(video.currentTime * TICKS_PER_SECOND);
+  const opts = keepalive ? { keepalive: true } : undefined;
+  if (peerId) {
+    const durationTicks =
+      Number.isFinite(video.duration) && video.duration > 0
+        ? Math.floor(video.duration * TICKS_PER_SECOND)
+        : 0;
+    api
+      .updatePeerItemProgress(
+        peerId,
+        itemId,
+        { position_ticks: positionTicks, duration_ticks: durationTicks },
+        opts,
+      )
+      .catch(() => {});
+  } else {
+    api.updateProgress(itemId, { position_ticks: positionTicks }, opts).catch(() => {});
+  }
+}
+
 // useProgressReporter periodically saves the player's position and
 // fires one final save on unmount. Pass `peerId` when playing a
 // federated item -- progress routes through the federation_progress
@@ -21,28 +52,8 @@ export function useProgressReporter(
   useEffect(() => {
     progressTimerRef.current = setInterval(() => {
       const video = videoRef.current;
-      if (!video || video.paused || video.currentTime <= 0) return;
-      // Don't write while a seek is mid-flight: video.currentTime is
-      // briefly the pre-seek sample (the new buffer hasn't landed
-      // yet) and persisting that as "where the user is" would corrupt
-      // resume on the next session — they'd come back to the OLD
-      // position even though they had clearly seeked away.
-      if (video.seeking) return;
-      const positionTicks = Math.floor(video.currentTime * TICKS_PER_SECOND);
-      const durationTicks =
-        Number.isFinite(video.duration) && video.duration > 0
-          ? Math.floor(video.duration * TICKS_PER_SECOND)
-          : 0;
-      if (peerId) {
-        api
-          .updatePeerItemProgress(peerId, itemId, {
-            position_ticks: positionTicks,
-            duration_ticks: durationTicks,
-          })
-          .catch(() => {});
-      } else {
-        api.updateProgress(itemId, { position_ticks: positionTicks }).catch(() => {});
-      }
+      if (!video || video.paused) return;
+      saveProgress(video, itemId, peerId, false);
     }, PROGRESS_SAVE_INTERVAL);
 
     return () => clearInterval(progressTimerRef.current);
@@ -60,35 +71,8 @@ export function useProgressReporter(
     const video = videoRef.current;
     if (!video) return;
 
-    const saveNow = (keepalive: boolean) => {
-      if (video.currentTime <= 0 || video.seeking) return;
-      const positionTicks = Math.floor(video.currentTime * TICKS_PER_SECOND);
-      const durationTicks =
-        Number.isFinite(video.duration) && video.duration > 0
-          ? Math.floor(video.duration * TICKS_PER_SECOND)
-          : 0;
-      if (peerId) {
-        api
-          .updatePeerItemProgress(
-            peerId,
-            itemId,
-            { position_ticks: positionTicks, duration_ticks: durationTicks },
-            keepalive ? { keepalive: true } : undefined,
-          )
-          .catch(() => {});
-      } else {
-        api
-          .updateProgress(
-            itemId,
-            { position_ticks: positionTicks },
-            keepalive ? { keepalive: true } : undefined,
-          )
-          .catch(() => {});
-      }
-    };
-
-    const onPageHide = () => saveNow(true);
-    const onPause = () => saveNow(false);
+    const onPageHide = () => saveProgress(video, itemId, peerId, true);
+    const onPause = () => saveProgress(video, itemId, peerId, false);
     window.addEventListener("pagehide", onPageHide);
     video.addEventListener("pause", onPause);
     return () => {
@@ -112,35 +96,7 @@ export function useProgressReporter(
   useEffect(() => {
     const video = videoRef.current;
     return () => {
-      if (!video || video.currentTime <= 0) return;
-      // Same rationale as the periodic save above: don't persist a
-      // mid-seek position. If the unmount races with a seek the user
-      // just kicked off, write the LAST known good (paused or settled)
-      // sample only.
-      if (video.seeking) return;
-      const positionTicks = Math.floor(video.currentTime * TICKS_PER_SECOND);
-      const durationTicks =
-        Number.isFinite(video.duration) && video.duration > 0
-          ? Math.floor(video.duration * TICKS_PER_SECOND)
-          : 0;
-      if (peerId) {
-        api
-          .updatePeerItemProgress(
-            peerId,
-            itemId,
-            { position_ticks: positionTicks, duration_ticks: durationTicks },
-            { keepalive: true },
-          )
-          .catch(() => {});
-      } else {
-        api
-          .updateProgress(
-            itemId,
-            { position_ticks: positionTicks },
-            { keepalive: true },
-          )
-          .catch(() => {});
-      }
+      if (video) saveProgress(video, itemId, peerId, true);
     };
     // Deps included properly: if itemId/peerId change mid-flight (rare
     // — the parent doesn't recycle the player across items), the cleanup

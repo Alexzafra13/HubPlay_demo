@@ -128,14 +128,11 @@ export function useSetUserPermissions() {
     { userId: string; flags: Partial<UserPermissions> }
   >({
     mutationFn: ({ userId, flags }) => api.setUserPermissions(userId, flags),
-    onSuccess: (_data, vars) => {
+    onSuccess: () => {
       // El PUT cambia flags que el listado /users muestra; tiramos
       // todo el subtree "users" para que la matriz se repinte con
       // los valores nuevos sin un GET extra.
       queryClient.invalidateQueries({ queryKey: queryKeys.users });
-      queryClient.invalidateQueries({
-        queryKey: queryKeys.userPermissions(vars.userId),
-      });
       // Si el target soy yo, /me también cambia (puede haber añadido
       // o quitado un permiso al requester en su propio detalle).
       queryClient.invalidateQueries({ queryKey: queryKeys.me });

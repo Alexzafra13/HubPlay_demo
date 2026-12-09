@@ -114,7 +114,8 @@ export interface FederationRemoteItemsResponse {
 }
 
 export interface PeerStreamSessionResponse {
-  strategy: "direct_play" | "direct_stream" | "transcode";
+  // stream.PlaybackMethod del servidor de origen.
+  strategy: "DirectPlay" | "DirectStream" | "Transcode";
   master_playlist_url: string;
   peer_session_id: string;
 }
