@@ -80,7 +80,9 @@ jobs:
           - { goos: linux,   goarch: amd64, runner: ubuntu-latest,  ext: "",     archive: "tar.gz" }
           - { goos: linux,   goarch: arm64, runner: ubuntu-latest,  ext: "",     archive: "tar.gz" }
           - { goos: windows, goarch: amd64, runner: ubuntu-latest,  ext: ".exe", archive: "zip"    }
-          - { goos: darwin,  goarch: amd64, runner: macos-latest,   ext: "",     archive: "tar.gz" }
+          # darwin-amd64 se compila en Linux: el Mac del runner es arm64 y no
+          # podía probarlo, y a veces GitHub no tiene Macs libres.
+          - { goos: darwin,  goarch: amd64, runner: ubuntu-latest,  ext: "",     archive: "tar.gz" }
           - { goos: darwin,  goarch: arm64, runner: macos-latest,   ext: "",     archive: "tar.gz" }
     steps:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
@@ -281,7 +283,8 @@ jobs:
           VERSION="${{ needs.meta.outputs.version }}"
           ZIP="artifacts/hubplay-${VERSION}-windows-amd64.zip"
           ls -la artifacts/
-          unzip -q "$ZIP" -d stage
+          # 7z viene en windows-latest; unzip ya no (desapareció de la imagen).
+          7z x -y -bso0 -bsp0 "$ZIP" -ostage
           # Estructura ahora: stage/hubplay-${VERSION}-windows-amd64/
           mv "stage/hubplay-${VERSION}-windows-amd64" "stage/source"
 
@@ -320,7 +323,7 @@ jobs:
           else
             echo "::warning::nssm.zip sin verificar — define la repo variable NSSM_EXPECTED_SHA256 (sha256: $ACTUAL)"
           fi
-          unzip -q nssm.zip
+          7z x -y -bso0 -bsp0 nssm.zip
           cp nssm-2.24/win64/nssm.exe scripts/vendor/nssm.exe
 
       - name: Compile installer with Inno Setup
