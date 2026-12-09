@@ -128,4 +128,30 @@ describe("DatabasePanel", () => {
     });
     expect(screen.queryByText(/admin\.database\.migrateTitle/i)).toBeNull();
   });
+  // Un proxy que corta la respuesta larga o un servidor que cae a mitad
+  // cierran el stream sin evento "done"/"error": el panel se quedaba
+  // "migrando" para siempre con el botón deshabilitado.
+  it("si el stream de migración acaba sin resultado, lo dice y deja reintentar", async () => {
+    vi.mocked(api.getAdminDatabase).mockResolvedValue({
+      driver: "sqlite",
+      path: "/config/hubplay.db",
+      pool: { max_open: 1, open: 1, in_use: 0, idle: 1, wait_count: 0, wait_duration_ms: 0 },
+    });
+    vi.mocked(api.getAdminDatabaseProfiles).mockResolvedValue({ bundled_postgres: true });
+    const body = new ReadableStream<Uint8Array>({
+      start(c) {
+        c.enqueue(new TextEncoder().encode('{"event":"start","source":"sqlite","target":"postgres"}\n'));
+        c.close();
+      },
+    });
+    vi.mocked(api.migrateDatabase).mockResolvedValue({ body } as Response);
+
+    renderWithClient(<DatabasePanel />);
+    const start = await screen.findByRole("button", { name: /admin\.database\.migrateStart/ });
+    await waitFor(() => expect(start).not.toBeDisabled());
+    fireEvent.click(start);
+
+    await waitFor(() => expect(screen.getByText(/✗/)).toBeInTheDocument());
+    expect(start).not.toBeDisabled();
+  });
 });

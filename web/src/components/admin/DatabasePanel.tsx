@@ -199,6 +199,11 @@ export function DatabasePanel() {
           setMigration((m) => applyMigrateEvent(m, ev));
         }
       }
+      // Stream cerrado sin "done"/"error" (proxy que corta, servidor
+      // caído): sin esto el panel seguía "migrando" para siempre.
+      setMigration((m) =>
+        m.running ? { ...m, running: false, error: t("admin.database.migrateCut") } : m,
+      );
     } catch (err) {
       setMigration((m) => ({
         ...m,
