@@ -348,6 +348,28 @@ describe("useLiveHls", () => {
     expect(onFatalError).toHaveBeenCalledTimes(1);
   });
 
+  // Safari (HLS nativo): el listener de error del canal anterior seguía
+  // puesto tras zapear y, si el nuevo fallaba, el aviso salía dos veces.
+  it("HLS nativo: tras zapear, un fallo del canal nuevo avisa una sola vez", () => {
+    FakeHls.supported = false;
+    const video = makeVideo();
+    (video.canPlayType as ReturnType<typeof vi.fn>).mockReturnValue("maybe");
+    const ref = { current: video } as RefObject<HTMLVideoElement | null>;
+    const onFatalError = vi.fn();
+    const { rerender } = renderHook(
+      ({ url }: { url: string }) =>
+        useLiveHls({ videoRef: ref, streamUrl: url, unavailableMessage: "down", onFatalError }),
+      { initialProps: { url: "https://x/a.m3u8" } },
+    );
+
+    rerender({ url: "https://x/b.m3u8" });
+    act(() => {
+      video.dispatchEvent(new Event("error"));
+    });
+
+    expect(onFatalError).toHaveBeenCalledTimes(1);
+  });
+
   it("destroys the previous Hls instance and spawns a new one on streamUrl change", () => {
     const ref = { current: makeVideo() } as RefObject<HTMLVideoElement | null>;
     const { rerender } = renderHook(

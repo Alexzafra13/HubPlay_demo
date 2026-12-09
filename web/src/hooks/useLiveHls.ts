@@ -133,16 +133,22 @@ export function useLiveHls({
     };
     video.addEventListener("playing", onPlaying);
 
-    const startNative = () => {
+    // Error del <video> en las rutas nativas. Se quita en la limpieza:
+    // con { once } sin quitar, tras zapear seguía puesto el del canal
+    // anterior y un fallo del nuevo avisaba dos veces.
+    let nativeErrDetails = "";
+    const onNativeErr = () => {
+      setError(unavailableMessage);
+      reportFatal("unknown", nativeErrDetails);
+    };
+    const playNative = (details: string) => {
+      nativeErrDetails = details;
       video.src = streamUrl;
       video.load();
       video.play().catch(() => {});
-      const onErr = () => {
-        setError(unavailableMessage);
-        reportFatal("unknown", "native <video> error after hls.js fallback");
-      };
-      video.addEventListener("error", onErr, { once: true });
+      video.addEventListener("error", onNativeErr, { once: true });
     };
+    const startNative = () => playNative("native <video> error after hls.js fallback");
 
     if (Hls.isSupported()) {
       // Buffering values tuned for live IPTV transmux (segments are
@@ -255,14 +261,7 @@ export function useLiveHls({
         startNative();
       });
     } else if (video.canPlayType("application/vnd.apple.mpegurl")) {
-      video.src = streamUrl;
-      video.load();
-      video.play().catch(() => {});
-      const onErr = () => {
-        setError(unavailableMessage);
-        reportFatal("unknown", "native Safari HLS error");
-      };
-      video.addEventListener("error", onErr, { once: true });
+      playNative("native Safari HLS error");
     } else {
       startNative();
     }
@@ -270,6 +269,7 @@ export function useLiveHls({
     return () => {
       window.clearTimeout(unavailableTimer);
       video.removeEventListener("playing", onPlaying);
+      video.removeEventListener("error", onNativeErr);
       if (visibilityListenerRef.current) {
         document.removeEventListener(
           "visibilitychange",
