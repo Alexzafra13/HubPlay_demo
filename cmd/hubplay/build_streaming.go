@@ -2,9 +2,16 @@ package main
 
 import (
 	"context"
+	"log/slog"
+	"path/filepath"
 	"strconv"
 
 	"hubplay/internal/config"
+	"hubplay/internal/db"
+	"hubplay/internal/event"
+	"hubplay/internal/iptv"
+	"hubplay/internal/observability"
+	"hubplay/internal/stream"
 )
 
 // settingsReader es el contrato mínimo para leer app_settings.
@@ -39,4 +46,50 @@ func applyStreamingOverrides(ctx context.Context, base config.StreamingConfig, s
 		cfg.TranscodePreset = v
 	}
 	return cfg
+}
+
+// buildStreamManager crea el gestor de sesiones VOD con la config
+// efectiva (YAML + overrides de la BD).
+func buildStreamManager(ctx context.Context, base config.StreamingConfig, repos *db.Repositories, metrics *observability.Metrics, bus *event.Bus, lc *lifecycle, logger *slog.Logger) *stream.Manager {
+	m := stream.NewManager(stream.Deps{
+		Items:    repos.Items,
+		Streams:  repos.MediaStreams,
+		Config:   applyStreamingOverrides(ctx, base, repos.Settings),
+		Logger:   logger,
+		Metrics:  observability.NewStreamSink(metrics),
+		EventBus: bus,
+		// Se lee en cada StartSession: el admin lo cambia sin reiniciar.
+		ForceDirectPlayLookup: func(ctx context.Context) bool {
+			v, err := repos.Settings.GetOr(ctx, "playback.force_direct_play", "false")
+			return err == nil && v == "true"
+		},
+	})
+	lc.AddService("stream manager", func(context.Context) error {
+		m.Shutdown()
+		return nil
+	})
+	return m
+}
+
+// iptvTransmuxOptions reutiliza el encoder y el hwaccel que eligió el
+// VOD al arrancar; con transmux desactivado devuelve las opciones vacías.
+func iptvTransmuxOptions(cfg *config.Config, hw stream.HWAccelResult, metrics *observability.Metrics) iptv.TransmuxOpts {
+	t := cfg.IPTV.Transmux
+	if !t.Enabled {
+		return iptv.TransmuxOpts{}
+	}
+	return iptv.TransmuxOpts{
+		Enabled:             true,
+		CacheDir:            filepath.Join(cfg.Streaming.EffectiveCacheDir(), "iptv-hls"),
+		MaxSessions:         t.MaxSessions,
+		MaxReencodeSessions: t.MaxReencodeSessions,
+		IdleTimeout:         t.IdleTimeout,
+		ReadyTimeout:        t.ReadyTimeout,
+		ReencodeEncoder:     hw.Encoder,
+		ReencodeHWAccelArgs: stream.HWAccelInputArgs(hw.Selected, hw.Device),
+		Metrics:             observability.NewIPTVTransmuxSink(metrics),
+		RegisterGauges: func(tm *iptv.TransmuxManager) error {
+			return observability.RegisterIPTVTransmuxGauges(metrics, tm)
+		},
+	}
 }

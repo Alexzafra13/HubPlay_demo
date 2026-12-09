@@ -21,19 +21,16 @@ import (
 	"hubplay/internal/auth"
 	"hubplay/internal/config"
 	"hubplay/internal/db"
-	"hubplay/internal/discovery"
 	"hubplay/internal/event"
 	"hubplay/internal/imaging/pathmap"
 	"hubplay/internal/iptv"
 	"hubplay/internal/library"
-	"hubplay/internal/mdns"
 	"hubplay/internal/notification"
 	"hubplay/internal/observability"
 	"hubplay/internal/probe"
 	"hubplay/internal/provider"
 	"hubplay/internal/retention"
 	"hubplay/internal/setup"
-	"hubplay/internal/stream"
 	"hubplay/internal/sysmetrics"
 	"hubplay/internal/updates"
 	"hubplay/internal/user"
@@ -79,14 +76,14 @@ func run(configPath string) error {
 
 	lc := &lifecycle{}
 
-	// ═══ Phase 1: Foundation ═══
+	// ═══ Base: config, logger, reloj ═══
 	f, err := buildFoundation(configPath)
 	if err != nil {
 		return err
 	}
 	cfg, logger, logBuffer, clk := f.Config, f.Logger, f.LogBuffer, f.Clock
 
-	// ═══ Phase 2: Database ═══
+	// ═══ Base de datos ═══
 	database, repos, err := openDatabase(databaseConfig{
 		Driver: cfg.Database.Driver,
 		Path:   cfg.Database.Path,
@@ -97,71 +94,38 @@ func run(configPath string) error {
 	}
 	defer database.Close() //nolint:errcheck
 
-	// ═══ Phase 3: Infrastructure ═══
+	// ═══ Infraestructura ═══
 	eventBus := event.NewBus(logger)
 
-	// Observability: one registry shared by every collector. A construction
-	// error here is a programmer error (duplicate metric name) — fail fast
-	// so it shows up in CI, not in a production scrape.
+	// Un registro para todas las métricas; un error aquí es un nombre
+	// duplicado (fallo de programación): mejor parar en CI.
 	metrics, err := observability.NewMetrics(version)
 	if err != nil {
 		return fmt.Errorf("initialising metrics: %w", err)
 	}
 
-	// ═══ Phase 4: Core Services ═══
-	//
-	// JWT signing keys live in the DB so they survive restarts and can be
-	// rotated without editing config. On first boot (empty table) we seed
-	// the keystore with the config secret so any tokens that were issued
-	// before this upgrade keep validating; subsequent boots pick up existing
-	// keys verbatim.
-	if _, err := auth.Bootstrap(ctx, repos.SigningKeys, clk, cfg.Auth.JWTSecret); err != nil {
-		return fmt.Errorf("bootstrapping signing keys: %w", err)
-	}
-	keyStore, err := auth.NewKeyStore(ctx, repos.SigningKeys, clk)
+	// ═══ Servicios ═══
+	authService, deviceCodeService, err := buildAuth(ctx, cfg, repos, clk, eventBus, metrics, lc, logger)
 	if err != nil {
-		return fmt.Errorf("loading signing keys: %w", err)
+		return err
 	}
-	logger.Info("signing keys loaded", "active", keyStore.ActiveCount(), "retired", keyStore.RetiredCount())
-
-	// Expose live keystore counts to Prometheus via GaugeFunc so the metric
-	// never drifts from the DB (see observability/auth.go for rationale).
-	if err := observability.RegisterKeyStoreGauges(metrics, keyStore); err != nil {
-		return fmt.Errorf("registering keystore gauges: %w", err)
-	}
-
-	authService := auth.NewService(repos.Users, repos.Sessions, keyStore, cfg.Auth, clk, logger, cfg.RateLimit)
-	authService.SetEventBus(eventBus)
-	authService.StartSessionCleaner(ctx)
-	lc.AddWorker("session cleaner", func(context.Context) error {
-		authService.StopSessionCleaner()
-		return nil
-	})
-	deviceCodeService := auth.NewDeviceCodeService(authService, repos.DeviceCodes, repos.Users, logger)
-	// avatarsDir vive junto a la DB para compartir volumen docker.
-	// Si el operador no tiene la DB en disco (modo :memory: en
-	// tests), pasamos "" y el service deshabilita uploads.
+	// Avatares junto a la BD (mismo volumen). Sin BD en disco no hay subidas.
 	avatarsDir := ""
 	if cfg.Database.Path != "" && cfg.Database.Path != ":memory:" {
 		avatarsDir = filepath.Join(filepath.Dir(cfg.Database.Path), "avatars")
 	}
 	userService := user.NewService(repos.Users, logger, avatarsDir)
 
-	// Inbox de notificaciones generico (migration 049). El service
-	// vive como singleton para que cualquier feature (federation,
-	// stream, library, ...) emita con un solo handle. El bus opcional
-	// hace que Create publique un evento que /me/events empuja al
-	// frontend del destinatario - badge en vivo sin polling.
+	// Bandeja de notificaciones única; el bus la empuja en vivo por /me/events.
 	notificationRepo := notification.NewRepository(cfg.Database.Driver, database, clk)
 	notificationService := notification.NewService(notificationRepo, repos.Users, eventBus, clk, logger)
 
 	prober := probe.New()
 
-	// ═══ Phase 4d: Providers (TMDb, Fanart.tv, OpenSubtitles) ═══
+	// ═══ Proveedores de metadatos ═══
 	providerManager := provider.NewManager(repos.Providers, logger)
-	// Registration only fails on a programmer error (duplicate name); log
-	// it instead of dropping silently — a missing provider otherwise
-	// surfaces much later as confusing "no metadata" behaviour.
+	// Solo falla con un nombre duplicado; se registra en el log para que
+	// no aparezca después como "sin metadatos".
 	for _, p := range []provider.Provider{
 		provider.NewTMDbProvider(),
 		provider.NewFanartProvider(),
@@ -172,26 +136,13 @@ func run(configPath string) error {
 		}
 	}
 
-	// Image storage shared with the HTTP image handler/refresher: el
-	// scanner descarga aquí cada poster/backdrop, los re-scans y los
-	// refreshes admin escriben al mismo root. Pathmap es plain
-	// filesystem state — instances independientes apuntando al mismo
-	// directorio son seguras.
+	// Carpeta de imágenes compartida por scanner, refrescos y handler HTTP.
 	imageDir := filepath.Join(filepath.Dir(cfg.Database.Path), "images")
 	scannerPathmap := pathmap.New(imageDir)
 
-	// ═══ Phase 4a: Library ═══
-	//
-	// `library.New` agrupa los 9 componentes long-lived del feature
-	// library (scanner + service + 2 schedulers + 2 detectores
-	// skip-intro + fingerprinter + fs watcher), aplica el
-	// cross-wiring (scanner inyectado en service; segment-detector +
-	// fingerprinter suscritos al bus) y arranca los workers contra
-	// `ctx`. `libMod.RegisterWith(lc)` añade los 6 hooks de shutdown
-	// en orden (workers add-order; services LIFO empezando por
-	// library service que drena scans). Cierra la fase library del
-	// olor G del audit 2026-05-14 — con esto y la fase iptv (#417)
-	// + lifecycle.go (#396) el olor queda al 100 %.
+	// ═══ Biblioteca ═══
+	// library.New arranca scanner, servicio, planificadores, detectores
+	// de intros y watcher; RegisterWith añade sus paradas en orden.
 	libMod, err := library.New(ctx, library.Deps{
 		Libraries:           repos.Libraries,
 		Items:               repos.Items,
@@ -220,75 +171,20 @@ func run(configPath string) error {
 	}
 	libMod.RegisterWith(lc)
 
-	// Periodic SQLite query-planner refresh + FTS5 merge. Fires every
-	// 6h once started; first tick is on the interval, not immediately,
-	// so boot doesn't pay the cost on top of the cold-start overhead.
-	// No-op on Postgres (autovacuum handles ANALYZE on its own schedule).
+	// ANALYZE + merge de FTS5 cada 6 h en SQLite (no en el arranque).
+	// En Postgres no hace nada: lo cubre autovacuum.
 	stopOptimize := db.StartPeriodicOptimize(ctx, cfg.Database.Driver, database, logger)
 	lc.AddWorker("periodic optimize", func(context.Context) error {
 		stopOptimize()
 		return nil
 	})
 
-	// ═══ Phase 4b: Streaming ═══
-	streamingCfg := applyStreamingOverrides(ctx, cfg.Streaming, repos.Settings)
-	streamManager := stream.NewManager(stream.Deps{
-		Items:    repos.Items,
-		Streams:  repos.MediaStreams,
-		Config:   streamingCfg,
-		Logger:   logger,
-		Metrics:  observability.NewStreamSink(metrics),
-		EventBus: eventBus,
-		// Runtime hook for the playback.force_direct_play admin
-		// toggle. Read on every StartSession so el admin puede
-		// flipearlo sin restart. Boolean parse mirrors el validator
-		// en settings.validateSettingValue (canónico "true"/"false").
-		ForceDirectPlayLookup: func(ctx context.Context) bool {
-			v, err := repos.Settings.GetOr(ctx, "playback.force_direct_play", "false")
-			if err != nil {
-				return false
-			}
-			return v == "true"
-		},
-	})
-	lc.AddService("stream manager", func(context.Context) error {
-		streamManager.Shutdown()
-		return nil
-	})
+	// ═══ Streaming ═══
+	streamManager := buildStreamManager(ctx, cfg.Streaming, repos, metrics, eventBus, lc, logger)
 
-	// ═══ Phase 4c: IPTV ═══
-	//
-	// `iptv.New` agrupa los 6 componentes long-lived del feature
-	// (service + proxy + transmux opcional + logo cache opcional +
-	// scheduler + prober), aplica el cross-wiring interno
-	// (proxy.SetHealthReporter, service.SetIPTVOrgLogos,
-	// service.SetProberWorker, transmux.Gate=proxy.Breaker()) y
-	// arranca los workers contra `ctx`. `iptvMod.RegisterWith(lc)`
-	// añade los 5 hooks de shutdown en el orden correcto. Cierra la
-	// fase iptv del olor G del audit 2026-05-14.
-	var iptvTransmuxOpts iptv.TransmuxOpts
-	if cfg.IPTV.Transmux.Enabled {
-		// Hwaccel reuse: mismo encoder + decode flags que el VOD
-		// transcoder eligió al boot. En hosts con VAAPI / NVENC el
-		// reencode fallback corre ahí también (5-10× CPU win en
-		// HEVC → H.264 — lo que hace al fallback affordable en
-		// low-spec).
-		hwInfo := streamManager.HWAccelInfo()
-		iptvTransmuxOpts = iptv.TransmuxOpts{
-			Enabled:             true,
-			CacheDir:            filepath.Join(cfg.Streaming.EffectiveCacheDir(), "iptv-hls"),
-			MaxSessions:         cfg.IPTV.Transmux.MaxSessions,
-			MaxReencodeSessions: cfg.IPTV.Transmux.MaxReencodeSessions,
-			IdleTimeout:         cfg.IPTV.Transmux.IdleTimeout,
-			ReadyTimeout:        cfg.IPTV.Transmux.ReadyTimeout,
-			ReencodeEncoder:     hwInfo.Encoder,
-			ReencodeHWAccelArgs: stream.HWAccelInputArgs(hwInfo.Selected, hwInfo.Device),
-			Metrics:             observability.NewIPTVTransmuxSink(metrics),
-			RegisterGauges: func(t *iptv.TransmuxManager) error {
-				return observability.RegisterIPTVTransmuxGauges(metrics, t)
-			},
-		}
-	}
+	// ═══ IPTV ═══
+	// iptv.New arranca servicio, proxy, transmux, caché de logos,
+	// planificador y prober; RegisterWith añade sus paradas en orden.
 	iptvMod, err := iptv.New(ctx, iptv.Deps{
 		Channels:              repos.Channels,
 		EPGPrograms:           repos.EPGPrograms,
@@ -303,7 +199,7 @@ func run(configPath string) error {
 		Schedules:             repos.IPTVSchedules,
 		EventBus:              eventBus,
 		AllowPrivateUpstreams: cfg.IPTV.AllowPrivateUpstreams,
-		Transmux:              iptvTransmuxOpts,
+		Transmux:              iptvTransmuxOptions(cfg, streamManager.HWAccelInfo(), metrics),
 		LogoCacheDir:          filepath.Join(cfg.Streaming.EffectiveCacheDir(), "iptv-logos"),
 		IPTVOrgLogosCachePath: filepath.Join(filepath.Dir(cfg.Database.Path), "images", "iptv-org-channels.json"),
 		Logger:                logger,
@@ -313,23 +209,17 @@ func run(configPath string) error {
 	}
 	iptvMod.RegisterWith(lc)
 
-	// ═══ Phase 4d: Torrent streaming (legal sources, opt-in) ═══
-	//
+	// ═══ Torrent (opcional) ═══
 	torrentDeps, err := buildTorrent(cfg, repos, eventBus, streamManager, lc, logger)
 	if err != nil {
 		return err
 	}
 
-	// ═══ Phase 4e: Setup Service ═══
+	// ═══ Setup y federación ═══
 	setupService := setup.NewService(cfg, configPath, logger)
 
-	// Restart requester: handlers (admin DB panel, setup wizard's
-	// database step) trigger it after saving a new YAML to roll the
-	// process so the next boot reads the updated config. Under the
-	// project's default `restart: unless-stopped` docker-compose
-	// policy this means a 2-3 second outage and the container is
-	// back; on bare metal the operator's supervisor (systemd /
-	// docker swarm / k8s) is expected to do the same.
+	// Tras guardar un YAML nuevo el proceso se cierra y el supervisor
+	// (docker `restart: unless-stopped`, systemd...) lo relanza.
 	restartRequester := config.NewRestartRequester(cancel, logger)
 
 	fedResult := initFederation(ctx, lc, federationInitConfig{
@@ -349,10 +239,7 @@ func run(configPath string) error {
 		return nil
 	})
 
-	// Retention sweep: prune EPG programmes and federation audit log on
-	// a fixed cadence so append-only tables don't grow forever. Both
-	// dependencies are nil-safe inside the runner — operators without
-	// IPTV or federation still get a no-op runner that costs nothing.
+	// Poda periódica de EPG y auditoría de federación (tablas que solo crecen).
 	retentionRunner := retention.New(cfg.Retention, iptvMod.Service, federationRepo, clk, logger)
 	retentionRunner.Start(ctx)
 	lc.AddWorker("retention runner", func(context.Context) error {
@@ -360,17 +247,12 @@ func run(configPath string) error {
 		return nil
 	})
 
-	// Host metrics sampler: CPU%, RAM, CPU/GPU model strings.
-	// Background goroutine ticks every 5 s and stores the latest
-	// snapshot in an atomic.Value; the admin /system/stats handler
-	// reads non-blocking on every poll. Start() runs the slow probes
-	// (gopsutil cpu.Info, nvidia-smi when present) inline so the
-	// first /system/stats response after boot already has populated
-	// values. Lifetime bound to ctx (cancelled on shutdown signal).
+	// CPU/RAM del host cada 5 s para /system/stats. Start hace la primera
+	// lectura en línea para que la primera respuesta ya tenga datos.
 	hostMetrics := sysmetrics.New(5*time.Second, logger)
 	hostMetrics.Start(ctx)
 
-	// ═══ Phase 5: HTTP Server ═══
+	// ═══ HTTP ═══
 	webFS, _ := fs.Sub(hubplay.WebAssets, "web/dist")
 
 	uploadsHandler, err := buildUploads(ctx, cfg.Upload, repos, eventBus, prober, clk, logger)
@@ -378,66 +260,17 @@ func run(configPath string) error {
 		return err
 	}
 
-	// Audit service (PR5). Cableado antes que los handlers para que
-	// el router lo reciba. Sink fire-and-forget — un INSERT lento o
-	// fallido NO bloquea el flujo principal.
+	// Auditoría sin bloquear: un INSERT lento no frena la petición.
 	auditService := audit.NewService(auditLogStore{repos.AuditLog}, logger)
 
-	// Update checker (PR2 update-notifier): goroutine en background que
-	// sondea GitHub Releases cada 24h con ETag para detectar versiones
-	// nuevas. Si version=="dev" o repo=="" el servicio queda no-op.
-	// El context del run() cancela la goroutine al shutdown.
+	// Mira GitHub Releases cada 24 h; en builds "dev" no hace nada.
 	updateService := updates.New(version, "Alexzafra13/HubPlay_demo", logger)
 	updateService.Start(ctx)
 
-	// mDNS: anuncia el server en la LAN como "<hostname>.local". Errores
-	// no son fatales — firewall bloqueando UDP/5353 o falta de soporte
-	// multicast no debe impedir el arranque del server.
-	// Identidad estable de la instalación: la app de TV la usa para no
-	// listar dos veces un servidor que contesta por dos IPs.
 	serverID := loadOrCreateServerID(ctx, repos.Settings, logger)
-	if _, err := mdns.Start(ctx, mdns.Config{
-		Enabled:  cfg.MDNS.Enabled,
-		Hostname: cfg.MDNS.Hostname,
-		Port:     cfg.Server.Port,
-		Version:  version,
-		ServerID: serverID,
-	}, logger); err != nil {
-		logger.Warn("mdns disabled", "error", err)
-	}
+	startLANAnnouncers(ctx, cfg, serverID, logger)
 
-	// Descubrimiento LAN por broadcast UDP (app de TV). A diferencia de
-	// mDNS funciona a través del mapeo de puertos de Docker. Tampoco es
-	// fatal: sin él el usuario teclea la URL.
-	if _, err := discovery.Start(ctx, discovery.Config{
-		Enabled:       cfg.Discovery.Enabled,
-		Port:          cfg.Discovery.Port,
-		HTTPPort:      cfg.Server.Port,
-		AdvertisePort: cfg.Discovery.AdvertisePort,
-		AdvertiseURL:  cfg.Discovery.AdvertiseURL,
-		Version:       version,
-		ServerID:      serverID,
-	}, logger); err != nil {
-		logger.Warn("lan discovery disabled", "error", err)
-	}
-
-	// CORS registry (PR4 feature CORS-dynamic): combina statics del
-	// YAML + dynamics del DB en un atomic.Pointer.  Lo construimos
-	// AQUÍ (antes del router) para que NewRouter lo reciba listo.
-	// Pre-carga inicial de dynamics — los siguientes Add/Delete del
-	// panel admin recargan vía el handler.
-	corsRegistry := api.NewCorsRegistry(api.AllowedOrigins(cfg))
-	if initialDynamics, err := repos.CorsOrigins.ListOrigins(ctx); err == nil {
-		corsRegistry.SetDynamics(initialDynamics)
-		logger.Info("cors registry loaded",
-			"statics", len(api.AllowedOrigins(cfg)),
-			"dynamics", len(initialDynamics))
-	} else {
-		// Si el pre-load falla, arrancamos con dynamics vacíos. El
-		// operador verá la lista vacía en el panel y al reiniciar se
-		// llenará. No abortamos boot — CORS estático del YAML basta.
-		logger.Warn("cors registry: failed initial dynamics load", "error", err)
-	}
+	corsRegistry := loadCorsRegistry(ctx, cfg, repos.CorsOrigins, logger)
 
 	router := api.NewRouter(api.Dependencies{
 		Infra: api.InfraDeps{
@@ -449,10 +282,7 @@ func run(configPath string) error {
 			AuditLog:    repos.AuditLog,
 			LogBuffer:   logBuffer,
 			HostMetrics: hostMetrics,
-			// One shared limiter across every SSE surface. Defaults
-			// (100 global, 5 per-user) are sized for a household-scale
-			// self-hosted server; if a deployment grows, lift these to
-			// config rather than tweaking the constants.
+			// Un límite común para todos los SSE (100 global, 5 por usuario).
 			SSELimiter:    handlers.NewSSELimiter(handlers.DefaultSSEGlobalMax, handlers.DefaultSSEPerUserMax),
 			Notifications: notificationService,
 			Version:       version,
@@ -544,28 +374,9 @@ func run(configPath string) error {
 		},
 	})
 
-	server := &http.Server{
-		Addr:    cfg.Server.Addr(),
-		Handler: router,
-		// ReadHeaderTimeout acota cuánto puede tardar un cliente en mandar
-		// las cabeceras — defensa directa contra slowloris (abrir miles de
-		// conexiones que gotean cabeceras byte a byte para agotar el pool).
-		// Separado de ReadTimeout para que valga aunque algún handler
-		// streaming relaje el deadline del body.
-		ReadHeaderTimeout: 10 * time.Second,
-		ReadTimeout:       15 * time.Second,
-		// WriteTimeout default 30s. Cubre el 95 % de los handlers
-		// (JSON CRUD bajo /api/v1/*) y evita que un cliente lento
-		// consumiendo a 1 byte/segundo deje una goroutine de servidor
-		// viva indefinidamente. Los ~15 handlers streaming (HLS,
-		// SSE, file download, peer stream proxy) llaman
-		// `handlers.DisableWriteDeadline(w)` al inicio para opt-out
-		// explícito. Cierra el olor Q de la auditoría 2026-05-14.
-		WriteTimeout: 30 * time.Second,
-		IdleTimeout:  60 * time.Second,
-	}
+	server := newHTTPServer(cfg.Server.Addr(), router)
 
-	// ═══ Phase 6: Start ═══
+	// ═══ Arranque ═══
 	go func() {
 		logger.Info("server started", "addr", cfg.Server.Addr())
 		if err := server.ListenAndServe(); err != nil && err != http.ErrServerClosed {
@@ -574,7 +385,7 @@ func run(configPath string) error {
 		}
 	}()
 
-	// ═══ Phase 7: Wait for shutdown ═══
+	// ═══ Espera al apagado ═══
 	return waitForShutdown(ctx, cancel, server, lc, database, cfg.Database.Driver, logger)
 }
 
