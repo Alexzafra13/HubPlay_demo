@@ -45,6 +45,10 @@ export default function PairThisDevice() {
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [qrSvg, setQrSvg] = useState<string | null>(null);
   const sourceRef = useRef<EventSource | null>(null);
+  // mutate es estable; el objeto de useMutation cambia en cada render y,
+  // en las deps del SSE, reabría el stream: su "approved" sintético
+  // lanzaba un segundo poll con el código ya consumido.
+  const pollMutate = poll.mutate;
 
   const beginFlow = useCallback(() => {
     setErrorMsg(null);
@@ -125,7 +129,7 @@ export default function PairThisDevice() {
       setStatus("approved");
       // One poll consumes the code + sets the auth cookies. After
       // that the browser is logged in for every subsequent /api/v1.
-      poll.mutate(pair.deviceCode, {
+      pollMutate(pair.deviceCode, {
         onSuccess: () => {
           navigate("/", { replace: true });
         },
@@ -158,10 +162,7 @@ export default function PairThisDevice() {
       src.close();
       sourceRef.current = null;
     };
-    // poll/navigate son identidades estables (tanstack-query mutate +
-    // react-router navigate); incluirlas en las deps no re-corre el
-    // effect en la práctica y satisface el linter del compiler.
-  }, [pair, poll, navigate]);
+  }, [pair, pollMutate, navigate]);
 
   return (
     <main className="mx-auto flex min-h-screen max-w-2xl flex-col items-center gap-6 p-6 sm:p-10">
