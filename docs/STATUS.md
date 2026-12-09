@@ -31,9 +31,9 @@ Camino a 1.0: `docs/ROADMAP.md` → "Versión 1.0".
 1. App de TV (`Alexzafra13/Hubplay_Demo_Android`). Para trabajar en
    ella, pedir al empezar la sesión que añada ese repo (con permiso de
    escritura) y leer su `docs/memory/project-status.md` → "Novedades del
-   servidor". Sus apuntes del 2026-12-09 están en la rama
-   `claude/jolly-clarke-v8fpmi` de ese repo, pendiente de pasar a `main`.
-   Primer cambio: que mande `item` al guardar el progreso de un amigo
+   servidor" (ya en su `main`). Revisada contra la API el 2026-12-09:
+   rutas y campos cuadran salvo `series_year` en "Seguir viendo", que el
+   servidor no manda (las tarjetas salen sin año). Primer cambio: que mande `item` al guardar el progreso de un amigo
    (`POST /me/peers/{peer}/items/{id}/progress`, ver `openapi.yaml`);
    sin eso sus episodios no salen en "Seguir viendo de tus amigos". La
    sesión en la nube no trae SDK de Android: instalarlo (su §2) o
@@ -43,7 +43,9 @@ Camino a 1.0: `docs/ROADMAP.md` → "Versión 1.0".
    tras "Actualizar canales", admin en el móvil, invitar a un amigo, QR
    de emparejado, saltos y pausas largas, series de amigos, y
    transcode/IPTV con ffmpeg 8.1 (Alpine 3.24, sin probar con vídeo real),
-   y cuánto tarda la indexación de keyframes tras escanear una biblioteca
+   películas sin match en TMDb (ahora se ven con nombre limpio, p. ej.
+   "Dune Part Two", y no el del fichero; las ya escaneadas se limpian en
+   el siguiente escaneo), y cuánto tarda la indexación de keyframes tras escanear una biblioteca
    grande (lee cada fichero entero, de uno en uno).
 
 ## Revisión del proyecto

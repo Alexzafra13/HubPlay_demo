@@ -103,6 +103,25 @@ func parseTitleYear(filename string) (string, int) {
 	return title, year
 }
 
+// searchTitleYear: título y año que se preguntan a TMDb. Si el título sigue
+// siendo el nombre del fichero (escaneos anteriores a limpiarlo) se saca
+// de la ruta; si no, ya es legible y no se vuelve a partir (así "Blade
+// Runner 2049" no se queda en "Blade Runner").
+func searchTitleYear(item *librarymodel.Item) (string, int) {
+	if hasRawFileTitle(item) {
+		title, year := titleYearFromPath(item.Path)
+		if year == 0 {
+			year = item.Year
+		}
+		return title, year
+	}
+	return item.Title, item.Year
+}
+
+func hasRawFileTitle(item *librarymodel.Item) bool {
+	return item.Path != "" && item.Title == titleFromPath(item.Path)
+}
+
 // enrichIfMissing intenta volver a rellenar los metadatos de un elemento
 // al que le faltan (p.ej. porque no había clave de TMDb cuando se escaneó).
 func (s *Scanner) enrichIfMissing(ctx context.Context, item *librarymodel.Item) {
@@ -162,9 +181,18 @@ func (s *Scanner) enrichMetadata(ctx context.Context, item *librarymodel.Item) {
 		}
 	}
 
-	cleanTitle, year := parseTitleYear(item.Title)
-	if year == 0 {
-		year = item.Year
+	raw := hasRawFileTitle(item)
+	cleanTitle, year := searchTitleYear(item)
+	if raw && cleanTitle != item.Title {
+		// Item de un escaneo anterior con el nombre del fichero tal cual:
+		// lo dejamos limpio aunque TMDb no lo encuentre.
+		item.Title, item.SortTitle = cleanTitle, strings.ToLower(cleanTitle)
+		if item.Year == 0 {
+			item.Year = year
+		}
+		if err := s.items.Update(ctx, item); err != nil {
+			s.logger.Warn("failed to clean item title", "item_id", item.ID, "error", err)
+		}
 	}
 	// Sub-logger con item_id + title: los 4 Debug de abajo repetían el
 	// title. Reduce ruido y permite filtrar logs por item completo.

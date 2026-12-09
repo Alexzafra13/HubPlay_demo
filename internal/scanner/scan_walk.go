@@ -62,6 +62,10 @@ func (s *Scanner) createItem(ctx context.Context, lib *librarymodel.Library, lib
 	title := titleFromPath(path)
 	itemID := uuid.NewString()
 	itemType := itemTypeFromLibrary(lib.ContentType)
+	var year int
+	if itemType == "movie" {
+		title, year = titleYearFromPath(path)
+	}
 	// Sub-logger con item_id + path desde el entry: los Warns de series/
 	// season ensure de abajo + los de streams/people/chapters más adelante
 	// comparten contexto. Antes los primeros warns no llevaban item_id.
@@ -109,6 +113,7 @@ func (s *Scanner) createItem(ctx context.Context, lib *librarymodel.Library, lib
 		Type:          itemType,
 		Title:         title,
 		SortTitle:     strings.ToLower(title),
+		Year:          year,
 		SeasonNumber:  seasonNumber,
 		EpisodeNumber: episodeNumber,
 		Path:          path,
@@ -255,6 +260,17 @@ func titleFromPath(path string) string {
 	base := filepath.Base(path)
 	ext := filepath.Ext(base)
 	return strings.TrimSuffix(base, ext)
+}
+
+// titleYearFromPath: nombre legible y año de una película a partir del
+// fichero ("Dune.Part.Two.2024.1080p.WEB-DL.mkv" → "Dune Part Two", 2024).
+// Es lo que se enseña si TMDb no la encuentra y lo que se le pregunta.
+func titleYearFromPath(path string) (string, int) {
+	title, year := parseTitleYear(path)
+	if t := cleanTitle(title); t != "" {
+		title = t
+	}
+	return title, year
 }
 
 // itemTypeFromLibrary: library.content_type → item.type.

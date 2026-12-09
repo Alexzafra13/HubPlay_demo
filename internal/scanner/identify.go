@@ -39,7 +39,7 @@ func (s *Scanner) SearchCandidates(ctx context.Context, itemID, query string, ye
 		return nil, fmt.Errorf("scanner: identify not supported for %s items", item.Type)
 	}
 	if query == "" {
-		query, _ = parseTitleYear(item.Title)
+		query, _ = searchTitleYear(item)
 		if query == "" {
 			query = item.Title
 		}
