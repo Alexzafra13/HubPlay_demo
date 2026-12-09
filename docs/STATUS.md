@@ -4,7 +4,7 @@
 > pendientes y "Próxima sesión"). Solo lo vivo: lo terminado se borra de
 > aquí (queda en el git log). Máximo ~150 líneas.
 
-Última actualización: **2026-11-30**.
+Última actualización: **2026-12-09**.
 
 ## Cómo retomar
 
@@ -22,7 +22,7 @@
 ## Estado
 
 MVP funcional, cerca de early-production. Go 1.26.11. Backend: tests
-verdes en SQLite (CI también con Postgres 16). Frontend: ~783 tests
+verdes en SQLite (CI también con Postgres 16). Frontend: ~816 tests
 vitest, `knip`/`tsc` limpios. Producción (servidor de la TV,
 `192.168.1.100:8097`) **sin desplegar** desde antes del 2026-11-26.
 
@@ -32,16 +32,14 @@ vitest, `knip`/`tsc` limpios. Producción (servidor de la TV,
 con un test que falle sin el arreglo, apuntar aquí solo lo que quede (lo
 arreglado está en los commits).
 
+Bloques 1–7 hechos (`auth`, `stream`, `library`, `iptv`, `federation`,
+`torrentstream`/`upload`, `db`/`config`/`cmd`): los arreglos están en los
+commits `fix(...)`. Sin leer a fondo: detector de intros,
+`imagerefresh.go` y los repos de `db` salvo migrador, SQLite y cuotas.
+
 | # | Bloque | Estado |
 |---|---|---|
-| 1 | `auth`, `user`, middleware HTTP | ✅ 6 fallos (sesiones al cambiar clave, `sid` en el token, usuarios borrados/degradados, enumeración en login, emparejado TV, lockout) |
-| 2 | `stream`, `probe`, handlers de streaming | ✅ pausa larga rompía la reproducción, bucle de reinicios con HW lento, salto lejano sin espera fija, duración N/A, pista de subtítulos inválida |
-| 3 | `library`, `scanner`, `provider`, `imaging` | ✅ carpeta desmontada vaciaba la biblioteca, watcher muerto, escaneos perdidos, API key en logs, imágenes truncadas/HTML. Sin leer a fondo: detector de intros e `imagerefresh.go` |
-| 4 | `iptv` | ✅ DNS rebinding y DNS por segmento en el proxy, passthrough colgado, credenciales Xtream en logs. Leído en la fase 2 |
-| 5 | `federation` | ✅ 429 a mitad de película, pausa larga, invitación de un solo uso que emparejaba a varios |
-| 6 | `torrentstream`, `upload` | ⏳ siguiente |
-| 7 | `db`, `config`, `cmd/hubplay` | ⏳ |
-| 8 | Frontend (`web/`) | ⏳ |
+| 8 | Frontend (`web/`) | ⏳ siguiente |
 
 Al revisar un bloque, recortar su doc de `docs/reference/` si lo tiene.
 
@@ -56,24 +54,16 @@ cada paso con los tests en verde).** Ficheros más grandes (2026-11-30):
   `player/PlayerControls.tsx` 1195,
   `pages/Uploads.tsx` 1066, `pages/WhoIsWatching.tsx` 914.
 
-Hecho: `api/client.ts` y `api/types.ts` (4532 → ~2550 líneas, en
-`api/http.ts`, `api/endpoints/`, `api/types/`); `UsersAdmin.tsx`
-(1810 → 136 + `pages/admin/users/`, ~1250 en total); un solo
-`utils/formatBytes`; `stream/manager.go` (930 + `seek.go`) y
-`handlers/media/stream.go` (en `stream.go`, `stream_segment.go`,
-`stream_subtitles.go`, 1106 → 876); `iptv/transmux.go` (1250 → 854 en
-`transmux.go`, `transmux_spawn.go`, `transmux_reap.go`); `handlers/auth`
-(1086 → 820 en cuatro ficheros); `handlers.RequireClaims` en vez del 401
-copiado.
-
 Candidatos ya vistos: comentario de `DisableWriteDeadline` repetido en
 otros handlers (en media ya es `longResponse`); copia de `waitForFile` en
 `federation`; fachada `auth.Service` con 4 sub-servicios embebidos y
 campos duplicados; tests de TMDb/Fanart que no prueban el `get()` real
 (URL base constante); comentarios largos en inglés; ~145 ficheros sin
-`gofmt` (commit aparte, sin mezclar).
+`gofmt` (commit aparte, sin mezclar). Lo ya partido está en el git log.
 
 ## Próxima sesión (en orden)
+
+Lo de la sesión del 2026-12-09 (bloques 6 y 7) está en `main`.
 
 1. **Desplegar `main` en el servidor de la TV** (`docker compose pull &&
    docker compose up -d`; arranca con la migración 059 y copia previa de
@@ -84,7 +74,7 @@ campos duplicados; tests de TMDb/Fanart que no prueban el `get()` real
    `docs/operations/servidores-amigos.md` y el `project-status.md` de la
    app (§0).
 2. Lo que salga de probar en la TV, primero.
-3. Revisión fase 1: **bloque 6 (`torrentstream`, `upload`)**.
+3. Revisión fase 1: **bloque 8 (frontend `web/`)**.
 4. Pilar 2: indexar keyframes en segundo plano tras el escaneo.
 
 ## Pendientes abiertos
@@ -128,12 +118,41 @@ se confirman al revisar su bloque.
 - Transcode federado: el amigo no puede saltar más allá de lo codificado.
 - "Seguir viendo de tus amigos" no muestra episodios.
 
-**Torrent:** tests de handler `Play`/`HLSPlaylist`/`HLSSegment`;
-refcount explícito del torrent desde el VOD (T-6).
+**Torrent**
+- Tests de handler `Play`/`HLSPlaylist`/`HLSSegment`; refcount explícito
+  del torrent desde el VOD (T-6): si el reaper del torrent (5 min) se
+  adelanta al del VOD, éste sigue con el lector viejo hasta que ffmpeg
+  falla y se reinicia.
+- Dos torrents con el mismo `Name` comparten carpeta de scratch: soltar
+  uno borra los datos del otro.
+- `DownloadAll` baja también la basura (.nfo, .exe) aunque solo se copian
+  vídeos y subtítulos; una copia que falla a medias deja ficheros en la
+  biblioteca.
+
+**Subidas**
+- Dos subidas simultáneas con el mismo nombre a la misma carpeta: la
+  segunda acaba en "error" (comprobar y renombrar no es atómico).
+- Cancelar (DELETE) mientras corre `Finish` devuelve la cuota dos veces
+  (el repo la deja en 0, no negativa). Subidas perdidas por un reinicio:
+  el GC borra el disco pero no devuelve la cuota.
+- La web detecta colisiones con el nombre original y el servidor guarda
+  el saneado (`Ocean's.mkv` → `Ocean_s.mkv`): no avisa.
+- `POST /libraries/{id}/folders` devuelve `abs_path` (ruta del servidor).
 
 **Config y operación**
-- M23: overrides de env no parseables ignorados en silencio; sin validar
-  CIDRs de `trusted_proxies`, `bind`, `base_url`.
+- Apagar con la web abierta tarda los 30 s enteros: `Shutdown` espera a
+  `/me/events` (SSE), que no acaba sola, y los servicios se paren con el
+  plazo vencido. Decidir: cortar los SSE al apagar (`RegisterOnShutdown`
+  con un ctx propio) o también las peticiones en curso (`BaseContext`).
+- `config.Save` vuelca toda la config en memoria: tras el asistente o un
+  cambio de BD desde el panel, los `${VAR}` del YAML quedan sustituidos
+  por su valor (rotar la variable ya no hace nada) y si hay
+  `HUBPLAY_DATABASE_*` en el entorno, el cambio de BD del panel se
+  ignora al arrancar. Decidir: guardar solo las claves tocadas.
+- `trusted_proxies` por defecto incluye `172.16.0.0/12` (Docker): con el
+  userland-proxy de Docker todo cliente llega como el gateway y su XFF
+  se cree. Con el NAT normal se ve la IP real.
+- M23 (resto): sin validar `bind` ni `base_url`.
 - M24: `hubplay.example.yaml` incompleto (`rate_limit`, `iptv.transmux`).
 - M21: sin alertas más allá de logs. M6: sin copia periódica en `deploy/`.
 - B6: `/health` sin auth devuelve el texto crudo del error de BD.

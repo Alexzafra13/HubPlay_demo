@@ -60,6 +60,17 @@ func TestSelectFiles(t *testing.T) {
 			want: []string{"Show S01/s01e01.mkv", "Show S01/s01e02.mkv"},
 		},
 		{
+			// "Sampler" no es un sample: antes se perdían todos los episodios
+			// menos el más grande.
+			name: "title containing 'sample' is not a sample",
+			files: []torrentFile{
+				{"The.Sampler.S01/The.Sampler.S01E01.mkv", 1_000_000_000},
+				{"The.Sampler.S01/The.Sampler.S01E02.mkv", 900_000_000},
+				{"The.Sampler.S01/the.sampler.s01e01-sample.mkv", 30_000_000},
+			},
+			want: []string{"The.Sampler.S01/The.Sampler.S01E01.mkv", "The.Sampler.S01/The.Sampler.S01E02.mkv"},
+		},
+		{
 			name: "no recognised video falls back to the largest file",
 			files: []torrentFile{
 				{"weird.bin", 900},

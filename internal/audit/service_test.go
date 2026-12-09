@@ -4,7 +4,9 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"github.com/go-chi/chi/v5/middleware"
 	"log/slog"
+	"net/http"
 	"net/http/httptest"
 	"sync"
 	"testing"
@@ -60,7 +62,7 @@ func TestService_LogAuthLogin_RecordsActorAndPayload(t *testing.T) {
 	if got.ActorUserID != "u-alex" {
 		t.Errorf("actor = %q", got.ActorUserID)
 	}
-	if got.IPAddress != "10.0.0.5:12345" {
+	if got.IPAddress != "10.0.0.5" {
 		t.Errorf("ip = %q", got.IPAddress)
 	}
 	if got.UserAgent != "TestUA/1.0" {
@@ -134,17 +136,32 @@ func TestService_InsertFailureIsSwallowed(t *testing.T) {
 
 // ─── X-Forwarded-For ───────────────────────────────────────────────
 
-func TestService_XForwardedForExtractsFirstHop(t *testing.T) {
+// La IP sale del ctx que deja el middleware del router. Antes se tomaba el
+// primer valor del XFF, que pone el propio cliente: cualquiera falseaba la
+// IP del registro de auditoría.
+func TestService_IPComesFromTrustedClientIP(t *testing.T) {
+	logVia := func(remote, xff string) string {
+		svc, store := newSvc()
+		req := httptest.NewRequest("POST", "/auth/login", nil)
+		req.Header.Set("X-Forwarded-For", xff)
+		req.RemoteAddr = remote
+		middleware.ClientIPFromXFF("10.0.0.0/8")(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
+			svc.LogAuthLogin(r.Context(), r, "u-x", "x")
+		})).ServeHTTP(httptest.NewRecorder(), req)
+		return store.last().IPAddress
+	}
+
+	if got := logVia("10.0.0.2:55555", "203.0.113.42, 10.0.0.1"); got != "203.0.113.42" {
+		t.Errorf("behind trusted proxy: ip = %q, want 203.0.113.42", got)
+	}
+	// Sin IP en el ctx, el XFF no se lee nunca.
 	svc, store := newSvc()
 	req := httptest.NewRequest("POST", "/auth/login", nil)
-	req.Header.Set("X-Forwarded-For", "203.0.113.42, 10.0.0.1, 10.0.0.2")
-	req.RemoteAddr = "10.0.0.2:55555"
-
+	req.Header.Set("X-Forwarded-For", "1.2.3.4")
+	req.RemoteAddr = "198.51.100.7:55555"
 	svc.LogAuthLogin(req.Context(), req, "u-x", "x")
-
-	got := store.last()
-	if got.IPAddress != "203.0.113.42" {
-		t.Errorf("ip = %q, want first XFF hop", got.IPAddress)
+	if got := store.last().IPAddress; got != "198.51.100.7" {
+		t.Errorf("forged XFF: ip = %q, want 198.51.100.7", got)
 	}
 }
 

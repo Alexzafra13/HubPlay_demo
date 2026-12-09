@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
@@ -233,6 +234,29 @@ func TestUploadBrowse_DeleteFile(t *testing.T) {
 
 	rr := doBrowseRequest(mountBrowseFull(h), http.MethodDelete,
 		"/libraries/lib-mov/files?path=movie.mkv", "", "u-alex")
+	if rr.Code != http.StatusNoContent {
+		t.Fatalf("status %d body %s", rr.Code, rr.Body.String())
+	}
+	if _, err := os.Stat(path); !os.IsNotExist(err) {
+		t.Errorf("file not deleted: %v", err)
+	}
+}
+
+// Una carpeta con apóstrofo o comas es normal en una biblioteca: antes
+// se saneaba el nombre, se apuntaba a otra ruta y se respondía 204 sin
+// borrar nada.
+func TestUploadBrowse_DeleteInFolderWithPunctuation(t *testing.T) {
+	t.Parallel()
+	lib, root := makeLib(t, "lib-mov", "Movies")
+	path := filepath.Join(root, "Ocean's Eleven (2001)", "movie.mkv")
+	_ = os.MkdirAll(filepath.Dir(path), 0o750)
+	_ = os.WriteFile(path, []byte("data"), 0o640)
+
+	svc := &fakeListForUserSvc{libs: []*librarymodel.Library{lib}}
+	h := uploads.NewUploadBrowseHandler(svc, testutil.NopLogger())
+
+	rr := doBrowseRequest(mountBrowseFull(h), http.MethodDelete,
+		"/libraries/lib-mov/files?path="+url.QueryEscape("Ocean's Eleven (2001)/movie.mkv"), "", "u-alex")
 	if rr.Code != http.StatusNoContent {
 		t.Fatalf("status %d body %s", rr.Code, rr.Body.String())
 	}

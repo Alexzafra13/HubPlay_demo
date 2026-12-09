@@ -67,7 +67,7 @@ type Playable interface {
 	InfoHash() string
 	FileName() string
 	Length() int64
-	Reader() io.ReadSeekCloser
+	Reader() io.ReadSeekCloser // cada lectura cuenta como uso de la sesión
 	Touch()
 }
 
@@ -196,24 +196,9 @@ func (m *VODTransmux) serveReader(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
-	reader := p.Reader()
+	reader := p.Reader() // marca la sesión como usada en cada lectura
 	defer reader.Close() //nolint:errcheck
-	// Touch on every read so the torrent session isn't reaped as "idle" while
-	// ffmpeg is actively streaming from it (ffmpeg keeps one long GET open and
-	// reads incrementally, so per-read touches fire throughout the transcode).
-	tr := &touchReader{ReadSeeker: reader, touch: p.Touch}
-	http.ServeContent(w, r, p.FileName(), time.Now(), tr)
-}
-
-// touchReader marks the underlying session used on every read.
-type touchReader struct {
-	io.ReadSeeker
-	touch func()
-}
-
-func (t *touchReader) Read(b []byte) (int, error) {
-	t.touch()
-	return t.ReadSeeker.Read(b)
+	http.ServeContent(w, r, p.FileName(), time.Now(), reader)
 }
 
 // Prepare probes the session's file and returns how to play it, spawning the

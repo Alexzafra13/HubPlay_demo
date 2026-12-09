@@ -187,19 +187,10 @@ func NewRouter(deps Dependencies) http.Handler {
 // que un panic que devuelva 500 sigue cargando headers; antes de CORS
 // así que la misma capa aplica a preflights.
 //
-// Client-IP middleware: usa `ClientIPFromXFF(deps.Server.TrustedProxies...)`
-// si el operador ha declarado proxies de confianza, sino
-// `ClientIPFromRemoteAddr`. Reemplaza `middleware.RealIP` que se
-// deprecó en chi v5.3.0 por IP spoofing (3 CVE incl. Critical 9.3).
-// La nueva API NO muta r.RemoteAddr — el IP va en el ctx; los
-// handlers lo leen con `handlers.ClientIP(r)` (helper local que cae
-// a r.RemoteAddr si el middleware no lo dejó set).
+// La IP del cliente va al ctx (handlers.ClientIP la lee); el XFF solo
+// cuenta si el peer está en trusted_proxies (clientIPFromTrustedPeer).
 func applyGlobalMiddleware(r chi.Router, deps Dependencies) {
-	if len(deps.Server.TrustedProxies) > 0 {
-		r.Use(middleware.ClientIPFromXFF(normalizeCIDRs(deps.Server.TrustedProxies)...))
-	} else {
-		r.Use(middleware.ClientIPFromRemoteAddr)
-	}
+	r.Use(clientIPFromTrustedPeer(normalizeCIDRs(deps.Server.TrustedProxies)))
 	// Borra X-Forwarded-Proto de peers no declarados en trusted_proxies
 	// (M4): sin esto un cliente directo puede falsear https y forzar
 	// cookies Secure/HSTS. Va aquí, antes de SecurityHeaders/CSRF/auth,

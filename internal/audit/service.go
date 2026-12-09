@@ -29,8 +29,11 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"log/slog"
+	"net"
 	"net/http"
 	"time"
+
+	"github.com/go-chi/chi/v5/middleware"
 
 	"hubplay/internal/auth"
 )
@@ -70,41 +73,25 @@ func NewService(store Store, logger *slog.Logger) *Service {
 	return &Service{store: store, logger: logger.With("module", "audit")}
 }
 
-// requestMeta extrae IP + UA del request HTTP. Centralizado aquí
-// para que cada productor no replique el parsing (X-Forwarded-For
-// vs RemoteAddr, etc.). Si r es nil, devuelve vacíos — eventos
-// generados por jobs background no tienen request.
+// requestMeta extrae IP y UA del request (nil en jobs sin request). La IP
+// es la que resolvió el middleware del router, que solo cree el
+// X-Forwarded-For de proxies de confianza.
 func requestMeta(r *http.Request) (ip, ua string) {
 	if r == nil {
 		return "", ""
 	}
-	if xff := r.Header.Get("X-Forwarded-For"); xff != "" {
-		// Primer hop del XFF — el cliente original. Trusted proxies
-		// los configura el operador (config.RateLimit.TrustedSubnets).
-		// Para audit basta con el primer valor.
-		if idx := indexByte(xff, ','); idx > 0 {
-			ip = xff[:idx]
-		} else {
-			ip = xff
-		}
-	} else {
+	ip = middleware.GetClientIP(r.Context())
+	if ip == "" {
 		ip = r.RemoteAddr
+		if host, _, err := net.SplitHostPort(ip); err == nil {
+			ip = host
+		}
 	}
 	ua = r.UserAgent()
-	if len(ua) > 256 {
-		// User agents largos son pseudo-DoS sobre el audit log. Truncamos.
+	if len(ua) > 256 { // un UA enorme inflaría el log
 		ua = ua[:256]
 	}
 	return ip, ua
-}
-
-func indexByte(s string, c byte) int {
-	for i := 0; i < len(s); i++ {
-		if s[i] == c {
-			return i
-		}
-	}
-	return -1
 }
 
 // actorFromContext extrae el actor user id de las claims JWT. Si la

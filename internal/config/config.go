@@ -7,10 +7,11 @@ import (
 	"errors"
 	"fmt"
 	"net"
+	"net/netip"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strconv"
-	"strings"
 	"time"
 
 	"gopkg.in/yaml.v3"
@@ -358,11 +359,20 @@ type AuthConfig struct {
 }
 
 type RateLimitConfig struct {
-	Enabled        bool          `yaml:"enabled"`
-	LoginAttempts  int           `yaml:"login_attempts"`
-	LoginWindow    time.Duration `yaml:"login_window"`
-	LoginLockout   time.Duration `yaml:"login_lockout"`
-	TrustedSubnets []string      `yaml:"trusted_subnets"` // subnets exentas (p.ej. LAN)
+	Enabled       bool          `yaml:"enabled"`
+	LoginAttempts int           `yaml:"login_attempts"`
+	LoginWindow   time.Duration `yaml:"login_window"`
+	LoginLockout  time.Duration `yaml:"login_lockout"`
+}
+
+// envRefRe: solo ${NOMBRE}. os.ExpandEnv también se comía cada "$" suelto,
+// y las contraseñas y DSN que guarda el panel pueden llevarlo.
+var envRefRe = regexp.MustCompile(`\$\{([A-Za-z_][A-Za-z0-9_]*)\}`)
+
+func expandEnvRefs(s string) string {
+	return envRefRe.ReplaceAllStringFunc(s, func(m string) string {
+		return os.Getenv(m[2 : len(m)-1])
+	})
 }
 
 // Load: lee/parsea el YAML expandiendo ${VAR} antes. Si el fichero no
@@ -374,7 +384,7 @@ func Load(path string) (*Config, error) {
 	switch {
 	case err == nil:
 		// Expande ${TMDB_API_KEY} etc.
-		data = []byte(os.ExpandEnv(string(data)))
+		data = []byte(expandEnvRefs(string(data)))
 		if err := yaml.Unmarshal(data, cfg); err != nil {
 			return nil, fmt.Errorf("parsing config: %w", err)
 		}
@@ -392,7 +402,9 @@ func Load(path string) (*Config, error) {
 	// Env overrides aplican aunque no haya fichero — HUBPLAY_SERVER_BASE_URL
 	// / HUBPLAY_AUTH_JWT_SECRET en deploys fresh sin yaml tienen que ir
 	// a algún sitio.
-	applyEnvOverrides(cfg)
+	if err := applyEnvOverrides(cfg); err != nil {
+		return nil, fmt.Errorf("invalid environment: %w", err)
+	}
 
 	// JWT secret auto-gen si ni file ni env lo dieron.
 	if cfg.Auth.JWTSecret == "" {
@@ -443,6 +455,15 @@ func (c *Config) Validate() error {
 		errs = append(errs, fmt.Errorf("auth.refresh_token_ttl must be >= 1h"))
 	}
 
+	// Prefijo CIDR o IP suelta (el router la pasa a /32 o /128).
+	for _, p := range c.Server.TrustedProxies {
+		if _, err := netip.ParsePrefix(p); err != nil {
+			if _, err := netip.ParseAddr(p); err != nil {
+				errs = append(errs, fmt.Errorf("server.trusted_proxies: %q is not a CIDR or IP", p))
+			}
+		}
+	}
+
 	switch c.Database.Driver {
 	case "sqlite":
 		if c.Database.Path == "" {
@@ -489,11 +510,10 @@ func defaults() *Config {
 			LogIPs: true,
 		},
 		RateLimit: RateLimitConfig{
-			Enabled:        true,
-			LoginAttempts:  10,
-			LoginWindow:    15 * time.Minute,
-			LoginLockout:   5 * time.Minute,
-			TrustedSubnets: []string{"127.0.0.0/8", "10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16"},
+			Enabled:       true,
+			LoginAttempts: 10,
+			LoginWindow:   15 * time.Minute,
+			LoginLockout:  5 * time.Minute,
 		},
 		Streaming: StreamingConfig{
 			SegmentDuration: 6,
@@ -571,80 +591,60 @@ func generateSecret() string {
 	return hex.EncodeToString(b)
 }
 
-func applyEnvOverrides(cfg *Config) {
-	if v := os.Getenv("HUBPLAY_SERVER_PORT"); v != "" {
-		if p, err := strconv.Atoi(v); err == nil {
-			cfg.Server.Port = p
+// applyEnvOverrides aplica las variables HUBPLAY_*. Un valor que no se
+// entiende es un error: antes se ignoraba y el servidor arrancaba con otro.
+func applyEnvOverrides(cfg *Config) error {
+	var errs []error
+	str := func(name string, dst *string) {
+		if v := os.Getenv(name); v != "" {
+			*dst = v
 		}
 	}
-	if v := os.Getenv("HUBPLAY_SERVER_BASE_URL"); v != "" {
-		// Federation publica esta URL en /federation/info — los peers la
-		// usan para venir a nosotros. La env override es el escape hatch
-		// explícito; si está vacía, federation la deriva del request
-		// inbound (default plug-and-play). Usar sólo cuando el admin entra
-		// por una URL distinta a la que deben usar los peers (p.ej.
-		// Tailscale interno vs dominio público).
-		cfg.Server.BaseURL = v
-	}
-	if v := os.Getenv("HUBPLAY_SERVER_BIND"); v != "" {
-		cfg.Server.Bind = v
-	}
-	if v := os.Getenv("HUBPLAY_DISCOVERY_ADVERTISE_PORT"); v != "" {
-		// Puerto HTTP alcanzable desde la LAN (el del host con Docker).
-		// docker-compose lo rellena con HUBPLAY_HOST_PORT.
-		if p, err := strconv.Atoi(v); err == nil {
-			cfg.Discovery.AdvertisePort = p
+	num := func(name string, dst *int) {
+		if v := os.Getenv(name); v != "" {
+			n, err := strconv.Atoi(v)
+			if err != nil {
+				errs = append(errs, fmt.Errorf("%s=%q is not a number", name, v))
+				return
+			}
+			*dst = n
 		}
 	}
-	if v := os.Getenv("HUBPLAY_DISCOVERY_ADVERTISE_URL"); v != "" {
-		cfg.Discovery.AdvertiseURL = v
-	}
-	if v := os.Getenv("HUBPLAY_DISCOVERY_ENABLED"); v != "" {
-		cfg.Discovery.Enabled = v == "true" || v == "1"
-	}
-	if v := os.Getenv("HUBPLAY_DATABASE_DRIVER"); v != "" {
-		cfg.Database.Driver = v
-	}
-	if v := os.Getenv("HUBPLAY_DATABASE_PATH"); v != "" {
-		cfg.Database.Path = v
-	}
-	if v := os.Getenv("HUBPLAY_DATABASE_DSN"); v != "" {
-		cfg.Database.DSN = v
-	}
-	if v := os.Getenv("HUBPLAY_AUTH_JWT_SECRET"); v != "" {
-		cfg.Auth.JWTSecret = v
-	}
-	if v := os.Getenv("HUBPLAY_AUTH_BCRYPT_COST"); v != "" {
-		if c, err := strconv.Atoi(v); err == nil {
-			cfg.Auth.BCryptCost = c
+	flag := func(name string, dst *bool) {
+		if v := os.Getenv(name); v != "" {
+			b, err := strconv.ParseBool(v)
+			if err != nil {
+				errs = append(errs, fmt.Errorf("%s=%q is not true/false", name, v))
+				return
+			}
+			*dst = b
 		}
 	}
-	if v := os.Getenv("HUBPLAY_OBSERVABILITY_METRICS_TOKEN"); v != "" {
-		cfg.Observability.MetricsToken = v
-	}
-	if v := os.Getenv("HUBPLAY_LOGGING_LEVEL"); v != "" {
-		cfg.Logging.Level = v
-	}
-	if v := os.Getenv("HUBPLAY_LOGGING_FORMAT"); v != "" {
-		cfg.Logging.Format = v
-	}
-	if v := os.Getenv("HUBPLAY_RATE_LIMIT_ENABLED"); v != "" {
-		cfg.RateLimit.Enabled = strings.EqualFold(v, "true")
-	}
-	if v := os.Getenv("HUBPLAY_STREAMING_CACHE_DIR"); v != "" {
-		cfg.Streaming.CacheDir = v
-	}
-	// Motor de streaming torrent on/off por env (turnkey docker): permite
-	// activar la reproducción de fuentes sin editar el YAML.
-	if v := os.Getenv("HUBPLAY_TORRENT_ENABLED"); v != "" {
-		cfg.Torrent.Enabled = strings.EqualFold(v, "true")
-	}
-	if v := os.Getenv("HUBPLAY_TORRENT_ALLOW_PRIVATE"); v != "" {
-		cfg.Torrent.AllowPrivateUpstreams = strings.EqualFold(v, "true")
-	}
-	// Torznab indexer via env (el caso docker-compose de un único Prowlarr/
-	// Jackett). Si ya hay indexers en el YAML, override el primero; si no,
-	// crea uno. La API key es opcional (algunos indexers la llevan en la URL).
+
+	num("HUBPLAY_SERVER_PORT", &cfg.Server.Port)
+	// URL que federación anuncia a los amigos. Vacía = se deriva de la
+	// petición; ponerla solo si los amigos entran por otra URL.
+	str("HUBPLAY_SERVER_BASE_URL", &cfg.Server.BaseURL)
+	str("HUBPLAY_SERVER_BIND", &cfg.Server.Bind)
+	// Puerto alcanzable desde la LAN (el del host con Docker).
+	num("HUBPLAY_DISCOVERY_ADVERTISE_PORT", &cfg.Discovery.AdvertisePort)
+	str("HUBPLAY_DISCOVERY_ADVERTISE_URL", &cfg.Discovery.AdvertiseURL)
+	flag("HUBPLAY_DISCOVERY_ENABLED", &cfg.Discovery.Enabled)
+	str("HUBPLAY_DATABASE_DRIVER", &cfg.Database.Driver)
+	str("HUBPLAY_DATABASE_PATH", &cfg.Database.Path)
+	str("HUBPLAY_DATABASE_DSN", &cfg.Database.DSN)
+	str("HUBPLAY_AUTH_JWT_SECRET", &cfg.Auth.JWTSecret)
+	num("HUBPLAY_AUTH_BCRYPT_COST", &cfg.Auth.BCryptCost)
+	str("HUBPLAY_OBSERVABILITY_METRICS_TOKEN", &cfg.Observability.MetricsToken)
+	str("HUBPLAY_LOGGING_LEVEL", &cfg.Logging.Level)
+	str("HUBPLAY_LOGGING_FORMAT", &cfg.Logging.Format)
+	flag("HUBPLAY_RATE_LIMIT_ENABLED", &cfg.RateLimit.Enabled)
+	str("HUBPLAY_STREAMING_CACHE_DIR", &cfg.Streaming.CacheDir)
+	flag("HUBPLAY_TORRENT_ENABLED", &cfg.Torrent.Enabled)
+	flag("HUBPLAY_TORRENT_ALLOW_PRIVATE", &cfg.Torrent.AllowPrivateUpstreams)
+
+	// Un único Prowlarr/Jackett por entorno (docker-compose): sustituye al
+	// primer indexer del YAML o lo crea. La API key es opcional.
 	if v := os.Getenv("HUBPLAY_TORZNAB_URL"); v != "" {
 		key := os.Getenv("HUBPLAY_TORZNAB_API_KEY")
 		if len(cfg.Torrent.Torznab.Indexers) == 0 {
@@ -659,6 +659,7 @@ func applyEnvOverrides(cfg *Config) {
 			}
 		}
 	}
+	return errors.Join(errs...)
 }
 
 // TestConfig: config segura para tests.

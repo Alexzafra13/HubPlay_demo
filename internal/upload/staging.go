@@ -206,20 +206,10 @@ func (s *StagingDir) ensureInside(path string) error {
 	return nil
 }
 
-// isCrossDevice detecta el error EXDEV (rename between filesystems).
-// Es el único caso de fallback razonable — el resto de errores de
-// rename son fatales y los propagamos.
+// isCrossDevice detecta el rename entre volúmenes, el único fallo de
+// rename que se resuelve copiando. errNotSameDevice depende del sistema.
 func isCrossDevice(err error) bool {
-	if err == nil {
-		return false
-	}
-	// LinkError envuelve syscall.Errno; comparamos por mensaje porque
-	// importar syscall.EXDEV nos ataría a una platform-list explícita.
-	var linkErr *os.LinkError
-	if errors.As(err, &linkErr) {
-		return strings.Contains(strings.ToLower(linkErr.Err.Error()), "cross-device")
-	}
-	return false
+	return errors.Is(err, errNotSameDevice)
 }
 
 // copyFile copia byte a byte. No usa io.Copy directo para que el caller

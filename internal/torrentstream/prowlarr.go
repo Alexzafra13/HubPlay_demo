@@ -10,6 +10,8 @@ import (
 	"net/url"
 	"strings"
 	"time"
+
+	"hubplay/internal/logging"
 )
 
 // This file isolates the "connection to Prowlarr/Torznab" concerns —
@@ -107,7 +109,7 @@ func pingTorznab(ctx context.Context, client *http.Client, torznabURL, apiKey st
 
 	resp, err := client.Do(req)
 	if err != nil {
-		return fmt.Errorf("unreachable: %w", err)
+		return fmt.Errorf("unreachable: %w", logging.RedactURLError(err))
 	}
 	defer resp.Body.Close() //nolint:errcheck
 
@@ -165,7 +167,7 @@ func fetchProwlarrIndexers(ctx context.Context, client *http.Client, baseURL, ap
 	}
 	resp, err := client.Do(req)
 	if err != nil {
-		return nil, fmt.Errorf("unreachable: %w", err)
+		return nil, fmt.Errorf("unreachable: %w", logging.RedactURLError(err))
 	}
 	defer resp.Body.Close() //nolint:errcheck
 	if resp.StatusCode != http.StatusOK {

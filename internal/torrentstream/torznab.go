@@ -13,6 +13,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"hubplay/internal/logging"
 )
 
 // ErrRateLimited is returned when an indexer answers HTTP 429. Handlers map
@@ -382,7 +384,7 @@ func (c *TorznabClient) queryEndpoint(ctx context.Context, ep torznabEndpoint, i
 
 	resp, err := c.httpClient.Do(req)
 	if err != nil {
-		return nil, fmt.Errorf("torznab: get: %w", err)
+		return nil, fmt.Errorf("torznab: get: %w", logging.RedactURLError(err))
 	}
 	defer resp.Body.Close() //nolint:errcheck
 	if resp.StatusCode != http.StatusOK {
