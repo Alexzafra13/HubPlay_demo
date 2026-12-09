@@ -74,10 +74,19 @@ COPY --from=frontend /web/dist ./web/dist
 # TARGETOS/TARGETARCH los inyecta buildx según --platform del build.
 # CGO_ENABLED=0 hace la cross-compilación trivial (binario estático).
 ARG TARGETOS TARGETARCH
+# Claves de proyecto de TMDb y fanart.tv (secretos del repo en CI). Van
+# como secret mount y no como ARG para que no queden en el historial de
+# la imagen; sin ellas el build sale igual y el admin pone su clave.
 RUN --mount=type=cache,target=/go/pkg/mod \
     --mount=type=cache,target=/root/.cache/go-build \
+    --mount=type=secret,id=tmdb_api_key \
+    --mount=type=secret,id=fanart_api_key \
+    TMDB_KEY="$(cat /run/secrets/tmdb_api_key 2>/dev/null || true)" && \
+    FANART_KEY="$(cat /run/secrets/fanart_api_key 2>/dev/null || true)" && \
     CGO_ENABLED=0 GOOS=${TARGETOS} GOARCH=${TARGETARCH} go build -trimpath \
-      -ldflags "-s -w -X main.version=${VERSION}" \
+      -ldflags "-s -w -X main.version=${VERSION} \
+        -X hubplay/internal/provider.BuiltinTMDbKey=${TMDB_KEY} \
+        -X hubplay/internal/provider.BuiltinFanartKey=${FANART_KEY}" \
       -o /hubplay ./cmd/hubplay
 
 # ═══════════════════════════════════════════

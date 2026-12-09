@@ -14,6 +14,7 @@ export function useProviders() {
       status: string;
       priority: number;
       has_api_key: boolean;
+      has_builtin_key?: boolean;
       config?: Record<string, string>;
     }>
   >({

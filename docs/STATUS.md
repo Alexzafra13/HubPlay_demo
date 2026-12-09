@@ -148,5 +148,11 @@ en GitHub (lo cita `SECURITY.md`).
   up -d`. Migra la BD sola (copia previa). Guías en `docs/operations/`.
 - Logs anteriores al 2026-11-30 pueden tener claves de TMDb/Fanart y de
   listas Xtream: no compartirlos; rotarlas si se compartieron.
+- Claves incluidas de TMDb y fanart.tv: crearlas (TMDb → Ajustes → API;
+  fanart.tv → "Get an API key", clave de proyecto) y guardarlas en GitHub
+  → repo → Settings → Secrets and variables → Actions como
+  `TMDB_API_KEY` y `FANART_API_KEY`. La imagen Docker y la release las
+  meten en el binario; sin ellas todo sigue pidiendo clave al admin. Uso
+  no comercial; el aviso de TMDb está en Ajustes → Acerca de.
 - Tras la próxima release: `NSSM_EXPECTED_SHA256`, firma SignPath y
   probar el instalador de Windows.

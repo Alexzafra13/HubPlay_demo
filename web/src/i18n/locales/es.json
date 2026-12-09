@@ -718,6 +718,11 @@
         "deviceLink": "Vínculo dispositivo",
         "web": "Sesión web"
       }
+    },
+    "about": {
+      "title": "Acerca de",
+      "tmdbNotice": "Este producto usa la API de TMDB, pero no está respaldado ni certificado por TMDB.",
+      "fanartNotice": "Imágenes adicionales (logos y fondos) de fanart.tv."
     }
   },
   "admin": {
@@ -1051,7 +1056,8 @@
       "apiKeyLabel": "Clave API",
       "apiKeySetShort": "configurada",
       "replaceKeyPlaceholder": "•••••••• (escribe otra para cambiarla)",
-      "preferredLanguageLabel": "Idioma"
+      "preferredLanguageLabel": "Idioma",
+      "builtinKeyShort": "clave incluida"
     },
     "users": {
       "title": "Usuarios",

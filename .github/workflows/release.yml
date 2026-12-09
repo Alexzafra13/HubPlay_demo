@@ -115,6 +115,9 @@ jobs:
           VERSION: ${{ needs.meta.outputs.version }}
           COMMIT: ${{ needs.meta.outputs.commit }}
           BUILD_DATE: ${{ needs.meta.outputs.build_date }}
+          # Claves de proyecto incluidas; vacías si no hay secreto.
+          TMDB_KEY: ${{ secrets.TMDB_API_KEY }}
+          FANART_KEY: ${{ secrets.FANART_API_KEY }}
         run: |
           mkdir -p dist
           go build \
@@ -122,7 +125,9 @@ jobs:
             -ldflags "-s -w \
               -X main.version=$VERSION \
               -X main.commit=$COMMIT \
-              -X main.buildDate=$BUILD_DATE" \
+              -X main.buildDate=$BUILD_DATE \
+              -X hubplay/internal/provider.BuiltinTMDbKey=$TMDB_KEY \
+              -X hubplay/internal/provider.BuiltinFanartKey=$FANART_KEY" \
             -o "dist/hubplay${{ matrix.ext }}" \
             ./cmd/hubplay
 

@@ -14,7 +14,9 @@ BUILD_DATE?=$(shell date -u +%Y-%m-%dT%H:%M:%SZ)
 LDFLAGS=-ldflags "-s -w \
 	-X main.version=$(VERSION) \
 	-X main.commit=$(COMMIT) \
-	-X main.buildDate=$(BUILD_DATE)"
+	-X main.buildDate=$(BUILD_DATE) \
+	-X hubplay/internal/provider.BuiltinTMDbKey=$(TMDB_API_KEY) \
+	-X hubplay/internal/provider.BuiltinFanartKey=$(FANART_API_KEY)"
 
 # sqlc version pin. Bumping this is a deliberate decision — every release
 # of sqlc has historically introduced subtle changes to the generated

@@ -19,7 +19,7 @@ en `docs/STATUS.md`.
 póster, fondo, sinopsis, reparto y tráiler; lo nuevo aparece solo; si algo
 sale mal se corrige con "Identificar".
 
-Hecho: escaneo + watcher + scheduler, TMDb + Fanart (requiere API key),
+Hecho: escaneo + watcher + scheduler, TMDb + Fanart (clave del admin o incluida en la build),
 blurhash, trickplay, identificar/refrescar, saltar intro por capítulos,
 colecciones, estudios (arreglados con la migración 059), personas.
 **Falta:** logos de canal que dan 404; decidir si basta la detección de

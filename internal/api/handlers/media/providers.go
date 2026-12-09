@@ -54,7 +54,9 @@ func (h *ProviderHandler) List(w http.ResponseWriter, r *http.Request) {
 			"status":      c.Status,
 			"priority":    c.Priority,
 			"has_api_key": c.APIKey != "",
-			"config":      cfgMap,
+			// Sin clave del admin se usa la incluida en la build.
+			"has_builtin_key": provider.HasBuiltinKey(c.Name),
+			"config":          cfgMap,
 		}
 		if c.APIKey != "" {
 			entry["api_key_masked"] = maskAPIKey(c.APIKey)

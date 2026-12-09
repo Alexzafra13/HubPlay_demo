@@ -188,3 +188,32 @@ func TestManager_GetProvider(t *testing.T) {
 		t.Error("expected not to find nonexistent provider")
 	}
 }
+
+// keyRecorder apunta la clave con la que se inicializa.
+type keyRecorder struct {
+	fakeMetadataProvider
+	gotKey string
+}
+
+func (k *keyRecorder) Init(cfg map[string]string) error {
+	k.gotKey = cfg["api_key"]
+	return nil
+}
+
+func TestManager_Register_UsesBuiltinKeyUnlessAdminSetOne(t *testing.T) {
+	old := provider.BuiltinTMDbKey
+	provider.BuiltinTMDbKey = "incluida"
+	t.Cleanup(func() { provider.BuiltinTMDbKey = old })
+
+	m := setupManager(t)
+	p := &keyRecorder{fakeMetadataProvider: fakeMetadataProvider{name: "tmdb"}}
+	if err := m.Register(context.Background(), p); err != nil {
+		t.Fatal(err)
+	}
+	if p.gotKey != "incluida" {
+		t.Errorf("sin clave del admin: key = %q, want la incluida", p.gotKey)
+	}
+	if !provider.HasBuiltinKey("tmdb") || provider.HasBuiltinKey("otro") {
+		t.Error("HasBuiltinKey mal")
+	}
+}

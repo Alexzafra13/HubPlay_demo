@@ -8,7 +8,7 @@ sección actual.
 |---|---|---|
 | Panel | **Inicio** | Salud del servidor, quién está viendo algo ahora (y cerrar su sesión), minutos vistos y lo más visto de la semana, tamaño del catálogo. |
 | Contenido | **Bibliotecas** | Añadir, escanear y editar bibliotecas. En las de TV en directo, **Gestionar** abre su página: canales, guía EPG, canales sin guía o con fallos y actualizaciones automáticas. |
-| | **Metadatos** | Claves de TMDb y Fanart.tv, e idioma de los metadatos. |
+| | **Metadatos** | Claves de TMDb y Fanart.tv, e idioma de los metadatos. Si la imagen trae clave incluida, sale "clave incluida" y no hace falta poner otra. |
 | | **Indexadores** | Prowlarr / Jackett para buscar fuentes de torrent. |
 | Personas | **Usuarios** | Crear usuarios y perfiles, rol, edad máxima, acceso temporal, bibliotecas visibles, PIN. Si hay más de un administrador, también qué puede hacer cada uno. |
 | | **Servidores amigos** | Conectar con otros HubPlay con un enlace. Ver [`servidores-amigos.md`](servidores-amigos.md). |

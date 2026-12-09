@@ -74,6 +74,9 @@ func (m *Manager) Register(ctx context.Context, p Provider) error {
 	// Build init config from persisted data
 	initCfg := make(map[string]string)
 	initCfg["api_key"] = cfg.APIKey
+	if cfg.APIKey == "" {
+		initCfg["api_key"] = builtinKey(name)
+	}
 	initCfg["config_json"] = cfg.ConfigJSON
 	// Parse ConfigJSON and merge individual keys so providers can read them
 	if cfg.ConfigJSON != "" {

@@ -718,6 +718,11 @@
         "deviceLink": "Device pairing",
         "web": "Web session"
       }
+    },
+    "about": {
+      "title": "About",
+      "tmdbNotice": "This product uses the TMDB API but is not endorsed or certified by TMDB.",
+      "fanartNotice": "Extra artwork (logos and backgrounds) from fanart.tv."
     }
   },
   "admin": {
@@ -1051,7 +1056,8 @@
       "apiKeyLabel": "API key",
       "apiKeySetShort": "set",
       "replaceKeyPlaceholder": "•••••••• (type a new one to replace)",
-      "preferredLanguageLabel": "Language"
+      "preferredLanguageLabel": "Language",
+      "builtinKeyShort": "built-in key"
     },
     "users": {
       "title": "Users",

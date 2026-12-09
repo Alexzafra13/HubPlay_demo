@@ -1,5 +1,6 @@
 import { useTranslation } from "react-i18next";
 import { HomeLayoutSettings } from "@/components/home";
+import { AboutPanel } from "@/components/settings/AboutPanel";
 import { AccountPanel } from "@/components/settings/AccountPanel";
 import { DevicesPanel } from "@/components/settings/DevicesPanel";
 import { PasswordPanel } from "@/components/settings/PasswordPanel";
@@ -55,6 +56,13 @@ export default function Settings() {
           })}
         </p>
         <DevicesPanel />
+      </section>
+
+      <section className="flex flex-col gap-4">
+        <h2 className="text-lg font-semibold text-text-primary">
+          {t("settings.about.title")}
+        </h2>
+        <AboutPanel />
       </section>
     </div>
   );

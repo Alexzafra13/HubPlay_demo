@@ -53,6 +53,7 @@ interface ProviderData {
   status: string;
   priority: number;
   has_api_key: boolean;
+  has_builtin_key?: boolean;
   config?: Record<string, string>;
 }
 
@@ -166,6 +167,11 @@ function ProviderCard({ provider }: { provider: ProviderData }) {
             {provider.has_api_key && (
               <span className="ml-2 text-xs text-success">
                 {t('admin.providers.apiKeySetShort', { defaultValue: 'configurada' })}
+              </span>
+            )}
+            {!provider.has_api_key && provider.has_builtin_key && (
+              <span className="ml-2 text-xs text-success">
+                {t('admin.providers.builtinKeyShort')}
               </span>
             )}
           </span>
