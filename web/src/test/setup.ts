@@ -31,8 +31,12 @@ if (typeof window !== "undefined" && !window.matchMedia) {
 // drive .emit() manually — see e.g. useUserDataSync.test.tsx.
 if (typeof globalThis !== "undefined" && typeof (globalThis as { EventSource?: unknown }).EventSource === "undefined") {
   class NoopEventSource {
+    static CONNECTING = 0;
+    static OPEN = 1;
+    static CLOSED = 2;
     url: string;
-    readyState = 0;
+    // Ya abierta: quien espera a "open" antes de actuar no se queda colgado.
+    readyState = 1;
     withCredentials = false;
     constructor(url: string) {
       this.url = url;

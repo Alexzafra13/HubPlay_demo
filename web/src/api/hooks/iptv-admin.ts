@@ -116,6 +116,7 @@ export function useRefreshM3U() {
                 "playlist.refresh_failed",
                 onFailed,
               );
+              source.removeEventListener("open", startRefresh);
               source.close();
             };
 
@@ -173,14 +174,21 @@ export function useRefreshM3U() {
             // mutation resolves with whichever outcome the in-flight
             // import produces. This is what makes double-clicks and
             // reloads non-destructive.
-            api.refreshM3U(libraryId).catch((err) => {
-              if (settled) return;
-              if (err instanceof ApiError && err.status === 409) {
-                return;
-              }
-              cleanup();
-              reject(err);
-            });
+            // El POST, con el SSE ya abierto: el servidor publica un
+            // fallo inmediato (URL inválida) en milisegundos y, si aún no
+            // estábamos conectados, se perdía y esperábamos al timeout.
+            const startRefresh = () => {
+              api.refreshM3U(libraryId).catch((err) => {
+                if (settled) return;
+                if (err instanceof ApiError && err.status === 409) {
+                  return;
+                }
+                cleanup();
+                reject(err);
+              });
+            };
+            if (source.readyState === EventSource.OPEN) startRefresh();
+            else source.addEventListener("open", startRefresh, { once: true });
           },
         );
       } finally {
