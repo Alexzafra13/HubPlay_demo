@@ -116,7 +116,9 @@ func TestBus_Unsubscribe_RemovesHandler(t *testing.T) {
 
 	var called int
 	var mu sync.Mutex
-	firstDone := make(chan struct{})
+	// Con búfer: si el handler corre antes de que el test llegue al
+	// select, el envío no bloqueante se perdería sin él.
+	firstDone := make(chan struct{}, 1)
 	unsub := bus.Subscribe(ItemAdded, func(e Event) {
 		mu.Lock()
 		called++
@@ -131,10 +133,6 @@ func TestBus_Unsubscribe_RemovesHandler(t *testing.T) {
 	select {
 	case <-firstDone:
 	case <-time.After(5 * time.Second):
-		// 1s era el límite original; bajo CI cargado con -race + tests
-		// paralelos la goroutine del handler tarda más en arrancar. 5s
-		// sigue siendo un upper-bound generoso para fallar limpio si
-		// algo se rompe de verdad, sin flake bajo carga.
 		t.Fatal("handler not called within 5s")
 	}
 
