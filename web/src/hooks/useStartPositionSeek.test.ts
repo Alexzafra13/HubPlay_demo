@@ -116,6 +116,28 @@ describe("useStartPositionSeek", () => {
     expect(video.currentTime).toBe(120);
   });
 
+  // Cambio de audio real: llegan a la vez el nuevo master y la posición
+  // actual. El efecto del listener veía el gate aún cerrado y no se
+  // registraba: la nueva pista empezaba en 0.
+  it("cambio de audio (sourceKey y startPosition a la vez) re-seekea a la posición nueva", () => {
+    const { ref, video } = makeVideoRef();
+
+    const { rerender } = renderHook(
+      ({ key, pos }: { key: string; pos: number }) =>
+        useStartPositionSeek({ videoRef: ref, startPosition: pos, sourceKey: key }),
+      { initialProps: { key: "s1", pos: 120 } },
+    );
+
+    video._fireCanPlay();
+    expect(video.currentTime).toBe(120);
+
+    video.currentTime = 0;
+    rerender({ key: "s2", pos: 300 });
+    video._fireCanPlay();
+
+    expect(video.currentTime).toBe(300);
+  });
+
   it("cambio de startPosition antes del primer canplay usa el nuevo valor", () => {
     const { ref, video } = makeVideoRef();
 

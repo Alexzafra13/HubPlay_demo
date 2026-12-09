@@ -5,8 +5,8 @@ interface UseStartPositionSeekOptions {
   videoRef: RefObject<HTMLVideoElement | null>;
   /**
    * Seconds to seek to on first `canplay`. Falsy / 0 → no seek.
-   * Solo aplica para direct_play; los transcodes traen el offset
-   * baked-in vía `?start=N` en el master.m3u8.
+   * Hace falta en direct play y HLS nativo (Safari); con hls.js lo
+   * aplica ya su `startPosition` y este seek cae en el mismo punto.
    */
   startPosition: number | undefined;
   /**
@@ -31,24 +31,23 @@ export function useStartPositionSeek({
   startPosition,
   sourceKey,
 }: UseStartPositionSeekOptions): void {
-  const seekedRef = useRef(false);
+  // sourceKey para el que ya se aplicó el seek. Un solo efecto: con un
+  // reset aparte, al cambiar de audio (cambian sourceKey y startPosition
+  // a la vez) el listener veía el gate aún cerrado y no se registraba.
+  const seekedForRef = useRef<string | null | undefined>(undefined);
 
   useEffect(() => {
     const video = videoRef.current;
-    if (!video || !startPosition || seekedRef.current) return;
+    if (!video || !startPosition || seekedForRef.current === sourceKey) return;
 
     const onCanPlay = () => {
-      if (!seekedRef.current && startPosition > 0) {
+      if (seekedForRef.current !== sourceKey) {
         video.currentTime = startPosition;
-        seekedRef.current = true;
+        seekedForRef.current = sourceKey;
       }
     };
 
     video.addEventListener("canplay", onCanPlay);
     return () => video.removeEventListener("canplay", onCanPlay);
-  }, [videoRef, startPosition]);
-
-  useEffect(() => {
-    seekedRef.current = false;
-  }, [sourceKey]);
+  }, [videoRef, startPosition, sourceKey]);
 }
