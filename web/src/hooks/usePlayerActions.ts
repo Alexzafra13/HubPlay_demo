@@ -81,7 +81,6 @@ export function usePlayerActions({
     (time: number) => {
       const video = videoRef.current;
       if (!video) return;
-      // eslint-disable-next-line react-compiler/react-compiler
       video.currentTime = time;
     },
     [videoRef],
