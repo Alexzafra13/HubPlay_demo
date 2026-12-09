@@ -88,7 +88,9 @@ export interface InfiniteItemsParams {
 
 export function useInfiniteItems(params?: InfiniteItemsParams) {
   return useInfiniteQuery<PaginatedResponse<MediaItem>>({
-    queryKey: ["items-infinite", params] as const,
+    // Bajo "items" para que las invalidaciones de ["items"] (editar
+    // metadatos, imágenes, identificar) refresquen también la rejilla.
+    queryKey: ["items", "infinite", params] as const,
     queryFn: ({ pageParam }) =>
       api.getItems({
         // Server-side sort defaults to sort_title ASC. Pass an explicit
