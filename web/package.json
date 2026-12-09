@@ -51,12 +51,12 @@
     "recharts": "^3.11.3",
     "tus-js-client": "^4.3.1",
     "zustand": "^5.1.0",
-    "zxing-wasm": "3.1.0"
+    "zxing-wasm": "3.1.8"
   },
   "devDependencies": {
     "@babel/core": "^8.1.5",
     "@eslint/js": "^10.0.1",
-    "@playwright/test": "1.56.0",
+    "@playwright/test": "1.65.2",
     "@rolldown/plugin-babel": "^0.3.2",
     "@tailwindcss/vite": "^4.3.5",
     "@testing-library/jest-dom": "^8.0.0",
@@ -75,7 +75,7 @@
     "globals": "^17.15.0",
     "jsdom": "^31.0.1",
     "knip": "^6.54.0",
-    "playwright-core": "1.56.0",
+    "playwright-core": "1.65.2",
     "png-to-ico": "^3.0.2",
     "sharp": "^0.35.6",
     "tailwindcss": "^4.3.5",

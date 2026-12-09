@@ -30,6 +30,8 @@ import { extractCode } from "./extractCode";
 // sirve desde el propio origen: funciona offline, sin depender de
 // ningún tercero. setZXingModuleOverrides se importa de @yudiel para
 // garantizar que tocamos la MISMA instancia del módulo que usa Scanner.
+// zxing-wasm va fijado a la misma versión que trae barcode-detector: si
+// no, hay dos copias y el .wasm servido no casa con su JS.
 setZXingModuleOverrides({ locateFile: () => zxingReaderWasmUrl });
 
 // QRScannerModal abre la cámara del móvil para escanear un QR
