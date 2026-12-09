@@ -24,8 +24,15 @@
 //   error is swallowed (already true of the previous per-call
 //   implementation). EventSource handles reconnect on its own with
 //   exponential backoff — we do not re-dispatch missed events.
+//   Pero ante una respuesta no-200 (401 con el token caducado tras
+//   reiniciar el servidor) el navegador la cierra para siempre: ahí
+//   refrescamos el token y reabrimos nosotros.
+
+import { api } from "@/api/client";
 
 export type SseHandler = (data: string) => void;
+
+const MAX_REOPEN_DELAY_MS = 30_000;
 
 interface Channel {
   source: EventSource;
@@ -36,6 +43,9 @@ interface Channel {
   handlers: Map<string, Set<SseHandler>>;
   refcount: number;
   withCredentials: boolean;
+  /** Reaperturas seguidas sin llegar a abrir: espera creciente. */
+  reopens: number;
+  reopenTimer?: ReturnType<typeof setTimeout>;
 }
 
 const channels = new Map<string, Channel>();
@@ -47,19 +57,44 @@ function channelKey(url: string, withCredentials: boolean): string {
   return `${withCredentials ? "creds" : "anon"}|${url}`;
 }
 
+function openSource(key: string, url: string, ch: Channel): EventSource {
+  const source = new EventSource(url, { withCredentials: ch.withCredentials });
+  for (const [type, dispatch] of ch.dispatchers) source.addEventListener(type, dispatch);
+  source.onopen = () => {
+    ch.reopens = 0;
+  };
+  source.onerror = () => {
+    // CONNECTING = el navegador ya reintenta solo (error de red).
+    if (source.readyState !== EventSource.CLOSED || ch.reopenTimer) return;
+    const delay = Math.min(MAX_REOPEN_DELAY_MS, 1000 * 2 ** ch.reopens++);
+    ch.reopenTimer = setTimeout(async () => {
+      ch.reopenTimer = undefined;
+      try {
+        await api.refresh();
+      } catch {
+        return; // Sesión caducada de verdad: el login se encarga.
+      }
+      if (channels.get(key) !== ch || ch.source !== source) return;
+      ch.source = openSource(key, url, ch);
+    }, delay);
+  };
+  return source;
+}
+
 function getOrCreateChannel(url: string, withCredentials: boolean): Channel {
   const key = channelKey(url, withCredentials);
   const existing = channels.get(key);
   if (existing) return existing;
 
-  const source = new EventSource(url, { withCredentials });
   const ch: Channel = {
-    source,
+    source: undefined as unknown as EventSource,
     dispatchers: new Map(),
     handlers: new Map(),
     refcount: 0,
     withCredentials,
+    reopens: 0,
   };
+  ch.source = openSource(key, url, ch);
   channels.set(key, ch);
   return ch;
 }
@@ -120,6 +155,7 @@ export function subscribeSse(
 
     ch.refcount -= 1;
     if (ch.refcount <= 0) {
+      clearTimeout(ch.reopenTimer);
       ch.source.close();
       channels.delete(key);
     }
@@ -131,6 +167,7 @@ export function subscribeSse(
 export const __eventBusTestHelpers = {
   reset() {
     for (const ch of channels.values()) {
+      clearTimeout(ch.reopenTimer);
       ch.source.close();
     }
     channels.clear();
