@@ -108,6 +108,56 @@ func TestMigrateSQLiteToPostgres_EndToEnd(t *testing.T) {
 	}
 }
 
+// Una copia cortada a mitad dejaba filas en Postgres y el reintento fallaba
+// siempre con "duplicate key". Ahora la copia va en una transacción.
+func TestMigrateSQLiteToPostgres_RetryAfterPartialFailure(t *testing.T) {
+	if os.Getenv("HUBPLAY_TEST_POSTGRES_DSN") == "" {
+		t.Skip("HUBPLAY_TEST_POSTGRES_DSN not set — skipping pg migrator smoke")
+	}
+	logger := testutil.NopLogger()
+	src, err := db.Open(db.DriverSQLite, filepath.Join(t.TempDir(), "src.db"), logger)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer src.Close() //nolint:errcheck
+	if err := db.Migrate(db.DriverSQLite, src, hubplay.Migrations(db.DriverSQLite), logger); err != nil {
+		t.Fatal(err)
+	}
+	ctx := context.Background()
+	for _, q := range []string{
+		`INSERT INTO users (id, username, display_name, password_hash, role, is_active, created_at)
+		 VALUES ('u1', 'admin', 'Admin', 'x', 'admin', 1, datetime('now'))`,
+		`INSERT INTO libraries (id, name, content_type, created_at) VALUES ('lib1', 'Movies', 'movies', datetime('now'))`,
+		`INSERT INTO library_access (user_id, library_id) VALUES ('u1', 'lib1')`,
+	} {
+		if _, err := src.ExecContext(ctx, q); err != nil {
+			t.Fatal(err)
+		}
+	}
+	targetDSN := newPgDBForTest(t)
+
+	// Primer intento: se corta al llegar a library_access.
+	cutCtx, cut := context.WithCancel(ctx)
+	defer cut()
+	_, err = db.MigrateSQLiteToPostgres(cutCtx, db.MigrateOptions{
+		SourceDB: src, TargetDSN: targetDSN, Logger: logger,
+		Progress: func(p db.MigrateProgress) {
+			if p.Table == "library_access" {
+				cut()
+			}
+		},
+	})
+	if err == nil {
+		t.Fatal("first attempt should fail")
+	}
+
+	if _, err := db.MigrateSQLiteToPostgres(ctx, db.MigrateOptions{
+		SourceDB: src, TargetDSN: targetDSN, Logger: logger,
+	}); err != nil {
+		t.Fatalf("retry: %v", err)
+	}
+}
+
 // newPgDBForTest creates a fresh per-test Postgres database next to
 // the cluster pointed at by HUBPLAY_TEST_POSTGRES_DSN. The database
 // is dropped on test cleanup. Mirrors testutil.newTestPostgresDB's

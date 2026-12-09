@@ -82,25 +82,14 @@ var ErrMigrateNeedsSuperuser = errors.New(
 	"target Postgres user does not have permission to disable FK / trigger checks " +
 		"(SET session_replication_role='replica' failed). Use a superuser or follow the pgloader runbook at docs/operations/postgres.md")
 
-// MigrateSQLiteToPostgres copies every row from the live SQLite
-// source into a fresh Postgres target. Workflow:
+// MigrateSQLiteToPostgres copia todas las filas de la SQLite viva a un
+// Postgres vacío: aplica las migraciones de Postgres (idempotentes), copia
+// las tablas en orden de dependencias con FKs y triggers desactivados,
+// rellena items.search_vector y alinea las secuencias.
 //
-//  1. Open target + ping.
-//  2. Apply the embedded Postgres migrations (idempotent — re-running
-//     against a partially-migrated target is a no-op for already-
-//     applied versions).
-//  3. SET session_replication_role = 'replica' so the bulk copy can
-//     ignore FK ordering and skip the items_fts trigger.
-//  4. Topologically iterate the public-schema base tables and stream
-//     each row from SQLite into Postgres.
-//  5. Restore session_replication_role + manually repopulate the
-//     items.search_vector tsvector (the trigger fired on each INSERT
-//     would have populated it; in replica role it's skipped).
-//
-// The migration never mutates the source database. On any failure
-// the operator's SQLite is untouched and they can retry; the target
-// Postgres is left in whatever partial state the failure produced —
-// the runbook documents `DROP DATABASE` + recreate as the safe retry.
+// Nunca escribe en la SQLite. La copia va en una sola transacción del
+// destino: si falla, Postgres queda solo con el esquema y se puede
+// reintentar.
 func MigrateSQLiteToPostgres(ctx context.Context, opts MigrateOptions) (*MigrateResult, error) {
 	if opts.SourceDB == nil {
 		return nil, errors.New("source database is required")
@@ -143,28 +132,27 @@ func MigrateSQLiteToPostgres(ctx context.Context, opts MigrateOptions) (*Migrate
 		return nil, fmt.Errorf("apply migrations on target: %w", err)
 	}
 
-	// ── Phase 3: bypass FKs / triggers in a session ─────────────
-	// session_replication_role = 'replica' makes the session ignore
-	// foreign-key constraints AND skip user-defined triggers — both
-	// are what we want for a bulk reload into an empty schema.
-	conn, err := target.Conn(ctx)
+	// ── Phase 3: una transacción en cada lado ───────────────────
+	// Destino: si algo falla no queda nada copiado y se puede reintentar
+	// (antes quedaban filas y el reintento daba "duplicate key").
+	// Origen: lectura con foto consistente aunque el servidor siga
+	// escribiendo durante la copia.
+	conn, err := target.BeginTx(ctx, nil)
 	if err != nil {
-		return nil, fmt.Errorf("acquire target connection: %w", err)
+		return nil, fmt.Errorf("begin target transaction: %w", err)
 	}
-	defer conn.Close() //nolint:errcheck
+	defer conn.Rollback() //nolint:errcheck // no-op tras Commit
+	srcTx, err := opts.SourceDB.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
+	if err != nil {
+		return nil, fmt.Errorf("begin source transaction: %w", err)
+	}
+	defer srcTx.Rollback() //nolint:errcheck
 
-	if _, err := conn.ExecContext(ctx, "SET session_replication_role = 'replica'"); err != nil {
+	// 'replica' ignora FKs y triggers: carga masiva en un esquema vacío.
+	// SET LOCAL vuelve a 'origin' al acabar la transacción.
+	if _, err := conn.ExecContext(ctx, "SET LOCAL session_replication_role = 'replica'"); err != nil {
 		return nil, ErrMigrateNeedsSuperuser
 	}
-	// Best-effort restore — the conn is being returned to the pool
-	// after we're done; the role only applies to this session, but
-	// resetting explicitly removes any ambiguity if the pool reuses
-	// the same backend for the post-migration repopulation step.
-	defer func() {
-		if _, err := conn.ExecContext(context.Background(), "SET session_replication_role = 'origin'"); err != nil {
-			logger.Warn("restore session_replication_role failed", "error", err)
-		}
-	}()
 
 	// ── Phase 4: enumerate + topologically sort target tables ───
 	tables, err := enumerateTargetTables(ctx, conn)
@@ -180,7 +168,7 @@ func MigrateSQLiteToPostgres(ctx context.Context, opts MigrateOptions) (*Migrate
 
 	result := &MigrateResult{}
 	for _, table := range tables {
-		copied, err := copyTable(ctx, opts.SourceDB, conn, table, emit)
+		copied, err := copyTable(ctx, srcTx, conn, table, emit)
 		if err != nil {
 			return nil, fmt.Errorf("copy %s: %w", table, err)
 		}
@@ -210,6 +198,9 @@ func MigrateSQLiteToPostgres(ctx context.Context, opts MigrateOptions) (*Migrate
 	if err := syncSequences(ctx, conn, tables); err != nil {
 		return nil, fmt.Errorf("sync sequences: %w", err)
 	}
+	if err := conn.Commit(); err != nil {
+		return nil, fmt.Errorf("commit target: %w", err)
+	}
 
 	emit("done", "", result.RowsCopied, result.RowsCopied)
 	result.DurationMs = time.Since(started).Milliseconds()
@@ -231,7 +222,7 @@ func MigrateSQLiteToPostgres(ctx context.Context, opts MigrateOptions) (*Migrate
 // The ordering is stable: if two tables sit at the same dependency
 // depth, they're returned alphabetically so retries produce
 // deterministic logs.
-func enumerateTargetTables(ctx context.Context, conn *sql.Conn) ([]string, error) {
+func enumerateTargetTables(ctx context.Context, conn *sql.Tx) ([]string, error) {
 	// Fetch all base tables.
 	rows, err := conn.QueryContext(ctx, `
 		SELECT table_name
@@ -331,8 +322,8 @@ func enumerateTargetTables(ctx context.Context, conn *sql.Conn) ([]string, error
 // statement per batch for ~5× throughput vs row-by-row.
 func copyTable(
 	ctx context.Context,
-	source *sql.DB,
-	target *sql.Conn,
+	source *sql.Tx,
+	target *sql.Tx,
 	table string,
 	emit func(phase, table string, copied, total int64),
 ) (int64, error) {
@@ -421,7 +412,7 @@ func copyTable(
 // tableColumns returns the column names of `table` as declared in
 // the source schema. Uses the SQLite PRAGMA so we get the rows
 // even for tables with zero contents.
-func tableColumns(ctx context.Context, source *sql.DB, table string) ([]string, error) {
+func tableColumns(ctx context.Context, source *sql.Tx, table string) ([]string, error) {
 	rows, err := source.QueryContext(ctx, "SELECT name FROM pragma_table_info(?)", table)
 	if err != nil {
 		return nil, err
@@ -440,7 +431,7 @@ func tableColumns(ctx context.Context, source *sql.DB, table string) ([]string, 
 
 // targetColumnTypes returns col → pg data type (e.g. "boolean",
 // "timestamp with time zone", "bytea"). Used to drive normalizeValue.
-func targetColumnTypes(ctx context.Context, conn *sql.Conn, table string) (map[string]string, error) {
+func targetColumnTypes(ctx context.Context, conn *sql.Tx, table string) (map[string]string, error) {
 	rows, err := conn.QueryContext(ctx, `
 		SELECT column_name, data_type
 		FROM information_schema.columns
@@ -540,7 +531,7 @@ func buildInsertSQL(table string, cols []string) string {
 // Most of HubPlay's primary keys are TEXT (uuid-like) so this is a
 // no-op for them; the few SERIAL / IDENTITY columns (federation_rate_limit_state,
 // activity_log, webhook_log) need the reset.
-func syncSequences(ctx context.Context, conn *sql.Conn, tables []string) error {
+func syncSequences(ctx context.Context, conn *sql.Tx, tables []string) error {
 	for _, t := range tables {
 		// pg_get_serial_sequence returns NULL for non-serial columns;
 		// the COALESCE→CASE pattern emits a NULL when there's no
