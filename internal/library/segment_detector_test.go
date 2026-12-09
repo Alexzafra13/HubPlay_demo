@@ -2,6 +2,7 @@ package library_test
 
 import (
 	"context"
+	"fmt"
 	"log/slog"
 	"testing"
 	"time"
@@ -222,5 +223,51 @@ func TestSegmentDetector_DetectLibrary_EndToEnd(t *testing.T) {
 	}
 	if len(gotRerun) > 0 && gotRerun[0].StartTicks != ticks(60) {
 		t.Errorf("ep-1 after rerun expected intro at 60s, got %d", gotRerun[0].StartTicks)
+	}
+}
+
+// List tope en 100 por página: con más episodios el detector se dejaba
+// el resto sin mirar.
+func TestSegmentDetector_DetectLibrary_MoreThanOnePage(t *testing.T) {
+	database := testutil.NewTestDB(t)
+	repos := db.NewRepositories(testutil.Driver(), database)
+	bus := event.NewBus(slog.Default())
+	ctx := context.Background()
+	now := time.Now()
+	if err := repos.Libraries.Create(ctx, &librarymodel.Library{
+		ID: "lib-1", Name: "TV", ContentType: "shows",
+		ScanMode: "auto", ScanInterval: "6h",
+		CreatedAt: now, UpdatedAt: now, Paths: []string{"/tv"},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	const n = 130
+	for i := range n {
+		id := fmt.Sprintf("ep-%03d", i)
+		if err := repos.Items.Create(ctx, &librarymodel.Item{
+			ID: id, LibraryID: "lib-1", Type: "episode", Title: id, SortTitle: id,
+			Path: "/tv/" + id, AddedAt: now, UpdatedAt: now, IsAvailable: true,
+			DurationTicks: ticks(1800),
+		}); err != nil {
+			t.Fatal(err)
+		}
+		if err := repos.Chapters.Replace(ctx, id, []librarymodel.Chapter{
+			{ItemID: id, StartTicks: ticks(45), EndTicks: ticks(135), Title: "Intro"},
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	det := library.NewSegmentDetector(repos.Items, repos.Chapters, repos.EpisodeSegments, bus, slog.Default())
+	if err := det.DetectLibrary(ctx, "lib-1"); err != nil {
+		t.Fatalf("DetectLibrary: %v", err)
+	}
+	last := fmt.Sprintf("ep-%03d", n-1)
+	got, err := repos.EpisodeSegments.ListByItem(ctx, last)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 1 {
+		t.Errorf("%s: want 1 segment, got %d", last, len(got))
 	}
 }

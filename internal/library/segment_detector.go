@@ -121,10 +121,9 @@ func (d *SegmentDetector) DetectLibrary(ctx context.Context, libraryID string) e
 
 	log := d.logger.With("library_id", libraryID)
 
-	episodes, _, err := d.items.List(ctx, librarymodel.ItemFilter{
+	episodes, err := d.items.ListAll(ctx, librarymodel.ItemFilter{
 		LibraryID: libraryID,
 		Type:      "episode",
-		Limit:     100000, // upper bound; libraries this size are pathological
 	})
 	if err != nil {
 		return err

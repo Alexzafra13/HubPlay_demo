@@ -226,3 +226,23 @@ func toTSQueryPrefix(q string) string {
 	tokens[len(tokens)-1] += ":*"
 	return strings.Join(tokens, " & ")
 }
+
+// ListAll devuelve todos los items del filtro, paginando: List tope en
+// 100 por página. Para trabajos de fondo que recorren una biblioteca.
+func (r *ItemRepository) ListAll(ctx context.Context, filter librarymodel.ItemFilter) ([]*librarymodel.Item, error) {
+	const page = 100
+	filter.Limit = page
+	filter.Cursor = ""
+	var all []*librarymodel.Item
+	for offset := 0; ; offset += page {
+		filter.Offset = offset
+		items, _, err := r.List(ctx, filter)
+		if err != nil {
+			return nil, err
+		}
+		all = append(all, items...)
+		if len(items) < page {
+			return all, nil
+		}
+	}
+}

@@ -120,10 +120,9 @@ func (f *SegmentFingerprinter) DetectLibrary(ctx context.Context, libraryID stri
 
 	log := f.logger.With("library_id", libraryID)
 
-	episodes, _, err := f.items.List(ctx, librarymodel.ItemFilter{
+	episodes, err := f.items.ListAll(ctx, librarymodel.ItemFilter{
 		LibraryID: libraryID,
 		Type:      "episode",
-		Limit:     100000,
 	})
 	if err != nil {
 		return err
