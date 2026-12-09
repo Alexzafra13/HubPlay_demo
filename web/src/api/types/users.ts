@@ -107,6 +107,7 @@ export interface ProfileSummary {
   has_pin: boolean;
   max_content_rating?: string;
   avatar_color?: string;
+  avatar_image_url?: string;
 }
 
 export interface AuthResponse {

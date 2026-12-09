@@ -52,7 +52,7 @@ cada paso con los tests en verde).** Ficheros más grandes (2026-11-30):
   `iptv/proxy.go` 968, `db/item_repository.go` 930,
   `handlers/federation/federation_admin.go` 915, `handlers/me/me_home.go`
   906, `cmd/hubplay/main.go` 770.
-- Web: `pages/Uploads.tsx` 1066, `pages/WhoIsWatching.tsx` 914.
+- Web: `pages/Uploads.tsx` 1066.
 
 Hecho: `api/client.ts` y `api/types.ts` (4532 → ~2550 líneas, en
 `api/http.ts`, `api/endpoints/`, `api/types/`); `UsersAdmin.tsx`
@@ -63,7 +63,8 @@ Hecho: `api/client.ts` y `api/types.ts` (4532 → ~2550 líneas, en
 `transmux.go`, `transmux_spawn.go`, `transmux_reap.go`); `handlers/auth`
 (1086 → 820 en cuatro ficheros); `handlers.RequireClaims` en vez del 401
 copiado; `PlayerControls.tsx` (1195 → 316 + `SeekBar`, `PickerButton`,
-`SettingsButton`, `ControlButton`; 848 en total).
+`SettingsButton`, `ControlButton`; 848 en total); `WhoIsWatching.tsx`
+(914 → 716 con `pages/whoIsWatching/`).
 
 Candidatos ya vistos: comentario de `DisableWriteDeadline` repetido en
 otros handlers (en media ya es `longResponse`); copia de `waitForFile` en

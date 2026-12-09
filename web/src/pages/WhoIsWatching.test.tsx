@@ -107,6 +107,19 @@ describe("WhoIsWatching", () => {
     expect(navigateMock).not.toHaveBeenCalledWith("/", { replace: true });
   });
 
+  // El servidor manda la foto subida de cada perfil y aquí solo se
+  // pintaban las iniciales.
+  it("muestra la foto subida del perfil en vez de las iniciales", async () => {
+    apiMock.listProfiles.mockResolvedValueOnce([
+      { id: "u1", username: "alice", display_name: "Alice", role: "user", is_active: true, has_pin: false,
+        avatar_image_url: "/api/v1/users/u1/avatar?v=a.jpg" },
+      { id: "u2", username: "alice/kid", display_name: "Kid", role: "user", is_active: true, has_pin: false, parent_user_id: "u1" },
+    ]);
+    const { container } = render(wrap(<WhoIsWatching />));
+    await screen.findByRole("button", { name: /alice/i });
+    expect(container.querySelector('img[src="/api/v1/users/u1/avatar?v=a.jpg"]')).not.toBeNull();
+  });
+
   it("shows the back button that always navigates to / (not history.back)", async () => {
     apiMock.listProfiles.mockResolvedValueOnce([
       { id: "u1", username: "alice", display_name: "Alice", role: "user", is_active: true, has_pin: false },

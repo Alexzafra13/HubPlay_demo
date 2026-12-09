@@ -33,3 +33,8 @@ export function getInitials(user: Pick<User, "display_name" | "username"> | null
   }
   return "?";
 }
+
+/** Nombre visible: el display_name o, para perfiles ("titular/nombre"), el nombre. */
+export function profileName(user: Pick<User, "display_name" | "username">): string {
+  return user.display_name || user.username.split("/").pop() || user.username;
+}
