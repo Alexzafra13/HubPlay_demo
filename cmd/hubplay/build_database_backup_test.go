@@ -73,3 +73,27 @@ func TestPrunePreMigrateBackups(t *testing.T) {
 		}
 	}
 }
+
+// El nombre lleva la versión antes de la fecha: al pasar de v99 a v100 el
+// orden alfabético dejaba la copia nueva la primera y se borraba.
+func TestPrunePreMigrateBackups_OrdersByDateNotVersion(t *testing.T) {
+	dir := t.TempDir()
+	names := []string{
+		"hubplay-pre-migrate-v97-20270101-000000.db",
+		"hubplay-pre-migrate-v98-20270102-000000.db",
+		"hubplay-pre-migrate-v99-20270103-000000.db",
+		"hubplay-pre-migrate-v100-20270104-000000.db",
+	}
+	for _, n := range names {
+		if err := os.WriteFile(filepath.Join(dir, n), nil, 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	prunePreMigrateBackups(dir, 3)
+	if _, err := os.Stat(filepath.Join(dir, names[3])); err != nil {
+		t.Errorf("newest backup removed: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(dir, names[0])); err == nil {
+		t.Error("oldest backup kept")
+	}
+}

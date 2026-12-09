@@ -95,8 +95,8 @@ func maxMigrationVersion(fsys fs.FS, dir string) int64 {
 }
 
 // prunePreMigrateBackups conserva los `keep` snapshots pre-migración más
-// recientes (el timestamp va en el nombre, así que orden lexicográfico =
-// cronológico) y borra el resto.
+// recientes y borra el resto. Ordena por la fecha del final del nombre:
+// la versión va delante y "v100" < "v99" en orden alfabético.
 func prunePreMigrateBackups(dir string, keep int) {
 	entries, err := os.ReadDir(dir)
 	if err != nil {
@@ -112,7 +112,11 @@ func prunePreMigrateBackups(dir string, keep int) {
 	if len(backups) <= keep {
 		return
 	}
-	sort.Strings(backups)
+	date := func(n string) string { // "20060102-150405", antes de ".db"
+		n = strings.TrimSuffix(n, ".db")
+		return n[len(n)-15:]
+	}
+	sort.Slice(backups, func(i, j int) bool { return date(backups[i]) < date(backups[j]) })
 	for _, name := range backups[:len(backups)-keep] {
 		_ = os.Remove(filepath.Join(dir, name))
 	}
