@@ -106,6 +106,45 @@ describe("LiveTvCustomize", () => {
     expect(rows[2]).toHaveTextContent("Gamma");
   });
 
+  // El borrador se sembraba una vez por biblioteca: con datos viejos en
+  // caché (o una "Actualizar canales" mientras la página está abierta),
+  // los canales nuevos no aparecían para ordenarlos.
+  it("sin cambios pendientes, recoge la lista nueva al refrescarse; con cambios, no la pisa", async () => {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <QueryClientProvider client={client}>
+        <MemoryRouter>
+          <LiveTvCustomize />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+    expect(await screen.findAllByTestId("customize-row")).toHaveLength(3);
+
+    apiMock.getChannelsForPersonalisation.mockResolvedValue([
+      channel("a", "Alpha"),
+      channel("b", "Beta"),
+      channel("c", "Gamma"),
+      channel("d", "Delta"),
+    ]);
+    await client.invalidateQueries();
+    await waitFor(() => expect(screen.getAllByTestId("customize-row")).toHaveLength(4));
+
+    // Con un cambio sin guardar, otro refresco no debe tocar el borrador.
+    const rows = screen.getAllByTestId("customize-row");
+    fireEvent.click(
+      within(rows[0]).getByRole("button", { name: /cambiar posición de alpha|change position of alpha/i }),
+    );
+    const input = within(rows[0]).getByRole("spinbutton", { name: /mover a posición|move to position/i });
+    fireEvent.change(input, { target: { value: "2" } });
+    fireEvent.keyDown(input, { key: "Enter" });
+    apiMock.getChannelsForPersonalisation.mockResolvedValue([channel("a", "Alpha")]);
+    await client.invalidateQueries();
+    await new Promise((r) => setTimeout(r, 50));
+    const after = screen.getAllByTestId("customize-row");
+    expect(after).toHaveLength(4);
+    expect(after[0]).toHaveTextContent("Beta");
+  });
+
   it("reorders rows via the position-jump input", async () => {
     render(wrap(<LiveTvCustomize />));
 
@@ -159,6 +198,12 @@ describe("LiveTvCustomize", () => {
       }),
     );
 
+    // Tras guardar, el servidor devuelve ya el orden nuevo.
+    apiMock.getChannelsForPersonalisation.mockResolvedValue([
+      channel("ch-c", "Gamma"),
+      channel("ch-a", "Alpha"),
+      channel("ch-b", "Beta", { hidden: true }),
+    ]);
     fireEvent.click(screen.getByRole("button", { name: /^(save|guardar)$/i }));
 
     await waitFor(() => {
@@ -171,6 +216,10 @@ describe("LiveTvCustomize", () => {
     expect(
       await screen.findByText(/saved\.|guardado\./i),
     ).toBeInTheDocument();
+    // El refetch tras guardar re-siembra el borrador sin borrar el aviso.
+    await waitFor(() => expect(apiMock.getChannelsForPersonalisation).toHaveBeenCalledTimes(2));
+    await new Promise((r) => setTimeout(r, 20));
+    expect(screen.getByText(/saved\.|guardado\./i)).toBeInTheDocument();
   });
 
   it("does not call reset when the user cancels the confirmation", async () => {

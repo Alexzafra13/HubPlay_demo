@@ -39,6 +39,7 @@ export function AdminChannelOrderPanel({ libraryId }: Props) {
 
   const [draft, setDraft] = useState<DraftChannel[]>([]);
   const [seededFor, setSeededFor] = useState<string | null>(null);
+  const [seededData, setSeededData] = useState<unknown>(null);
   const [dirty, setDirty] = useState(false);
   const [savedMessage, setSavedMessage] = useState<string | null>(null);
   // Logo override modal state. `editingLogoFor` guarda el id del canal
@@ -46,13 +47,14 @@ export function AdminChannelOrderPanel({ libraryId }: Props) {
   // metadata (nombre, iniciales, colores). null = modal cerrado.
   const [editingLogoFor, setEditingLogoFor] = useState<string | null>(null);
 
-  // Render-time seed (same trick LiveTvCustomize uses): re-seed
-  // only when libraryId actually changes, not on every channelsQ.data
-  // ref. An effect-based version trips the react-hooks/set-state-in-
-  // effect lint AND would silently clobber in-flight edits on a
-  // tab-focus refetch.
-  if (libraryId && seededFor !== libraryId && channelsQ.data) {
+  // Render-time seed (same trick LiveTvCustomize uses): al cambiar de
+  // biblioteca o, sin cambios pendientes, al llegar datos nuevos (tras
+  // "Actualizar canales" faltaban los canales nuevos). Con cambios sin
+  // guardar no se pisa el borrador.
+  const freshData = !dirty && channelsQ.data !== seededData;
+  if (libraryId && channelsQ.data && (seededFor !== libraryId || freshData)) {
     setSeededFor(libraryId);
+    setSeededData(channelsQ.data);
     setDraft(
       channelsQ.data.map((c) => ({
         id: c.id,
@@ -66,7 +68,7 @@ export function AdminChannelOrderPanel({ libraryId }: Props) {
       })),
     );
     setDirty(false);
-    setSavedMessage(null);
+    if (seededFor !== libraryId) setSavedMessage(null);
   }
 
   const reorder = useCallback((from: number, to: number) => {

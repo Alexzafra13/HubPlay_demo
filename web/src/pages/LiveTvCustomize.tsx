@@ -66,16 +66,20 @@ export default function LiveTvCustomize() {
 
   const [draft, setDraft] = useState<DraftChannel[]>([]);
   const [seededForLibrary, setSeededForLibrary] = useState<string | null>(null);
+  const [seededData, setSeededData] = useState<unknown>(null);
   const [dirty, setDirty] = useState(false);
   const [savedMessage, setSavedMessage] = useState<string | null>(null);
 
-  // State-update-during-render: re-seed the draft only when the
-  // library actually changes, not on every channelsQ.data ref. The
-  // previous useEffect-based seed also fired on tab-focus refetches,
-  // which silently clobbered any in-flight edits.
-  if (libraryId && seededForLibrary !== libraryId) {
+  // State-update-during-render: re-seed the draft when the library
+  // changes, or when fresh data arrives and there are no unsaved edits
+  // (data viejos en caché o un "Actualizar canales" con la página
+  // abierta dejaban fuera los canales nuevos). Con cambios pendientes
+  // no se pisa el borrador.
+  const freshData = !dirty && channelsQ.data !== undefined && channelsQ.data !== seededData;
+  if (libraryId && (seededForLibrary !== libraryId || freshData)) {
     if (channelsQ.data) {
       setSeededForLibrary(libraryId);
+      setSeededData(channelsQ.data);
       setDraft(
         channelsQ.data.map((c) => ({
           id: c.id,
@@ -85,7 +89,7 @@ export default function LiveTvCustomize() {
         })),
       );
       setDirty(false);
-      setSavedMessage(null);
+      if (seededForLibrary !== libraryId) setSavedMessage(null);
     } else if (draft.length > 0) {
       // Library switched but the new query hasn't resolved yet —
       // drop the previous library's rows so the spinner takes over.
