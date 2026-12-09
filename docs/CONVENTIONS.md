@@ -15,6 +15,15 @@ qué.
 - Antes de subir: `go build ./... && go vet ./... && go test ./...`
   **completo** (los tests de drift de OpenAPI y sqlc solo saltan así) y,
   si se toca la web, `tsc -b`, `pnpm test --run`, `knip`, `eslint`.
+- **Lo que toca pantallas o reproducción se prueba en un navegador real**
+  (los tests no lo cubren todo). `pnpm build` y luego `go build` (la web
+  va embebida); config temporal copiando `hubplay.example.yaml` con otra
+  `database.path`; setup por API (`/auth/setup`, `/setup/complete` con
+  `X-CSRF-Token` de la cookie `hubplay_csrf`); vídeo de prueba con ffmpeg
+  (`testsrc2`, dos `sine` con idioma, capítulos); Playwright (ya en el
+  contenedor) con `locale: "es-ES"`, en escritorio y `devices["iPhone 13"]`,
+  vigilando errores de consola y respuestas ≥400. Saltos:
+  `python3 scripts/seek-check.py`.
 - No mergear sin el CI terminado en verde.
 - Commits cortos y descriptivos; un commit de formato (`gofmt -w`) nunca
   mezclado con trabajo real.

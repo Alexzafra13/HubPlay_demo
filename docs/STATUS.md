@@ -4,7 +4,7 @@
 > pendientes y "Próxima sesión"). Solo lo vivo: lo terminado se borra de
 > aquí (queda en el git log). Máximo ~150 líneas.
 
-Última actualización: **2026-11-30**.
+Última actualización: **2026-12-09**.
 
 ## Cómo retomar
 
@@ -22,7 +22,7 @@
 ## Estado
 
 MVP funcional, cerca de early-production. Go 1.26.11. Backend: tests
-verdes en SQLite (CI también con Postgres 16). Frontend: ~783 tests
+verdes en SQLite (CI también con Postgres 16). Frontend: ~820 tests
 vitest, `knip`/`tsc` limpios. Producción (servidor de la TV,
 `192.168.1.100:8097`) **sin desplegar** desde antes del 2026-11-26.
 
@@ -41,7 +41,7 @@ arreglado está en los commits).
 | 5 | `federation` | ✅ 429 a mitad de película, pausa larga, invitación de un solo uso que emparejaba a varios |
 | 6 | `torrentstream`, `upload` | ⏳ siguiente |
 | 7 | `db`, `config`, `cmd/hubplay` | ⏳ |
-| 8 | Frontend (`web/`) | ⏳ |
+| 8 | Frontend (`web/`) | ⏳ Ya revisados en la fase 2: cliente de la API, reproductor (`PlayerControls`), `UsersAdmin`, `WhoIsWatching` |
 
 Al revisar un bloque, recortar su doc de `docs/reference/` si lo tiene.
 
@@ -52,19 +52,11 @@ cada paso con los tests en verde).** Ficheros más grandes (2026-11-30):
   `iptv/proxy.go` 968, `db/item_repository.go` 930,
   `handlers/federation/federation_admin.go` 915, `handlers/me/me_home.go`
   906, `cmd/hubplay/main.go` 770.
-- Web: `pages/Uploads.tsx` 1066.
+- Web: `pages/Uploads.tsx` 1066 (**el siguiente**).
 
-Hecho: `api/client.ts` y `api/types.ts` (4532 → ~2550 líneas, en
-`api/http.ts`, `api/endpoints/`, `api/types/`); `UsersAdmin.tsx`
-(1810 → 136 + `pages/admin/users/`, ~1250 en total); un solo
-`utils/formatBytes`; `stream/manager.go` (930 + `seek.go`) y
-`handlers/media/stream.go` (en `stream.go`, `stream_segment.go`,
-`stream_subtitles.go`, 1106 → 876); `iptv/transmux.go` (1250 → 854 en
-`transmux.go`, `transmux_spawn.go`, `transmux_reap.go`); `handlers/auth`
-(1086 → 820 en cuatro ficheros); `handlers.RequireClaims` en vez del 401
-copiado; `PlayerControls.tsx` (1195 → 316 + `SeekBar`, `PickerButton`,
-`SettingsButton`, `ControlButton`; 848 en total); `WhoIsWatching.tsx`
-(914 → 716 con `pages/whoIsWatching/`).
+Hecho (detalle en el git log): cliente y tipos de la API, `UsersAdmin`,
+`formatBytes`, `stream/manager`, `handlers/media/stream`, `iptv/transmux`,
+`handlers/auth` + `RequireClaims`, `PlayerControls`, `WhoIsWatching`.
 
 Candidatos ya vistos: comentario de `DisableWriteDeadline` repetido en
 otros handlers (en media ya es `longResponse`); copia de `waitForFile` en
@@ -75,16 +67,28 @@ campos duplicados; tests de TMDb/Fanart que no prueban el `get()` real
 
 ## Próxima sesión (en orden)
 
+0. **Fusionar la rama `claude/awesome-clarke-3jynp3` en `main`.** El PR
+   #558 ya entró (1 dic, hasta `handlers/auth`); faltan 3 commits:
+   reproductor en piezas (Escape y menús), un PIN/contraseña errónea ya no
+   cierra la sesión, y `WhoIsWatching` (foto de perfil, candado). Sin esto
+   el despliegue no lleva esos arreglos.
 1. **Desplegar `main` en el servidor de la TV** (`docker compose pull &&
    docker compose up -d`; arranca con la migración 059 y copia previa de
    la BD) y probar: orden estándar de canales que sobrevive a "Actualizar
    canales", admin en el móvil, invitar a un servidor amigo, QR de
    emparejado, saltos y pausas largas en la tele, series de amigos.
+   Además, lo arreglado desde el 30-nov: subir/quitar avatar (daba 500 en
+   SQLite), PIN erróneo al elegir perfil (sacaba al login), foto de
+   perfil en "¿Quién está viendo?", Escape con un menú del reproductor
+   abierto, una sesión cerrada por inactividad desaparece de
+   "Reproduciendo ahora", migrar la BD desde el panel (daba 403), y en la
+   auditoría el motivo de los logins fallidos.
    Guías: `docs/operations/panel-admin.md`,
    `docs/operations/servidores-amigos.md` y el `project-status.md` de la
    app (§0).
 2. Lo que salga de probar en la TV, primero.
-3. Revisión fase 1: **bloque 6 (`torrentstream`, `upload`)**.
+3. Fase 2 (claridad): **`pages/Uploads.tsx`**, luego la lista de Go de
+   arriba. O fase 1: **bloque 6 (`torrentstream`, `upload`)**.
 4. Pilar 2: indexar keyframes en segundo plano tras el escaneo.
 
 ## Pendientes abiertos
