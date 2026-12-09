@@ -425,8 +425,11 @@ cuts and independent segments (`internal/stream/keyframes.go`,
    decode-order group (lower than PTS for open-GOP leading/RASL
    pictures). Cached on disk (`<cache>/../keyframes/<sha1(path|size|mtime)>.json`)
    and in memory; built in the background with concurrency 2.
-   `/stream/{id}/info` pre-warms it; the first play waits at most 3 s and
-   otherwise falls back to the continuous remux (next play is segmented).
+   After each library scan, every movie/episode that would be remuxed for
+   the web or a federated friend is indexed one file at a time
+   (`manager_keyframes.go`; already-indexed files are skipped by a stat).
+   `/stream/{id}/info` also pre-warms it; the first play waits at most 3 s
+   and otherwise falls back to the continuous remux (next play is segmented).
 2. **Segment plan**: group keyframes so each segment lasts ≥ 6 s
    (cut at the first keyframe whose `Lead` is ≥ 6 s after the previous
    cut). The manifest declares the real `EXTINF`s and

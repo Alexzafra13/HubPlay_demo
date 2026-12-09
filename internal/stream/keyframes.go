@@ -269,6 +269,19 @@ func (s *KeyframeStore) lookupKey(key string) (*KeyframeIndex, bool) {
 	return idx, true
 }
 
+// indexed dice si el índice existe sin leerlo: al recorrer una
+// biblioteca entera no hace falta cargar miles de JSON en memoria.
+func (s *KeyframeStore) indexed(key string) bool {
+	s.mu.Lock()
+	_, ok := s.mem[key]
+	s.mu.Unlock()
+	if ok || s.dir == "" {
+		return ok
+	}
+	_, err := os.Stat(s.diskPath(key))
+	return err == nil
+}
+
 func (s *KeyframeStore) remember(key string, idx *KeyframeIndex) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -317,7 +330,7 @@ func (s *KeyframeStore) start(path string) (chan struct{}, string) {
 	if err != nil {
 		return nil, ""
 	}
-	if _, ok := s.lookupKey(key); ok {
+	if s.indexed(key) {
 		return nil, key
 	}
 	s.mu.Lock()
@@ -392,6 +405,24 @@ func (s *KeyframeStore) Wait(ctx context.Context, path string, budget time.Durat
 		}
 	}
 	return s.lookupKey(key)
+}
+
+// Index indexa el fichero si hace falta y espera a que acabe. Devuelve
+// error solo si ctx acaba o el store se cerró; un fichero que no se
+// puede indexar se registra en el log y no corta el recorrido.
+func (s *KeyframeStore) Index(ctx context.Context, path string) error {
+	ch, _ := s.start(path)
+	if ch != nil {
+		select {
+		case <-ch:
+		case <-ctx.Done():
+		case <-s.ctx.Done():
+		}
+	}
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	return s.ctx.Err()
 }
 
 // Close cancela las indexaciones en curso y espera a que terminen.

@@ -64,7 +64,10 @@ func buildStreamManager(ctx context.Context, base config.StreamingConfig, repos 
 			return err == nil && v == "true"
 		},
 	})
+	// Tras cada escaneo se indexan los keyframes de lo que irá por remux.
+	stopIndexer := m.StartKeyframeIndexer(ctx)
 	lc.AddService("stream manager", func(context.Context) error {
+		stopIndexer()
 		m.Shutdown()
 		return nil
 	})

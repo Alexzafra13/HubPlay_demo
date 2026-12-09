@@ -34,10 +34,9 @@ automático: `scripts/seek-check.py` en verde (lo está desde 2026-11-26).
 Hecho: transcode alineado; remux por segmentos sobre keyframes reales
 (cada segmento es un ffmpeg corto e independiente; adelante y atrás son lo
 mismo); DirectPlay por range requests.
-**Falta:** probarlo en la tele real (ExoPlayer); indexar keyframes en
-segundo plano tras el escaneo (hoy el primer play de un fichero enorme
-puede ir por el remux continuo antiguo); revisar el desfase de +1,4 s del
-transcode inicial; poda de la caché `keyframes/`. Hecho 2026-11-30: salto
+**Falta:** probarlo en la tele real (ExoPlayer); revisar el desfase de
++1,4 s del transcode inicial; poda de la caché `keyframes/`. Hecho
+2026-12-09: keyframes indexados tras cada escaneo. Hecho 2026-11-30: salto
 lejano en transcode sin la espera fija de 2 s (0,5–1 s) y la sesión
 sobrevive a pausas largas.
 
@@ -87,7 +86,7 @@ Hoy no hay ninguna etiqueta: solo `nightly`. Una etiqueta `v*` publica la
 release estable (instaladores incluidos). Plan: `v0.9.0` como candidata
 para probar en la tele; `v1.0.0` cuando esto esté hecho:
 
-1. **Funcionalidad:** keyframes en segundo plano (pilar 2); series y
+1. **Funcionalidad:** keyframes en segundo plano (hecho); series y
    episodios de amigos en la web (pilar 3); probado en un servidor real
    con la tele (pilares 2–4).
 2. **Decisiones abiertas** (marcadas "Decidir" en `STATUS.md`): cierre de

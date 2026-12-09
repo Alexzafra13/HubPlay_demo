@@ -28,12 +28,15 @@ un servidor ya instalado no cambia hasta que se actualiza (ver abajo).
 
 Camino a 1.0: `docs/ROADMAP.md` → "Versión 1.0".
 
-1. Pilar 2: indexar keyframes en segundo plano tras el escaneo.
+1. Pilar 3: series y episodios de amigos en la web ("Seguir viendo de
+   tus amigos" sin episodios; la web no usa los hijos de sus series).
 2. Elegir de "Pendientes abiertos" (los marcados "Decidir" primero).
 3. Cuando se pruebe la imagen nueva en un servidor real: orden de canales
    tras "Actualizar canales", admin en el móvil, invitar a un amigo, QR
    de emparejado, saltos y pausas largas, series de amigos, y
-   transcode/IPTV con ffmpeg 8.1 (Alpine 3.24, sin probar con vídeo real).
+   transcode/IPTV con ffmpeg 8.1 (Alpine 3.24, sin probar con vídeo real),
+   y cuánto tarda la indexación de keyframes tras escanear una biblioteca
+   grande (lee cada fichero entero, de uno en uno).
 
 ## Revisión del proyecto
 
@@ -75,6 +78,8 @@ Los heredados de audits antiguos están sin verificar.
 - TMDb/Fanart: un 404 devuelve metadatos vacíos, no error. Comprobar que
   no pisan metadatos buenos al reescanear.
 - `enrichIfMissing` reconsulta TMDb en cada escaneo (lo amortigua la caché).
+- `ImageRefresher.RefreshForLibrary` solo mira los 50 primeros items
+  raíz. Comprobar si es a propósito.
 
 **Auth**
 - Un perfil sin PIN puede cambiar al titular si este no tiene PIN: avisar
@@ -110,8 +115,7 @@ Los heredados de audits antiguos están sin verificar.
   Decidir: guardar solo lo tocado.
 - `trusted_proxies` incluye la red de Docker: con userland-proxy se cree
   el XFF de cualquiera.
-- Sin validar `bind`/`base_url`; `hubplay.example.yaml` incompleto; sin
-  alertas ni copia periódica; `/health` muestra el error crudo de BD.
+- Sin validar `bind`/`base_url`; sin alertas ni copia periódica; `/health` muestra el error crudo de BD.
 - `POST /setup/libraries` no usa snake_case; `/health` sin `/api/v1`
   devuelve la SPA.
 
