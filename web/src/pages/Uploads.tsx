@@ -49,6 +49,7 @@ import {
 import { FolderBrowser } from "@/components/uploads/FolderBrowser";
 import { api } from "@/api/client";
 import { getCookie } from "@/api/http";
+import { tusAuthRetry } from "@/api/tusAuth";
 import {
   useMe,
   useLibraries,
@@ -212,6 +213,9 @@ export default function Uploads() {
       // red parpadea, lo cual es exactamente lo que queremos para un
       // upload grande sobre una conexión casera.
       retryDelays: [0, 1000, 3000, 5000, 10000],
+      // Un 401 (token caducado en una subida de más de 15 min) refresca
+      // y reintenta en vez de abortar.
+      ...tusAuthRetry(api.refresh),
       metadata: {
         filename: file.name,
         filetype: file.type || "application/octet-stream",
