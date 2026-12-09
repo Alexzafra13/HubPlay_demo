@@ -71,8 +71,8 @@ type Deps struct {
 	Pathmap   *pathmap.Store
 
 	// Paths derivados.
-	ImageDir              string // raíz de imágenes locales (poster/backdrop)
-	FingerprintCacheDir   string // workdir de chromaprint (fpcalc)
+	ImageDir            string // raíz de imágenes locales (poster/backdrop)
+	FingerprintCacheDir string // workdir de chromaprint (fpcalc)
 
 	Logger *slog.Logger
 }
@@ -195,25 +195,25 @@ type LifecycleRegistrar interface {
 // RegisterWith registra los hooks de teardown del módulo contra el
 // lifecycle del binario. Orden:
 //
-//  - **Workers** (fase 1, add-order): scan scheduler → image refresh
-//    scheduler → fs watcher (si arrancó). Los tres son productores de
-//    actividad nueva (scans, refreshes); pararlos primero deja que
-//    los services drenen su backlog sin que crezca durante el
-//    shutdown.
+//   - **Workers** (fase 1, add-order): scan scheduler → image refresh
+//     scheduler → fs watcher (si arrancó). Los tres son productores de
+//     actividad nueva (scans, refreshes); pararlos primero deja que
+//     los services drenen su backlog sin que crezca durante el
+//     shutdown.
 //
-//  - **Services** (fase 3, LIFO ⇒ último registrado = primero
-//    parado). Orden de registro:
-//      1. segment detector   (último parado)
-//      2. segment fingerprinter
-//      3. library service    (primero parado en LIFO)
+//   - **Services** (fase 3, LIFO ⇒ último registrado = primero
+//     parado). Orden de registro:
+//     1. segment detector   (último parado)
+//     2. segment fingerprinter
+//     3. library service    (primero parado en LIFO)
 //
-//    LIFO ⇒ library service se para primero (drena scans en vuelo
-//    que pueden emitir `library.scan.completed`); los dos detectores
-//    aún están suscritos durante ese drain, así que el último scan
-//    sigue produciendo markers. Después se desuscriben en orden
-//    inverso al de registro: fingerprinter → detector (su unsub
-//    drena las goroutines de DetectLibrary aún en vuelo, audit
-//    olor Y).
+//     LIFO ⇒ library service se para primero (drena scans en vuelo
+//     que pueden emitir `library.scan.completed`); los dos detectores
+//     aún están suscritos durante ese drain, así que el último scan
+//     sigue produciendo markers. Después se desuscriben en orden
+//     inverso al de registro: fingerprinter → detector (su unsub
+//     drena las goroutines de DetectLibrary aún en vuelo, audit
+//     olor Y).
 func (m *Module) RegisterWith(lc LifecycleRegistrar) {
 	lc.AddWorker("scan scheduler", func(context.Context) error {
 		m.ScanScheduler.Stop()

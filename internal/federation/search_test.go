@@ -20,9 +20,9 @@ import (
 // slow, and offline peers in one run. Mirrors the pattern in
 // client_retry_test.go but extends it to multiple peers.
 type peerSearchFixture struct {
-	t      *testing.T
-	mgr    *Manager
-	repo   *inMemoryFedRepo
+	t       *testing.T
+	mgr     *Manager
+	repo    *inMemoryFedRepo
 	servers []*httptest.Server
 }
 

@@ -438,12 +438,13 @@ func (t *TMDbProvider) GetSeasonMetadata(ctx context.Context, showExternalID str
 // the frontend's URL builder together.
 //
 // Score breakdown (highest wins):
-//   +100 official    — first-party publish
-//   +50  type=Trailer  vs. Teaser/Clip/Featurette
-//   +20  type=Teaser
-//   +10  type=Clip
-//   matches the language preference: small bonus so a Spanish
-//   trailer wins over a generic English one when both are available.
+//
+//	+100 official    — first-party publish
+//	+50  type=Trailer  vs. Teaser/Clip/Featurette
+//	+20  type=Teaser
+//	+10  type=Clip
+//	matches the language preference: small bonus so a Spanish
+//	trailer wins over a generic English one when both are available.
 func pickTrailer(vids []tmdbVideo) *tmdbVideo {
 	if len(vids) == 0 {
 		return nil
@@ -676,18 +677,20 @@ type tmdbRecommendationsResponse struct {
 }
 
 type tmdbDetail struct {
-	ID                  int     `json:"id"`
-	Title               string  `json:"title"`
-	Name                string  `json:"name"`
-	OriginalTitle       string  `json:"original_title"`
-	OriginalName        string  `json:"original_name"`
-	Overview            string  `json:"overview"`
-	Tagline             string  `json:"tagline"`
-	ReleaseDate         string  `json:"release_date"`
-	FirstAirDate        string  `json:"first_air_date"`
-	VoteAverage         float64 `json:"vote_average"`
-	ContentRating       string  `json:"certification"`
-	Genres              []struct{ Name string `json:"name"` } `json:"genres"`
+	ID            int     `json:"id"`
+	Title         string  `json:"title"`
+	Name          string  `json:"name"`
+	OriginalTitle string  `json:"original_title"`
+	OriginalName  string  `json:"original_name"`
+	Overview      string  `json:"overview"`
+	Tagline       string  `json:"tagline"`
+	ReleaseDate   string  `json:"release_date"`
+	FirstAirDate  string  `json:"first_air_date"`
+	VoteAverage   float64 `json:"vote_average"`
+	ContentRating string  `json:"certification"`
+	Genres        []struct {
+		Name string `json:"name"`
+	} `json:"genres"`
 	ProductionCompanies []struct {
 		ID       int64  `json:"id"`
 		Name     string `json:"name"`
@@ -698,7 +701,7 @@ type tmdbDetail struct {
 		Name     string `json:"name"`
 		LogoPath string `json:"logo_path"`
 	} `json:"networks"`
-	Credits             struct {
+	Credits struct {
 		Cast []struct {
 			Name        string `json:"name"`
 			Character   string `json:"character"`
@@ -727,9 +730,9 @@ type tmdbDetail struct {
 }
 
 type tmdbVideo struct {
-	Key      string `json:"key"`      // platform-specific id ("dQw4w9WgXcQ" for YouTube)
-	Site     string `json:"site"`     // "YouTube" / "Vimeo"
-	Type     string `json:"type"`     // "Trailer" / "Teaser" / "Clip" / "Featurette"
+	Key      string `json:"key"`  // platform-specific id ("dQw4w9WgXcQ" for YouTube)
+	Site     string `json:"site"` // "YouTube" / "Vimeo"
+	Type     string `json:"type"` // "Trailer" / "Teaser" / "Clip" / "Featurette"
 	Official bool   `json:"official"`
 	Name     string `json:"name"`
 }

@@ -91,9 +91,9 @@ func TestUserRepository_SetPermission_RejectsUnknownColumn(t *testing.T) {
 	newAdmin(t, repo, "u-1", "alex", time.Now())
 
 	cases := []string{
-		"is_owner",          // owner se transfiere, no se setea
-		"role",              // no es flag
-		"password_hash",     // sql injection attempt
+		"is_owner",      // owner se transfiere, no se setea
+		"role",          // no es flag
+		"password_hash", // sql injection attempt
 		"x; DROP TABLE users",
 		"",
 	}

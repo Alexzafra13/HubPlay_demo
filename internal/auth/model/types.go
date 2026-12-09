@@ -3,9 +3,9 @@
 // in its own sub-package — instead of in `internal/auth/` directly —
 // to break the dependency cycle:
 //
-//   internal/auth        imports internal/db         (for repo concretes)
-//   internal/db          imports internal/auth/model (for return types)
-//   internal/auth        imports internal/auth/model (for types it also uses)
+//	internal/auth        imports internal/db         (for repo concretes)
+//	internal/db          imports internal/auth/model (for return types)
+//	internal/auth        imports internal/auth/model (for types it also uses)
 //
 // `auth/model` is a leaf (no imports beyond stdlib) so a cycle is
 // impossible. Closes "Opción B" of olor A from the 2026-05-14 audit:
@@ -21,6 +21,7 @@ import (
 	"database/sql"
 	"time"
 )
+
 //
 // Cero cambio de wire HTTP, de tabla SQL, ni de migraciones — los
 // tipos son copia verbatim de las definiciones previas en
@@ -87,14 +88,14 @@ type User struct {
 	//
 	// Para checks de capability: usar User.Can(perm) — incluye la
 	// regla "owner tiene todo" sin que cada caller la replique.
-	IsOwner             bool
-	CanManageAdmins     bool
-	CanManageUsers      bool
-	CanManageLibraries  bool
-	CanManageIPTV       bool
-	CanEditMetadata     bool
-	CanChangeArtwork    bool
-	CanViewAudit        bool
+	IsOwner            bool
+	CanManageAdmins    bool
+	CanManageUsers     bool
+	CanManageLibraries bool
+	CanManageIPTV      bool
+	CanEditMetadata    bool
+	CanChangeArtwork   bool
+	CanViewAudit       bool
 }
 
 // Permission es uno de los flags granulares. Definido como string

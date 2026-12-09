@@ -18,7 +18,7 @@ type fakeMetadataProvider struct {
 	metadata   *provider.MetadataResult
 }
 
-func (f *fakeMetadataProvider) Name() string                { return f.name }
+func (f *fakeMetadataProvider) Name() string                 { return f.name }
 func (f *fakeMetadataProvider) Init(map[string]string) error { return f.initErr }
 
 func (f *fakeMetadataProvider) Search(_ context.Context, _ provider.SearchQuery) ([]provider.SearchResult, error) {
@@ -35,7 +35,7 @@ type fakeImageProvider struct {
 	images []provider.ImageResult
 }
 
-func (f *fakeImageProvider) Name() string                { return f.name }
+func (f *fakeImageProvider) Name() string                 { return f.name }
 func (f *fakeImageProvider) Init(map[string]string) error { return nil }
 
 func (f *fakeImageProvider) GetImages(_ context.Context, _ map[string]string, _ provider.ItemType) ([]provider.ImageResult, error) {
@@ -132,8 +132,8 @@ func TestManager_FetchMetadata(t *testing.T) {
 	_ = m.Register(ctx, &fakeMetadataProvider{
 		name: "tmdb-fake",
 		metadata: &provider.MetadataResult{
-			Title:   "Inception",
-			Year:    2010,
+			Title:    "Inception",
+			Year:     2010,
 			Overview: "A thief who steals corporate secrets...",
 		},
 	})

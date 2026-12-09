@@ -8,10 +8,10 @@ import (
 	"testing"
 	"time"
 
-	librarymodel "hubplay/internal/library/model"
 	"hubplay/internal/db"
 	"hubplay/internal/event"
 	"hubplay/internal/library"
+	librarymodel "hubplay/internal/library/model"
 	"hubplay/internal/testutil"
 )
 

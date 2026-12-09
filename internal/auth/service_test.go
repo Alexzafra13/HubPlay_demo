@@ -8,8 +8,8 @@ import (
 	"testing"
 	"time"
 
-	authmodel "hubplay/internal/auth/model"
 	"hubplay/internal/auth"
+	authmodel "hubplay/internal/auth/model"
 	"hubplay/internal/clock"
 	"hubplay/internal/config"
 	"hubplay/internal/db"

@@ -16,8 +16,8 @@ func TestNameVariants(t *testing.T) {
 		{"3Cat Càmeres del temps (1080p)", []string{"3cat cameres del temps (1080p)", "3cat cameres del temps"}},
 		{"24 Horas Internacional [Geo-blocked]", []string{"24 horas internacional [geo-blocked]", "24 horas internacional"}},
 		{"Movistar Plus+ FHD", []string{"movistar plus+ fhd", "movistar plus+"}},
-		{"ESPN", []string{"espn"}},              // no stripping, single variant
-		{"", nil},                               // empty input
+		{"ESPN", []string{"espn"}}, // no stripping, single variant
+		{"", nil},                  // empty input
 		{"  Canal  Sur  ", []string{"canal sur"}}, // trim + lowercased + whitespace collapsed
 	}
 	for _, tc := range cases {

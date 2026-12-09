@@ -11,13 +11,13 @@ import (
 //
 // Casos reales que dispara:
 //
-//   "ESPN HD [1080p]"             → ("ESPN HD", "FHD")
-//   "Cinemax [geo-blocked]"       → ("Cinemax", "")
-//   "Movistar Deportes [VIP] FHD" → ("Movistar Deportes", "FHD")
-//   "DAZN 4K [HEVC]"              → ("DAZN", "UHD")
-//   "Canal 24h SD"                → ("Canal 24h", "SD")
-//   "AXN |ES|"                    → ("AXN", "")     ;; sufijos pipe
-//   "★ Disney Channel ★"          → ("Disney Channel", "")
+//	"ESPN HD [1080p]"             → ("ESPN HD", "FHD")
+//	"Cinemax [geo-blocked]"       → ("Cinemax", "")
+//	"Movistar Deportes [VIP] FHD" → ("Movistar Deportes", "FHD")
+//	"DAZN 4K [HEVC]"              → ("DAZN", "UHD")
+//	"Canal 24h SD"                → ("Canal 24h", "SD")
+//	"AXN |ES|"                    → ("AXN", "")     ;; sufijos pipe
+//	"★ Disney Channel ★"          → ("Disney Channel", "")
 //
 // Se respetan los nombres "limpios" — un canal llamado simplemente
 // "ESPN" sale como ("ESPN", ""). El nombre original se preserva en
@@ -25,11 +25,12 @@ import (
 // así que un futuro cambio en estas reglas no rompe la DB.
 //
 // La quality devuelta es la canónica para el badge:
-//   "UHD" (4K, 2160p)
-//   "FHD" (1080p, FullHD)
-//   "HD"  (720p, HD a secas)
-//   "SD"  (480p, SD)
-//   ""    (no detectada — el badge no se renderiza)
+//
+//	"UHD" (4K, 2160p)
+//	"FHD" (1080p, FullHD)
+//	"HD"  (720p, HD a secas)
+//	"SD"  (480p, SD)
+//	""    (no detectada — el badge no se renderiza)
 func SanitizeChannelName(raw string) (displayName, quality string) {
 	if raw == "" {
 		return "", ""

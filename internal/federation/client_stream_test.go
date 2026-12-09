@@ -17,12 +17,12 @@ import (
 
 // TestStartPeerStreamSession_Roundtrip verifies the wire contract for
 // the Phase 5 stream-session start call from peer A's perspective:
-//   1. The outbound request is a POST to /api/v1/peer/stream/{itemId}/session.
-//   2. The Authorization header carries a peer JWT.
-//   3. The body is the documented PeerStreamSessionRequest shape with
-//      capabilities forwarded verbatim.
-//   4. A 200 with {session_id, method, master_path} is decoded
-//      correctly into a PeerStreamSessionResponse.
+//  1. The outbound request is a POST to /api/v1/peer/stream/{itemId}/session.
+//  2. The Authorization header carries a peer JWT.
+//  3. The body is the documented PeerStreamSessionRequest shape with
+//     capabilities forwarded verbatim.
+//  4. A 200 with {session_id, method, master_path} is decoded
+//     correctly into a PeerStreamSessionResponse.
 //
 // What this test does NOT cover (deferred to slice 2):
 //   - The HLS proxy round-trip (master.m3u8 + segments). That needs a

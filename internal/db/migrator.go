@@ -57,9 +57,9 @@ type MigrateProgress struct {
 
 // MigrateResult is the summary returned on success.
 type MigrateResult struct {
-	TablesCopied int    `json:"tables_copied"`
-	RowsCopied   int64  `json:"rows_copied"`
-	DurationMs   int64  `json:"duration_ms"`
+	TablesCopied int   `json:"tables_copied"`
+	RowsCopied   int64 `json:"rows_copied"`
+	DurationMs   int64 `json:"duration_ms"`
 }
 
 // progressBatchSize is the granularity of Progress callbacks during

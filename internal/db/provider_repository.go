@@ -4,9 +4,9 @@ import (
 	"context"
 	"database/sql"
 
-	providermodel "hubplay/internal/provider/model"
 	"errors"
 	"fmt"
+	providermodel "hubplay/internal/provider/model"
 
 	"hubplay/internal/db/sqlc"
 	"hubplay/internal/db/sqlc_pg"

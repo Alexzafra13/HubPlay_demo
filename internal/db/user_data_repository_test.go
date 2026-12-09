@@ -6,8 +6,8 @@ import (
 	"time"
 
 	authmodel "hubplay/internal/auth/model"
-	librarymodel "hubplay/internal/library/model"
 	"hubplay/internal/db"
+	librarymodel "hubplay/internal/library/model"
 	"hubplay/internal/testutil"
 )
 
@@ -338,13 +338,13 @@ func TestUserData_SeriesEpisodeProgress(t *testing.T) {
 		for e := 1; e <= 3; e++ {
 			epNum := e
 			_ = repos.Items.Create(ctx, &librarymodel.Item{
-				ID: seasonID + "-ep-" + string(rune('0'+e)),
+				ID:        seasonID + "-ep-" + string(rune('0'+e)),
 				LibraryID: "lib-shows", Type: "episode",
-				ParentID: seasonID,
+				ParentID:     seasonID,
 				SeasonNumber: &seasonNum, EpisodeNumber: &epNum,
 				Title: "Episode", SortTitle: "ep",
 				DurationTicks: 18000000000,
-				AddedAt: now, UpdatedAt: now, IsAvailable: true,
+				AddedAt:       now, UpdatedAt: now, IsAvailable: true,
 			})
 		}
 	}

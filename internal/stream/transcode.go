@@ -694,12 +694,12 @@ func BuildFFmpegArgs(req TranscodeRequest) []string {
 // that converts PQ / HLG / DolbyVision down to BT.709 before the
 // regular scale runs:
 //
-//   zscale=t=linear:npl=100  → linearise PQ/HLG luma at 100-nit display peak
-//   format=gbrpf32le         → float pixel format (tonemap requires it)
-//   zscale=p=bt709           → swap primaries to Rec.709 colourspace
-//   tonemap=hable            → Hable operator; neutral-look default Plex/Jellyfin use
-//   zscale=t=bt709:m=bt709:r=tv → repackage as BT.709 SDR with TV-range
-//   format=yuv420p           → drop back to the encoder's expected pixel format
+//	zscale=t=linear:npl=100  → linearise PQ/HLG luma at 100-nit display peak
+//	format=gbrpf32le         → float pixel format (tonemap requires it)
+//	zscale=p=bt709           → swap primaries to Rec.709 colourspace
+//	tonemap=hable            → Hable operator; neutral-look default Plex/Jellyfin use
+//	zscale=t=bt709:m=bt709:r=tv → repackage as BT.709 SDR with TV-range
+//	format=yuv420p           → drop back to the encoder's expected pixel format
 //
 // Then the same scale+pad as the SDR path. The whole expression is
 // one filter string (commas chain filters); the encoder receives

@@ -221,9 +221,9 @@ func (s *Service) SetCanUpload(ctx context.Context, id string, canUpload bool) e
 // con sus subidas. Reglas:
 //   - quotaBytes < 0           → ValidationError ("must be ≥ 0")
 //   - quotaBytes < usedBytes   → Conflict (no podemos bajar la cuota
-//                                 por debajo de lo ya ocupado; el
-//                                 admin tendría que borrar los uploads
-//                                 antiguos antes)
+//     por debajo de lo ya ocupado; el
+//     admin tendría que borrar los uploads
+//     antiguos antes)
 //
 // quotaBytes = 0 es válido: deja al usuario sin permiso efectivo
 // (Reserve rechaza cualquier delta > 0) sin tocar can_upload — es la

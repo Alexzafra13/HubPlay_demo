@@ -262,7 +262,7 @@ func TestDecideForceDirectPlay_PrefersDefaultStream(t *testing.T) {
 	item := &librarymodel.Item{Container: "matroska,webm"}
 	streams := []*librarymodel.MediaStream{
 		{StreamType: "video", Codec: "h264", IsDefault: true},
-		{StreamType: "audio", Codec: "ac3", Language: "eng"},        // first, non-default
+		{StreamType: "audio", Codec: "ac3", Language: "eng"}, // first, non-default
 		{StreamType: "audio", Codec: "eac3", Language: "spa", IsDefault: true},
 	}
 	d := DecideForceDirectPlay(item, streams)

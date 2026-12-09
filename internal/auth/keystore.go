@@ -38,10 +38,10 @@ type KeyStore struct {
 	repo  signingKeyRepo
 	clock clock.Clock
 
-	mu       sync.RWMutex
-	active   map[string]*authmodel.SigningKey // kid → key, includes overlap keys
-	primary  *authmodel.SigningKey            // most recent active key
-	retired  map[string]*authmodel.SigningKey // kid → retired key (still useful until pruned)
+	mu      sync.RWMutex
+	active  map[string]*authmodel.SigningKey // kid → key, includes overlap keys
+	primary *authmodel.SigningKey            // most recent active key
+	retired map[string]*authmodel.SigningKey // kid → retired key (still useful until pruned)
 }
 
 // NewKeyStore creates a keystore and loads the current key set. Returns an

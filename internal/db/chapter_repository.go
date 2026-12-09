@@ -5,9 +5,9 @@ import (
 	"database/sql"
 	"fmt"
 
-	librarymodel "hubplay/internal/library/model"
 	"hubplay/internal/db/sqlc"
 	"hubplay/internal/db/sqlc_pg"
+	librarymodel "hubplay/internal/library/model"
 )
 
 // ChapterRepository — Pattern A dual-dialect. start_ticks/end_ticks are

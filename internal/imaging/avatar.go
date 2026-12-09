@@ -4,7 +4,7 @@ import (
 	"bytes"
 	"fmt"
 	"image"
-	"image/jpeg" // registra el decoder JPEG y exporta jpeg.Encode usado por GenerateAvatar
+	"image/jpeg"  // registra el decoder JPEG y exporta jpeg.Encode usado por GenerateAvatar
 	_ "image/png" // registra el decoder PNG
 
 	_ "golang.org/x/image/webp" // registra el decoder WebP

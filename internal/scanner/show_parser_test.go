@@ -65,9 +65,9 @@ func TestParseEpisode_StandardLayout(t *testing.T) {
 func TestParseEpisode_RejectsBadShapes(t *testing.T) {
 	root := "/media/shows"
 	tests := []string{
-		"/media/shows/movie-at-root.mkv",                          // file directly at lib root
-		"/media/shows/Some Folder/random-name-no-numbers.mkv",     // no S/E pattern, no numeric filename
-		"/media/movies/Inception (2010).mkv",                      // outside lib root
+		"/media/shows/movie-at-root.mkv",                      // file directly at lib root
+		"/media/shows/Some Folder/random-name-no-numbers.mkv", // no S/E pattern, no numeric filename
+		"/media/movies/Inception (2010).mkv",                  // outside lib root
 	}
 	for _, path := range tests {
 		t.Run(path, func(t *testing.T) {

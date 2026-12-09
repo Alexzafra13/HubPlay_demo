@@ -22,17 +22,17 @@ const (
 	// walk. Data: library_id, library_name, scanned (count parcial),
 	// current_path. No hay total porque no pre-walk-eamos para
 	// contar — el UI muestra "scanned N" + spinner, no porcentaje.
-	LibraryScanProgress  Type = "library.scan.progress" // scanner
-	ItemAdded            Type = "item.added"            // scanner
-	ItemUpdated          Type = "item.updated"          // scanner
-	ItemRemoved          Type = "item.removed"          // scanner
-	MetadataUpdated      Type = "metadata.updated"      // library (segment detection)
-	TranscodeStarted     Type = "transcode.started"     // stream.Manager
-	TranscodeCompleted   Type = "transcode.completed"   // stream.Manager
-	ChannelAdded         Type = "channel.added"         // iptv (M3U import)
-	ChannelRemoved       Type = "channel.removed"       // iptv (M3U import)
-	EPGUpdated           Type = "epg.updated"           // iptv (EPG refresh)
-	PlaylistRefreshed    Type = "playlist.refreshed"    // iptv (M3U import)
+	LibraryScanProgress Type = "library.scan.progress" // scanner
+	ItemAdded           Type = "item.added"            // scanner
+	ItemUpdated         Type = "item.updated"          // scanner
+	ItemRemoved         Type = "item.removed"          // scanner
+	MetadataUpdated     Type = "metadata.updated"      // library (segment detection)
+	TranscodeStarted    Type = "transcode.started"     // stream.Manager
+	TranscodeCompleted  Type = "transcode.completed"   // stream.Manager
+	ChannelAdded        Type = "channel.added"         // iptv (M3U import)
+	ChannelRemoved      Type = "channel.removed"       // iptv (M3U import)
+	EPGUpdated          Type = "epg.updated"           // iptv (EPG refresh)
+	PlaylistRefreshed   Type = "playlist.refreshed"    // iptv (M3U import)
 	// PlaylistRefreshFailed se emite cuando un import M3U async se
 	// rinde. El handler ya respondió 202, así que la SSE es la
 	// única señal de fallo que ve el admin UI — sin esto el
@@ -60,9 +60,9 @@ const (
 	// otros dispositivos del MISMO usuario reflejen el cambio sin tener que
 	// estar consultando. Hay tres tipos en vez de uno único porque el
 	// frontend refresca pantallas distintas según qué cambió.
-	ProgressUpdated  Type = "user.progress.updated"
-	PlayedToggled    Type = "user.played.toggled"
-	FavoriteToggled  Type = "user.favorite.toggled"
+	ProgressUpdated Type = "user.progress.updated"
+	PlayedToggled   Type = "user.played.toggled"
+	FavoriteToggled Type = "user.favorite.toggled"
 
 	// ── Cambios al overlay personal de canales (orden + hidden). Lo
 	// emiten los handlers de personalización tras un PUT/DELETE exitoso

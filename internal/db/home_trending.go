@@ -9,7 +9,6 @@ import (
 	librarymodel "hubplay/internal/library/model"
 )
 
-
 // Trending returns the top `limit` items played across ALL users in
 // the last `windowDays`, scoped to libraries the caller can see.
 // Items the user can't access (private library) are filtered out at

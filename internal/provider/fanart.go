@@ -327,18 +327,18 @@ type fanartImage struct {
 }
 
 type fanartMovieResponse struct {
-	Name             string        `json:"name"`
-	TmdbID           string        `json:"tmdb_id"`
-	ImdbID           string        `json:"imdb_id"`
-	HDMovieLogo      []fanartImage `json:"hdmovielogo"`
-	MovieLogo        []fanartImage `json:"movielogo"`
-	MoviePoster      []fanartImage `json:"movieposter"`
-	MovieBackground  []fanartImage `json:"moviebackground"`
-	HDMovieClearart  []fanartImage `json:"hdmovieclearart"`
-	MovieBanner      []fanartImage `json:"moviebanner"`
-	MovieThumb       []fanartImage `json:"moviethumb"`
-	MovieDisc        []fanartImage `json:"moviedisc"`
-	MovieArt         []fanartImage `json:"movieart"`
+	Name            string        `json:"name"`
+	TmdbID          string        `json:"tmdb_id"`
+	ImdbID          string        `json:"imdb_id"`
+	HDMovieLogo     []fanartImage `json:"hdmovielogo"`
+	MovieLogo       []fanartImage `json:"movielogo"`
+	MoviePoster     []fanartImage `json:"movieposter"`
+	MovieBackground []fanartImage `json:"moviebackground"`
+	HDMovieClearart []fanartImage `json:"hdmovieclearart"`
+	MovieBanner     []fanartImage `json:"moviebanner"`
+	MovieThumb      []fanartImage `json:"moviethumb"`
+	MovieDisc       []fanartImage `json:"moviedisc"`
+	MovieArt        []fanartImage `json:"movieart"`
 }
 
 type fanartTVResponse struct {

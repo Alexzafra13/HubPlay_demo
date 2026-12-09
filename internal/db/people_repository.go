@@ -8,10 +8,10 @@ import (
 
 	"github.com/google/uuid"
 
-	librarymodel "hubplay/internal/library/model"
 	"hubplay/internal/db/sqlc"
 	"hubplay/internal/db/sqlc_pg"
 	"hubplay/internal/domain"
+	librarymodel "hubplay/internal/library/model"
 )
 
 // PeopleRepository — Pattern A dual-dialect. SortOrder + Year are

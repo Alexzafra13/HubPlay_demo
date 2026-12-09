@@ -98,8 +98,8 @@ func (r *UploadAuditRepository) ListByUser(ctx context.Context, userID string, l
 	var out []UploadAuditRow
 	for rows.Next() {
 		var (
-			r0                                                         UploadAuditRow
-			libraryID, finalPath, sha256, mimeDetected, errorMessage   sql.NullString
+			r0                                                       UploadAuditRow
+			libraryID, finalPath, sha256, mimeDetected, errorMessage sql.NullString
 		)
 		if err := rows.Scan(
 			&r0.ID,

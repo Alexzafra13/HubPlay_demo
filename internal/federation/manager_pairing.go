@@ -229,16 +229,16 @@ func (m *Manager) HandlePairingCallback(ctx context.Context, requestID, outcome,
 		// accepter (puede haber cambiado entre nuestro probe inicial y
 		// el accept).
 		peer := &Peer{
-			ID:                 uuid.NewString(),
-			ServerUUID:         accepter.ServerUUID,
-			Name:               accepter.Name,
-			BaseURL:            pending.PeerBaseURL,
-			PublicKey:          accepter.PublicKey,
-			Status:             PeerPaired,
-			CreatedAt:          now,
-			PairedAt:           &now,
-			AvatarColor:        accepter.AvatarColor,
-			AvatarImageURL:     accepter.AvatarImageURL,
+			ID:             uuid.NewString(),
+			ServerUUID:     accepter.ServerUUID,
+			Name:           accepter.Name,
+			BaseURL:        pending.PeerBaseURL,
+			PublicKey:      accepter.PublicKey,
+			Status:         PeerPaired,
+			CreatedAt:      now,
+			PairedAt:       &now,
+			AvatarColor:    accepter.AvatarColor,
+			AvatarImageURL: accepter.AvatarImageURL,
 		}
 		if err := m.repo.InsertPeer(ctx, peer); err != nil {
 			return fmt.Errorf("federation: persist peer on accept: %w", err)
@@ -369,10 +369,10 @@ func (m *Manager) HandleIncomingPairingRequest(ctx context.Context, requestID, r
 		return nil, err
 	}
 	m.publish(EventPairingRequestReceived, map[string]any{
-		"request_id":   requestID,
-		"peer_name":    requester.Name,
-		"server_uuid":  requester.ServerUUID,
-		"fingerprint":  Fingerprint(requester.PublicKey),
+		"request_id":  requestID,
+		"peer_name":   requester.Name,
+		"server_uuid": requester.ServerUUID,
+		"fingerprint": Fingerprint(requester.PublicKey),
 	})
 	return pending, nil
 }
@@ -417,16 +417,16 @@ func (m *Manager) resolveIncoming(ctx context.Context, requestID, userID, outcom
 	var peer *Peer
 	if outcome == "accepted" {
 		peer = &Peer{
-			ID:                 uuid.NewString(),
-			ServerUUID:         pending.PeerServerUUID,
-			Name:               pending.PeerName,
-			BaseURL:            pending.PeerBaseURL,
-			PublicKey:          pending.PeerPublicKey,
-			Status:             PeerPaired,
-			CreatedAt:          now,
-			PairedAt:           &now,
-			AvatarColor:        pending.PeerAvatarColor,
-			AvatarImageURL:     pending.PeerAvatarImageURL,
+			ID:             uuid.NewString(),
+			ServerUUID:     pending.PeerServerUUID,
+			Name:           pending.PeerName,
+			BaseURL:        pending.PeerBaseURL,
+			PublicKey:      pending.PeerPublicKey,
+			Status:         PeerPaired,
+			CreatedAt:      now,
+			PairedAt:       &now,
+			AvatarColor:    pending.PeerAvatarColor,
+			AvatarImageURL: pending.PeerAvatarImageURL,
 		}
 		if err := m.repo.InsertPeer(ctx, peer); err != nil {
 			return nil, fmt.Errorf("federation: persist peer on accept: %w", err)

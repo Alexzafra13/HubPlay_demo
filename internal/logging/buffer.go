@@ -28,8 +28,8 @@ type Buffer struct {
 	capacity int
 
 	mu      sync.RWMutex
-	entries []Entry  // ring; len ≤ capacity
-	head    int      // next write index when entries is full
+	entries []Entry // ring; len ≤ capacity
+	head    int     // next write index when entries is full
 	full    bool
 
 	subsMu sync.Mutex

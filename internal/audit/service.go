@@ -7,12 +7,12 @@
 // El diseño expone métodos NAMED por tipo de evento — `LogAuthLogin`,
 // `LogPermissionChanged` — en vez de un genérico `Log(eventType,
 // payload)`. Las ventajas:
-//   1. El call site se autodescribe (busca "LogPermissionChanged" en
-//      grep y encuentras todos los productores).
-//   2. El payload typed por evento — el método valida shape antes de
-//      llegar al JSON. Sin riesgo de drift entre productores.
-//   3. Cualquier productor que falla porque el campo cambió de nombre
-//      revienta en compile, no en runtime.
+//  1. El call site se autodescribe (busca "LogPermissionChanged" en
+//     grep y encuentras todos los productores).
+//  2. El payload typed por evento — el método valida shape antes de
+//     llegar al JSON. Sin riesgo de drift entre productores.
+//  3. Cualquier productor que falla porque el campo cambió de nombre
+//     revienta en compile, no en runtime.
 //
 // El servicio es FIRE-AND-FORGET: cada método loguea el error si el
 // INSERT falla pero no devuelve nada al caller. Auditar es secundario

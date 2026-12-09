@@ -1,10 +1,10 @@
 package db
 
 import (
-	iptvmodel "hubplay/internal/iptv/model"
 	"context"
 	"database/sql"
 	"fmt"
+	iptvmodel "hubplay/internal/iptv/model"
 	"strings"
 )
 

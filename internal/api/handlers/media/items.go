@@ -60,16 +60,16 @@ type itemLibrary interface {
 // es a prueba de reordenado. Sigue el precedente de stream.Deps,
 // library.Deps e iptv.Deps.
 type ItemHandlerDeps struct {
-	Lib          itemLibrary
-	Images       handlers.ImageRepository
-	Metadata     handlers.MetadataRepository
-	UserData     handlers.UserDataRepository
-	Users        userProfileLookup
-	Chapters     handlers.ChapterRepository
-	Segments     handlers.EpisodeSegmentRepository
-	ExternalIDs  handlers.ExternalIDsRepository
-	People       handlers.PeopleRepoForItems
-	Collections  handlers.CollectionRepoForItems
+	Lib         itemLibrary
+	Images      handlers.ImageRepository
+	Metadata    handlers.MetadataRepository
+	UserData    handlers.UserDataRepository
+	Users       userProfileLookup
+	Chapters    handlers.ChapterRepository
+	Segments    handlers.EpisodeSegmentRepository
+	ExternalIDs handlers.ExternalIDsRepository
+	People      handlers.PeopleRepoForItems
+	Collections handlers.CollectionRepoForItems
 	// Studios da el slug del estudio enlazado para el chip de la ficha.
 	// nil → se deriva del nombre (comportamiento anterior).
 	Studios      studioSlugLookup

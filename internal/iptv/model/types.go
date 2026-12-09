@@ -4,9 +4,9 @@
 // Vive en su propio sub-paquete leaf — en lugar de en `internal/iptv/`
 // directo — para romper el ciclo de dependencias:
 //
-//   internal/iptv         imports internal/db          (for repo concretes)
-//   internal/db           imports internal/iptv/model  (for return types)
-//   internal/iptv         imports internal/iptv/model  (for types it also uses)
+//	internal/iptv         imports internal/db          (for repo concretes)
+//	internal/db           imports internal/iptv/model  (for return types)
+//	internal/iptv         imports internal/iptv/model  (for types it also uses)
 //
 // `iptv/model` es un leaf (sin imports más allá de stdlib) → ciclo
 // imposible. Mismo patrón que `internal/auth/model/` (sub-bloque

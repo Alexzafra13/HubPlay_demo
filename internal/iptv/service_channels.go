@@ -43,7 +43,7 @@ func (s *Service) GetGroups(ctx context.Context, libraryID string) ([]string, er
 		return nil, err
 	}
 	seen := make(map[string]struct{}, len(raw))
-	out  := make([]string, 0, len(raw))
+	out := make([]string, 0, len(raw))
 	for _, g := range raw {
 		n := NormalizeGroupTitle(g)
 		if n == "" {

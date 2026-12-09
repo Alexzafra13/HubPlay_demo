@@ -1,4 +1,4 @@
-﻿package db_test
+package db_test
 
 import (
 	"context"
@@ -6,9 +6,9 @@ import (
 	"testing"
 	"time"
 
-	librarymodel "hubplay/internal/library/model"
 	"hubplay/internal/db"
 	"hubplay/internal/domain"
+	librarymodel "hubplay/internal/library/model"
 	"hubplay/internal/testutil"
 )
 

@@ -256,7 +256,7 @@ func TestService_PreCreate_RejectsOversize(t *testing.T) {
 	// Re-create the service with a tighter cap.
 	st, _ := upload.NewStagingDir(filepath.Join(t.TempDir(), "staging"))
 	users := &fakeUserStore{
-		user: &authmodel.User{ID: "u-alex", IsActive: true, CanUpload: true},
+		user:   &authmodel.User{ID: "u-alex", IsActive: true, CanUpload: true},
 		maxRes: 1 << 40,
 	}
 	cfg.MaxUploadBytes = 1024
@@ -394,7 +394,7 @@ func TestService_Finish_RejectsTooShort(t *testing.T) {
 	// duration so the MinDurationMs gate trips.
 	st, _ := upload.NewStagingDir(stagingRoot)
 	users := &fakeUserStore{
-		user: &authmodel.User{ID: "u-alex", IsActive: true, CanUpload: true},
+		user:   &authmodel.User{ID: "u-alex", IsActive: true, CanUpload: true},
 		maxRes: 1 << 40, used: 1024,
 	}
 	svc = upload.NewService(upload.DefaultConfig(), st, users, &fakeAuditStore{}, &captureBus{},
@@ -417,7 +417,7 @@ func TestService_Finish_RejectsProbeFailure(t *testing.T) {
 	stagingRoot := filepath.Join(t.TempDir(), "staging")
 	st, _ := upload.NewStagingDir(stagingRoot)
 	users := &fakeUserStore{
-		user: &authmodel.User{ID: "u-alex", IsActive: true, CanUpload: true},
+		user:   &authmodel.User{ID: "u-alex", IsActive: true, CanUpload: true},
 		maxRes: 1 << 40, used: 1024,
 	}
 	libDir := t.TempDir()
@@ -447,7 +447,7 @@ func TestService_Finish_RejectsNoLibrary(t *testing.T) {
 	stagingRoot := filepath.Join(t.TempDir(), "staging")
 	st, _ := upload.NewStagingDir(stagingRoot)
 	users := &fakeUserStore{
-		user: &authmodel.User{ID: "u-alex", IsActive: true, CanUpload: true},
+		user:   &authmodel.User{ID: "u-alex", IsActive: true, CanUpload: true},
 		maxRes: 1 << 40, used: 1024,
 	}
 	svc := upload.NewService(upload.DefaultConfig(), st, users, &fakeAuditStore{}, &captureBus{},
@@ -523,8 +523,8 @@ func TestService_Finish_OverwriteFlag(t *testing.T) {
 	got := svc.Finish(context.Background(), upload.FinishInput{
 		UserID: "u-alex", UploadID: "up-1",
 		OriginalName: "Movie.mkv", SanitizedName: "Movie.mkv",
-		Overwrite:    true,
-		Size: 1024, SourcePath: src,
+		Overwrite: true,
+		Size:      1024, SourcePath: src,
 	})
 	if got.Outcome != "accepted" {
 		t.Fatalf("outcome = %s msg=%s", got.Outcome, got.ErrorMessage)

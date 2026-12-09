@@ -36,14 +36,14 @@ import (
 // passes through. Failure responses are deliberately never cached so
 // transient upstream blips don't poison the cache.
 type cachingTransport struct {
-	base    http.RoundTripper
-	ttl     time.Duration
-	cache   *lruCache
-	group   singleflight.Group
+	base       http.RoundTripper
+	ttl        time.Duration
+	cache      *lruCache
+	group      singleflight.Group
 	maxRetries int
 	maxBackoff time.Duration
-	now     func() time.Time // injectable for tests
-	sleep   func(time.Duration)
+	now        func() time.Time // injectable for tests
+	sleep      func(time.Duration)
 }
 
 func newCachingTransport(base http.RoundTripper, ttl time.Duration, capacity int) *cachingTransport {
@@ -258,7 +258,7 @@ func cloneResponseShell(src *http.Response) *http.Response {
 type lruCache struct {
 	mu       sync.Mutex
 	capacity int
-	order    *list.List              // front = most recently used
+	order    *list.List               // front = most recently used
 	index    map[string]*list.Element // key → list element (value is *cacheNode)
 }
 

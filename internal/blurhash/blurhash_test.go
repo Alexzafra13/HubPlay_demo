@@ -69,10 +69,10 @@ func TestEncode_ComponentVariations(t *testing.T) {
 		x, y        int
 		expectedLen int
 	}{
-		{1, 1, 1 + 1 + 4},                 // 6 chars (DC only)
-		{2, 2, 1 + 1 + 4 + (2*2-1)*2},     // 12 chars
-		{4, 3, 1 + 1 + 4 + (4*3-1)*2},     // 28 chars
-		{9, 9, 1 + 1 + 4 + (9*9-1)*2},     // 166 chars (maximum)
+		{1, 1, 1 + 1 + 4},             // 6 chars (DC only)
+		{2, 2, 1 + 1 + 4 + (2*2-1)*2}, // 12 chars
+		{4, 3, 1 + 1 + 4 + (4*3-1)*2}, // 28 chars
+		{9, 9, 1 + 1 + 4 + (9*9-1)*2}, // 166 chars (maximum)
 	}
 
 	for _, tc := range tests {

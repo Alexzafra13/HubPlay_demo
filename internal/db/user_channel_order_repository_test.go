@@ -4,8 +4,8 @@ import (
 	"context"
 	"testing"
 
-	iptvmodel "hubplay/internal/iptv/model"
 	"hubplay/internal/db"
+	iptvmodel "hubplay/internal/iptv/model"
 	"hubplay/internal/testutil"
 )
 

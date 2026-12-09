@@ -27,8 +27,8 @@ func newTestCachingTransport(t *testing.T, base http.RoundTripper, ttl time.Dura
 }
 
 type fakeClock struct {
-	mu        sync.Mutex
-	now       time.Time
+	mu         sync.Mutex
+	now        time.Time
 	totalSlept time.Duration
 }
 

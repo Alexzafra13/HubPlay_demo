@@ -118,14 +118,14 @@ func TestRequireOwner_PassesOwner(t *testing.T) {
 func TestRequireOwner_RejectsAdminWithAllFlags(t *testing.T) {
 	store := &fakeStore{user: &authmodel.User{
 		ID: "u-1", IsActive: true,
-		Role:                "admin",
-		CanManageAdmins:     true,
-		CanManageUsers:      true,
-		CanManageLibraries:  true,
-		CanManageIPTV:       true,
-		CanEditMetadata:     true,
-		CanChangeArtwork:    true,
-		CanViewAudit:        true,
+		Role:               "admin",
+		CanManageAdmins:    true,
+		CanManageUsers:     true,
+		CanManageLibraries: true,
+		CanManageIPTV:      true,
+		CanEditMetadata:    true,
+		CanChangeArtwork:   true,
+		CanViewAudit:       true,
 	}}
 	pc := auth.NewPermissionChecker(store)
 	code := runWithClaims(t, pc.RequireOwner, &auth.Claims{UserID: "u-1"})

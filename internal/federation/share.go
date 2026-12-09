@@ -13,16 +13,16 @@ import (
 // — we deliberately don't return 403 because that confirms the
 // library's existence to a non-authorised peer.
 type LibraryShare struct {
-	ID           string
-	PeerID       string
-	LibraryID    string
-	CanBrowse    bool
-	CanPlay      bool
-	CanDownload  bool
-	CanLiveTV    bool
-	ExtraScopes  string // JSON, may be empty
+	ID              string
+	PeerID          string
+	LibraryID       string
+	CanBrowse       bool
+	CanPlay         bool
+	CanDownload     bool
+	CanLiveTV       bool
+	ExtraScopes     string // JSON, may be empty
 	CreatedByUserID string
-	CreatedAt    time.Time
+	CreatedAt       time.Time
 }
 
 // ShareScopes is a small input struct for admin endpoints — accepts
@@ -48,9 +48,9 @@ func DefaultShareScopes() ShareScopes {
 // like m3u_url, scan_mode, refresh_interval — those are internal
 // operator concerns.
 type SharedLibrary struct {
-	ID          string `json:"id"`
-	Name        string `json:"name"`
-	ContentType string `json:"content_type"`
+	ID          string      `json:"id"`
+	Name        string      `json:"name"`
+	ContentType string      `json:"content_type"`
 	Scopes      ShareScopes `json:"scopes"`
 }
 

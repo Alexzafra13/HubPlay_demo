@@ -7,9 +7,9 @@ import (
 	"fmt"
 	"strconv"
 
-	librarymodel "hubplay/internal/library/model"
 	"hubplay/internal/db/sqlc"
 	"hubplay/internal/db/sqlc_pg"
+	librarymodel "hubplay/internal/library/model"
 )
 
 // CollectionRepository — Pattern A for GetByID (sqlc-backed) plus four
@@ -25,10 +25,10 @@ type CollectionRepository struct {
 	sq *sqlc.Queries
 	pq *sqlc_pg.Queries
 
-	ensureSQL       string
-	listSQL         string
-	listItemsSQL    string
-	setItemColSQL   string
+	ensureSQL     string
+	listSQL       string
+	listItemsSQL  string
+	setItemColSQL string
 }
 
 func NewCollectionRepository(driver string, database *sql.DB) *CollectionRepository {

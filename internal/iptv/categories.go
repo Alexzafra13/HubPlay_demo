@@ -10,19 +10,19 @@ import (
 type Category string
 
 const (
-	CategoryGeneral        Category = "general"
-	CategoryNews           Category = "news"
-	CategorySports         Category = "sports"
-	CategoryMovies         Category = "movies"
-	CategoryMusic          Category = "music"
-	CategoryEntertainment  Category = "entertainment"
-	CategoryKids           Category = "kids"
-	CategoryCulture        Category = "culture"
-	CategoryDocumentaries  Category = "documentaries"
-	CategoryInternational  Category = "international"
-	CategoryTravel         Category = "travel"
-	CategoryReligion       Category = "religion"
-	CategoryAdult          Category = "adult"
+	CategoryGeneral       Category = "general"
+	CategoryNews          Category = "news"
+	CategorySports        Category = "sports"
+	CategoryMovies        Category = "movies"
+	CategoryMusic         Category = "music"
+	CategoryEntertainment Category = "entertainment"
+	CategoryKids          Category = "kids"
+	CategoryCulture       Category = "culture"
+	CategoryDocumentaries Category = "documentaries"
+	CategoryInternational Category = "international"
+	CategoryTravel        Category = "travel"
+	CategoryReligion      Category = "religion"
+	CategoryAdult         Category = "adult"
 )
 
 // AllCategories lists every canonical category in UI display order.

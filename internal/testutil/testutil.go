@@ -27,7 +27,7 @@ import (
 //	  HUBPLAY_TEST_POSTGRES_DSN="postgres://postgres:test@127.0.0.1:5432/postgres?sslmode=disable" \
 //	  go test ./internal/db/...
 const (
-	envTestDriver     = "HUBPLAY_TEST_DRIVER"
+	envTestDriver      = "HUBPLAY_TEST_DRIVER"
 	envTestPostgresDSN = "HUBPLAY_TEST_POSTGRES_DSN"
 )
 

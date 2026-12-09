@@ -162,7 +162,7 @@ func GenerateTrickplay(ctx context.Context, inputPath, outputDir string, params 
 	args := []string{
 		"-hide_banner",
 		"-loglevel", "error",
-		"-y", // overwrite — we control the output dir
+		"-y",                   // overwrite — we control the output dir
 		"-skip_frame", "nokey", // sample on keyframes only when possible (fast)
 		"-i", inputPath,
 		"-vf", tileExpr,

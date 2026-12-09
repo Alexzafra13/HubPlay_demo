@@ -107,8 +107,8 @@ func TestRead_RejectsCorruptMapping(t *testing.T) {
 	}
 
 	cases := map[string]string{
-		"empty":     "",
-		"relative":  "relative/path.jpg",
+		"empty":        "",
+		"relative":     "relative/path.jpg",
 		"with-dot-dot": "/var/lib/hubplay/../etc/passwd",
 		"bare-dot-dot": "..",
 	}

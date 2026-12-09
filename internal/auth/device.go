@@ -207,7 +207,7 @@ func (s *DeviceCodeService) ApproveDevice(ctx context.Context, userCode, userID 
 // away (covers the race where the operator approves between StartDevice
 // and the browser opening its EventSource).
 type DeviceCodeStatus struct {
-	Status     string    // "pending" | "approved" | "consumed" | "expired"
+	Status     string // "pending" | "approved" | "consumed" | "expired"
 	DeviceCode string
 	ExpiresAt  time.Time
 }

@@ -123,13 +123,13 @@ func TestSanitizeFilename_CollapsesRuns(t *testing.T) {
 
 func TestExtensionLower(t *testing.T) {
 	cases := map[string]string{
-		"a.MKV":      "mkv",
-		"a.mp4":      "mp4",
-		"a":          "",
-		"a.tar.gz":   "gz",
-		"":           "",
-		"NOEXT":      "",
-		".env":       "env", // documenting current behaviour; sanitise rejects it earlier
+		"a.MKV":    "mkv",
+		"a.mp4":    "mp4",
+		"a":        "",
+		"a.tar.gz": "gz",
+		"":         "",
+		"NOEXT":    "",
+		".env":     "env", // documenting current behaviour; sanitise rejects it earlier
 	}
 	for in, want := range cases {
 		if got := ExtensionLower(in); got != want {

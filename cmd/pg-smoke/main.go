@@ -25,11 +25,11 @@ import (
 	"time"
 
 	"hubplay"
-	iptvmodel "hubplay/internal/iptv/model"
-	librarymodel "hubplay/internal/library/model"
 	"hubplay/internal/db"
 	"hubplay/internal/federation"
 	federationstorage "hubplay/internal/federation/storage"
+	iptvmodel "hubplay/internal/iptv/model"
+	librarymodel "hubplay/internal/library/model"
 )
 
 func main() {

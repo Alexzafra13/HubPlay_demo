@@ -13,7 +13,7 @@ import (
 // dual-dialect en Pattern B (raw SQL). Cuatro queries simples — no
 // merece la pena pasar por sqlc.
 //
-// Invariante: cada row tiene `url <> '' OR file <> ''` (CHECK en la
+// Invariante: cada row tiene `url <> ” OR file <> ”` (CHECK en la
 // migration). "Clear" se modela como DELETE de la row, no UPDATE a
 // empties — los handlers DELETE la row entera al limpiar.
 type CollectionImageOverrideRepository struct {

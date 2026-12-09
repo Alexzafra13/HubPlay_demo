@@ -483,8 +483,9 @@ func (r *UserRepository) GetOwnerID(ctx context.Context) (string, error) {
 // restart — instalación rota.
 //
 // La operación es atómica: una sola UPDATE con dos condiciones —
-//   1. El target debe ser admin cuenta-titular.
-//   2. NO debe existir ya un owner en la DB.
+//  1. El target debe ser admin cuenta-titular.
+//  2. NO debe existir ya un owner en la DB.
+//
 // El índice parcial UNIQUE WHERE is_owner=1 garantiza que ninguna
 // race (dos setups concurrentes en una instalación rara) cree dos
 // owners — la segunda UPDATE fallaría con constraint violation.

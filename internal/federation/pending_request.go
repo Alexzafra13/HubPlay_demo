@@ -15,10 +15,12 @@ const (
 )
 
 // PendingRequestStatus es el ciclo de vida. Transiciones:
-//   pending -> accepted   (admin acepto - se crea Peer paired)
-//   pending -> declined   (admin rechazo)
-//   pending -> cancelled  (solo outgoing: el remitente la cancelo)
-//   pending -> expired    (job periodico tras TTL)
+//
+//	pending -> accepted   (admin acepto - se crea Peer paired)
+//	pending -> declined   (admin rechazo)
+//	pending -> cancelled  (solo outgoing: el remitente la cancelo)
+//	pending -> expired    (job periodico tras TTL)
+//
 // Todas son terminales.
 type PendingRequestStatus string
 
@@ -34,15 +36,15 @@ const (
 // (migration 048). Representa AMBAS direcciones - el campo
 // Direction discrimina:
 //
-//   incoming: alguien nos quiere emparejar. El peer es el remitente.
-//             el admin local la ve en su badge + dropdown y acepta /
-//             declina.
+//	incoming: alguien nos quiere emparejar. El peer es el remitente.
+//	          el admin local la ve en su badge + dropdown y acepta /
+//	          declina.
 //
-//   outgoing: nosotros queremos emparejar con alguien. El peer es el
-//             destinatario. Se queda pending hasta que su admin
-//             responda (acepta -> nos llega callback que la marca
-//             accepted; declina -> idem; cancela -> propia, llamamos
-//             a su lado para liberar el lock).
+//	outgoing: nosotros queremos emparejar con alguien. El peer es el
+//	          destinatario. Se queda pending hasta que su admin
+//	          responda (acepta -> nos llega callback que la marca
+//	          accepted; declina -> idem; cancela -> propia, llamamos
+//	          a su lado para liberar el lock).
 //
 // La pubkey del peer se pinea al CREAR la peticion (al probar A o al
 // recibir el body de B) y es lo que usamos para verificar el callback
@@ -62,12 +64,12 @@ type PendingRequest struct {
 	// inicial; cuando B llega para confirmar accept/decline, lo
 	// incluye en el callback como prueba "soy quien recibio la
 	// peticion original". Defense-in-depth sobre la firma Ed25519.
-	RequestToken        string
-	CreatedAt           time.Time
-	ExpiresAt           time.Time
-	Status              PendingRequestStatus
-	RespondedAt         *time.Time
-	RespondedByUserID   string
+	RequestToken      string
+	CreatedAt         time.Time
+	ExpiresAt         time.Time
+	Status            PendingRequestStatus
+	RespondedAt       *time.Time
+	RespondedByUserID string
 }
 
 // IsActive reporta si la peticion puede aceptarse / declinarse

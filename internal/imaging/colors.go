@@ -81,10 +81,10 @@ func paletteFromImage(img image.Image) (vibrant, muted string) {
 	}
 
 	var (
-		bestVibrant       [3]int
-		bestMuted         [3]int
-		vibrantScore      float64
-		mutedScore        float64
+		bestVibrant  [3]int
+		bestMuted    [3]int
+		vibrantScore float64
+		mutedScore   float64
 	)
 
 	for _, bk := range buckets {

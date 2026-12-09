@@ -8,8 +8,8 @@ import (
 	"testing"
 	"time"
 
-	authmodel "hubplay/internal/auth/model"
 	"hubplay/internal/auth"
+	authmodel "hubplay/internal/auth/model"
 	"hubplay/internal/clock"
 	"hubplay/internal/config"
 	"hubplay/internal/db"
@@ -246,9 +246,9 @@ func TestDeviceCode_ApprovePublishesEvent(t *testing.T) {
 	authSvc.SetEventBus(bus)
 
 	var (
-		mu      sync.Mutex
-		got     []event.Event
-		seen    = make(chan struct{}, 1)
+		mu   sync.Mutex
+		got  []event.Event
+		seen = make(chan struct{}, 1)
 	)
 	unsub := bus.Subscribe(event.DeviceCodeApproved, func(e event.Event) {
 		mu.Lock()

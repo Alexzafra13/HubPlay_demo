@@ -14,7 +14,7 @@ import (
 // patrón que LibraryChannelOrderRepository. Cuatro queries simples —
 // no merece la pena pasar por sqlc.
 //
-// Invariante: cada row tiene `logo_url <> '' OR logo_file <> ''` (la
+// Invariante: cada row tiene `logo_url <> ” OR logo_file <> ”` (la
 // migración lo hace CHECK constraint). El "clear" se modela como DELETE
 // de la row, no como UPDATE a empties.
 type ChannelLogoOverrideRepository struct {

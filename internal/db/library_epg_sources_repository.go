@@ -10,9 +10,9 @@ import (
 	"github.com/jackc/pgerrcode"
 	"github.com/jackc/pgx/v5/pgconn"
 
-	iptvmodel "hubplay/internal/iptv/model"
 	"hubplay/internal/db/sqlc"
 	"hubplay/internal/db/sqlc_pg"
+	iptvmodel "hubplay/internal/iptv/model"
 )
 
 // ErrEPGSourceAlreadyAttached signals that an admin tried to add an

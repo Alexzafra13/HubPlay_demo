@@ -1,4 +1,4 @@
-﻿package scanner
+package scanner
 
 import (
 	"bytes"
@@ -17,12 +17,12 @@ import (
 	"testing"
 	"time"
 
-	librarymodel "hubplay/internal/library/model"
 	"hubplay/internal/clock"
 	"hubplay/internal/db"
 	"hubplay/internal/event"
 	"hubplay/internal/imaging"
 	"hubplay/internal/imaging/pathmap"
+	librarymodel "hubplay/internal/library/model"
 	"hubplay/internal/probe"
 	"hubplay/internal/provider"
 	"hubplay/internal/testutil"

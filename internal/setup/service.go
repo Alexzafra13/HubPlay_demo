@@ -24,8 +24,8 @@ type BrowseResult struct {
 }
 
 type SystemCapabilities struct {
-	FFmpegPath string   `json:"ffmpeg_path"`
-	FFmpegFound bool    `json:"ffmpeg_found"`
+	FFmpegPath  string   `json:"ffmpeg_path"`
+	FFmpegFound bool     `json:"ffmpeg_found"`
 	HWAccels    []string `json:"hw_accels"`
 }
 

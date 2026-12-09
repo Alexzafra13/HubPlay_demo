@@ -11,8 +11,8 @@ type PlaybackMethod string
 
 const (
 	MethodDirectPlay   PlaybackMethod = "DirectPlay"   // cliente reproduce el fichero tal cual
-	MethodDirectStream PlaybackMethod = "DirectStream"  // remux a container compatible
-	MethodTranscode    PlaybackMethod = "Transcode"      // transcode completo
+	MethodDirectStream PlaybackMethod = "DirectStream" // remux a container compatible
+	MethodTranscode    PlaybackMethod = "Transcode"    // transcode completo
 )
 
 // PlaybackDecision es el resultado de analizar los streams del item

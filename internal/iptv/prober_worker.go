@@ -23,10 +23,10 @@ package iptv
 
 import (
 	"context"
-	"runtime/debug"
 	"errors"
 	"fmt"
 	"log/slog"
+	"runtime/debug"
 	"sync"
 	"time"
 

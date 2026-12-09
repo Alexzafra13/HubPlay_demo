@@ -41,7 +41,7 @@ func RewritePlaceholders(driver, query string) string {
 // Edge cases handled:
 //
 //   - String literals: `'?'` survives intact (the parser tracks `'`
-//     pairs and doesn't substitute inside them). SQL `''` is the
+//     pairs and doesn't substitute inside them). SQL `”` is the
 //     escape for an embedded single quote inside a string, also
 //     handled.
 //   - Line comments: `-- foo's bar ?` — the apostrophe-in-comment

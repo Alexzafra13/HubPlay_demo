@@ -203,9 +203,9 @@ func TestMatchesLanguageFilter_MultiAllowAnyMatches(t *testing.T) {
 func TestExtractNamePrefixCode(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
-		in        string
-		want      bool
-		wantCode  string
+		in       string
+		want     bool
+		wantCode string
 	}{
 		{"[ES] Channel", true, "es"},
 		{"(en) Channel", true, "en"},

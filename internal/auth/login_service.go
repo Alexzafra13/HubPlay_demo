@@ -72,7 +72,7 @@ func newLoginService(
 // El rate-limit usa dos keys, NO el username a secas:
 //   - "ip:<ip>"           frena fuerza-bruta desde una IP concreta.
 //   - "user:<username>@<ip>"  frena adivinanza de password contra UN
-//                          usuario desde UNA IP.
+//     usuario desde UNA IP.
 //
 // Antes la key era el `username` global, lo que permitía un DoS de
 // cuenta: un atacante que conociera un username podía fallar logins a
@@ -158,9 +158,9 @@ func (s *LoginService) Login(ctx context.Context, username, password, deviceName
 //
 // Dos keys porque protegen modelos de atacante distintos:
 //   - refresh:ip:<ip>      capa cualquier IP origen indistintamente
-//                          del token probado (drag-net guessing).
+//     del token probado (drag-net guessing).
 //   - refresh:tok:<hash>   capa intentos contra UN token específico
-//                          aunque rote IPs (defensa de token leakeado).
+//     aunque rote IPs (defensa de token leakeado).
 func (s *LoginService) RefreshToken(ctx context.Context, refreshToken, ip string) (*AuthToken, error) {
 	tokenHash := hashToken(refreshToken)
 	ipKey := "refresh:ip:" + ip

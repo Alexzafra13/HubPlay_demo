@@ -662,4 +662,3 @@ func (m *Manager) proxyPeerAttempt(ctx context.Context, peerID, url string) (*ht
 	req.Header.Set("Authorization", "Bearer "+tok)
 	return m.httpClt.Do(req)
 }
-

@@ -6,10 +6,10 @@ func TestSanitizeChannelName(t *testing.T) {
 	// Casos reales del campo. La columna `wantQuality` está pensada
 	// para el badge del frontend — `""` significa "no enseñar badge".
 	tests := []struct {
-		name         string
-		raw          string
-		wantName     string
-		wantQuality  string
+		name        string
+		raw         string
+		wantName    string
+		wantQuality string
 	}{
 		// Limpia: nombres bien etiquetados no se tocan.
 		{"clean", "ESPN", "ESPN", ""},

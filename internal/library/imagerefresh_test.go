@@ -16,9 +16,9 @@ import (
 	"sync"
 	"testing"
 
-	librarymodel "hubplay/internal/library/model"
 	"hubplay/internal/imaging"
 	"hubplay/internal/imaging/pathmap"
+	librarymodel "hubplay/internal/library/model"
 	"hubplay/internal/provider"
 )
 
@@ -49,10 +49,10 @@ func (f *fakeExtIDs) ListByItem(_ context.Context, itemID string) ([]*librarymod
 }
 
 type fakeImagesRepo struct {
-	mu       sync.Mutex
-	byItem   map[string][]*librarymodel.Image
-	created  []*librarymodel.Image
-	primary  map[string]string // "itemID:type" -> imageID
+	mu        sync.Mutex
+	byItem    map[string][]*librarymodel.Image
+	created   []*librarymodel.Image
+	primary   map[string]string // "itemID:type" -> imageID
 	createErr error
 }
 
@@ -317,8 +317,8 @@ func TestImageRefresher_FiltersInvalidKinds(t *testing.T) {
 	srv := imageServer(t, testJPEG(t))
 	providers.fn = func(_ context.Context, _ map[string]string, _ provider.ItemType) ([]provider.ImageResult, error) {
 		return []provider.ImageResult{
-			{URL: srv.URL + "/bogus.jpg", Type: "fanart", Score: 0.9},     // not a valid kind
-			{URL: srv.URL + "/weird.jpg", Type: "WALLPAPER", Score: 0.9},   // not a valid kind
+			{URL: srv.URL + "/bogus.jpg", Type: "fanart", Score: 0.9},    // not a valid kind
+			{URL: srv.URL + "/weird.jpg", Type: "WALLPAPER", Score: 0.9}, // not a valid kind
 		}, nil
 	}
 	count, _ := r.RefreshForLibrary(context.Background(), "lib-1")

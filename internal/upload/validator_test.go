@@ -26,10 +26,10 @@ func TestValidateExtension_Rejects(t *testing.T) {
 	cases := []string{
 		"movie.exe",
 		"script.sh",
-		"file",        // no extension
+		"file", // no extension
 		"document.pdf",
 		"image.png",
-		"music.mp3",   // audio only — out of scope v1
+		"music.mp3", // audio only — out of scope v1
 		"archive.zip",
 	}
 	for _, name := range cases {

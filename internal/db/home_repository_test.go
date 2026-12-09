@@ -6,8 +6,8 @@ import (
 	"time"
 
 	authmodel "hubplay/internal/auth/model"
-	librarymodel "hubplay/internal/library/model"
 	"hubplay/internal/db"
+	librarymodel "hubplay/internal/library/model"
 	"hubplay/internal/testutil"
 )
 

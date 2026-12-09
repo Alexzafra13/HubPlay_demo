@@ -49,16 +49,16 @@ func forgedPNG(w, h uint32) []byte {
 func TestIsSafePathSegment(t *testing.T) {
 	t.Parallel()
 	cases := map[string]bool{
-		"item-1":                             true,
-		"abc123":                             true,
+		"item-1":                               true,
+		"abc123":                               true,
 		"550e8400-e29b-41d4-a716-446655440000": true,
-		"":            false,
-		".":           false,
-		"..":          false,
-		"../etc":      false,
-		"foo/bar":     false,
-		"foo\\bar":    false,
-		"a\x00b":      false,
+		"":                                     false,
+		".":                                    false,
+		"..":                                   false,
+		"../etc":                               false,
+		"foo/bar":                              false,
+		"foo\\bar":                             false,
+		"a\x00b":                               false,
 	}
 	for in, want := range cases {
 		if got := IsSafePathSegment(in); got != want {

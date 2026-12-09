@@ -1,10 +1,10 @@
 package db
 
 import (
-	iptvmodel "hubplay/internal/iptv/model"
 	"context"
 	"database/sql"
 	"fmt"
+	iptvmodel "hubplay/internal/iptv/model"
 	"strings"
 )
 
@@ -152,7 +152,7 @@ func (r *LibraryChannelOrderRepository) ReplaceAll(ctx context.Context, libraryI
 		args = append(args, libraryID, e.ChannelID, pos, hiddenArg, now)
 	}
 	insQ := RewritePlaceholders(r.driver,
-		"INSERT INTO library_channel_order (library_id, channel_id, position, hidden, updated_at) VALUES " + strings.Join(placeholders, ", "))
+		"INSERT INTO library_channel_order (library_id, channel_id, position, hidden, updated_at) VALUES "+strings.Join(placeholders, ", "))
 	if _, err := tx.ExecContext(ctx, insQ, args...); err != nil {
 		return fmt.Errorf("insert library_channel_order batch: %w", err)
 	}

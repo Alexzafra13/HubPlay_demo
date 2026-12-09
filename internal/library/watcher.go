@@ -12,7 +12,6 @@ import (
 	"time"
 
 	"github.com/fsnotify/fsnotify"
-
 )
 
 // FSWatcher reacts to filesystem events under each library's
@@ -112,13 +111,13 @@ type FSWatcher struct {
 // calling Start.
 func NewFSWatcher(service *Service, logger *slog.Logger) *FSWatcher {
 	return &FSWatcher{
-		service:         service,
-		logger:          logger.With("module", "fs_watcher"),
-		debounce:        2 * time.Second,
-		reconcileEvery:  5 * time.Minute,
-		debouncers:      make(map[string]*time.Timer),
-		watchedRoots:    make(map[string]string),
-		lastSeen:        make(map[string][]string),
+		service:             service,
+		logger:              logger.With("module", "fs_watcher"),
+		debounce:            2 * time.Second,
+		reconcileEvery:      5 * time.Minute,
+		debouncers:          make(map[string]*time.Timer),
+		watchedRoots:        make(map[string]string),
+		lastSeen:            make(map[string][]string),
 		stopCh:              make(chan struct{}),
 		walksDoneNotify:     make(chan struct{}, 32),
 		reconcileDoneNotify: make(chan struct{}, 32),

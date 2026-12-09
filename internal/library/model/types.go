@@ -6,9 +6,9 @@
 // Vive en su propio sub-paquete leaf — en lugar de en `internal/library/`
 // directo — para romper el ciclo de dependencias:
 //
-//   internal/library         imports internal/db            (for repo concretes)
-//   internal/db              imports internal/library/model (for return types)
-//   internal/library         imports internal/library/model (for types it also uses)
+//	internal/library         imports internal/db            (for repo concretes)
+//	internal/db              imports internal/library/model (for return types)
+//	internal/library         imports internal/library/model (for types it also uses)
 //
 // `library/model` es un leaf (sin imports más allá de stdlib) →
 // ciclo imposible. Tercer y último sub-bloque de Iteración 3 del
@@ -82,13 +82,13 @@ type ItemFilter struct {
 	// search endpoints can't surface items from libraries the caller was
 	// never granted. nil/empty = no restriction (admin or no ACL).
 	LibraryIDs []string
-	ParentID   string // filter by parent (e.g., episodes of a season)
-	Type      string // filter by type
-	Query     string // FTS search
-	Genre     string // genre name (case-insensitive); resolved against item_values
-	YearFrom  int    // inclusive lower year bound; 0 disables
-	YearTo    int    // inclusive upper year bound; 0 disables
-	MinRating float64 // inclusive lower community_rating bound; 0 disables
+	ParentID   string  // filter by parent (e.g., episodes of a season)
+	Type       string  // filter by type
+	Query      string  // FTS search
+	Genre      string  // genre name (case-insensitive); resolved against item_values
+	YearFrom   int     // inclusive lower year bound; 0 disables
+	YearTo     int     // inclusive upper year bound; 0 disables
+	MinRating  float64 // inclusive lower community_rating bound; 0 disables
 	// AllowedContentRatings, when non-nil, restricts the result set
 	// to items whose `content_rating` matches one of the values.
 	// Built upstream from the caller's profile via

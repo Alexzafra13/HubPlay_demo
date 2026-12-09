@@ -189,6 +189,7 @@ func (s *Sampler) merge(dyn HostInfo) HostInfo {
 // reintentar.
 //
 // La salida de nvidia-smi tiene este aspecto:
+//
 //	NVIDIA GeForce GTX 1660, 6144, 560.35.03
 func probeNVIDIA(smiPath string, logger *slog.Logger) (model string, vramBytes uint64, driver string) {
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)

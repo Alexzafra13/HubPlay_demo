@@ -8,13 +8,12 @@ import (
 	librarymodel "hubplay/internal/library/model"
 )
 
-
 // LiveNow returns up to `limit` channels with their current EPG
 // program. Order:
 //
-//   1. User's favourited channels (user_channel_favorites) first
-//   2. Then channels with a program currently airing
-//   3. Then anything else, by name
+//  1. User's favourited channels (user_channel_favorites) first
+//  2. Then channels with a program currently airing
+//  3. Then anything else, by name
 //
 // Restricted to libraries the user can access. Inactive channels
 // (is_active = false) are skipped — they're disabled at the source.

@@ -942,14 +942,14 @@ func TestTransmuxManager_DoesNotPromoteOnNetworkCrash(t *testing.T) {
 
 func TestLooksLikeCodecError(t *testing.T) {
 	cases := map[string]bool{
-		"":  false,
-		"[hls @ 0x...] Could not find codec parameters for stream 0":               true,
-		"Invalid data found when processing input":                                 true,
-		"h264_mp4toannexb bsf: required filter not present":                        true,
-		"hevc decoder profile not currently supported by transmux":                 true,
-		"non-monotonic DTS in stream 0; aborting":                                  true,
-		"[tcp @ 0x...] Connection to tcp://example.test:80 failed: timeout":        false,
-		"HTTP error 401 Unauthorized":                                              false,
+		"": false,
+		"[hls @ 0x...] Could not find codec parameters for stream 0":        true,
+		"Invalid data found when processing input":                          true,
+		"h264_mp4toannexb bsf: required filter not present":                 true,
+		"hevc decoder profile not currently supported by transmux":          true,
+		"non-monotonic DTS in stream 0; aborting":                           true,
+		"[tcp @ 0x...] Connection to tcp://example.test:80 failed: timeout": false,
+		"HTTP error 401 Unauthorized":                                       false,
 	}
 	for in, want := range cases {
 		if got := looksLikeCodecError(in); got != want {

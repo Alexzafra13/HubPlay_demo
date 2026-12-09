@@ -12,8 +12,8 @@ import (
 	"log/slog"
 	"time"
 
-	iptvmodel "hubplay/internal/iptv/model"
 	"hubplay/internal/db"
+	iptvmodel "hubplay/internal/iptv/model"
 )
 
 // jobRunner is the subset of iptv.Service the scheduler needs. Kept as
@@ -31,9 +31,9 @@ type jobRunner interface {
 // running refreshes in parallel across libraries would burst the CDN
 // that provides the playlists; sequential is the right default.
 type Scheduler struct {
-	repo       *db.IPTVScheduleRepository
-	runner     jobRunner
-	logger     *slog.Logger
+	repo   *db.IPTVScheduleRepository
+	runner jobRunner
+	logger *slog.Logger
 
 	// tickInterval: how often the scheduler checks for due jobs.
 	// 1 minute strikes a balance between responsiveness (an admin

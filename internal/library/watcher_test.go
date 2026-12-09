@@ -9,10 +9,10 @@ import (
 	"testing"
 	"time"
 
-	librarymodel "hubplay/internal/library/model"
 	"hubplay/internal/db"
 	"hubplay/internal/event"
 	"hubplay/internal/library"
+	librarymodel "hubplay/internal/library/model"
 	"hubplay/internal/probe"
 	"hubplay/internal/scanner"
 	"hubplay/internal/testutil"
@@ -212,7 +212,7 @@ func TestFSWatcher_ReconcileLazyOnUnchangedLibraries(t *testing.T) {
 	dir := t.TempDir()
 	svc, _, _ := newTestServiceWithRoot(t, dir)
 	w := library.NewFSWatcher(svc, slog.Default())
-	w.SetDebounce(60 * time.Second)         // disable debouncer for this test
+	w.SetDebounce(60 * time.Second)            // disable debouncer for this test
 	w.SetReconcileEvery(50 * time.Millisecond) // tick fast
 
 	ctx, cancel := context.WithCancel(context.Background())

@@ -148,17 +148,17 @@ func (r *Repository) MarkPendingRequestResponded(ctx context.Context, id string,
 	}
 	if r.useSQLite() {
 		n, err = r.sq.MarkPendingRequestResponded(ctx, sqlc.MarkPendingRequestRespondedParams{
-			Status:             string(status),
-			RespondedAt:        respondedAt,
-			RespondedByUserID:  respondedBy,
-			ID:                 id,
+			Status:            string(status),
+			RespondedAt:       respondedAt,
+			RespondedByUserID: respondedBy,
+			ID:                id,
 		})
 	} else {
 		n, err = r.pq.MarkPendingRequestResponded(ctx, sqlc_pg.MarkPendingRequestRespondedParams{
-			Status:             string(status),
-			RespondedAt:        respondedAt,
-			RespondedByUserID:  respondedBy,
-			ID:                 id,
+			Status:            string(status),
+			RespondedAt:       respondedAt,
+			RespondedByUserID: respondedBy,
+			ID:                id,
 		})
 	}
 	if err != nil {

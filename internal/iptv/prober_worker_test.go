@@ -20,9 +20,9 @@ type fakeLibLister struct {
 	libs []*librarymodel.Library
 	err  error
 
-	mu       sync.Mutex
-	listed   int
-	notify   chan struct{} // opcional; señaliza cada List() para tests.
+	mu     sync.Mutex
+	listed int
+	notify chan struct{} // opcional; señaliza cada List() para tests.
 }
 
 func (f *fakeLibLister) List(_ context.Context) ([]*librarymodel.Library, error) {

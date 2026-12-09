@@ -10,8 +10,8 @@ import (
 	"fmt"
 	"time"
 
-	iptvmodel "hubplay/internal/iptv/model"
 	"hubplay/internal/event"
+	iptvmodel "hubplay/internal/iptv/model"
 )
 
 // RefreshEPG downloads every configured XMLTV source for a library,

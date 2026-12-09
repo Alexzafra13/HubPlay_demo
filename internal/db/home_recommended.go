@@ -119,14 +119,14 @@ func (r *HomeRepository) Recommended(ctx context.Context, userID string, limit i
 //
 // Strategy:
 //
-//   1. Find the latest user_data row with completed = true for this
-//      user. Episodes fold to the parent series id (climb
-//      parent_id twice). Movies / series stay as themselves.
-//   2. Look up the seed item's genres + title for the rail
-//      header. Bail when the seed has no genres tagged
-//      (recommendations would be unfocused).
-//   3. Score every unwatched movie / series by how many of the
-//      seed's genres it carries, surface the top `limit`.
+//  1. Find the latest user_data row with completed = true for this
+//     user. Episodes fold to the parent series id (climb
+//     parent_id twice). Movies / series stay as themselves.
+//  2. Look up the seed item's genres + title for the rail
+//     header. Bail when the seed has no genres tagged
+//     (recommendations would be unfocused).
+//  3. Score every unwatched movie / series by how many of the
+//     seed's genres it carries, surface the top `limit`.
 func (r *HomeRepository) BecauseYouWatched(ctx context.Context, userID string, limit int) (*librarymodel.HomeBecauseResult, error) {
 	if limit <= 0 || limit > 30 {
 		limit = 12

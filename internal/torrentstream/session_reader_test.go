@@ -45,7 +45,7 @@ func TestSessionReader_TouchesOnRead(t *testing.T) {
 	}
 
 	r := s.Reader()
-	defer r.Close() //nolint:errcheck
+	defer r.Close()          //nolint:errcheck
 	s.touch(time.Unix(0, 0)) // como si la petición llevara horas abierta
 	if _, err := r.Read(make([]byte, 1024)); err != nil {
 		t.Fatalf("read: %v", err)

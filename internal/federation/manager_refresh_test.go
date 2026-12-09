@@ -40,16 +40,16 @@ func TestRefreshPeerBranding_HappyPath(t *testing.T) {
 		}
 		w.Header().Set("Content-Type", "application/json")
 		_ = json.NewEncoder(w).Encode(map[string]any{
-			"server_uuid":         remoteUUID,
-			"name":                "Renamed Server",
-			"version":             "0.1.0",
-			"public_key":          EncodePublicKey(remotePub),
-			"pubkey_fingerprint":  "ignored",
-			"pubkey_words":        []string{},
-			"supported_scopes":    []string{"browse"},
-			"advertised_url":      "http://example",
-			"avatar_color":        "#be185d",
-			"avatar_image_url":    "http://example/api/v1/federation/identity/avatar?v=server-aaaa.jpg",
+			"server_uuid":        remoteUUID,
+			"name":               "Renamed Server",
+			"version":            "0.1.0",
+			"public_key":         EncodePublicKey(remotePub),
+			"pubkey_fingerprint": "ignored",
+			"pubkey_words":       []string{},
+			"supported_scopes":   []string{"browse"},
+			"advertised_url":     "http://example",
+			"avatar_color":       "#be185d",
+			"avatar_image_url":   "http://example/api/v1/federation/identity/avatar?v=server-aaaa.jpg",
 		})
 	}))
 	t.Cleanup(srv.Close)

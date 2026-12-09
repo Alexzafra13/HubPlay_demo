@@ -289,11 +289,11 @@ func newTestManager(t *testing.T) *Manager {
 			Encoder:          "libx264",
 			Logger:           logger,
 		}),
-		cfg: cfg,
-		logger:     logger.With("module", "stream-manager"),
-		stopClean:  make(chan struct{}),
-		metrics:    noopSink{},
-		clock:      clock.New(),
+		cfg:       cfg,
+		logger:    logger.With("module", "stream-manager"),
+		stopClean: make(chan struct{}),
+		metrics:   noopSink{},
+		clock:     clock.New(),
 	}
 }
 
@@ -306,10 +306,10 @@ type fakeSink struct {
 	active  []int
 }
 
-func (f *fakeSink) TranscodeStarted()         { f.started++ }
-func (f *fakeSink) TranscodeBusy()            { f.busy++ }
-func (f *fakeSink) TranscodeFailed()          { f.failed++ }
-func (f *fakeSink) SetActiveSessions(n int)   { f.active = append(f.active, n) }
+func (f *fakeSink) TranscodeStarted()       { f.started++ }
+func (f *fakeSink) TranscodeBusy()          { f.busy++ }
+func (f *fakeSink) TranscodeFailed()        { f.failed++ }
+func (f *fakeSink) SetActiveSessions(n int) { f.active = append(f.active, n) }
 
 func TestManager_SetMetrics_InitialisesActiveGauge(t *testing.T) {
 	m := newTestManager(t)
@@ -762,7 +762,7 @@ func TestManager_RestartSessionAt_RateLimitWindowResets(t *testing.T) {
 		Decision:           PlaybackDecision{Profile: DefaultProfile()},
 		LastAccessed:       now,
 		LastRestartSegment: 100,
-		LastRestartTime:    now, // recent enough that the AND-coalesce time gate holds
+		LastRestartTime:    now,                       // recent enough that the AND-coalesce time gate holds
 		restartWindowStart: now.Add(-2 * time.Minute), // outside the window
 		restartWindowCount: restartRateLimitMax + 50,  // would otherwise trip
 	}

@@ -40,8 +40,8 @@ type MetadataResult struct {
 	Tagline       string
 	Year          int
 	PremiereDate  *time.Time
-	Rating        *float64    // community/average rating
-	ContentRating string      // PG-13, TV-MA, etc.
+	Rating        *float64 // community/average rating
+	ContentRating string   // PG-13, TV-MA, etc.
 	Studio        string
 	Genres        []string
 	Tags          []string
@@ -72,11 +72,11 @@ type MetadataResult struct {
 	// Movies-only; populating any of these fields turns into a row
 	// in the `collections` table linked from the item's metadata.
 	// Zero CollectionTMDBID means "no saga, leave the link NULL".
-	CollectionTMDBID    int64
-	CollectionName      string
-	CollectionOverview  string
-	CollectionPoster    string // absolute URL
-	CollectionBackdrop  string // absolute URL
+	CollectionTMDBID   int64
+	CollectionName     string
+	CollectionOverview string
+	CollectionPoster   string // absolute URL
+	CollectionBackdrop string // absolute URL
 }
 
 // Person represents a cast/crew member.
@@ -124,8 +124,8 @@ type EpisodeMetadataProvider interface {
 // season is the natural unit between series (whole-show metadata) and
 // episode (per-instalment frame + synopsis).
 type SeasonMetadataResult struct {
-	Title        string  // TMDb's friendly season name when set ("Season 1", "Specials", "The Final Chapter")
-	Overview     string  // season-level synopsis
+	Title        string // TMDb's friendly season name when set ("Season 1", "Specials", "The Final Chapter")
+	Overview     string // season-level synopsis
 	PremiereDate *time.Time
 	Rating       *float64 // aggregate audience rating for the season
 	EpisodeCount int      // number of episodes TMDb knows about (informational)

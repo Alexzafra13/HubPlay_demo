@@ -14,10 +14,10 @@ import (
 // runtime so coverage is total.
 func TestTrickplayParams_Adapt(t *testing.T) {
 	cases := []struct {
-		name           string
-		duration       float64
-		wantInterval   int
-		wantTotal      int
+		name            string
+		duration        float64
+		wantInterval    int
+		wantTotal       int
 		wantGridAtLeast int
 		wantGridAtMost  int
 	}{

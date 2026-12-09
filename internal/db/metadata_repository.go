@@ -6,9 +6,9 @@ import (
 	"errors"
 	"fmt"
 
-	librarymodel "hubplay/internal/library/model"
 	"hubplay/internal/db/sqlc"
 	"hubplay/internal/db/sqlc_pg"
+	librarymodel "hubplay/internal/library/model"
 )
 
 // MetadataRepository — Pattern A dual-dialect plus two raw-SQL

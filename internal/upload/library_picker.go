@@ -123,13 +123,13 @@ func (p *LibraryPicker) userHasAccess(ctx context.Context, userID, libraryID str
 // isCompatible decide qué content_type acepta cada kind. Mapa pequeño,
 // lo dejamos explícito para que cambiar la política sea evidente.
 //
-// - movies: acepta video. (Subtítulos: el cliente apunta a una librería
-//   de movies si el item al que pertenecen vive ahí — semánticamente
-//   ok aunque la nomenclatura sea "movies".)
-// - shows : igual que movies.
-// - music : nada por ahora (no soportamos uploads de audio en v1).
-// - livetv: nada — no es un destino de upload, los canales se ingieren
-//   por M3U.
+//   - movies: acepta video. (Subtítulos: el cliente apunta a una librería
+//     de movies si el item al que pertenecen vive ahí — semánticamente
+//     ok aunque la nomenclatura sea "movies".)
+//   - shows : igual que movies.
+//   - music : nada por ahora (no soportamos uploads de audio en v1).
+//   - livetv: nada — no es un destino de upload, los canales se ingieren
+//     por M3U.
 func isCompatible(contentType string, kind MediaKind) bool {
 	switch contentType {
 	case "movies", "shows":

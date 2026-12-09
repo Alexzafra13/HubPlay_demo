@@ -249,10 +249,10 @@ func TestIsNewer_TableDriven(t *testing.T) {
 // + versión".
 func TestService_HTTPIntegration_ETagRoundTrip(t *testing.T) {
 	var (
-		hits           int
-		seenIfNoneOn   = make(map[int]string) // call# → If-None-Match header recibido
-		seenAccept     string
-		seenUserAgent  string
+		hits          int
+		seenIfNoneOn  = make(map[int]string) // call# → If-None-Match header recibido
+		seenAccept    string
+		seenUserAgent string
 	)
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		hits++

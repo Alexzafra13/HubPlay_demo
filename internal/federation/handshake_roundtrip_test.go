@@ -42,17 +42,17 @@ func allowLoopbackForTests(t *testing.T) {
 //
 // What this catches that unit tests miss:
 //
-//   1. JSON wire-format symmetry — what one side sends, the other
-//      decodes correctly. Pubkey base64 round-trip in particular.
-//   2. Manager.ProbePeer + Manager.AcceptInvite wired correctly
-//      through real HTTP (the unit tests stub the HTTP client).
-//   3. Both sides end with the OTHER server in their peers table
-//      with status='paired'. The handshake is bidirectional —
-//      a bug that persists only one side would land production.
-//   4. The invite is consumed exactly once. A second AcceptInvite
-//      with the same code returns 403.
-//   5. After pairing, an outbound peer JWT signed by B and sent to
-//      A's /peer/ping passes auth + rate limit + audit.
+//  1. JSON wire-format symmetry — what one side sends, the other
+//     decodes correctly. Pubkey base64 round-trip in particular.
+//  2. Manager.ProbePeer + Manager.AcceptInvite wired correctly
+//     through real HTTP (the unit tests stub the HTTP client).
+//  3. Both sides end with the OTHER server in their peers table
+//     with status='paired'. The handshake is bidirectional —
+//     a bug that persists only one side would land production.
+//  4. The invite is consumed exactly once. A second AcceptInvite
+//     with the same code returns 403.
+//  5. After pairing, an outbound peer JWT signed by B and sent to
+//     A's /peer/ping passes auth + rate limit + audit.
 func TestHandshakeRoundtrip_TwoLiveServers(t *testing.T) {
 	allowLoopbackForTests(t)
 	ctx := context.Background()
@@ -355,4 +355,3 @@ func makePingHandler(mgr *Manager) http.HandlerFunc {
 		})
 	}
 }
-

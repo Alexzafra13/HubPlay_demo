@@ -71,11 +71,12 @@ func NewTusdHandler(svc *Service, basePath string) (*TusdHandler, error) {
 
 // ServeHTTP delega en el handler tusd. Las rutas que tusd entiende
 // dentro de basePath son:
-//   POST   {basePath}            → crear upload
-//   PATCH  {basePath}{id}        → enviar chunk
-//   HEAD   {basePath}{id}        → estado
-//   DELETE {basePath}{id}        → cancelar
-//   OPTIONS                       → capability
+//
+//	POST   {basePath}            → crear upload
+//	PATCH  {basePath}{id}        → enviar chunk
+//	HEAD   {basePath}{id}        → estado
+//	DELETE {basePath}{id}        → cancelar
+//	OPTIONS                       → capability
 func (t *TusdHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	t.handler.ServeHTTP(w, r)
 }

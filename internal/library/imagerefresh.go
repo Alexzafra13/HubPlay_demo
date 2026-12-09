@@ -10,9 +10,9 @@ import (
 
 	"github.com/google/uuid"
 
-	librarymodel "hubplay/internal/library/model"
 	"hubplay/internal/imaging"
 	"hubplay/internal/imaging/pathmap"
+	librarymodel "hubplay/internal/library/model"
 	"hubplay/internal/provider"
 )
 

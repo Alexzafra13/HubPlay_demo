@@ -7,9 +7,9 @@ import (
 	"time"
 
 	authmodel "hubplay/internal/auth/model"
+	"hubplay/internal/db"
 	iptvmodel "hubplay/internal/iptv/model"
 	librarymodel "hubplay/internal/library/model"
-	"hubplay/internal/db"
 	"hubplay/internal/testutil"
 )
 
@@ -109,12 +109,12 @@ func newBenchHomeRepo(b *testing.B, n int) (*db.HomeRepository, string) {
 		}
 		_ = repos.Items.Create(ctx, &librarymodel.Item{
 			ID: fmt.Sprintf("i-%05d", i), LibraryID: "lib-mov",
-			ParentID:    parent,
-			Type:        typ,
-			Title:       fmt.Sprintf("Title %d", i),
-			SortTitle:   fmt.Sprintf("Title %05d", i),
-			Path:        fmt.Sprintf("/m/%d.mkv", i),
-			AddedAt:     now, UpdatedAt: now, IsAvailable: true,
+			ParentID:  parent,
+			Type:      typ,
+			Title:     fmt.Sprintf("Title %d", i),
+			SortTitle: fmt.Sprintf("Title %05d", i),
+			Path:      fmt.Sprintf("/m/%d.mkv", i),
+			AddedAt:   now, UpdatedAt: now, IsAvailable: true,
 			DurationTicks: ticks90min,
 		})
 

@@ -115,7 +115,7 @@ func (k MediaKind) String() string {
 // signature describe un patrón de bytes en el offset esperado. Vacío
 // para los matchers "soft" (texto plano).
 type signature struct {
-	offset int
+	offset  int
 	pattern []byte
 	mime    string
 	kind    MediaKind
