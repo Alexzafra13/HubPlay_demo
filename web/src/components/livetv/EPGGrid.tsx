@@ -4,6 +4,7 @@ import { useVirtualizer } from "@tanstack/react-virtual";
 import type { Channel, EPGProgram } from "@/api/types";
 import { useNowTick } from "@/hooks/useNowTick";
 import { ChannelLogo } from "./ChannelLogo";
+import { dayWindowStart, hourTicks } from "./epgHelpers";
 
 /**
  * EPGGrid — Plex/Jellyfin-style programme guide for Live TV.
@@ -95,26 +96,14 @@ export function EPGGrid({
   // Re-anchoring `windowStart` is all it takes — every block position,
   // the now-line and the ruler derive from it.
   const [dayOffset, setDayOffset] = useState(0);
-  const windowStart = useMemo(() => {
-    const d = new Date(now);
-    d.setHours(0, 0, 0, 0);
-    return d.getTime() + dayOffset * HOURS_IN_WINDOW * 60 * 60 * 1000;
-  }, [now, dayOffset]);
+  const windowStart = useMemo(() => dayWindowStart(now, dayOffset), [now, dayOffset]);
   const windowEnd = windowStart + HOURS_IN_WINDOW * 60 * 60 * 1000;
 
   // Hour labels along the top ruler.
-  const hours = useMemo(() => {
-    const out: { hour: number; label: string; isNow: boolean }[] = [];
-    const nowHour = new Date(now).getHours();
-    for (let h = 0; h < HOURS_IN_WINDOW; h++) {
-      out.push({
-        hour: h,
-        label: `${String(h).padStart(2, "0")}:00`,
-        isNow: h === nowHour,
-      });
-    }
-    return out;
-  }, [now]);
+  const hours = useMemo(
+    () => hourTicks(windowStart, HOURS_IN_WINDOW, now),
+    [windowStart, now],
+  );
 
   // Now-line X position. Clamped out-of-range to hide the line when the
   // user has scrolled past midnight or before it (shouldn't happen on the

@@ -54,3 +54,35 @@ export function formatTime(dateStr: string): string {
 export function capitalize(s: string): string {
   return s.length === 0 ? s : s.charAt(0).toUpperCase() + s.slice(1);
 }
+
+const HOUR_MS = 60 * 60 * 1000;
+
+/** Medianoche local del día `now` + `dayOffset`. Por calendario, no
+ *  sumando 24 h: el día del cambio de hora dura 23 o 25 h. */
+export function dayWindowStart(now: number, dayOffset: number): number {
+  const d = new Date(now);
+  d.setDate(d.getDate() + dayOffset);
+  d.setHours(0, 0, 0, 0);
+  return d.getTime();
+}
+
+/** Marcas horarias de la regla: la etiqueta sale de la hora local real
+ *  de cada marca, así cuadra con los programas (colocados por ms) también
+ *  el día del cambio de hora. */
+export function hourTicks(
+  windowStart: number,
+  count: number,
+  now: number,
+): { hour: number; label: string; isNow: boolean }[] {
+  const out = [];
+  for (let h = 0; h < count; h++) {
+    const t = windowStart + h * HOUR_MS;
+    const d = new Date(t);
+    out.push({
+      hour: h,
+      label: `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`,
+      isNow: now >= t && now < t + HOUR_MS,
+    });
+  }
+  return out;
+}
