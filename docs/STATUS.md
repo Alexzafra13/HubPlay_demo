@@ -4,7 +4,7 @@
 > pendientes y "Próxima sesión"). Solo lo vivo: lo terminado se borra de
 > aquí (queda en el git log). Máximo ~150 líneas.
 
-Última actualización: **2026-11-30**.
+Última actualización: **2026-12-09**.
 
 ## Cómo retomar
 
@@ -22,7 +22,7 @@
 ## Estado
 
 MVP funcional, cerca de early-production. Go 1.26.11. Backend: tests
-verdes en SQLite (CI también con Postgres 16). Frontend: ~783 tests
+verdes en SQLite (CI también con Postgres 16). Frontend: ~816 tests
 vitest, `knip`/`tsc` limpios. Producción (servidor de la TV,
 `192.168.1.100:8097`) **sin desplegar** desde antes del 2026-11-26.
 
@@ -39,8 +39,8 @@ arreglado está en los commits).
 | 3 | `library`, `scanner`, `provider`, `imaging` | ✅ carpeta desmontada vaciaba la biblioteca, watcher muerto, escaneos perdidos, API key en logs, imágenes truncadas/HTML. Sin leer a fondo: detector de intros e `imagerefresh.go` |
 | 4 | `iptv` | ✅ DNS rebinding y DNS por segmento en el proxy, passthrough colgado, credenciales Xtream en logs. Leído en la fase 2 |
 | 5 | `federation` | ✅ 429 a mitad de película, pausa larga, invitación de un solo uso que emparejaba a varios |
-| 6 | `torrentstream`, `upload` | ⏳ siguiente |
-| 7 | `db`, `config`, `cmd/hubplay` | ⏳ |
+| 6 | `torrentstream`, `upload` | ✅ carpetas con signos (`Ocean's`) en el explorador, fichero rechazado en staging, discos distintos en Windows, torrent soltado a los 5 min de reproducir, API key de Torznab en logs, "Sampler" tomado por sample |
+| 7 | `db`, `config`, `cmd/hubplay` | ⏳ siguiente |
 | 8 | Frontend (`web/`) | ⏳ |
 
 Al revisar un bloque, recortar su doc de `docs/reference/` si lo tiene.
@@ -56,22 +56,12 @@ cada paso con los tests en verde).** Ficheros más grandes (2026-11-30):
   `player/PlayerControls.tsx` 1195,
   `pages/Uploads.tsx` 1066, `pages/WhoIsWatching.tsx` 914.
 
-Hecho: `api/client.ts` y `api/types.ts` (4532 → ~2550 líneas, en
-`api/http.ts`, `api/endpoints/`, `api/types/`); `UsersAdmin.tsx`
-(1810 → 136 + `pages/admin/users/`, ~1250 en total); un solo
-`utils/formatBytes`; `stream/manager.go` (930 + `seek.go`) y
-`handlers/media/stream.go` (en `stream.go`, `stream_segment.go`,
-`stream_subtitles.go`, 1106 → 876); `iptv/transmux.go` (1250 → 854 en
-`transmux.go`, `transmux_spawn.go`, `transmux_reap.go`); `handlers/auth`
-(1086 → 820 en cuatro ficheros); `handlers.RequireClaims` en vez del 401
-copiado.
-
 Candidatos ya vistos: comentario de `DisableWriteDeadline` repetido en
 otros handlers (en media ya es `longResponse`); copia de `waitForFile` en
 `federation`; fachada `auth.Service` con 4 sub-servicios embebidos y
 campos duplicados; tests de TMDb/Fanart que no prueban el `get()` real
 (URL base constante); comentarios largos en inglés; ~145 ficheros sin
-`gofmt` (commit aparte, sin mezclar).
+`gofmt` (commit aparte, sin mezclar). Lo ya partido está en el git log.
 
 ## Próxima sesión (en orden)
 
@@ -84,7 +74,7 @@ campos duplicados; tests de TMDb/Fanart que no prueban el `get()` real
    `docs/operations/servidores-amigos.md` y el `project-status.md` de la
    app (§0).
 2. Lo que salga de probar en la TV, primero.
-3. Revisión fase 1: **bloque 6 (`torrentstream`, `upload`)**.
+3. Revisión fase 1: **bloque 7 (`db`, `config`, `cmd/hubplay`)**.
 4. Pilar 2: indexar keyframes en segundo plano tras el escaneo.
 
 ## Pendientes abiertos
@@ -128,8 +118,26 @@ se confirman al revisar su bloque.
 - Transcode federado: el amigo no puede saltar más allá de lo codificado.
 - "Seguir viendo de tus amigos" no muestra episodios.
 
-**Torrent:** tests de handler `Play`/`HLSPlaylist`/`HLSSegment`;
-refcount explícito del torrent desde el VOD (T-6).
+**Torrent**
+- Tests de handler `Play`/`HLSPlaylist`/`HLSSegment`; refcount explícito
+  del torrent desde el VOD (T-6): si el reaper del torrent (5 min) se
+  adelanta al del VOD, éste sigue con el lector viejo hasta que ffmpeg
+  falla y se reinicia.
+- Dos torrents con el mismo `Name` comparten carpeta de scratch: soltar
+  uno borra los datos del otro.
+- `DownloadAll` baja también la basura (.nfo, .exe) aunque solo se copian
+  vídeos y subtítulos; una copia que falla a medias deja ficheros en la
+  biblioteca.
+
+**Subidas**
+- Dos subidas simultáneas con el mismo nombre a la misma carpeta: la
+  segunda acaba en "error" (comprobar y renombrar no es atómico).
+- Cancelar (DELETE) mientras corre `Finish` devuelve la cuota dos veces
+  (el repo la deja en 0, no negativa). Subidas perdidas por un reinicio:
+  el GC borra el disco pero no devuelve la cuota.
+- La web detecta colisiones con el nombre original y el servidor guarda
+  el saneado (`Ocean's.mkv` → `Ocean_s.mkv`): no avisa.
+- `POST /libraries/{id}/folders` devuelve `abs_path` (ruta del servidor).
 
 **Config y operación**
 - M23: overrides de env no parseables ignorados en silencio; sin validar
