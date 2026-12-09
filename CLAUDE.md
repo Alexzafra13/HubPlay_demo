@@ -42,7 +42,7 @@ describa el sistema a `ARCHITECTURE.md`. El historial ya está en git.
 go build ./... && go vet ./... && go test ./...   # siempre COMPLETO antes de subir
 make sqlc            # regenerar tras tocar internal/db/queries*/
 make dev / make web-dev
-golangci-lint run ./...                          # v2.15.0
+golangci-lint run ./...                          # v2.16.0
 cd web && pnpm exec tsc -b && pnpm test --run && pnpm exec knip && pnpm exec eslint .
 python3 scripts/seek-check.py                    # saltos de reproducción contra el binario real
 ```

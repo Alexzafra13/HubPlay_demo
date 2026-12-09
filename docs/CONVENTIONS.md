@@ -135,7 +135,7 @@ qué.
 
 - Go: versión de `go.mod` (`GOTOOLCHAIN=auto` la descarga). Mantenerla en
   una versión con soporte: una sin parches acumula CVEs de stdlib.
-- `golangci-lint` v2.15.0, compilado con Go ≥ el de `go.mod`.
+- `golangci-lint` v2.16.0, compilado con Go ≥ el de `go.mod`.
 - `-race` necesita CGO (en Linux/CI sí; en Windows sin gcc, no).
 - Tests contra Postgres: `HUBPLAY_TEST_DRIVER=postgres
   HUBPLAY_TEST_POSTGRES_DSN=postgres://…/postgres go test ./...`. En el
