@@ -59,17 +59,26 @@ func (s *Session) BytesCompleted() int64 {
 // ContentType guesses a Content-Type from the file name for the player.
 func (s *Session) ContentType() string { return guessContentType(s.FileName()) }
 
-// Reader opens a sequential, responsive reader over the streamed file.
-// SetReadahead pulls a window ahead of the read cursor and SetResponsive
-// returns reads as soon as the needed piece lands — together that is what
-// lets playback start before the whole file is downloaded. The returned
-// reader is an io.ReadSeekCloser, so http.ServeContent can satisfy Range
-// requests (seeking). Callers MUST Close it.
+// Reader abre un lector secuencial y "responsive" (devuelve en cuanto llega
+// la pieza) del fichero, para reproducir mientras se descarga. Es seekable,
+// así http.ServeContent atiende Range. Cada lectura marca la sesión como
+// usada: un reproductor lee toda la película con una sola petición, y sin
+// esto el reaper la soltaba a los IdleTimeout. Hay que cerrarlo.
 func (s *Session) Reader() io.ReadSeekCloser {
 	r := s.file.NewReader()
 	r.SetReadahead(s.readahead)
 	r.SetResponsive()
-	return r
+	return touchingReader{r, s}
+}
+
+type touchingReader struct {
+	io.ReadSeekCloser
+	s *Session
+}
+
+func (r touchingReader) Read(b []byte) (int, error) {
+	r.s.Touch()
+	return r.ReadSeekCloser.Read(b)
 }
 
 func (s *Session) touch(now time.Time) {

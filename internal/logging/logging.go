@@ -1,7 +1,10 @@
 package logging
 
 import (
+	"errors"
+	"fmt"
 	"log/slog"
+	"net/url"
 	"os"
 	"regexp"
 )
@@ -49,6 +52,17 @@ func RedactURL(raw string) string {
 	out := userinfoRe.ReplaceAllString(raw, "${1}redacted@")
 	out = sensitiveParamRe.ReplaceAllString(out, "${1}=REDACTED")
 	return out
+}
+
+// RedactURLError quita la URL de un error de red (*url.Error): TMDb, Fanart
+// y Torznab llevan la API key en la query, y el error acaba en los logs y
+// en el panel. Conserva la causa para errors.Is.
+func RedactURLError(err error) error {
+	var ue *url.Error
+	if errors.As(err, &ue) {
+		return fmt.Errorf("%s: %w", ue.Op, ue.Err)
+	}
+	return err
 }
 
 // New devuelve un logger sin anillo en memoria. Casi siempre interesa

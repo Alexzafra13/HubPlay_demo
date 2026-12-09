@@ -10,6 +10,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"hubplay/internal/logging"
 )
 
 const (
@@ -617,7 +619,7 @@ func (t *TMDbProvider) get(ctx context.Context, endpoint string, params url.Valu
 
 	resp, err := t.client.Do(req)
 	if err != nil {
-		return fmt.Errorf("tmdb fetch %s: %w", endpoint, redactURLError(err))
+		return fmt.Errorf("tmdb fetch %s: %w", endpoint, logging.RedactURLError(err))
 	}
 	defer resp.Body.Close() //nolint:errcheck
 

@@ -4,11 +4,9 @@ import (
 	"bytes"
 	"container/list"
 	"errors"
-	"fmt"
 	"io"
 	"math/rand/v2"
 	"net/http"
-	"net/url"
 	"strconv"
 	"sync"
 	"time"
@@ -308,15 +306,4 @@ func (c *lruCache) put(key string, entry cachedEntry) {
 			delete(c.index, oldest.Value.(*cacheNode).key)
 		}
 	}
-}
-
-// redactURLError quita la URL de un error de red (*url.Error): TMDb y
-// Fanart llevan la API key en la query y el error acababa en los logs
-// (y en el visor de logs del panel). Conserva la causa para errors.Is.
-func redactURLError(err error) error {
-	var ue *url.Error
-	if errors.As(err, &ue) {
-		return fmt.Errorf("%s: %w", ue.Op, ue.Err)
-	}
-	return err
 }

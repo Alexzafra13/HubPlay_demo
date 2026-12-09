@@ -7,6 +7,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"sync"
 	"time"
@@ -381,10 +382,14 @@ var subtitleExts = map[string]bool{
 	".srt": true, ".ass": true, ".ssa": true, ".sub": true, ".vtt": true, ".idx": true,
 }
 
+// sampleRe: "sample" como palabra suelta ("Sample/", "-sample.mkv"), no
+// dentro de otra ("The.Sampler", que es un título).
+var sampleRe = regexp.MustCompile(`(?i)(^|[^a-z])sample($|[^a-z])`)
+
 // isSamplePath descarta los típicos "sample" (clip de 30s que viene aparte)
 // para que no acabe indexado como si fuera la película.
 func isSamplePath(p string) bool {
-	return strings.Contains(strings.ToLower(p), "sample")
+	return sampleRe.MatchString(p)
 }
 
 // torrentFile es el par (ruta, tamaño) que necesita el selector — extraído

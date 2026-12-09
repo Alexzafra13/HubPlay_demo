@@ -7,6 +7,8 @@ import (
 	"io"
 	"net/http"
 	"time"
+
+	"hubplay/internal/logging"
 )
 
 const fanartBaseURL = "https://webservice.fanart.tv/v3"
@@ -277,7 +279,7 @@ func (f *FanartProvider) get(ctx context.Context, endpoint string, out any) erro
 
 	resp, err := f.client.Do(req)
 	if err != nil {
-		return fmt.Errorf("fanart fetch %s: %w", endpoint, redactURLError(err))
+		return fmt.Errorf("fanart fetch %s: %w", endpoint, logging.RedactURLError(err))
 	}
 	defer resp.Body.Close() //nolint:errcheck
 
