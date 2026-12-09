@@ -348,8 +348,14 @@ func TestFSWatcher_RootRecreatedGetsWatchedAgain(t *testing.T) {
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		t.Fatal(err)
 	}
+	// La pasada en curso pudo empezar antes del MkdirAll (falla y cuenta
+	// igual): +2 asegura una pasada entera con la carpeta ya creada.
 	walks := w.WalksDone()
-	if !w.WaitForWalksDone(walks+1, 3*time.Second) {
+	reconciles := w.ReconcileDone()
+	if !w.WaitForReconcileDone(reconciles+2, 3*time.Second) {
+		t.Fatal("el watcher no volvió a reconciliar")
+	}
+	if w.WalksDone() <= walks {
 		t.Fatal("la carpeta recreada no se volvió a recorrer")
 	}
 	scans := counter.total()

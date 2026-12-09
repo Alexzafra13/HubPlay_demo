@@ -143,6 +143,9 @@ func (w *FSWatcher) SetReconcileEvery(d time.Duration) { w.reconcileEvery = d }
 // the process lifetime.
 func (w *FSWatcher) WalksDone() int64 { return w.walksDone.Load() }
 
+// ReconcileDone dice cuántas pasadas de reconcile van (para tests).
+func (w *FSWatcher) ReconcileDone() int64 { return w.reconcileDone.Load() }
+
 // WaitForWalksDone blocks until walksDone reaches at least n (or
 // timeout fires). Returns true if the threshold was met. Test-only.
 func (w *FSWatcher) WaitForWalksDone(n int64, timeout time.Duration) bool {
