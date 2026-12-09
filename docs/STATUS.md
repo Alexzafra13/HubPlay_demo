@@ -26,8 +26,8 @@ un servidor ya instalado no cambia hasta que se actualiza (ver abajo).
 
 ## Próxima sesión
 
-1. Revisión fase 2 (claridad), lo que queda abajo.
-2. Pilar 2: indexar keyframes en segundo plano tras el escaneo.
+1. Pilar 2: indexar keyframes en segundo plano tras el escaneo.
+2. Elegir de "Pendientes abiertos" (los marcados "Decidir" primero).
 3. Cuando se pruebe la imagen nueva en un servidor real: orden de canales
    tras "Actualizar canales", admin en el móvil, invitar a un amigo, QR
    de emparejado, saltos y pausas largas, series de amigos, y
@@ -38,12 +38,10 @@ un servidor ya instalado no cambia hasta que se actualiza (ver abajo).
 - **Fase 1 (fallos): terminada.** Sin leer a fondo: detector de intros,
   `imagerefresh.go`, repos de `db` salvo migrador/SQLite/cuotas, paneles
   web de usuarios y auditoría.
-- **Fase 2 (claridad, sin cambiar comportamiento): en curso.** Queda:
-  - Ficheros grandes: `stream/manager.go`, `handlers/iptv/iptv_channels.go`,
-    `provider/tmdb.go`, `run()` en `cmd/hubplay/main.go`; web `MainNav`,
-    `EPGGrid`, `VideoPlayer`.
-  - `auth.Service`: fachada con 4 sub-servicios y campos duplicados.
-  - Comentarios largos en inglés → español corto al tocar cada fichero.
+- **Fase 2 (claridad): terminada.** Partidos los ficheros grandes y
+  `run()`. `VideoPlayer` y `auth.Service` se quedan como están: ya
+  delegan en hooks / sub-servicios. Comentarios largos en inglés →
+  español corto al tocar cada fichero.
 
 ## Dependencias
 
