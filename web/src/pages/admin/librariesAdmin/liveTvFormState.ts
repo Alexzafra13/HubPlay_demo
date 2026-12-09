@@ -66,7 +66,7 @@ export function resolveLiveTvForm(
   state: LiveTvFormState,
   t: TFunction,
 ): LiveTvFormResolved {
-  let m3u = "";
+  let m3u: string;
   if (state.liveSource === "public") {
     const pick = state.liveKind === "country" ? state.country : state.livePick;
     if (!pick) {

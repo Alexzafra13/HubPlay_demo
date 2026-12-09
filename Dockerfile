@@ -9,7 +9,7 @@
 # build arm64 del CI corría ENTERO bajo emulación QEMU (Go + Node
 # emulados ≈ 15-20 min por run). Solo los stages de runtime (apk/apt
 # install, segundos) se ejecutan en la arquitectura destino.
-FROM --platform=$BUILDPLATFORM node:22-alpine@sha256:968df39aedcea65eeb078fb336ed7191baf48f972b4479711397108be0966920 AS frontend
+FROM --platform=$BUILDPLATFORM node:24-alpine@sha256:c20202e30389495313c0525dea9595a486ff2b09dda6bdf40bf95706e2498a54 AS frontend
 
 RUN corepack enable && corepack prepare pnpm@10 --activate
 

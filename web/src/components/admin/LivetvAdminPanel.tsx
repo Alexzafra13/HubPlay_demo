@@ -274,7 +274,7 @@ function TabBar({
   const visible = tabs.filter((tb) => tb.show);
 
   function handleKeyDown(e: React.KeyboardEvent, currentIndex: number) {
-    let nextIndex = currentIndex;
+    let nextIndex: number;
     if (e.key === "ArrowRight") nextIndex = (currentIndex + 1) % visible.length;
     else if (e.key === "ArrowLeft") nextIndex = (currentIndex - 1 + visible.length) % visible.length;
     else if (e.key === "Home") nextIndex = 0;
