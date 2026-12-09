@@ -3,35 +3,6 @@
 import { ApiError } from "@/api/types";
 import type { TFunction } from "i18next";
 
-/**
- * Copy text even on plain-HTTP home setups, where
- * navigator.clipboard doesn't exist (it needs a secure context).
- */
-export async function copyText(text: string): Promise<boolean> {
-  try {
-    if (navigator.clipboard && window.isSecureContext) {
-      await navigator.clipboard.writeText(text);
-      return true;
-    }
-  } catch {
-    // fall through to the legacy path
-  }
-  try {
-    const ta = document.createElement("textarea");
-    ta.value = text;
-    ta.setAttribute("readonly", "");
-    ta.style.position = "fixed";
-    ta.style.opacity = "0";
-    document.body.appendChild(ta);
-    ta.select();
-    const ok = document.execCommand("copy");
-    document.body.removeChild(ta);
-    return ok;
-  } catch {
-    return false;
-  }
-}
-
 /** True for anything that looks like a pasted HubPlay invite link. */
 export function looksLikeInviteLink(text: string): boolean {
   return /https?:\/\/\S+\/join#hp1\./i.test(text);

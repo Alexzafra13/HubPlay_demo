@@ -25,6 +25,7 @@
     "loadErrorTitle": "No se pudo cargar",
     "loadErrorHint": "Comprueba tu conexión e inténtalo de nuevo.",
     "copy": "Copiar",
+    "copied": "¡Copiado!",
     "add": "Añadir",
     "pagination": "Paginación",
     "showingRange": "{{from}}–{{to}} de {{total}}",

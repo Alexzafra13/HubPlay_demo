@@ -5,8 +5,9 @@
 //
 // EventSource is mocked so the test owns the message stream.
 
-import { describe, it, expect, beforeEach, afterEach } from "vitest";
+import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import {
+  waitFor,
   render,
   screen,
   fireEvent,
@@ -188,6 +189,9 @@ describe("LogsPanel pause / drain", () => {
 });
 
 describe("LogsPanel copiar", () => {
+  beforeEach(() => vi.stubGlobal("isSecureContext", true));
+  afterEach(() => vi.unstubAllGlobals());
+
   it("no marca copiado si el portapapeles falla", async () => {
     Object.defineProperty(navigator, "clipboard", {
       configurable: true,
@@ -213,6 +217,6 @@ describe("LogsPanel copiar", () => {
       fireEvent.click(screen.getByTitle("Copiar JSON"));
       await Promise.resolve();
     });
-    expect(container.querySelector(".lucide-check")).not.toBeNull();
+    await waitFor(() => expect(container.querySelector(".lucide-check")).not.toBeNull());
   });
 });

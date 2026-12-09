@@ -10,11 +10,10 @@ import QRCode from "qrcode";
 import { AlertTriangle, Check, Copy, Share2, UserPlus } from "lucide-react";
 
 import { useGenerateInvite, useListInvites } from "@/api/hooks/federation";
-import type { FederationInvite } from "@/api/types";
 import { AdminCard } from "@/components/admin/AdminCard";
 import { Button } from "@/components/common";
 import { useNowTick } from "@/hooks/useNowTick";
-import { copyText } from "./inviteUi";
+import { copyText } from "@/utils/clipboard";
 
 function useHoursLeft(expiresAt: string | undefined): number | null {
   const now = useNowTick(60_000);
@@ -27,15 +26,12 @@ export function InviteFriendCard() {
   const { t } = useTranslation();
   const invites = useListInvites();
   const generate = useGenerateInvite();
-  const [fresh, setFresh] = useState<FederationInvite | null>(null);
   const [qr, setQr] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
 
-  // Show the newest still-valid invite so the link survives a reload.
+  // La vigente más nueva: sobrevive a recargar y se va al usarse.
   const invite =
-    fresh ??
-    [...(invites.data ?? [])].sort((a, b) => b.expires_at.localeCompare(a.expires_at))[0] ??
-    null;
+    [...(invites.data ?? [])].sort((a, b) => b.expires_at.localeCompare(a.expires_at))[0] ?? null;
   const hoursLeft = useHoursLeft(invite?.expires_at);
 
   useEffect(() => {
@@ -85,10 +81,7 @@ export function InviteFriendCard() {
 
   const create = () =>
     generate.mutate(undefined, {
-      onSuccess: (inv) => {
-        setFresh(inv);
-        setCopied(false);
-      },
+      onSuccess: () => setCopied(false),
     });
 
   return (

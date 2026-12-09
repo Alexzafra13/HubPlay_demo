@@ -86,6 +86,24 @@ describe("InviteFriendCard", () => {
     expect(screen.getByRole("button", { name: /copiar enlace|copy link/i })).toBeInTheDocument();
   });
 
+  it("hides the link once the friend has used it", async () => {
+    apiMock.generateInvite.mockResolvedValue(invite());
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
+    render(
+      <QueryClientProvider client={client}>
+        <MemoryRouter>
+          <InviteFriendCard />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+    fireEvent.click(await screen.findByRole("button", { name: /crear invitación|create invitation/i }));
+    expect(await screen.findByDisplayValue(LINK)).toBeInTheDocument();
+    // Ya usada: el servidor deja de listarla.
+    apiMock.listInvites.mockResolvedValue([]);
+    await client.refetchQueries();
+    await waitFor(() => expect(screen.queryByDisplayValue(LINK)).not.toBeInTheDocument());
+  });
+
   it("warns when the link only works inside the home network", async () => {
     apiMock.listInvites.mockResolvedValue([
       invite({ base_url: "http://192.168.1.10:8096", reach: "local", https: false }),

@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { Check, Copy } from "lucide-react";
+import { copyText } from "@/utils/clipboard";
 
 export interface CopyToClipboardButtonProps {
   /** Texto a copiar al portapapeles. */
@@ -18,9 +19,8 @@ export interface CopyToClipboardButtonProps {
  * para valores que el operador quiere compartir (URL del LAN mDNS,
  * tokens, fingerprints).
  *
- * Tolerante a entornos sin clipboard API (HTTP plano, browsers
- * antiguos): el click es no-op silencioso, sin error popup. El value
- * sigue siendo seleccionable con teclado / ratón para fallback manual.
+ * Funciona también por HTTP (ver copyText); si aun así no se puede, no
+ * marca el check y el valor sigue seleccionable a mano.
  */
 export function CopyToClipboardButton({
   value,
@@ -31,14 +31,9 @@ export function CopyToClipboardButton({
   const [copied, setCopied] = useState(false);
 
   async function onClick() {
-    try {
-      if (!navigator.clipboard) return;
-      await navigator.clipboard.writeText(value);
+    if (await copyText(value)) {
       setCopied(true);
       window.setTimeout(() => setCopied(false), 2000);
-    } catch {
-      // Permission denied / insecure context — el operador todavía
-      // puede copiar manualmente seleccionando el texto.
     }
   }
 

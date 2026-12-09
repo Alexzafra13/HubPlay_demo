@@ -19,7 +19,8 @@ import {
 } from "@/api/hooks/federation";
 import { Button, Input, UserAvatar } from "@/components/common";
 import { AVATAR_PALETTE } from "@/utils/avatarColor";
-import { CopyButton, Label } from "./_shared";
+import { Label } from "./_shared";
+import { CopyTextButton } from "@/components/common";
 
 // Mismos límites que el backend (internal/federation/identity_avatar.go)
 // y que el avatar de usuario. El navegador rechaza pronto y el admin
@@ -74,7 +75,7 @@ export function IdentityCard({ info }: Props) {
           <code className="break-all font-mono text-base tracking-[0.12em] text-accent">
             {info.pubkey_fingerprint}
           </code>
-          <CopyButton text={info.pubkey_fingerprint} />
+          <CopyTextButton text={info.pubkey_fingerprint} />
         </div>
         <div className="mt-3 flex flex-wrap items-center gap-1.5">
           <Volume2 className="size-3.5 text-text-muted" aria-hidden="true" />

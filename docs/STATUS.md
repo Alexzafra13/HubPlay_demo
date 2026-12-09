@@ -122,7 +122,6 @@ Los heredados de audits antiguos están sin verificar.
 **Web**
 - `auth.bootstrap` cierra sesión si el refresco falla por red. Decidir.
 - Renombrar en subidas solo refresca la carpeta de origen.
-- "Invitar a un amigo" enseña el enlace usado hasta recargar.
 - TV en directo: "canal anterior" falla con el canal fuera del filtro.
 - El escáner no avisa del final si falla al listar (el banner queda).
 - Editar una biblioteca guarda solo su primera carpeta.

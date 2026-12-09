@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, afterEach } from "vitest";
+import { describe, it, expect, vi, afterEach, beforeEach } from "vitest";
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
@@ -10,8 +10,12 @@ import { CopyToClipboardButton } from "./CopyToClipboardButton";
 // el polyfill del runtime de tests.
 
 describe("CopyToClipboardButton", () => {
+  // Con HTTPS se usa navigator.clipboard (el caso HTTP lo cubre
+  // utils/clipboard.test.ts).
+  beforeEach(() => vi.stubGlobal("isSecureContext", true));
   afterEach(() => {
     vi.restoreAllMocks();
+    vi.unstubAllGlobals();
   });
 
   it("renderiza con aria-label accesible", () => {

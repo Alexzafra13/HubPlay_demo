@@ -10,6 +10,7 @@ import {
   formatAttr,
   formatAttrPretty,
 } from "./logEntry";
+import { copyText } from "@/utils/clipboard";
 
 export function ConnectionPill({
   connected,
@@ -132,14 +133,12 @@ export function LogRow({
 
   const handleCopy = (e: React.MouseEvent) => {
     e.stopPropagation();
-    // Sin HTTPS no hay clipboard y sin permiso writeText falla: no se marca.
-    navigator.clipboard
-      ?.writeText(JSON.stringify(entry, null, 2))
-      .then(() => {
-        setCopied(true);
-        window.setTimeout(() => setCopied(false), 1200);
-      })
-      .catch(() => {});
+    // Si no se pudo copiar, no se marca.
+    void copyText(JSON.stringify(entry, null, 2)).then((ok) => {
+      if (!ok) return;
+      setCopied(true);
+      window.setTimeout(() => setCopied(false), 1200);
+    });
   };
 
   return (

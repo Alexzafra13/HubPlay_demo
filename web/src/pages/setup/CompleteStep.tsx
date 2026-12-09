@@ -2,7 +2,7 @@ import { useState } from "react";
 import { useNavigate } from "react-router";
 import { useTranslation } from "react-i18next";
 import { useSetupComplete } from "@/api/hooks";
-import { Button } from "@/components/common";
+import { Button, CopyTextButton } from "@/components/common";
 import type { SetupData } from "./SetupWizard";
 
 // ─── Types ───────────────────────────────────────────────────────────────────
@@ -151,19 +151,7 @@ export default function CompleteStep({ setupData }: CompleteStepProps) {
             <span className="flex-1 select-all break-all">
               {setupData.user.generatedPassword}
             </span>
-            <Button
-              variant="secondary"
-              size="sm"
-              onClick={() => {
-                if (setupData.user?.generatedPassword) {
-                  void navigator.clipboard.writeText(
-                    setupData.user.generatedPassword,
-                  );
-                }
-              }}
-            >
-              {t("common.copy", { defaultValue: "Copiar" })}
-            </Button>
+            <CopyTextButton text={setupData.user.generatedPassword} />
           </div>
         </div>
       )}

@@ -2,7 +2,7 @@ import { useState, type FormEvent, type ReactNode } from "react";
 import { Trans, useTranslation } from "react-i18next";
 import type { User } from "@/api/types";
 import { useCreateProfile, useDeleteUser, useResetUserPassword, useSetUserPIN } from "@/api/hooks";
-import { Button, Input, Modal } from "@/components/common";
+import { Button, CopyTextButton, Input, Modal } from "@/components/common";
 import { AddUserDialog } from "./AddUserDialog";
 import { LibraryAccessDialog } from "./LibraryAccessDialog";
 import { PersonalIptvDialog } from "./PersonalIptvDialog";
@@ -265,9 +265,7 @@ function GeneratedPasswordDialog({
         </p>
         <div className="flex items-center gap-2 rounded-[--radius-md] border border-border bg-bg-elevated px-3 py-2 font-mono text-sm text-text-primary">
           <span className="flex-1 select-all break-all">{password}</span>
-          <Button variant="secondary" size="sm" onClick={() => void navigator.clipboard.writeText(password)}>
-            {t("common.copy", { defaultValue: "Copiar" })}
-          </Button>
+          <CopyTextButton text={password} />
         </div>
         <div className="flex justify-end">
           <Button onClick={onClose}>{t("common.close", { defaultValue: "Cerrar" })}</Button>

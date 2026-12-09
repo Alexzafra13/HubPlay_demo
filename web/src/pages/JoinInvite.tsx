@@ -10,7 +10,7 @@ import { Check, Copy } from "lucide-react";
 
 import { Button } from "@/components/common";
 import { BrandWordmark } from "@/components/layout/BrandWordmark";
-import { copyText } from "@/pages/admin/federation/inviteUi";
+import { copyText } from "@/utils/clipboard";
 
 export default function JoinInvite() {
   const { t } = useTranslation();

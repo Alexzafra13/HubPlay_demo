@@ -25,6 +25,7 @@
     "loadErrorTitle": "Could not load",
     "loadErrorHint": "Check your connection and try again.",
     "copy": "Copiar",
+    "copied": "Copied!",
     "add": "Añadir",
     "pagination": "Pagination",
     "showingRange": "{{from}}–{{to}} of {{total}}",

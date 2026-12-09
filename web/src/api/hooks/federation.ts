@@ -90,8 +90,9 @@ export function useGenerateInvite() {
   const queryClient = useQueryClient();
   return useMutation<FederationInvite, Error>({
     mutationFn: () => api.generateInvite(),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: queryKeys.federationInvites });
+    // Se muestra ya; la lista del servidor la confirma al refrescar.
+    onSuccess: (inv) => {
+      queryClient.setQueryData<FederationInvite[]>(queryKeys.federationInvites, (old) => [inv, ...(old ?? [])]);
     },
   });
 }
@@ -100,6 +101,10 @@ export function useListInvites() {
   return useQuery<FederationInvite[]>({
     queryKey: queryKeys.federationInvites,
     queryFn: () => api.listInvites(),
+    // El servidor solo lista las vigentes: cuando el amigo usa el enlace,
+    // desaparece sin recargar (al volver de WhatsApp, o cada 30 s).
+    refetchInterval: 30_000,
+    refetchOnWindowFocus: true,
   });
 }
 
