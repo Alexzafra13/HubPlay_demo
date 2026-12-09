@@ -156,12 +156,8 @@ func (t *TusdHandler) preCreate(hook tushandler.HookEvent) (tushandler.HTTPRespo
 	}, nil
 }
 
-// preTerminate corre antes de que tusd borre el upload. Solo verifica
-// que las claims existen — la propiedad "este upload es tuyo" se
-// reforzaría mirando el user_id de la metadata, pero como tusd ya
-// requiere el upload-id (no enumerable) y los IDs son entrópicos,
-// el filtrado por auth basta en v1. Si más adelante hace falta,
-// el chequeo de owner va aquí.
+// preTerminate solo exige sesión: el id del upload es aleatorio (128 bits)
+// y no se puede enumerar.
 func (t *TusdHandler) preTerminate(hook tushandler.HookEvent) (tushandler.HTTPResponse, error) {
 	if claims := auth.GetClaims(hook.Context); claims == nil {
 		return tushandler.HTTPResponse{
@@ -172,17 +168,9 @@ func (t *TusdHandler) preTerminate(hook tushandler.HookEvent) (tushandler.HTTPRe
 	return tushandler.HTTPResponse{}, nil
 }
 
-// consumeCompletes drena el canal CompleteUploads y dispara la
-// pipeline post-finish en una goroutine SEPARADA por upload. tusd
-// ya ha respondido 204 al cliente cuando llega el evento — la
-// pipeline corre detrás, y los eventos UploadPhase/UploadDone los
-// va viendo el cliente por SSE (/me/events filtra UploadDone +
-// UploadError por user_id; UploadPhase es global).
-//
-// Goroutine separada por upload para que un ffprobe lento de un
-// fichero no encole a los demás. Si el proceso cae mientras una
-// pipeline está corriendo, el .info del upload sobrevive en
-// staging y un GC futuro podría reanudar — fuera de scope v1.
+// consumeCompletes lanza el pipeline de cada subida completa en su propia
+// goroutine: un ffprobe lento no retrasa las demás. tusd ya respondió al
+// cliente; el progreso le llega por SSE.
 func (t *TusdHandler) consumeCompletes() {
 	for evt := range t.handler.CompleteUploads {
 		go t.runFinish(evt)
@@ -190,18 +178,13 @@ func (t *TusdHandler) consumeCompletes() {
 }
 
 func (t *TusdHandler) runFinish(evt tushandler.HookEvent) {
-	in := finishInputFromHook(evt, t.svc.staging.Root())
-	// El ctx de la pipeline es background — el contexto HTTP de tusd
-	// ya ha terminado para cuando llegamos aquí. Si el operador
-	// quisiera cancelar todo el pipeline al shutdown, habría que
-	// inyectar el ctx del root del binario; v1 no lo hace.
-	t.svc.Finish(context.Background(), in)
+	// La petición HTTP ya terminó: el pipeline va con su propio contexto.
+	t.svc.Finish(context.Background(), finishInputFromHook(evt, t.svc.staging.Root()))
 }
 
 // consumeTerminations drena el canal de DELETE: el cliente abortó.
 func (t *TusdHandler) consumeTerminations() {
 	for evt := range t.handler.TerminatedUploads {
-		evt := evt
 		go func() {
 			in := finishInputFromHook(evt, t.svc.staging.Root())
 			t.svc.Aborted(context.Background(), in)
@@ -209,17 +192,8 @@ func (t *TusdHandler) consumeTerminations() {
 	}
 }
 
-// finishInputFromHook desempaqueta el HookEvent en el shape que el
-// Service espera. binPath cae al default de filestore si la metadata
-// `Storage[Path]` falta — defensa por si una versión futura de tusd
-// no rellena ese campo en el complete event.
-// finishInputFromHook construye el input que Service.Finish/Aborted
-// consume a partir del evento tusd. Si la metadata no tiene
-// `started_at` (legacy o cliente con bug), cae a `time.Now()` como
-// fallback. No usa `clock` porque es función libre sin acceso al
-// Service; el caller (TusdHandler.handleComplete) ya rellena
-// `started_at` en PreCreate con el clock real, así que este fallback
-// solo se ejecuta para uploads pre-clock-injection (cero en prod).
+// finishInputFromHook saca de la metadata del .info lo que guardó preCreate.
+// Sin Storage["Path"] cae a la ruta por defecto de filestore.
 func finishInputFromHook(evt tushandler.HookEvent, stagingRoot string) FinishInput {
 	md := evt.Upload.MetaData
 	started, _ := time.Parse(time.RFC3339Nano, md["started_at"])
@@ -242,11 +216,7 @@ func finishInputFromHook(evt tushandler.HookEvent, stagingRoot string) FinishInp
 		SanitizedName: md["sanitized_name"],
 		LibraryIDHint: md["library_id"],
 		Subpath:       md["subpath"],
-		// El cliente marca overwrite=true cuando el modal de
-		// colisión confirma "Sobrescribir". Cualquier otro valor
-		// (incluido vacío) se interpreta como false — política
-		// segura: pisar requiere intent explícito.
-		Overwrite:     md["overwrite"] == "true",
+		Overwrite:     md["overwrite"] == "true", // solo si el usuario lo confirmó
 		Size:          evt.Upload.Size,
 		SourcePath:    binPath,
 		StartedAt:     started,
