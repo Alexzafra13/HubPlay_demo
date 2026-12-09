@@ -10,6 +10,7 @@ import { safeReturnTo } from "@/utils/returnTo";
 import { Button } from "@/components/common";
 import { Input } from "@/components/common";
 import { BrandWordmark } from "@/components/layout/BrandWordmark";
+import type { TFunction } from "i18next";
 
 // loginErrorMessage maps an unauthenticated error to operator-
 // friendly copy. The wire-level messages from the server ("account
@@ -18,7 +19,7 @@ import { BrandWordmark } from "@/components/layout/BrandWordmark";
 // AND tailor each one to the action the user has to take next.
 function loginErrorMessage(
   err: Error,
-  t: (key: string, opts?: Record<string, unknown>) => string,
+  t: TFunction,
 ): string {
   if (err instanceof ApiError) {
     switch (err.code) {

@@ -41,6 +41,7 @@ import type {
   HomeTrendingItem,
   MediaItem,
 } from "@/api/types";
+import type { TFunction } from "i18next";
 
 const HERO_INTERVAL = 8000;
 const MAX_SLOTS = 5;
@@ -288,7 +289,7 @@ function tagLabel(tag: HeroTag, t: (k: string) => string): string {
 // surrounding chip styling.
 function episodeBadge(
   item: MediaItem,
-  t: (k: string, opts?: Record<string, unknown>) => string,
+  t: TFunction,
 ): string | null {
   if (item.type !== "episode") return null;
   if (item.season_number == null || item.episode_number == null) return null;

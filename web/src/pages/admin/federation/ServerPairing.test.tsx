@@ -23,6 +23,7 @@ vi.mock("@/api/client", () => ({ api: apiMock }));
 import { InviteFriendCard } from "./InviteFriendCard";
 import { JoinWithLinkCard } from "./JoinWithLinkCard";
 import { inviteErrorMessage, looksLikeInviteLink } from "./inviteUi";
+import type { TFunction } from "i18next";
 
 const LINK = "https://ana.example.com/join#hp1.ABCDEFGHIJKLMNOP.aGFzaGhhc2hoYXNoaGFzaGhhc2hoYXNoaGFzaGhhc2g";
 
@@ -64,7 +65,8 @@ describe("inviteUi", () => {
   });
 
   it("explains each failure in plain words", () => {
-    const t = (_k: string, o?: Record<string, unknown>) => String(o?.defaultValue ?? "");
+    const t = ((_k: string, o?: Record<string, unknown>) =>
+      String(o?.defaultValue ?? "")) as unknown as TFunction;
     const msg = (code: string) =>
       inviteErrorMessage(new ApiError(400, { error: { code, message: "x" } }), t);
     expect(msg("PEER_KEY_MISMATCH")).toMatch(/seguridad/i);

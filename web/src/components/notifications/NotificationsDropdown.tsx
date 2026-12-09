@@ -6,6 +6,7 @@ import {
   useMarkNotificationRead,
 } from "@/api/hooks/notifications";
 import type { AppNotification, NotificationKind } from "@/api/types";
+import type { TFunction } from "i18next";
 
 // NotificationsDropdown — panel desplegable que pinta hasta 10
 // notificaciones (las mas recientes; el limit del fetch ya las
@@ -216,7 +217,7 @@ function NotificationIcon({
 // timestamp en la pagina detallada (futura).
 function formatRelative(
   iso: string,
-  t: (key: string, opts?: Record<string, unknown>) => string,
+  t: TFunction,
 ): string {
   const ts = new Date(iso).getTime();
   if (Number.isNaN(ts)) return iso;

@@ -8,6 +8,7 @@ import {
 } from "@/api/hooks";
 import type { SystemSetting } from "@/api/types";
 import { Button, Input, Spinner } from "@/components/common";
+import type { TFunction } from "i18next";
 
 // SystemSettingsSection renders the runtime-editable subset of the
 // server config (server.base_url, hardware_acceleration.*) the admin
@@ -347,7 +348,7 @@ function SettingRow({ setting }: SettingRowProps) {
 // footer all read the same.
 function prettyValue(
   value: string,
-  t: (key: string, opts?: Record<string, unknown>) => string,
+  t: TFunction,
 ): string {
   if (value === "true")
     return t("admin.system.boolEnabled", { defaultValue: "Activado" });

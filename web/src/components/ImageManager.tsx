@@ -15,6 +15,7 @@ import { useImageCacheNonce } from "@/api/hooks/images";
 import type { ImageInfo, AvailableImage } from "@/api/types";
 import { Spinner } from "@/components/common";
 import { Button } from "@/components/common/Button";
+import type { TFunction } from "i18next";
 
 interface ImageManagerProps {
   itemId: string;
@@ -337,7 +338,7 @@ interface CurrentImageCardProps {
   onDeleteClick: () => void;
   onDeleteConfirm: () => void;
   onDeleteCancel: () => void;
-  t: (key: string, opts?: Record<string, unknown>) => string;
+  t: TFunction;
 }
 
 const CurrentImageCard: FC<CurrentImageCardProps> = ({
@@ -422,7 +423,7 @@ interface AvailableImageCardProps {
   isSelecting: boolean;
   aspectRatioClass: string;
   onSelect: () => void;
-  t: (key: string, opts?: Record<string, unknown>) => string;
+  t: TFunction;
 }
 
 const AvailableImageCard: FC<AvailableImageCardProps> = ({

@@ -42,6 +42,7 @@ import { AreaTimeline } from "@/components/admin/dashboard/AreaTimeline";
 import { NowPlayingPanel } from "./dashboard/NowPlayingPanel";
 import { AdminPageHeader } from "./AdminPageHeader";
 import { formatBytes } from "@/utils/formatBytes";
+import type { TFunction } from "i18next";
 
 // formatUptime — Plex-style "12d 3h 7m". Reused in SystemStatus too;
 // inlined here because lifting one helper to web/src/utils for two
@@ -62,7 +63,7 @@ function formatUptime(seconds: number): string {
 // for the at-a-glance number above the sparkline. Returns "0m" for
 // zero so the Resumen always shows a definite figure rather than a
 // "no data yet" placeholder when activity is genuinely zero.
-function formatHoursMinutes(minutes: number, t: (key: string, opts?: Record<string, unknown>) => string): string {
+function formatHoursMinutes(minutes: number, t: TFunction): string {
   if (!minutes || minutes <= 0) return t("admin.summary.minutesShort", { minutes: 0 });
   const hours = Math.floor(minutes / 60);
   const rem = minutes % 60;
@@ -221,7 +222,7 @@ export default function DashboardAdmin() {
 
 interface ActivityPanelProps {
   activity: { date: string; watch_minutes: number; session_count: number }[];
-  t: (key: string, opts?: Record<string, unknown>) => string;
+  t: TFunction;
 }
 
 function ActivityPanel({ activity, t }: ActivityPanelProps) {
@@ -281,7 +282,7 @@ function ActivityPanel({ activity, t }: ActivityPanelProps) {
 
 interface TopItemsPanelProps {
   items: { id: string; type: "movie" | "series"; title: string; play_count: number }[];
-  t: (key: string, opts?: Record<string, unknown>) => string;
+  t: TFunction;
 }
 
 function TopItemsPanel({ items, t }: TopItemsPanelProps) {
@@ -456,7 +457,7 @@ function ContentTypeCard({
   contentType: string;
   items: number;
   max: number;
-  t: (k: string, opts?: Record<string, unknown>) => string;
+  t: TFunction;
 }) {
   const meta = contentTypeMeta(contentType, t);
   const Icon = meta.icon;
@@ -489,7 +490,7 @@ function ContentTypeCard({
 
 function contentTypeMeta(
   contentType: string,
-  t: (k: string, opts?: Record<string, unknown>) => string,
+  t: TFunction,
 ): { icon: typeof Film; label: string } {
   switch (contentType) {
     case "movies":

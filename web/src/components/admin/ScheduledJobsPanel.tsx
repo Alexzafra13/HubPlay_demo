@@ -7,6 +7,7 @@ import {
 } from "@/api/hooks";
 import type { IPTVScheduledJob, IPTVScheduledJobKind } from "@/api/types";
 import { Button, Spinner } from "@/components/common";
+import type { TFunction } from "i18next";
 
 /**
  * ScheduledJobsPanel — admin surface for automated IPTV refreshes.
@@ -193,7 +194,7 @@ function ScheduledJobRow({
 }
 
 function jobKindLabel(
-  t: (key: string, opts?: Record<string, unknown>) => string,
+  t: TFunction,
   kind: IPTVScheduledJobKind,
 ): string {
   if (kind === "m3u_refresh") {

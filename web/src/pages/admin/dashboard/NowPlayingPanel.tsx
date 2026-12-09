@@ -21,6 +21,7 @@ import { useAdminStreamSessions, useKillAdminStreamSession } from "@/api/hooks";
 import type { AdminStreamSession } from "@/api/types";
 import { Badge, EmptyState, Spinner } from "@/components/common";
 import { useNowTick } from "@/hooks/useNowTick";
+import type { TFunction } from "i18next";
 
 export function NowPlayingPanel() {
   const { t, i18n } = useTranslation();
@@ -154,7 +155,7 @@ function MethodBadge({ method }: { method: AdminStreamSession["method"] }) {
 // on every render — the useNowTick(1000) at the panel level re-renders
 // once a second, so elapsed values climb smoothly between SSE-driven
 // invalidations without any network traffic.
-function formatElapsed(startedAtISO: string, locale: string, t: (k: string, opts?: Record<string, unknown>) => string): string {
+function formatElapsed(startedAtISO: string, locale: string, t: TFunction): string {
   const startedAt = Date.parse(startedAtISO);
   if (Number.isNaN(startedAt)) return "—";
   const seconds = Math.max(0, Math.floor((Date.now() - startedAt) / 1000));

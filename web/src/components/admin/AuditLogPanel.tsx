@@ -23,6 +23,7 @@ import { useAuditLog, useAuditEventTypes } from "@/api/hooks";
 import type { AuditLogEntry } from "@/api/types";
 import { Button, EmptyState, Input, Pager, Spinner } from "@/components/common";
 import { useListSize } from "@/hooks/useListSize";
+import type { TFunction } from "i18next";
 
 // AuditLogPanel — owner-OR-can_view_audit panel para consultar el
 // audit log unificado (PR5).
@@ -398,7 +399,7 @@ const EVENT_LABELS: Record<string, string> = {
 
 function eventLabel(
   type: string,
-  t: (key: string, opts?: Record<string, unknown>) => string,
+  t: TFunction,
 ): string {
   const fallback = EVENT_LABELS[type];
   if (!fallback) return type;

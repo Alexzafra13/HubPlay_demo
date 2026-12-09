@@ -15,6 +15,7 @@ import {
   X,
 } from "lucide-react";
 import { Button } from "@/components/common";
+import type { TFunction } from "i18next";
 
 // LogsPanel — admin "Logs" surface, mounted under /admin/system →
 // Avanzado. Backed by GET /admin/system/logs/stream (SSE) which:
@@ -401,7 +402,7 @@ function ConnectionPill({
   t,
 }: {
   connected: boolean;
-  t: (key: string, opts?: Record<string, unknown>) => string;
+  t: TFunction;
 }) {
   return (
     <span

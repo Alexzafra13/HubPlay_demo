@@ -14,6 +14,7 @@ import { EPGSourcesPanel } from "./EPGSourcesPanel";
 import { ScheduledJobsPanel } from "./ScheduledJobsPanel";
 import { UnhealthyChannelsPanel } from "./UnhealthyChannelsPanel";
 import { AdminChannelOrderPanel } from "./AdminChannelOrderPanel";
+import type { TFunction } from "i18next";
 
 type HealthStatus = "ok" | "warning" | "critical" | "pending";
 type TabKey = "sources" | "without-epg" | "unhealthy" | "schedule" | "channel-order";
@@ -467,7 +468,7 @@ function StatTile({
 const epgCoverageWarnPct = 70;
 
 function computeHealth(
-  t: (key: string, opts?: Record<string, unknown>) => string,
+  t: TFunction,
   totalChannels: number,
   sources: LibraryEPGSource[],
   unhealthyCount: number,

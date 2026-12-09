@@ -19,6 +19,7 @@ import {
 import { Button, Spinner, UserAvatar } from "@/components/common";
 import type { FederationPendingRequest } from "@/api/types";
 import { ErrorBanner } from "./_shared";
+import type { TFunction } from "i18next";
 
 // PendingRequestsSection — listado de peticiones de emparejamiento
 // pendientes, ambas direcciones:
@@ -317,7 +318,7 @@ function OutgoingRequestRow({ request }: { request: FederationPendingRequest }) 
 
 function expiryLabel(
   iso: string,
-  t: (k: string, opts?: Record<string, unknown>) => string,
+  t: TFunction,
 ): string {
   const ts = new Date(iso).getTime();
   if (Number.isNaN(ts)) return iso;

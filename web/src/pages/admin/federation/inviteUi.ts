@@ -1,6 +1,7 @@
 // Helpers shared by the invite / join cards.
 
 import { ApiError } from "@/api/types";
+import type { TFunction } from "i18next";
 
 /**
  * Copy text even on plain-HTTP home setups, where
@@ -36,10 +37,8 @@ export function looksLikeInviteLink(text: string): boolean {
   return /https?:\/\/\S+\/join#hp1\./i.test(text);
 }
 
-type T = (key: string, opts?: Record<string, unknown>) => string;
-
 /** Plain-language explanation for every pairing failure code. */
-export function inviteErrorMessage(err: unknown, t: T): string {
+export function inviteErrorMessage(err: unknown, t: TFunction): string {
   const code = err instanceof ApiError ? err.code : "";
   switch (code) {
     case "INVITE_LINK_INVALID":

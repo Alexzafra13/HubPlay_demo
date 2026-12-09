@@ -23,6 +23,7 @@ import {
 import type { Library } from "@/api/types";
 import { originLabel, originTitle, scanStatusVariant } from "./helpers";
 import { formatBytes } from "@/utils/formatBytes";
+import type { TFunction } from "i18next";
 
 export interface RefreshMessage {
   type: "success" | "error";
@@ -267,7 +268,7 @@ function DiskUsageRow({
   t,
 }: {
   info: LibraryDiskInfo;
-  t: (k: string, opts?: Record<string, unknown>) => string;
+  t: TFunction;
 }) {
   const pct = info.mountUsedPercent;
   // Severity para la barra del mount (no de la biblioteca):
