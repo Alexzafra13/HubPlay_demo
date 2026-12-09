@@ -1,5 +1,6 @@
 import { defineConfig } from "vitest/config";
-import react from "@vitejs/plugin-react";
+import babel from "@rolldown/plugin-babel";
+import react, { reactCompilerPreset } from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
 import { VitePWA } from "vite-plugin-pwa";
 import { writeFileSync } from "node:fs";
@@ -27,17 +28,10 @@ const preserveGitkeep = {
 
 export default defineConfig({
   plugins: [
-    react({
-      // Activa el React Compiler (optimización automática de React 19):
-      // memoiza componentes y hooks sin que el usuario tenga que envolver
-      // a mano con useMemo / useCallback / React.memo. El healthcheck
-      // confirma 533/533 componentes compatibles; el plugin
-      // `eslint-plugin-react-compiler` (en eslint.config.js) garantiza
-      // que cada PR siga siéndolo.
-      babel: {
-        plugins: [['babel-plugin-react-compiler', {}]],
-      },
-    }),
+    // React Compiler (memoiza componentes y hooks solo). Va por Babel y no
+    // por el compilador Rust de plugin-react, que aún es experimental.
+    react(),
+    babel({ presets: [reactCompilerPreset()] }),
     tailwindcss(),
     // PWA: hace que el frontend sea instalable como app nativa
     // (icono en escritorio/menú, ventana standalone sin barra del
@@ -137,18 +131,17 @@ export default defineConfig({
   build: {
     outDir: "dist",
     sourcemap: false,
-    rollupOptions: {
+    rolldownOptions: {
       output: {
-        manualChunks: {
-          react: ["react", "react-dom"],
-          router: ["react-router"],
-          query: ["@tanstack/react-query"],
-          // hls.js is ~400 KB minified and only matters on routes
-          // that touch the player. Splitting keeps it out of the
-          // initial bundle so Home / Browse / Login skip the parse
-          // cost on first paint; the chunk fetches lazily when the
-          // detail page mounts the player.
-          hls: ["hls.js"],
+        codeSplitting: {
+          groups: [
+            { name: "react", test: /node_modules[\\/](react|react-dom|scheduler)[\\/]/ },
+            { name: "router", test: /node_modules[\\/]react-router[\\/]/ },
+            { name: "query", test: /node_modules[\\/]@tanstack[\\/]react-query[\\/]/ },
+            // hls.js pesa ~400 KB y solo hace falta con el reproductor:
+            // aparte, Home/Browse/Login no lo descargan al arrancar.
+            { name: "hls", test: /node_modules[\\/]hls\.js[\\/]/ },
+          ],
         },
       },
     },
