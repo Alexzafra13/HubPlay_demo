@@ -21,23 +21,17 @@
 
 MVP funcional. Go 1.27.5, Node 24, React 19 + Vite 8. Tests verdes
 (SQLite; CI también Postgres 16). Dependencias al día a 2026-12-09.
-Producción (TV, `192.168.1.100:8097`) **sin desplegar** desde
-antes del 2026-11-26.
+Cada push a `main` publica la imagen `ghcr.io/alexzafra13/hubplay_demo:latest`;
+un servidor ya instalado no cambia hasta que se actualiza (ver abajo).
 
 ## Próxima sesión
 
-1. **Desplegar `main` en la TV** (`docker compose pull && docker compose
-   up -d`; migra a la 059 con copia previa de la BD) y probar: orden de
-   canales tras "Actualizar canales", admin en el móvil, invitar a un
-   amigo, QR de emparejado, saltos y pausas largas, series de amigos.
-   Guías en `docs/operations/`.
-2. Arreglar lo que salga de esa prueba.
-3. **Alpine 3.21 → 3.24** (imagen Docker): 3.21 ya no tiene soporte,
-   pero el salto lleva ffmpeg de 6.1 a 8.1 y no se ha podido probar.
-   Hacerlo después del punto 1, en un commit propio, y repetir la
-   prueba de reproducción (saltos, transcode, IPTV).
-4. Revisión fase 2 (claridad), lo que queda abajo.
-5. Pilar 2: indexar keyframes en segundo plano tras el escaneo.
+1. Revisión fase 2 (claridad), lo que queda abajo.
+2. Pilar 2: indexar keyframes en segundo plano tras el escaneo.
+3. Cuando se pruebe la imagen nueva en un servidor real: orden de canales
+   tras "Actualizar canales", admin en el móvil, invitar a un amigo, QR
+   de emparejado, saltos y pausas largas, series de amigos, y
+   transcode/IPTV con ffmpeg 8.1 (Alpine 3.24, sin probar con vídeo real).
 
 ## Revisión del proyecto
 
@@ -134,7 +128,9 @@ OpenSubtitles (sin uso).
 
 ## Acciones del operador
 
-- Desplegar en la TV (arriba).
+- Actualizar un servidor (opcional, cuando se quiera probar): en la
+  carpeta del `docker-compose.yml`, `docker compose pull && docker compose
+  up -d`. Migra la BD sola (copia previa). Guías en `docs/operations/`.
 - Logs anteriores al 2026-11-30 pueden tener claves de TMDb/Fanart y de
   listas Xtream: no compartirlos; rotarlas si se compartieron.
 - Tras la próxima release: `NSSM_EXPECTED_SHA256`, firma SignPath y
