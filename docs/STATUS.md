@@ -22,7 +22,7 @@
 ## Estado
 
 MVP funcional, cerca de early-production. Go 1.26.11. Backend: tests
-verdes en SQLite (CI también con Postgres 16). Frontend: ~830 tests
+verdes en SQLite (CI también con Postgres 16). Frontend: ~834 tests
 vitest, `knip`/`tsc` limpios. Producción (servidor de la TV,
 `192.168.1.100:8097`) **sin desplegar** desde antes del 2026-11-26.
 
@@ -41,11 +41,14 @@ commits `fix(...)`. Sin leer a fondo: detector de intros,
 |---|---|---|
 | 8 | Frontend (`web/`) | ⏳ en curso (2026-12-09) |
 
-Bloque 8, hecho: cliente HTTP y auth, SSE (`eventBus`), reproductor
-(`useHls`, salto inicial, progreso, teclado, overlays), `usePlayback`,
-subidas (tus), `/pair` y `/link`, TV en directo (`useLiveHls`). Falta:
-páginas de admin (`pages/admin`, `components/admin`), `WhoIsWatching`,
-búsqueda, federación (`Peer*`), ajustes y `LiveTV`/EPG.
+Bloque 8, hecho: cliente HTTP y auth, SSE (`eventBus` y los
+`EventSource` propios), reproductor (`useHls`, salto inicial, progreso,
+teclado, overlays), `usePlayback`, subidas (tus), `/pair` y `/link`, TV
+en directo (`useLiveHls`, store), `WhoIsWatching`, búsqueda,
+`PeerItemDetail`, claves de caché de TanStack, migración de BD,
+refresco M3U, invitaciones. Falta leer a fondo: el resto de paneles de
+admin (usuarios, bibliotecas, logs, auditoría), ajustes y la página
+`LiveTV`/EPG.
 
 Al revisar un bloque, recortar su doc de `docs/reference/` si lo tiene.
 
@@ -61,7 +64,11 @@ cada paso con los tests en verde).** Ficheros más grandes (2026-11-30):
   `pages/Uploads.tsx` 1066, `pages/WhoIsWatching.tsx` 914.
 
 Candidatos ya vistos: en web, el cálculo de progreso repetido tres veces
-en `useProgressReporter` y un `if` vacío en `useHls`; comentario de `DisableWriteDeadline` repetido en
+en `useProgressReporter`, un `if` vacío en `useHls`, `PeerItemDetail`
+compara `strategy` con `direct_play` cuando el servidor manda
+`DirectPlay` (siempre cae a HLS, que es lo correcto: dejarlo explícito),
+invalidaciones de claves sin query (`favorites`, `progress`,
+`users/*/permissions`) y `getFavorites` sin uso; comentario de `DisableWriteDeadline` repetido en
 otros handlers (en media ya es `longResponse`); copia de `waitForFile` en
 `federation`; fachada `auth.Service` con 4 sub-servicios embebidos y
 campos duplicados; tests de TMDb/Fanart que no prueban el `get()` real
@@ -70,8 +77,8 @@ campos duplicados; tests de TMDb/Fanart que no prueban el `get()` real
 
 ## Próxima sesión (en orden)
 
-Lo de los bloques 6 y 7 está en `main`. La primera tanda del bloque 8
-(2026-12-09) está en la rama `claude/jolly-clarke-v8fpmi`, pendiente de PR.
+Lo de los bloques 6 y 7 está en `main`. Las dos tandas del bloque 8
+(2026-12-09) están en la rama `claude/jolly-clarke-v8fpmi`, pendiente de PR.
 
 1. **Desplegar `main` en el servidor de la TV** (`docker compose pull &&
    docker compose up -d`; arranca con la migración 059 y copia previa de
@@ -171,7 +178,10 @@ se confirman al revisar su bloque.
 **Frontend:** `auth.bootstrap` cierra la sesión local si el refresco
 falla por red (servidor reiniciando), no solo por 401: decidir.
 Renombrar en el explorador de subidas solo refresca la carpeta de
-origen. ESLint sin reglas type-aware; páginas grandes sin tests;
+origen. La tarjeta "Invitar a un amigo" sigue enseñando el enlace ya
+usado hasta recargar. TV en directo: con el canal fuera de la lista
+filtrada, "canal anterior" salta al penúltimo. El escáner no publica
+`library.scan.completed` si falla al listar los items (el banner queda). ESLint sin reglas type-aware; páginas grandes sin tests;
 fase 2 del rediseño del admin; la web no usa aún los hijos de series de
 amigos.
 
