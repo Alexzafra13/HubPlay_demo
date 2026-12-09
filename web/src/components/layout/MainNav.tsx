@@ -1,21 +1,11 @@
-import {
-  useCallback,
-  useEffect,
-  useRef,
-  useState,
-} from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { NavLink, useLocation } from "react-router";
 import { useTranslation } from "react-i18next";
 import { m, AnimatePresence } from "framer-motion";
 import { ChevronDown } from "lucide-react";
 import { useAuthStore } from "@/store/auth";
 import { useAllPeerLibraries } from "@/api/hooks/federation";
-import {
-  MAIN_NAV,
-  PEERS_NAV,
-  type NavItem,
-  type NavGroup,
-} from "./navConfig";
+import { MAIN_NAV, PEERS_NAV, type NavItem, type NavGroup } from "./navConfig";
 import { SectionExtra } from "./MainNavExtras";
 import { PeersNavItem } from "./PeersNavItem";
 
@@ -146,7 +136,9 @@ export function MainNav() {
       return location.pathname === item.to;
     }
     const base = item.to.split("?")[0];
-    return location.pathname === base || location.pathname.startsWith(base + "/");
+    return (
+      location.pathname === base || location.pathname.startsWith(base + "/")
+    );
   };
 
   // ── Render ────────────────────────────────────────────────────────
@@ -295,9 +287,7 @@ function DropdownPanel({
   // peers, favorite channels). The component renders its own empty
   // state, so we always reserve the column slot for these sections.
   const hasExtra =
-    sectionId === "movies" ||
-    sectionId === "series" ||
-    sectionId === "live-tv";
+    sectionId === "movies" || sectionId === "series" || sectionId === "live-tv";
   const totalCols = groups.length + (hasExtra ? 1 : 0);
 
   return (

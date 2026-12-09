@@ -26,7 +26,10 @@ export function PeersNavItem({
   const label = t(PEERS_NAV.labelKey);
 
   // Group libraries by peer; preserves first-seen order.
-  const grouped = new Map<string, { name: string; libs: FederationUnifiedLibrary[] }>();
+  const grouped = new Map<
+    string,
+    { name: string; libs: FederationUnifiedLibrary[] }
+  >();
   for (const row of peerLibs) {
     const entry = grouped.get(row.peer_id);
     if (entry) entry.libs.push(row);
@@ -81,30 +84,32 @@ export function PeersNavItem({
               style={{ minWidth: 320, maxWidth: 380 }}
             >
               <div className="p-4 space-y-3 max-h-[60vh] overflow-y-auto">
-                {Array.from(grouped.entries()).map(([peerId, { name, libs }]) => (
-                  <div key={peerId}>
-                    <p
-                      className="px-2 mb-1.5 text-[10px] font-semibold uppercase tracking-[0.14em] text-text-muted truncate"
-                      title={name}
-                    >
-                      {name}
-                    </p>
-                    <ul className="flex flex-col">
-                      {libs.map((lib) => (
-                        <li key={lib.library_id}>
-                          <NavLink
-                            to={`/peers/${peerId}/libraries/${lib.library_id}`}
-                            onClick={onCloseImmediate}
-                            role="menuitem"
-                            className="block px-2 py-1.5 rounded-md text-[13px] text-text-secondary hover:text-text-primary hover:bg-bg-hover transition-colors truncate"
-                          >
-                            {lib.library_name}
-                          </NavLink>
-                        </li>
-                      ))}
-                    </ul>
-                  </div>
-                ))}
+                {Array.from(grouped.entries()).map(
+                  ([peerId, { name, libs }]) => (
+                    <div key={peerId}>
+                      <p
+                        className="px-2 mb-1.5 text-[10px] font-semibold uppercase tracking-[0.14em] text-text-muted truncate"
+                        title={name}
+                      >
+                        {name}
+                      </p>
+                      <ul className="flex flex-col">
+                        {libs.map((lib) => (
+                          <li key={lib.library_id}>
+                            <NavLink
+                              to={`/peers/${peerId}/libraries/${lib.library_id}`}
+                              onClick={onCloseImmediate}
+                              role="menuitem"
+                              className="block px-2 py-1.5 rounded-md text-[13px] text-text-secondary hover:text-text-primary hover:bg-bg-hover transition-colors truncate"
+                            >
+                              {lib.library_name}
+                            </NavLink>
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                  ),
+                )}
               </div>
               <NavLink
                 to={PEERS_NAV.to}
@@ -112,7 +117,9 @@ export function PeersNavItem({
                 role="menuitem"
                 className="flex items-center justify-between px-5 py-3 text-[12.5px] font-semibold text-accent border-t border-border-subtle hover:bg-bg-hover transition-colors"
               >
-                <span>{t("navMenu.peers.viewAll", { defaultValue: "Ver todos" })}</span>
+                <span>
+                  {t("navMenu.peers.viewAll", { defaultValue: "Ver todos" })}
+                </span>
                 <span aria-hidden>→</span>
               </NavLink>
             </div>

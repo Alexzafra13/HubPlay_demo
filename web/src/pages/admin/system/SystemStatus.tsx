@@ -1,30 +1,11 @@
-import { useEffect, useRef, useState } from "react";
-import {
-  Cpu,
-  HardDrive,
-  MemoryStick,
-  MonitorPlay,
-  RefreshCw,
-  Users,
-  Zap,
-} from "lucide-react";
-import {
-  useSystemStats,
-} from "@/api/hooks";
+import { Cpu, MemoryStick, MonitorPlay, RefreshCw, Zap } from "lucide-react";
+import { useSystemStats } from "@/api/hooks";
 import { usePeers } from "@/api/hooks/federation";
-import type {
-  SystemStats,
-} from "@/api/types";
-import {
-  Button,
-  EmptyState,
-  Spinner,
-} from "@/components/common";
+import type { SystemStats } from "@/api/types";
+import { Button, EmptyState, Spinner } from "@/components/common";
 import { UpdateBanner } from "@/components/admin/UpdateBanner";
 import { AdminPageHeader } from "../AdminPageHeader";
 import { AdminBlock } from "@/components/admin/AdminCard";
-import { AreaTimeline } from "@/components/admin/dashboard/AreaTimeline";
-import { ChartCard } from "@/components/admin/dashboard/ChartCard";
 import {
   HealthPill,
   type HealthTone,
@@ -32,6 +13,8 @@ import {
 import { KpiTile } from "@/components/admin/dashboard/KpiTile";
 import { useTranslation } from "react-i18next";
 import { formatBytes } from "@/utils/formatBytes";
+import { type MetricsSample, useMetricsHistory } from "./useMetricsHistory";
+import { HostChartsRow, InfraRow, RuntimeRow } from "./SystemStatusRows";
 
 // SystemStatus — admin "Sistema" page, rediseño bento.
 //
@@ -76,47 +59,6 @@ function formatServerTime(iso: string): string {
 
 // ─── Metrics ring buffer ────────────────────────────────────────────
 
-interface MetricsSample {
-  ts: number;
-  sessions: number;
-  memMb: number;
-  cpuPercent: number;
-  ramPercent: number;
-}
-
-const MAX_SAMPLES = 120; // ≈ 1 h at 30 s cadence
-
-function useMetricsHistory(
-  stats: SystemStats | undefined,
-  dataUpdatedAt: number,
-): MetricsSample[] {
-  const [samples, setSamples] = useState<MetricsSample[]>([]);
-  const lastTsRef = useRef(0);
-
-  useEffect(() => {
-    if (!stats || dataUpdatedAt === 0 || dataUpdatedAt === lastTsRef.current) {
-      return;
-    }
-    lastTsRef.current = dataUpdatedAt;
-    setSamples((prev) => {
-      const ramTotal = stats.host?.ram_total_bytes ?? 0;
-      const ramUsed = stats.host?.ram_used_bytes ?? 0;
-      const next = prev.concat({
-        ts: dataUpdatedAt,
-        sessions: stats.streaming.transcode_sessions_active,
-        memMb: stats.runtime.memory_alloc_mb,
-        cpuPercent: stats.host?.cpu_percent ?? 0,
-        ramPercent: ramTotal > 0 ? Math.min(100, (ramUsed / ramTotal) * 100) : 0,
-      });
-      return next.length > MAX_SAMPLES ? next.slice(-MAX_SAMPLES) : next;
-    });
-  }, [stats, dataUpdatedAt]);
-
-  return samples;
-}
-
-// ─── Page ──────────────────────────────────────────────────────────
-
 export default function SystemStatus() {
   const { t } = useTranslation();
   const {
@@ -156,9 +98,16 @@ export default function SystemStatus() {
       <AdminPageHeader
         section="status"
         actions={
-          <Button variant="secondary" size="sm" onClick={() => refetch()} isLoading={isFetching}>
+          <Button
+            variant="secondary"
+            size="sm"
+            onClick={() => refetch()}
+            isLoading={isFetching}
+          >
             <RefreshCw className="size-3.5" aria-hidden="true" />
-            {isFetching ? t("admin.system.refreshing") : t("admin.system.refresh")}
+            {isFetching
+              ? t("admin.system.refreshing")
+              : t("admin.system.refresh")}
           </Button>
         }
       />
@@ -170,7 +119,9 @@ export default function SystemStatus() {
         <HostChartsRow history={history} />
       </div>
       <AdminBlock
-        title={t("admin.system.sectionStorage", { defaultValue: "Almacenamiento" })}
+        title={t("admin.system.sectionStorage", {
+          defaultValue: "Almacenamiento",
+        })}
       >
         <InfraRow stats={stats} />
       </AdminBlock>
@@ -180,15 +131,23 @@ export default function SystemStatus() {
         <summary className="flex cursor-pointer list-none items-center justify-between gap-3 px-4 py-3 text-sm [&::-webkit-details-marker]:hidden">
           <span>
             <span className="font-medium text-text-primary">
-              {t("admin.systemRuntime.diagTitle", { defaultValue: "Diagnóstico del proceso" })}
+              {t("admin.systemRuntime.diagTitle", {
+                defaultValue: "Diagnóstico del proceso",
+              })}
             </span>
             <span className="ml-2 text-text-muted">
               {t("admin.systemRuntime.diagHint", {
-                defaultValue: "Memoria y goroutines de HubPlay. Útil si algo va lento.",
+                defaultValue:
+                  "Memoria y goroutines de HubPlay. Útil si algo va lento.",
               })}
             </span>
           </span>
-          <span aria-hidden="true" className="text-text-muted transition-transform group-open:rotate-180">▾</span>
+          <span
+            aria-hidden="true"
+            className="text-text-muted transition-transform group-open:rotate-180"
+          >
+            ▾
+          </span>
         </summary>
         <div className="border-t border-border p-4">
           <RuntimeRow stats={stats} history={history} />
@@ -222,7 +181,10 @@ function IdentityStrip({
     const l = stats.host.cpu_cores_logical;
     hostBits.push(p > 0 && p !== l ? `${p}c/${l}t` : `${l}c`);
   }
-  if (stats.ffmpeg.hw_accel_selected && stats.ffmpeg.hw_accel_selected !== "none") {
+  if (
+    stats.ffmpeg.hw_accel_selected &&
+    stats.ffmpeg.hw_accel_selected !== "none"
+  ) {
     hostBits.push(stats.ffmpeg.hw_accel_selected.toUpperCase());
   }
   return (
@@ -231,7 +193,9 @@ function IdentityStrip({
         aria-hidden
         className="size-2 rounded-full"
         style={{
-          background: allHealthy ? "var(--color-success)" : "var(--color-error)",
+          background: allHealthy
+            ? "var(--color-success)"
+            : "var(--color-error)",
         }}
       />
       <span className="font-semibold text-text-primary">
@@ -293,14 +257,13 @@ function HealthStrip({ stats }: { stats: SystemStats }) {
   const pairedCount = (peers.data ?? []).filter(
     (p) => p.status === "paired",
   ).length;
-  const peersTone: HealthTone =
-    peers.isLoading
-      ? "neutral"
-      : peers.error
-        ? "warning"
-        : pairedCount > 0
-          ? "success"
-          : "neutral";
+  const peersTone: HealthTone = peers.isLoading
+    ? "neutral"
+    : peers.error
+      ? "warning"
+      : pairedCount > 0
+        ? "success"
+        : "neutral";
 
   return (
     <section
@@ -375,7 +338,6 @@ function KpiRow({
   const sessionsActive = stats.streaming.transcode_sessions_active;
   const sessionsRatio =
     sessionsMax > 0 ? Math.min(1, sessionsActive / sessionsMax) : undefined;
-
 
   return (
     <section
@@ -459,251 +421,3 @@ function KpiRow({
 // Dos area charts grandes lado a lado para que el operador vea
 // tendencia de la ultima hora de un vistazo. Empty state hasta
 // que el ring buffer junta 2+ samples.
-
-function HostChartsRow({ history }: { history: MetricsSample[] }) {
-  const { t } = useTranslation();
-  const empty = history.length < 2;
-  // Recharts necesita data plana - mapeamos a {label, value}.
-  const cpuData = history.map((h) => ({
-    label: new Date(h.ts).toLocaleTimeString(undefined, {
-      hour: "2-digit",
-      minute: "2-digit",
-    }),
-    value: h.cpuPercent,
-  }));
-  const ramData = history.map((h) => ({
-    label: new Date(h.ts).toLocaleTimeString(undefined, {
-      hour: "2-digit",
-      minute: "2-digit",
-    }),
-    value: h.ramPercent,
-  }));
-  return (
-    <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
-      <ChartCard
-        icon={Cpu}
-        title={t("admin.systemCharts.cpuTitle", {
-          defaultValue: "CPU últimos minutos",
-        })}
-        subtitle={t("admin.systemCharts.cpuSubtitle", {
-          defaultValue: "Carga del host, ventana de ~1 h en el cliente.",
-        })}
-        empty={empty}
-        emptyText={t("admin.systemCharts.collecting", {
-          defaultValue: "Recogiendo datos…",
-        })}
-        height={180}
-      >
-        <AreaTimeline
-          data={cpuData}
-          xKey="label"
-          yKey="value"
-          color="var(--color-accent)"
-          unit="%"
-          yDomain={[0, 100]}
-          formatY={(v) => `${v.toFixed(1)}%`}
-        />
-      </ChartCard>
-      <ChartCard
-        icon={MemoryStick}
-        title={t("admin.systemCharts.ramTitle", {
-          defaultValue: "RAM últimos minutos",
-        })}
-        subtitle={t("admin.systemCharts.ramSubtitle", {
-          defaultValue: "% del total. Sube con scans y transcodes activos.",
-        })}
-        empty={empty}
-        emptyText={t("admin.systemCharts.collecting", {
-          defaultValue: "Recogiendo datos…",
-        })}
-        height={180}
-      >
-        <AreaTimeline
-          data={ramData}
-          xKey="label"
-          yKey="value"
-          color="var(--color-success)"
-          unit="%"
-          yDomain={[0, 100]}
-          formatY={(v) => `${v.toFixed(1)}%`}
-        />
-      </ChartCard>
-    </div>
-  );
-}
-
-// ─── Infra row (Storage + Database + Connection) ───────────────────
-
-function InfraRow({ stats }: { stats: SystemStats }) {
-  const { t } = useTranslation();
-  const s = stats.storage;
-  const dbBytes = stats.database.size_bytes;
-  const imageBytes = s?.image_dir_bytes ?? 0;
-  const transcodeBytes = s?.transcode_cache_bytes ?? 0;
-  const total = imageBytes + transcodeBytes + dbBytes;
-  const denom = Math.max(imageBytes, transcodeBytes, dbBytes, 1);
-  return (
-    <div className="grid grid-cols-1 gap-3">
-      <InfraCard
-        icon={HardDrive}
-        title={t("admin.system.sectionStorage", {
-          defaultValue: "Almacenamiento",
-        })}
-        trailing={formatBytes(total)}
-      >
-        <StorageBars
-          rows={[
-            {
-              label: t("admin.system.imageDir", {
-                defaultValue: "Imágenes",
-              }),
-              bytes: imageBytes,
-              path: s?.image_dir_path,
-            },
-            {
-              label: t("admin.system.transcodeCache", {
-                defaultValue: "Caché de transcodificación",
-              }),
-              bytes: transcodeBytes,
-              path: s?.transcode_cache_path,
-            },
-            {
-              label: t("admin.system.databaseSize", {
-                defaultValue: "Base de datos",
-              }),
-              bytes: dbBytes,
-              path: stats.database.path,
-            },
-          ]}
-          denom={denom}
-        />
-      </InfraCard>
-    </div>
-  );
-}
-
-function InfraCard({
-  icon: Icon,
-  title,
-  trailing,
-  children,
-}: {
-  icon: React.ComponentType<{ className?: string }>;
-  title: string;
-  trailing?: React.ReactNode;
-  children: React.ReactNode;
-}) {
-  return (
-    <div className="flex h-full min-w-0 flex-col gap-3 rounded-[--radius-lg] border border-border bg-bg-card p-4">
-      <header className="flex items-baseline justify-between gap-3">
-        <div className="flex items-center gap-2 text-text-muted">
-          <Icon className="size-3.5" />
-          <span className="text-[10px] font-medium uppercase tracking-wider">
-            {title}
-          </span>
-        </div>
-        {trailing && (
-          <span className="text-xs tabular-nums text-text-secondary">
-            {trailing}
-          </span>
-        )}
-      </header>
-      {children}
-    </div>
-  );
-}
-
-function StorageBars({
-  rows,
-  denom,
-}: {
-  rows: { label: string; bytes: number; path?: string }[];
-  denom: number;
-}) {
-  return (
-    <ul className="flex flex-col gap-2.5 text-xs">
-      {rows.map((r) => {
-        const pct = denom > 0 ? (r.bytes / denom) * 100 : 0;
-        return (
-          <li key={r.label} className="flex flex-col gap-1">
-            <div className="flex items-baseline justify-between gap-2">
-              <span className="font-medium text-text-primary truncate">
-                {r.label}
-              </span>
-              <span className="tabular-nums text-text-secondary">
-                {formatBytes(r.bytes)}
-              </span>
-            </div>
-            <div className="h-1 w-full overflow-hidden rounded-full bg-bg-elevated">
-              <div
-                className="h-full bg-accent transition-all"
-                style={{ width: `${pct}%` }}
-              />
-            </div>
-            {r.path && (
-              <span
-                className="font-mono text-[10px] text-text-muted truncate"
-                title={r.path}
-              >
-                {r.path}
-              </span>
-            )}
-          </li>
-        );
-      })}
-    </ul>
-  );
-}
-
-// ─── Runtime row (Go process internals) ────────────────────────────
-
-function RuntimeRow({
-  stats,
-  history,
-}: {
-  stats: SystemStats;
-  history: MetricsSample[];
-}) {
-  const { t } = useTranslation();
-  const r = stats.runtime;
-  return (
-    <section className="flex flex-col gap-3">
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-        <KpiTile
-          label={t("admin.systemRuntime.memAlloc", {
-            defaultValue: "Heap usado",
-          })}
-          icon={MemoryStick}
-          value={r.memory_alloc_mb.toFixed(1)}
-          unit="MB"
-          sparkline={history.map((h) => h.memMb)}
-          hint={t("admin.systemRuntime.memAllocHint", {
-            defaultValue: "Heap de Go activo, no la RAM del host.",
-          })}
-          tone="neutral"
-        />
-        <KpiTile
-          label={t("admin.systemRuntime.memSys", {
-            defaultValue: "Reservado al SO",
-          })}
-          icon={MemoryStick}
-          value={r.memory_sys_mb.toFixed(1)}
-          unit="MB"
-          hint={t("admin.systemRuntime.memSysHint", {
-            defaultValue: "Memoria que el runtime ha pedido al sistema.",
-          })}
-          tone="neutral"
-        />
-        <KpiTile
-          label={t("admin.systemRuntime.goroutines", {
-            defaultValue: "Goroutines",
-          })}
-          icon={Users}
-          value={r.goroutines.toLocaleString()}
-          hint={`${r.cpu_count} CPU · ${r.os}/${r.arch}`}
-          tone="neutral"
-        />
-      </div>
-    </section>
-  );
-}

@@ -7,15 +7,10 @@ import {
   FileVideo,
   ChevronRight,
   ChevronUp,
-  Check,
-  Pencil,
-  Trash2,
-  X,
   Home,
   Library as LibraryIcon,
   Loader2,
 } from "lucide-react";
-
 import {
   useUploadBrowse,
   useCreateUploadFolder,
@@ -25,44 +20,19 @@ import {
 import type { Library } from "@/api/types";
 import { Button, Input } from "@/components/common";
 import { formatBytes } from "@/utils/formatBytes";
+import { RowActions, RenameRow } from "./FolderRowActions";
 
-// FolderBrowser — explorador de carpetas estilo SFTP/Termius dentro
-// de una librería destino (PR6 file explorer).
-//
-// Layout:
-//   ┌──────────────────────────────────────────────────────────┐
-//   │ Librería [▼ Movies         ]                              │
-//   ├──────────────────────────────────────────────────────────┤
-//   │ Home / Movies / Drama                       [↑ Subir]    │
-//   ├──────────────────────────────────────────────────────────┤
-//   │ 📁 Action                                                 │
-//   │ 📁 Comedy                                                 │
-//   │ 📁 Drama                                                  │
-//   │ [+ Nueva carpeta]                                          │
-//   └──────────────────────────────────────────────────────────┘
-//
-// State machine:
-//   - libraryID: la librería seleccionada (de la lista que el caller
-//     pasa).
-//   - path: ruta canónica DENTRO de la librería (vacío = raíz).
-//
-// La selección actual se notifica al caller via onChange tras cada
-// navegación. El padre decide si mostrar "Subir aquí" o aplicar la
-// selección.
+// FolderBrowser — explorador de carpetas de una biblioteca destino:
+// selector de biblioteca, migas de pan, lista de carpetas y "Nueva
+// carpeta". `path` es relativo a la biblioteca ("" = raíz); cada
+// navegación se avisa con onChange y el padre decide qué hacer.
 
 interface FolderBrowserProps {
   libraries: Library[];
   libraryID: string;
   path: string;
   onChange: (libraryID: string, path: string) => void;
-  /**
-   * Callback opcional: cuando el usuario arrastra ficheros DIRECTAMENTE
-   * sobre una carpeta del browser (o el home/breadcrumb), el componente
-   * llama aquí con el subpath de destino. El padre decide qué hacer —
-   * típicamente encolar + autoarrancar el upload sin pasar por el
-   * dropzone general. Sin este callback, drop sobre carpetas se ignora
-   * silenciosamente.
-   */
+  /** Ficheros soltados sobre una carpeta (o las migas). Sin él, se ignoran. */
   onDropFiles?: (files: File[], subpath: string) => void;
 }
 
@@ -74,7 +44,11 @@ export function FolderBrowser({
   onDropFiles,
 }: FolderBrowserProps) {
   const { t } = useTranslation();
-  const { data, isLoading, error } = useUploadBrowse(libraryID, path, !!libraryID);
+  const { data, isLoading, error } = useUploadBrowse(
+    libraryID,
+    path,
+    !!libraryID,
+  );
   const createFolder = useCreateUploadFolder();
 
   const [showNewFolder, setShowNewFolder] = useState(false);
@@ -182,7 +156,10 @@ export function FolderBrowser({
   // targets pero no responden).
   const dragSupported = !!onDropFiles;
 
-  function handleFolderDragOver(e: React.DragEvent<HTMLElement>, target: string) {
+  function handleFolderDragOver(
+    e: React.DragEvent<HTMLElement>,
+    target: string,
+  ) {
     if (!dragSupported) return;
     // Sin preventDefault, el navegador rechaza el drop por default.
     e.preventDefault();
@@ -268,7 +245,11 @@ export function FolderBrowser({
     <section className="rounded-[--radius-md] border border-border bg-bg-elevated overflow-hidden">
       {/* Library selector */}
       <header className="flex items-center gap-2 border-b border-border bg-bg-base px-3 py-2">
-        <LibraryIcon size={14} className="text-text-muted shrink-0" aria-hidden />
+        <LibraryIcon
+          size={14}
+          className="text-text-muted shrink-0"
+          aria-hidden
+        />
         <span className="text-xs text-text-muted">
           {t("uploads.folder.libraryLabel", { defaultValue: "Biblioteca" })}
         </span>
@@ -330,7 +311,9 @@ export function FolderBrowser({
           <button
             type="button"
             onClick={goUp}
-            aria-label={t("uploads.folder.up", { defaultValue: "Subir un nivel" })}
+            aria-label={t("uploads.folder.up", {
+              defaultValue: "Subir un nivel",
+            })}
             className="ml-auto shrink-0 rounded p-1 text-text-muted hover:bg-bg-hover hover:text-text-primary"
           >
             <ChevronUp size={14} aria-hidden />
@@ -352,13 +335,17 @@ export function FolderBrowser({
           </p>
         )}
 
-        {data && data.directories.length === 0 && !isLoading && !dragSupported && (
-          <p className="p-3 text-xs text-text-muted italic">
-            {t("uploads.folder.empty", {
-              defaultValue: "Esta carpeta no tiene subcarpetas. Sube aquí o crea una nueva.",
-            })}
-          </p>
-        )}
+        {data &&
+          data.directories.length === 0 &&
+          !isLoading &&
+          !dragSupported && (
+            <p className="p-3 text-xs text-text-muted italic">
+              {t("uploads.folder.empty", {
+                defaultValue:
+                  "Esta carpeta no tiene subcarpetas. Sube aquí o crea una nueva.",
+              })}
+            </p>
+          )}
 
         {data && data.directories.length > 0 && (
           <ul className="py-1">
@@ -534,7 +521,8 @@ export function FolderBrowser({
             {dropTarget === path
               ? t("uploads.folder.dropHere", { defaultValue: "Soltar aquí" })
               : t("uploads.folder.dropHint", {
-                  defaultValue: "Suelta ficheros aquí para subir a esta carpeta",
+                  defaultValue:
+                    "Suelta ficheros aquí para subir a esta carpeta",
                 })}
           </div>
         )}
@@ -580,7 +568,9 @@ export function FolderBrowser({
             className="flex items-center gap-1.5 text-sm text-text-secondary hover:text-text-primary"
           >
             <FolderPlus size={14} aria-hidden />
-            {t("uploads.folder.newFolderCta", { defaultValue: "Nueva carpeta" })}
+            {t("uploads.folder.newFolderCta", {
+              defaultValue: "Nueva carpeta",
+            })}
           </button>
         )}
         {folderError && (
@@ -590,126 +580,5 @@ export function FolderBrowser({
         )}
       </footer>
     </section>
-  );
-}
-
-// ─── RowActions ──────────────────────────────────────────────────────
-//
-// Iconos secundarios (rename + delete) que aparecen al hacer hover en
-// una fila. group-hover:opacity-100 los esconde por defecto para que
-// la fila normal se vea limpia — el operador descubre que existen al
-// pasar el ratón. Pequeños + accent on hover de cada uno; sin
-// confirmaciones visuales aquí — la confirmación del delete vive en
-// el handler con confirm(). Mismo lenguaje visual que el resto del
-// proyecto (kebab menu admin).
-function RowActions({
-  onRename,
-  onDelete,
-  renameLabel,
-  deleteLabel,
-}: {
-  onRename: () => void;
-  onDelete: () => void;
-  renameLabel: string;
-  deleteLabel: string;
-}) {
-  return (
-    <div className="flex items-center gap-0.5 pr-2 opacity-0 group-hover/row:opacity-100 focus-within:opacity-100 transition-opacity">
-      <button
-        type="button"
-        onClick={(e) => {
-          e.stopPropagation();
-          onRename();
-        }}
-        aria-label={renameLabel}
-        title={renameLabel}
-        className="rounded p-1 text-text-muted hover:bg-bg-base hover:text-accent transition-colors"
-      >
-        <Pencil size={12} aria-hidden />
-      </button>
-      <button
-        type="button"
-        onClick={(e) => {
-          e.stopPropagation();
-          onDelete();
-        }}
-        aria-label={deleteLabel}
-        title={deleteLabel}
-        className="rounded p-1 text-text-muted hover:bg-bg-base hover:text-red-400 transition-colors"
-      >
-        <Trash2 size={12} aria-hidden />
-      </button>
-    </div>
-  );
-}
-
-// ─── RenameRow ───────────────────────────────────────────────────────
-//
-// Reemplaza la fila normal cuando se está renombrando. autoFocus +
-// select all para que el operador pueda escribir el nombre nuevo
-// directamente o usar Enter/Esc para confirmar/cancelar sin click.
-function RenameRow({
-  icon,
-  value,
-  onChange,
-  onConfirm,
-  onCancel,
-  isPending,
-  inline,
-}: {
-  icon: React.ReactNode;
-  value: string;
-  onChange: (v: string) => void;
-  onConfirm: () => void;
-  onCancel: () => void;
-  isPending: boolean;
-  inline?: boolean;
-}) {
-  return (
-    <div
-      className={[
-        "flex items-center gap-2",
-        inline ? "" : "px-3 py-1.5",
-      ].join(" ")}
-    >
-      {icon}
-      <input
-        type="text"
-        value={value}
-        onChange={(e) => onChange(e.target.value)}
-        onKeyDown={(e) => {
-          if (e.key === "Enter") {
-            e.preventDefault();
-            onConfirm();
-          } else if (e.key === "Escape") {
-            e.preventDefault();
-            onCancel();
-          }
-        }}
-        onFocus={(e) => {
-          // Select all para que escribir reemplace el nombre actual
-          // — es lo que el operador típicamente quiere.
-          e.target.select();
-        }}
-        className="flex-1 rounded-sm border border-accent/60 bg-bg-base px-1.5 py-0.5 text-sm text-text-primary outline-none focus:border-accent"
-      />
-      <button
-        type="button"
-        onClick={onConfirm}
-        disabled={isPending || !value.trim()}
-        aria-label="confirm"
-        className="rounded p-1 text-green-500 hover:bg-bg-base disabled:opacity-30"
-      >
-        <Check size={13} aria-hidden />
-      </button>
-      <button
-        type="button"
-        onClick={onCancel}
-        aria-label="cancel"
-        className="rounded p-1 text-text-muted hover:bg-bg-base"
-      >
-        <X size={13} aria-hidden />
-      </button>
-    </div>
   );
 }

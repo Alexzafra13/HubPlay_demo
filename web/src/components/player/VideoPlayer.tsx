@@ -21,13 +21,14 @@ import { useTapSeekGestures } from "@/hooks/useTapSeekGestures";
 import { useVideoElementSync } from "@/hooks/useVideoElementSync";
 import { PlayerControls } from "./PlayerControls";
 import { SeekTide } from "./SeekTide";
-import { UpNextOverlay, type UpNextInfo } from "./UpNextOverlay";
+import { UpNextOverlay } from "./UpNextOverlay";
 import { KeyboardHelpOverlay } from "./KeyboardHelpOverlay";
 import { SkipSegmentButton } from "./SkipSegmentButton";
 import { BackdropLoadingOverlay } from "./BackdropLoadingOverlay";
 import { ErrorOverlay } from "./ErrorOverlay";
 import { useSubtitleSelection } from "@/hooks/useSubtitleSelection";
 import { useAudioSelection } from "@/hooks/useAudioSelection";
+import type { VideoPlayerProps } from "./videoPlayerProps";
 
 // Soporte PiP del navegador, evaluado una vez. Firefox estable y los
 // WebKit sin la API no lo exponen — sin soporte, el botón ni se monta
@@ -38,136 +39,6 @@ const pipSupported =
   document.pictureInPictureEnabled;
 
 // ─── Props ───────────────────────────────────────────────────────────────────
-
-interface VideoPlayerProps {
-  itemId: string;
-  /**
-   * When set, `itemId` is the remote item id on the named peer and
-   * progress reporting routes through `/me/peers/{peerId}/items/{itemId}/progress`
-   * (federation_progress) instead of the local user_data path. Local
-   * playback omits this prop.
-   */
-  peerId?: string;
-  /**
-   * Federation stream session id returned by StartPeerStreamSession.
-   * Set together with `peerId` for federated playback. Used to fetch
-   * the federated subtitle list (master.m3u8 doesn't carry embedded
-   * sub tracks across the federation boundary, so we surface them
-   * via a session-scoped JSON endpoint and ride a `<track>` element
-   * for the picked one — same plumbing as external subs).
-   */
-  peerStreamSessionId?: string;
-  sessionToken: string;
-  masterPlaylistUrl: string | null;
-  directUrl: string | null;
-  playbackMethod: string;
-  startPosition?: number;
-  knownDuration?: number;
-  title?: string;
-  /**
-   * Optional title-treatment logo URL (the same TMDb-sourced PNG the
-   * hero / detail surfaces show). When present the player top-bar
-   * renders it instead of the plain text title — matches what the
-   * user already saw on the way into playback. Falls back to `title`
-   * text when missing.
-   */
-  logoUrl?: string;
-  /**
-   * Optional backdrop image to render full-bleed BEHIND the <video>
-   * element until the first frame paints. Closes the "black screen
-   * for 2-5 s while ffmpeg produces the first segment" gap — same
-   * Jellyfin / Plex pattern: the user sees the title artwork during
-   * the prep window, fades to video on playback start. Pulled by
-   * the parent from the same `item.backdrop_url` the detail page
-   * already had.
-   */
-  backdropUrl?: string;
-  /**
-   * Optional next-item metadata. When provided alongside `onEnded`,
-   * the player shows an "Up Next" countdown overlay when the video
-   * finishes instead of triggering the callback immediately. The
-   * countdown gives the user a visible chance to cancel auto-advance
-   * (Plex/Netflix behaviour).
-   */
-  nextUp?: UpNextInfo;
-  /** Favorito del item en reproducción (corazón de la barra). Ausente
-   *  onToggleFavorite = superficie sin user-data (peer) → oculto. */
-  isFavorite?: boolean;
-  onToggleFavorite?: () => void;
-  /**
-   * Chapter markers to render as ticks on the seek bar. Each entry's
-   * `startSeconds` is the chapter start in seconds (the parent does
-   * the ticks → seconds conversion so VideoPlayer doesn't have to
-   * know about the backend tick convention).
-   */
-  chapters?: Array<{ startSeconds: number; title: string }>;
-  /**
-   * Skip-intro / skip-credits / skip-recap markers from the
-   * backend's segment detector. When `currentTime` falls inside a
-   * range we render a floating "Saltar intro" / "Saltar créditos"
-   * button bottom-right; clicking it sets `currentTime` to the
-   * segment end. Confidence below 0.7 is filtered out at this
-   * boundary so low-quality detector results never auto-surface
-   * a button.
-   */
-  segments?: import("@/api/types").EpisodeSegment[];
-  /**
-   * Audio MediaStream rows from the DB (already filtered to
-   * type === "audio"). Used to enrich the audio track picker labels
-   * with codec + channel count ("English · TrueHD 7.1") instead of
-   * the bare `name` hls.js exposes ("English"). Optional — without
-   * it the picker falls back to the bare name.
-   */
-  audioStreams?: import("@/api/types").MediaStream[];
-  /**
-   * Per-type index of the currently-active audio stream. Drives the
-   * picker's "selected" indicator. -1 = file default (whichever
-   * `is_default` audio the muxer flagged); the picker resolves that
-   * to the matching DB row so the user still sees a check mark.
-   * Default -1 keeps existing call sites working without ceremony.
-   */
-  audioStreamIndex?: number;
-  /**
-   * Click-to-switch audio mid-playback. Player passes the picked
-   * stream's per-type index + the current playhead time so the
-   * parent can re-resolve the master with `?audio=N&start=<seconds>`
-   * and remount us. When this prop is absent the picker falls back
-   * to hls.js's setAudioTrack — which only works if the master.m3u8
-   * exposes multiple in-stream tracks (atypical for HubPlay).
-   */
-  onAudioStreamSelected?: (streamIndex: number, currentTimeSeconds: number) => void;
-  /**
-   * Subtitle MediaStream rows from the DB (already filtered to
-   * type === "subtitle"). Used to enumerate PGS / DVDSUB / ASS
-   * tracks that the browser can't render natively; entries with
-   * `IsBurnableSubtitleCodec`-matching codecs appear in the picker
-   * tagged "integrado", and picking one re-mounts the player with
-   * `?subtitle=N` so the backend overlays the sub into the video.
-   * Optional — without it the picker only surfaces native HLS subs
-   * (SRT / WebVTT).
-   */
-  subtitleStreams?: import("@/api/types").MediaStream[];
-  /**
-   * Per-type index of the subtitle currently being burned in.
-   * -1 = no burn-in (the user has either no sub picked or is on a
-   * native HLS sub track). Drives the picker's "selected" indicator
-   * for burn-in entries so the user sees the active row checked.
-   */
-  burnSubtitleIndex?: number;
-  /**
-   * Click-to-burn subtitle mid-playback. Same shape as
-   * onAudioStreamSelected — the parent rebuilds the master URL
-   * with `?subtitle=N` and primes a resume at the playhead so the
-   * seam between sessions is invisible. Passing -1 clears the
-   * burn-in. Without this prop the burn-in entries don't appear
-   * in the picker (the user can't act on them).
-   */
-  onBurnSubtitleSelected?: (subtitleIndex: number, currentTimeSeconds: number) => void;
-  onClose: () => void;
-  onEnded?: () => void;
-}
-
-// ─── Component ───────────────────────────────────────────────────────────────
 
 const VideoPlayer: FC<VideoPlayerProps> = ({
   itemId,
@@ -223,22 +94,13 @@ const VideoPlayer: FC<VideoPlayerProps> = ({
     onEndedCallback: onEndedCallback,
   });
 
-  // Subtítulos federados: el fetch, estado del track activo y el effect
-  // que fuerza `track.mode = "showing"` viven en useFederatedSubs. IDs
-  // ≥ FEDERATED_TRACK_ID_BASE en `mergedSubtitleTracks` discriminan los
-  // federados de los HLS-native al despachar en handleSubtitleTrackChange.
-  const {
-    federatedSubs,
-    activeFederatedSubIndex,
-    setActiveFederatedSubIndex,
-  } = useFederatedSubs({ peerId, peerStreamSessionId });
+  // Subtítulos federados (useFederatedSubs). Sus IDs empiezan en
+  // FEDERATED_TRACK_ID_BASE para distinguirlos de los HLS.
+  const { federatedSubs, activeFederatedSubIndex, setActiveFederatedSubIndex } =
+    useFederatedSubs({ peerId, peerStreamSessionId });
 
-  // Sub de texto local activo (SRT/mov_text embebido), por índice
-  // ABSOLUTO del stream — monta el `<track>` WebVTT de abajo, servido
-  // por el endpoint de extracción del backend. El estado lleva el
-  // itemId con el que se eligió: al encadenar episodio (auto-advance)
-  // la derivación devuelve null sola, sin efecto de reset (las pistas
-  // del episodio siguiente son otras).
+  // Subtítulo de texto embebido activo (índice absoluto del stream). Lleva
+  // el itemId: al pasar de episodio la derivación da null sola.
   const [localSubPick, setLocalSubPick] = useState<{
     itemId: string;
     index: number;
@@ -274,34 +136,24 @@ const VideoPlayer: FC<VideoPlayerProps> = ({
     startPosition,
   });
 
-  // Forward ref para romper la dependencia circular entre
-  // useVideoPlaybackEvents (necesita onActivity/onSettled) y
-  // useControlsVisibility (necesita isPlaying). Se rellena en un
-  // useEffect post-commit con las funciones reales; los listeners de
-  // <video> leen `controlsRef.current.*` en cada disparo, así que para
-  // cuando el usuario interactúa siempre apuntan a las versiones
-  // reales (no a los noops del bootstrap inicial).
+  // Rompe el ciclo useVideoPlaybackEvents ↔ useControlsVisibility: se
+  // rellena tras el commit y los listeners lo leen en cada disparo.
   const controlsRef = useRef<{
     showControls: () => void;
     keepControlsVisible: () => void;
   }>({ showControls: () => {}, keepControlsVisible: () => {} });
 
-  const {
-    isPlaying,
-    currentTime,
-    duration,
-    buffered,
-    firstFrameReady,
-  } = useVideoPlaybackEvents({
-    videoRef,
-    itemId,
-    peerId,
-    knownDuration,
-    onProgress: updateTime,
-    onEnded: handleVideoEnded,
-    onActivity: () => controlsRef.current.showControls(),
-    onSettled: () => controlsRef.current.keepControlsVisible(),
-  });
+  const { isPlaying, currentTime, duration, buffered, firstFrameReady } =
+    useVideoPlaybackEvents({
+      videoRef,
+      itemId,
+      peerId,
+      knownDuration,
+      onProgress: updateTime,
+      onEnded: handleVideoEnded,
+      onActivity: () => controlsRef.current.showControls(),
+      onSettled: () => controlsRef.current.keepControlsVisible(),
+    });
 
   const {
     controlsVisible,
@@ -317,26 +169,16 @@ const VideoPlayer: FC<VideoPlayerProps> = ({
     controlsRef.current.keepControlsVisible = keepControlsVisible;
   }, [showControls, keepControlsVisible]);
 
-  // Mobile-aware tap pattern: on touch a tap on the video surface
-  // toggles control visibility (Plex/Netflix), instead of toggling
-  // play/pause. The user reaches play/pause through the (now
-  // visible) play button. Desktop keeps click-to-pause because
-  // mouse users expect that affordance.
+  // En táctil un toque muestra/oculta los controles; en escritorio pausa.
   const isMobile = useIsMobile();
 
-  // Playback rate. Persisted only for this session (refresh resets
-  // to 1×). Plex / YouTube do the same — sticky preferences would
-  // need a settings surface that doesn't exist yet, and 1.5× from a
-  // last-watched session is jarring when revisiting.
+  // Velocidad solo para esta sesión: al recargar vuelve a 1×.
   const [playbackRate, setPlaybackRate] = useState(1);
 
   useProgressReporter(videoRef, itemId, peerId);
 
-  // Trickplay: fetched once per item. The first hit on the backend
-  // triggers ffmpeg generation (5-30 s); during that window the
-  // SeekBar gracefully renders without preview, then snaps in once
-  // `available` flips true. No retry needed — the user is on the
-  // same item for the entire session.
+  // Miniaturas de la barra: la primera petición las genera (5-30 s);
+  // mientras tanto la barra va sin vista previa.
   const trickplay = useTrickplay(itemId);
 
   // Sincroniza volume/mute/playbackRate al `<video>`. El sourceKey
@@ -469,7 +311,6 @@ const VideoPlayer: FC<VideoPlayerProps> = ({
     activeKey: activeManagedSubKey,
   });
 
-
   const {
     mergedSubtitleTracks,
     effectiveCurrentSubtitleTrack,
@@ -542,12 +383,7 @@ const VideoPlayer: FC<VideoPlayerProps> = ({
         ref={videoRef}
         className="absolute inset-0 size-full object-contain"
         playsInline
-        // We DO want Picture-in-Picture (the `p` shortcut +
-        // future toolbar button rely on it), so disablePictureInPicture
-        // is intentionally absent. We still suppress the download +
-        // remote-playback hints that appear on long-press / right-click
-        // on some platforms; PiP is opt-in via our own UI, not the
-        // browser chrome.
+        // PiP sí (atajo `p`); se ocultan descargar y reproducción remota.
         controlsList="nodownload noremoteplayback"
         onClick={(e) => e.stopPropagation()}
         onDoubleClick={(e) => {
@@ -555,16 +391,22 @@ const VideoPlayer: FC<VideoPlayerProps> = ({
           handleToggleFullscreen();
         }}
       >
-        {peerId && peerStreamSessionId && activeFederatedSubIndex !== null
-          && federatedSubs[activeFederatedSubIndex] && (
+        {peerId &&
+          peerStreamSessionId &&
+          activeFederatedSubIndex !== null &&
+          federatedSubs[activeFederatedSubIndex] && (
             <track
               key={`fed:${federatedSubs[activeFederatedSubIndex].index}`}
               kind="subtitles"
               srcLang={federatedSubs[activeFederatedSubIndex].language}
               label={`Federated:${federatedSubs[activeFederatedSubIndex].language || activeFederatedSubIndex}`}
-              src={api.federatedSubtitleURL(peerId, peerStreamSessionId, federatedSubs[activeFederatedSubIndex].index)}
+              src={api.federatedSubtitleURL(
+                peerId,
+                peerStreamSessionId,
+                federatedSubs[activeFederatedSubIndex].index,
+              )}
             />
-        )}
+          )}
         {activeLocalSubIndex !== null && (
           <track
             key={`local:${activeLocalSubIndex}`}
@@ -617,7 +459,9 @@ const VideoPlayer: FC<VideoPlayerProps> = ({
           comunica que contiene controles agrupados al lector de pantalla. */}
       <div
         role="toolbar"
-        aria-label={t("player.controlsLabel", { defaultValue: "Controles del reproductor" })}
+        aria-label={t("player.controlsLabel", {
+          defaultValue: "Controles del reproductor",
+        })}
         className={[
           "absolute inset-0 transition-opacity duration-300",
           controlsVisible ? "opacity-100" : "opacity-0 pointer-events-none",
@@ -652,36 +496,34 @@ const VideoPlayer: FC<VideoPlayerProps> = ({
           onQualityChange={setQuality}
           onPlaybackRateChange={setPlaybackRate}
           onMenuOpenChange={(open) => {
-            // While a picker is up, pin controls visible so the 3s
-            // auto-hide timer can't evict the overlay (and the sheet
-            // hanging off it) mid-interaction. On close, restart
-            // the timer via showControls() so the bar can fade
-            // again once the user is back on the video.
+            // Con un menú abierto los controles no se ocultan; al
+            // cerrarlo vuelve a correr el temporizador.
             if (open) keepControlsVisible();
             else showControls();
           }}
           onSkip={skipBy}
-          onTogglePiP={
-            pipSupported ? () => void handleTogglePiP() : undefined
-          }
+          onTogglePiP={pipSupported ? () => void handleTogglePiP() : undefined}
           isFavorite={isFavorite}
           onToggleFavorite={onToggleFavorite}
-          trickplay={trickplay.available && trickplay.manifest ? {
-            manifest: trickplay.manifest,
-            spriteURL: trickplay.spriteURL,
-          } : undefined}
+          trickplay={
+            trickplay.available && trickplay.manifest
+              ? {
+                  manifest: trickplay.manifest,
+                  spriteURL: trickplay.spriteURL,
+                }
+              : undefined
+          }
           onClose={handleClose}
           title={title}
           logoUrl={logoUrl}
           playbackMethod={
-            playbackMethod === "direct_play" || playbackMethod === "direct_stream" || playbackMethod === "transcode"
+            playbackMethod === "direct_play" ||
+            playbackMethod === "direct_stream" ||
+            playbackMethod === "transcode"
               ? playbackMethod
               : undefined
           }
-          // Show the active variant only for transcoded sessions —
-          // direct_play / direct_stream serve the source as-is so a
-          // "1080p" badge there would lie. The current quality
-          // index maps back to the variant label hls.js exposed.
+          // Solo en transcode: en directo el "1080p" mentiría.
           transcodeProfileLabel={
             playbackMethod === "transcode" && currentQuality !== undefined
               ? qualityLevels.find((q) => q.id === currentQuality)?.label
@@ -689,7 +531,6 @@ const VideoPlayer: FC<VideoPlayerProps> = ({
           }
         />
       </div>
-
 
       {/* Skip-intro / skip-credits / skip-recap floating button.
           Sits ABOVE the controls (z-30) but below the up-next
@@ -732,9 +573,7 @@ const VideoPlayer: FC<VideoPlayerProps> = ({
           floats above controls + up-next; backdrop click closes
           since the operator's expectation is "anywhere outside the
           card dismisses". */}
-      {showHelp && (
-        <KeyboardHelpOverlay onClose={closeHelp} />
-      )}
+      {showHelp && <KeyboardHelpOverlay onClose={closeHelp} />}
     </div>
   );
 };

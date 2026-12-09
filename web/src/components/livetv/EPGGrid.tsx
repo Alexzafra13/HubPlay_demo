@@ -24,13 +24,7 @@
  * grid stays responsive regardless of catalogue size.
  */
 
-import {
-  useCallback,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-} from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { Channel, EPGProgram } from "@/api/types";
 import { useNowTick } from "@/hooks/useNowTick";
@@ -93,7 +87,10 @@ export function EPGGrid({
   // Re-anchoring `windowStart` is all it takes — every block position,
   // the now-line and the ruler derive from it.
   const [dayOffset, setDayOffset] = useState(0);
-  const windowStart = useMemo(() => dayWindowStart(now, dayOffset), [now, dayOffset]);
+  const windowStart = useMemo(
+    () => dayWindowStart(now, dayOffset),
+    [now, dayOffset],
+  );
   const windowEnd = windowStart + HOURS_IN_WINDOW * 60 * 60 * 1000;
 
   // Hour labels along the top ruler.
@@ -106,8 +103,7 @@ export function EPGGrid({
   // user has scrolled past midnight or before it (shouldn't happen on the
   // current day but the math stays honest).
   const nowLineOffset = (now - windowStart) * PX_PER_MS;
-  const nowLineVisible =
-    nowLineOffset >= 0 && nowLineOffset <= TIMELINE_WIDTH;
+  const nowLineVisible = nowLineOffset >= 0 && nowLineOffset <= TIMELINE_WIDTH;
 
   const nowLabel = useMemo(() => {
     const d = new Date(now);
@@ -389,8 +385,8 @@ export function EPGGrid({
               })}
             >
               {nowLineVisible && (
-              <NowLine offset={nowLineOffset} label={nowLabel} />
-            )}
+                <NowLine offset={nowLineOffset} label={nowLabel} />
+              )}
             </VirtualizedRows>
           ) : (
             <div className="relative" style={{ width: TOTAL_WIDTH }}>
@@ -411,8 +407,8 @@ export function EPGGrid({
                 />
               ))}
               {nowLineVisible && (
-              <NowLine offset={nowLineOffset} label={nowLabel} />
-            )}
+                <NowLine offset={nowLineOffset} label={nowLabel} />
+              )}
             </div>
           )}
         </div>
