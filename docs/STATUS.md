@@ -1,194 +1,141 @@
 # Estado del proyecto
 
-> **Leer al empezar cada sesión. Actualizar al cerrarla** (estado,
-> pendientes y "Próxima sesión"). Solo lo vivo: lo terminado se borra de
-> aquí (queda en el git log). Máximo ~150 líneas.
+> Leer al empezar; actualizar al cerrar. Solo lo vivo (lo hecho está en
+> el git log). Una línea por punto, máximo ~150 líneas.
 
-Última actualización: **2026-12-09** (dependencias y fase 2).
+Última actualización: **2026-12-09**.
 
 ## Cómo retomar
 
-1. Leer este fichero; si toca decidir qué construir, `docs/ROADMAP.md`.
-2. `git fetch origin main && git log --oneline -15 origin/main`: si hay
-   commits que no se reflejan aquí, apuntarlos antes de nada.
-3. CI de `main` (GitHub Actions) y PRs abiertos.
-4. Verificar que todo está verde **antes** de tocar nada:
+1. Leer este fichero (y `docs/ROADMAP.md` si toca decidir qué construir).
+2. `git fetch origin main && git log --oneline -15 origin/main`: apuntar
+   aquí lo que falte.
+3. CI de `main` y PRs abiertos.
+4. Comprobar que todo está verde antes de tocar nada:
    - `go build ./... && go vet ./... && go test ./...`
-   - `cd web && CI=true pnpm install --frozen-lockfile && pnpm exec tsc -b && pnpm test --run && pnpm exec knip && pnpm exec eslint .`
-   - `golangci-lint run ./...` (v2.15.0; sin binario:
-     `go run github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.15.0 run ./...`)
-5. Elegir la siguiente tarea de "Próxima sesión".
+   - `golangci-lint run ./...` (v2.16.0)
+   - `cd web && pnpm install --frozen-lockfile && pnpm exec tsc -b && pnpm test --run && pnpm exec knip && pnpm exec eslint .`
+5. Seguir "Próxima sesión".
 
 ## Estado
 
-MVP funcional, cerca de early-production. Go 1.26.11. Backend: tests
-verdes en SQLite (CI también con Postgres 16). Frontend: ~837 tests
-vitest, `knip`/`tsc` limpios. Producción (servidor de la TV,
-`192.168.1.100:8097`) **sin desplegar** desde antes del 2026-11-26.
+MVP funcional. Go 1.27.5, Node 24, React 19 + Vite 8. Tests verdes
+(SQLite; CI también Postgres 16). Dependencias al día a 2026-12-09.
+Producción (TV, `192.168.1.100:8097`) **sin desplegar** desde
+antes del 2026-11-26.
 
-## Revisión del proyecto (en curso, desde 2026-11-30)
+## Próxima sesión
 
-**Fase 1 — fallos: terminada (2026-12-09)**, arreglos en los commits
-`fix(...)`. Sin leer a fondo: detector de intros, `imagerefresh.go`, los
-repos de `db` salvo migrador/SQLite/cuotas y, en web, los paneles de
-usuarios y auditoría.
+1. **Desplegar `main` en la TV** (`docker compose pull && docker compose
+   up -d`; migra a la 059 con copia previa de la BD) y probar: orden de
+   canales tras "Actualizar canales", admin en el móvil, invitar a un
+   amigo, QR de emparejado, saltos y pausas largas, series de amigos.
+   Guías en `docs/operations/`.
+2. Arreglar lo que salga de esa prueba.
+3. **Alpine 3.21 → 3.24** (imagen Docker): 3.21 ya no tiene soporte,
+   pero el salto lleva ffmpeg de 6.1 a 8.1 y no se ha podido probar.
+   Hacerlo después del punto 1, en un commit propio, y repetir la
+   prueba de reproducción (saltos, transcode, IPTV).
+4. Revisión fase 2 (claridad), lo que queda abajo.
+5. Pilar 2: indexar keyframes en segundo plano tras el escaneo.
 
-**Fase 2 — claridad (pedida por el usuario; sin cambiar comportamiento,
-cada paso con los tests en verde): en curso.** Hecho el 2026-12-09:
-gofmt de todo el repo; repositorios `db` de canales/usuarios/items,
-`iptv/proxy.go`, `federation_admin.go`, `me_home.go`, `PlayerControls`,
-`Uploads` y `WhoIsWatching` partidos en ficheros por tema; torrent fuera
-de `run()` (`build_torrent.go`); un solo `handlers.WaitForFile`; tests de
-TMDb/Fanart contra el `get()` real (campo `baseURL`); limpieza web
-(progreso, invalidaciones sin query, `strategy` de amigos explícita).
+## Revisión del proyecto
 
-Queda:
-- Ficheros grandes: `stream/manager.go` 930, `handlers/iptv/iptv_channels.go`
-  832, `provider/tmdb.go` 795, `cmd/hubplay/main.go` 647 (`run()` aún
-  largo); web `layout/MainNav.tsx` 817, `livetv/EPGGrid.tsx` 769,
-  `player/VideoPlayer.tsx` 742.
-- Fachada `auth.Service` con 4 sub-servicios embebidos y campos duplicados.
-- Comentarios largos en inglés (pasarlos a español corto al tocar cada
-  fichero).
+- **Fase 1 (fallos): terminada.** Sin leer a fondo: detector de intros,
+  `imagerefresh.go`, repos de `db` salvo migrador/SQLite/cuotas, paneles
+  web de usuarios y auditoría.
+- **Fase 2 (claridad, sin cambiar comportamiento): en curso.** Queda:
+  - Ficheros grandes: `stream/manager.go`, `handlers/iptv/iptv_channels.go`,
+    `provider/tmdb.go`, `run()` en `cmd/hubplay/main.go`; web `MainNav`,
+    `EPGGrid`, `VideoPlayer`.
+  - `auth.Service`: fachada con 4 sub-servicios y campos duplicados.
+  - Comentarios largos en inglés → español corto al tocar cada fichero.
 
-## Próxima sesión (en orden)
+## Dependencias
 
-1. **Desplegar `main` en el servidor de la TV** (`docker compose pull &&
-   docker compose up -d`; arranca con la migración 059 y copia previa de
-   la BD) y probar: orden estándar de canales que sobrevive a "Actualizar
-   canales", admin en el móvil, invitar a un servidor amigo, QR de
-   emparejado, saltos y pausas largas en la tele, series de amigos.
-   Guías: `docs/operations/panel-admin.md`,
-   `docs/operations/servidores-amigos.md` y el `project-status.md` de la
-   app (§0).
-2. Lo que salga de probar en la TV, primero.
-3. Revisión fase 2 (claridad): lo que queda en la lista de arriba.
-4. Pilar 2: indexar keyframes en segundo plano tras el escaneo.
+- TypeScript se queda en 6.0: typescript-eslint aún no admite TS 7.
+- 4 avisos moderados de glob/minimatch dentro de `workbox-build` (solo
+  build); se van cuando workbox suba glob.
+- PRs de Dependabot ya cubiertos por `main`: cerrarlos si no se cierran
+  solos.
 
 ## Pendientes abiertos
 
-Los heredados de los audits de junio–septiembre están **sin verificar**:
-se confirman al revisar su bloque.
+Los heredados de audits antiguos están sin verificar.
 
 **Reproducción e IPTV**
-- Los topes de sesiones de transcode se comprueban y luego se arranca
-  sin reservar el hueco (dos usuarios a la vez pueden pasarse en uno).
-- `ManagedSession.Session` lo cambia el reinicio bajo lock y el handler
-  lo lee sin él: carrera teórica.
-- B2: la descarga de imágenes (`imaging`) aún resuelve y luego conecta
-  (DNS rebinding). Respeta `HTTP(S)_PROXY`, así que validar en el
-  `Control` del dialer vería la IP del proxy: decidir antes de tocar.
-- Web: con la ayuda de atajos abierta, espacio/flechas siguen
-  controlando el vídeo (Escape ya la cierra sin cerrar el reproductor).
-- Tests que faltan: integración ffmpeg real en `stream/transcode`;
-  restart por seek / 429 / Stop↔Restart con `-race`; trickplay TryLock.
-- IPTV: un upstream finito que ffmpeg procesa entero antes del primer
-  segmento acaba en 502.
+- Topes de transcode: se comprueban y se arranca sin reservar el hueco.
+- `ManagedSession.Session`: escrito bajo lock, leído sin él (teórico).
+- Descarga de imágenes: resuelve y luego conecta (DNS rebinding); con
+  `HTTP(S)_PROXY` el dialer vería la IP del proxy. Decidir.
+- Con la ayuda de atajos abierta, espacio/flechas siguen mandando.
+- Upstream IPTV finito que ffmpeg procesa entero → 502.
+- Tests que faltan: ffmpeg real en transcode; seek/429/restart con
+  `-race`; trickplay TryLock.
 
 **Biblioteca**
-- A sabiendas: una carpeta de biblioteca vaciada del todo no pasa sus
-  items a "no disponible" (no se distingue de un NAS desmontado).
-- TMDb y Fanart tratan un 404 como "sin datos" (`get()` devuelve nil):
-  `GetMetadata` devuelve un resultado vacío en vez de error. Comprobar
-  qué hacen los llamadores (¿pisan metadatos con vacío?).
-- `enrichIfMissing` reconsulta TMDb en cada escaneo por los items sin
-  imágenes (lo amortigua la caché de 7 días en memoria).
+- Carpeta vaciada del todo: sus items no pasan a "no disponible" (a
+  sabiendas: no se distingue de un NAS desmontado).
+- TMDb/Fanart: un 404 devuelve metadatos vacíos, no error. Comprobar que
+  no pisan metadatos buenos al reescanear.
+- `enrichIfMissing` reconsulta TMDb en cada escaneo (lo amortigua la caché).
 
-**Auth (decisiones o menores)**
-- Un perfil sin PIN puede cambiar al titular (admin) si este no tiene
-  PIN: avisar en la UI de poner PIN al perfil admin.
-- `EnforcePasswordChange` y `ValidateToken` leen el usuario dos veces
-  por request mutante.
-- El access token vive hasta 15 min tras cerrar sesión o cambiar la clave.
+**Auth**
+- Un perfil sin PIN puede cambiar al titular si este no tiene PIN: avisar
+  en la UI.
+- El usuario se lee dos veces por request mutante.
+- El access token vive hasta 15 min tras cerrar sesión o cambiar clave.
 
 **Federación**
-- F-7: fallos de auth entre servidores sin auditar ni
-  `EventPeerKeyMismatch` (solo log).
-- F-8 (resto): revocar deja filas huérfanas (no se ven).
-- F-11: `advertised_url` se fía de `X-Forwarded-Host`. F-12: `aud`
-  multivaluado aceptado. F-13: goroutines de pairing sin drenar al apagar.
-- Transcode federado: el amigo no puede saltar más allá de lo codificado.
+- Fallos de auth entre servidores solo van al log (F-7).
+- Revocar deja filas huérfanas (F-8). `advertised_url` se fía de
+  `X-Forwarded-Host` (F-11). `aud` multivaluado (F-12). Goroutines de
+  pairing sin drenar al apagar (F-13).
+- Transcode federado: no se puede saltar más allá de lo codificado.
 - "Seguir viendo de tus amigos" no muestra episodios.
 
 **Torrent**
-- Tests de handler `Play`/`HLSPlaylist`/`HLSSegment`; refcount explícito
-  del torrent desde el VOD (T-6): si el reaper del torrent (5 min) se
-  adelanta al del VOD, éste sigue con el lector viejo hasta que ffmpeg
-  falla y se reinicia.
-- Dos torrents con el mismo `Name` comparten carpeta de scratch: soltar
-  uno borra los datos del otro.
-- `DownloadAll` baja también la basura (.nfo, .exe) aunque solo se copian
-  vídeos y subtítulos; una copia que falla a medias deja ficheros en la
-  biblioteca.
+- Sin tests de handler `Play`/`HLS*`; el reaper del torrent puede
+  adelantarse al del VOD (T-6).
+- Dos torrents con el mismo `Name` comparten carpeta temporal.
+- `DownloadAll` baja también basura; una copia a medias deja ficheros.
 
 **Subidas**
-- Dos subidas simultáneas con el mismo nombre a la misma carpeta: la
-  segunda acaba en "error" (comprobar y renombrar no es atómico).
-- Cancelar (DELETE) mientras corre `Finish` devuelve la cuota dos veces
-  (el repo la deja en 0, no negativa). Subidas perdidas por un reinicio:
-  el GC borra el disco pero no devuelve la cuota.
-- La web detecta colisiones con el nombre original y el servidor guarda
-  el saneado (`Ocean's.mkv` → `Ocean_s.mkv`): no avisa.
-- `POST /libraries/{id}/folders` devuelve `abs_path` (ruta del servidor).
+- Dos subidas con el mismo nombre a la vez: la segunda da error.
+- Cancelar durante `Finish` devuelve la cuota dos veces; una subida
+  perdida por reinicio no la devuelve.
+- La web no avisa del nombre saneado (`Ocean's` → `Ocean_s`).
+- `POST /libraries/{id}/folders` devuelve la ruta absoluta del servidor.
 
 **Config y operación**
-- Apagar con la web abierta tarda los 30 s enteros: `Shutdown` espera a
-  `/me/events` (SSE), que no acaba sola, y los servicios se paren con el
-  plazo vencido. Decidir: cortar los SSE al apagar (`RegisterOnShutdown`
-  con un ctx propio) o también las peticiones en curso (`BaseContext`).
-- `config.Save` vuelca toda la config en memoria: tras el asistente o un
-  cambio de BD desde el panel, los `${VAR}` del YAML quedan sustituidos
-  por su valor (rotar la variable ya no hace nada) y si hay
-  `HUBPLAY_DATABASE_*` en el entorno, el cambio de BD del panel se
-  ignora al arrancar. Decidir: guardar solo las claves tocadas.
-- `trusted_proxies` por defecto incluye `172.16.0.0/12` (Docker): con el
-  userland-proxy de Docker todo cliente llega como el gateway y su XFF
-  se cree. Con el NAT normal se ve la IP real.
-- M23 (resto): sin validar `bind` ni `base_url`.
-- M24: `hubplay.example.yaml` incompleto (`rate_limit`, `iptv.transmux`).
-- M21: sin alertas más allá de logs. M6: sin copia periódica en `deploy/`.
-- B6: `/health` sin auth devuelve el texto crudo del error de BD.
+- Apagar con la web abierta espera los 30 s (SSE abiertos). Decidir cómo
+  cortarlos.
+- `config.Save` guarda la config entera: los `${VAR}` quedan sustituidos.
+  Decidir: guardar solo lo tocado.
+- `trusted_proxies` incluye la red de Docker: con userland-proxy se cree
+  el XFF de cualquiera.
+- Sin validar `bind`/`base_url`; `hubplay.example.yaml` incompleto; sin
+  alertas ni copia periódica; `/health` muestra el error crudo de BD.
 - `POST /setup/libraries` no usa snake_case; `/health` sin `/api/v1`
   devuelve la SPA.
 
-**Frontend:** `auth.bootstrap` cierra la sesión local si el refresco
-falla por red (servidor reiniciando), no solo por 401: decidir.
-Renombrar en el explorador de subidas solo refresca la carpeta de
-origen. La tarjeta "Invitar a un amigo" sigue enseñando el enlace ya
-usado hasta recargar. TV en directo: con el canal fuera de la lista
-filtrada, "canal anterior" salta al penúltimo. El escáner no publica
-`library.scan.completed` si falla al listar los items (el banner queda).
-Editar una biblioteca guarda solo su primera carpeta (la web no crea
-bibliotecas con varias; solo la API). ESLint sin reglas type-aware; páginas grandes sin tests;
-fase 2 del rediseño del admin; la web no usa aún los hijos de series de
-amigos.
+**Web**
+- `auth.bootstrap` cierra sesión si el refresco falla por red. Decidir.
+- Renombrar en subidas solo refresca la carpeta de origen.
+- "Invitar a un amigo" enseña el enlace usado hasta recargar.
+- TV en directo: "canal anterior" falla con el canal fuera del filtro.
+- El escáner no avisa del final si falla al listar (el banner queda).
+- Editar una biblioteca guarda solo su primera carpeta.
+- No usa aún los hijos de series de amigos. Fase 2 del rediseño del
+  admin. ESLint sin reglas type-aware; páginas grandes sin tests.
 
-**Dependencias (2026-12-09):** web actualizada dentro de cada versión
-mayor + sharp 0.35 y plugins PWA v2 (`pnpm audit`: 116 → 4);
-`eslint-plugin-react-compiler` quitado (sus reglas ya están en
-`react-hooks` 7). Go: módulos directos al día salvo
-`anacrolix/torrent`, que desde 1.64 exige Go 1.27. Acciones de CI:
-docker metadata 6, build-push 7, pnpm/action-setup 6. Quedan:
-- PRs de Dependabot ya cubiertos por `main` (cerrarlos si no se cierran
-  solos): #550, #549, #547, #543, #542, #540, #532, #511, #508, #507, #506.
-- #509 Alpine 3.21 → 3.24: 3.21 está sin soporte desde nov-2026, pero el
-  salto cambia la versión de ffmpeg de la imagen. Probar en la TV
-  (saltos, transcode, IPTV) antes de subirlo.
-- #539 react-router 8 y las mayores de vite 8, vitest 5, eslint 10,
-  TS 7, jsdom, i18next 27: sin fallos que lo exijan; una a una.
-- 4 avisos moderados de glob/minimatch dentro de `workbox-build` (su
-  última versión fija glob 11): solo en el build.
-- Go 1.27 (desbloquea torrent ≥ 1.64): toca Dockerfile, CI y
-  golangci-lint.
+**Otros:** `SECURITY.md`, `CODEOWNERS`; quitar `/subtitles/external*` y
+OpenSubtitles (sin uso).
 
-**Otros:** `SECURITY.md`, `CODEOWNERS`;
-retirar `/subtitles/external*` + OpenSubtitles (sin uso).
+## Acciones del operador
 
-**Acciones de operador (no código)**
-- Desplegar en el servidor de la TV.
-- Logs antiguos (anteriores al 2026-11-30) pueden contener la API key de
-  TMDb/Fanart y usuario/clave de listas IPTV Xtream: no compartirlos;
-  rotar esas claves si se han compartido.
-- `NSSM_EXPECTED_SHA256` tras la próxima release; SignPath para firmar
-  el instalador Windows (`docs/reference/windows-installer-signing.md`) y
-  probar ese instalador.
+- Desplegar en la TV (arriba).
+- Logs anteriores al 2026-11-30 pueden tener claves de TMDb/Fanart y de
+  listas Xtream: no compartirlos; rotarlas si se compartieron.
+- Tras la próxima release: `NSSM_EXPECTED_SHA256`, firma SignPath y
+  probar el instalador de Windows.

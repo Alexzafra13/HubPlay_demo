@@ -32,7 +32,7 @@ describa el sistema a `ARCHITECTURE.md`. El historial ya está en git.
 - **Go** (versión en `go.mod`): chi v5, SQLite pure-Go (`modernc.org/sqlite`)
   o Postgres, `sqlc` + `goose`, JWT + bcrypt, ffmpeg/ffprobe externos.
 - **Web** (`web/`, `pnpm`): React 19, Vite, TS estricto, Tailwind v4,
-  Zustand, TanStack Query, react-router v7, hls.js, i18next (es/en), Vitest.
+  Zustand, TanStack Query, react-router v8, hls.js, i18next (es/en), Vitest.
 - **Infra:** Dockerfile multi-stage (target `hwaccel`), `docker-compose*.yml`,
   `deploy/`, GitHub Actions.
 
