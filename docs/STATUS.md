@@ -28,9 +28,16 @@ un servidor ya instalado no cambia hasta que se actualiza (ver abajo).
 
 Camino a 1.0: `docs/ROADMAP.md` → "Versión 1.0".
 
-1. App de TV: que mande `item` al guardar el progreso de un amigo
+1. App de TV (`Alexzafra13/Hubplay_Demo_Android`). Para trabajar en
+   ella, pedir al empezar la sesión que añada ese repo (con permiso de
+   escritura) y leer su `docs/memory/project-status.md` → "Novedades del
+   servidor". Sus apuntes del 2026-12-09 están en la rama
+   `claude/jolly-clarke-v8fpmi` de ese repo, pendiente de pasar a `main`.
+   Primer cambio: que mande `item` al guardar el progreso de un amigo
    (`POST /me/peers/{peer}/items/{id}/progress`, ver `openapi.yaml`);
-   sin eso sus episodios no salen en "Seguir viendo de tus amigos".
+   sin eso sus episodios no salen en "Seguir viendo de tus amigos". La
+   sesión en la nube no trae SDK de Android: instalarlo (su §2) o
+   compilar en el PC.
 2. Elegir de "Pendientes abiertos" (los marcados "Decidir" primero).
 3. Cuando se pruebe la imagen nueva en un servidor real: orden de canales
    tras "Actualizar canales", admin en el móvil, invitar a un amigo, QR
