@@ -26,6 +26,8 @@ un servidor ya instalado no cambia hasta que se actualiza (ver abajo).
 
 ## Próxima sesión
 
+Camino a 1.0: `docs/ROADMAP.md` → "Versión 1.0".
+
 1. Pilar 2: indexar keyframes en segundo plano tras el escaneo.
 2. Elegir de "Pendientes abiertos" (los marcados "Decidir" primero).
 3. Cuando se pruebe la imagen nueva en un servidor real: orden de canales

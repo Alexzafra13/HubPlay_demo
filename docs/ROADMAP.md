@@ -81,6 +81,26 @@ repo (`docs/memory/project-status.md` de la app).
 (logos de canal, ficha sin artwork, `CollectionDetailScreen`); release
 (firma, Baseline Profile, Play Store).
 
+## Versión 1.0 (servidor)
+
+Hoy no hay ninguna etiqueta: solo `nightly`. Una etiqueta `v*` publica la
+release estable (instaladores incluidos). Plan: `v0.9.0` como candidata
+para probar en la tele; `v1.0.0` cuando esto esté hecho:
+
+1. **Funcionalidad:** keyframes en segundo plano (pilar 2); series y
+   episodios de amigos en la web (pilar 3); probado en un servidor real
+   con la tele (pilares 2–4).
+2. **Decisiones abiertas** (marcadas "Decidir" en `STATUS.md`): cierre de
+   sesión si el refresco falla por red, `config.Save` que pisa `${VAR}`,
+   SSE al apagar, descarga de imágenes y DNS rebinding, `trusted_proxies`
+   con la red de Docker.
+3. **Limpieza:** quitar OpenSubtitles y `/subtitles/external*` (sin uso);
+   `hubplay.example.yaml` completo; `SECURITY.md`.
+4. **Código:** ningún fichero de más de ~600 líneas (quedan 13 Go y 14
+   web entre 600 y 750); ESLint con reglas type-aware.
+5. **Release:** `NSSM_EXPECTED_SHA256` fijado, instalador de Windows
+   probado; firma SignPath opcional (sin ella avisa SmartScreen).
+
 ## Ideas (no comprometidas)
 
 Retardo de subtítulos, velocidad de reproducción y normalizar volumen,
