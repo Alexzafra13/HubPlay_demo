@@ -51,10 +51,14 @@ async function unwrap<T>(res: Response): Promise<T> {
 }
 
 async function toApiError(res: Response): Promise<ApiError> {
-  let body: ApiErrorBody;
+  let body: ApiErrorBody | undefined;
   try {
     body = (await res.json()) as ApiErrorBody;
   } catch {
+    // Cuerpo no JSON (proxy, SPA): se usa el genérico.
+  }
+  // Un JSON sin "error" (p. ej. de un proxy) también cae al genérico.
+  if (!body?.error) {
     body = { error: { code: "unknown_error", message: res.statusText || "An unknown error occurred" } };
   }
   return new ApiError(res.status, body);
@@ -155,10 +159,15 @@ export class Http {
     }
 
     if (response.status === 401 && path !== "/auth/refresh" && path !== "/auth/login") {
+      const err = await toApiError(response);
+      // PIN o clave actual errónea: la sesión sigue viva.
+      if (err.code === "INVALID_CREDENTIALS") throw err;
       const retry = await this.refresh()
         .then(() => fetchWithTimeout(url, init))
         .catch(() => undefined);
-      if (!retry?.ok) {
+      // Solo es sesión caducada si el refresco falla o el reintento vuelve
+      // a dar 401; otro error es el de la propia petición.
+      if (!retry || retry.status === 401) {
         clearStoredUser();
         this.authListener.onAuthFailure?.();
         throw sessionExpired();

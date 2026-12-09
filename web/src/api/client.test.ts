@@ -393,6 +393,53 @@ describe("ApiClient — fallos de la revisión", () => {
     expect(fetch.mock.calls[2][1].body).toBeInstanceOf(FormData);
   });
 
+  // Un PIN o una clave actual errónea dan 401 INVALID_CREDENTIALS: no es
+  // la sesión caducada y no debe refrescar ni echar al usuario.
+  it("PIN erróneo: devuelve el error sin refrescar ni cerrar sesión", async () => {
+    const fetch = vi.fn().mockResolvedValue({
+      ok: false,
+      status: 401,
+      json: () =>
+        Promise.resolve({ error: { code: "INVALID_CREDENTIALS", message: "invalid username or password" } }),
+    });
+    vi.stubGlobal("fetch", fetch);
+    const client = createApiClient("http://test/api/v1");
+    const onAuthFailure = vi.fn();
+    client.setAuthListener({ onAuthFailure });
+
+    await expect(client.switchProfile("p1", "0000")).rejects.toMatchObject({
+      status: 401,
+      code: "INVALID_CREDENTIALS",
+    });
+    expect(fetch).toHaveBeenCalledTimes(1);
+    expect(onAuthFailure).not.toHaveBeenCalled();
+  });
+
+  // Tras refrescar bien, un 4xx del reintento es el error real de la
+  // petición (404, 409...), no un fallo de sesión.
+  it("tras refrescar, un 404 del reintento no cierra sesión", async () => {
+    const fetch = vi
+      .fn()
+      .mockResolvedValueOnce({ ok: false, status: 401, json: () => Promise.resolve({}) })
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        json: () => Promise.resolve({ data: { access_token: "a", refresh_token: "r" } }),
+      })
+      .mockResolvedValueOnce({
+        ok: false,
+        status: 404,
+        json: () => Promise.resolve({ error: { code: "NOT_FOUND", message: "nope" } }),
+      });
+    vi.stubGlobal("fetch", fetch);
+    const client = createApiClient("http://test/api/v1");
+    const onAuthFailure = vi.fn();
+    client.setAuthListener({ onAuthFailure });
+
+    await expect(client.getHealth()).rejects.toMatchObject({ status: 404, code: "NOT_FOUND" });
+    expect(onAuthFailure).not.toHaveBeenCalled();
+  });
+
   // Sin cabecera CSRF el servidor rechaza con 403 cualquier POST con
   // sesión, y la ruta ignoraba la base del cliente.
   it("migrateDatabase manda CSRF y usa la base del cliente", async () => {
