@@ -43,12 +43,9 @@ export function formatAttr(v: unknown): string {
     return v.length > 60 ? `${v.slice(0, 57)}…` : v;
   }
   if (typeof v === "number" || typeof v === "boolean") return String(v);
-  try {
-    const s = JSON.stringify(v);
-    return s.length > 60 ? `${s.slice(0, 57)}…` : s;
-  } catch {
-    return String(v);
-  }
+  // Viene de JSON.parse: stringify no puede fallar.
+  const s = JSON.stringify(v);
+  return s.length > 60 ? `${s.slice(0, 57)}…` : s;
 }
 
 // formatAttrPretty se usa SOLO en el panel expandido, sin truncar
@@ -57,9 +54,5 @@ export function formatAttrPretty(v: unknown): string {
   if (v === null || v === undefined) return "";
   if (typeof v === "string") return v;
   if (typeof v === "number" || typeof v === "boolean") return String(v);
-  try {
-    return JSON.stringify(v, null, 2);
-  } catch {
-    return String(v);
-  }
+  return JSON.stringify(v, null, 2);
 }

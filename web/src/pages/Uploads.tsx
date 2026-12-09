@@ -139,11 +139,8 @@ export default function Uploads() {
     return () => {
       for (const u of activeRef.current) {
         if (u.tusUpload && (u.status === "uploading" || u.status === "queued")) {
-          try {
-            u.tusUpload.abort(true);
-          } catch {
-            // ignore — best-effort cleanup
-          }
+          // Limpieza best-effort.
+          u.tusUpload.abort(true).catch(() => {});
         }
       }
     };
@@ -257,11 +254,7 @@ export default function Uploads() {
     setActive((prev) => {
       const u = prev.find((x) => x.localID === localID);
       if (u?.tusUpload) {
-        try {
-          u.tusUpload.abort(true);
-        } catch {
-          // ignore
-        }
+        u.tusUpload.abort(true).catch(() => {});
       }
       return prev.filter((x) => x.localID !== localID);
     });

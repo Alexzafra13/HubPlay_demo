@@ -19,7 +19,8 @@ const RELOAD_FLAG = "__hubplay_chunk_reload";
 
 function isStaleChunkError(err: unknown): boolean {
   if (!err) return false;
-  const msg = err instanceof Error ? err.message : String(err);
+  const msg =
+    err instanceof Error ? err.message : typeof err === "string" ? err : "";
   return (
     /Failed to fetch dynamically imported module/i.test(msg) ||
     /Loading chunk \d+ failed/i.test(msg) ||

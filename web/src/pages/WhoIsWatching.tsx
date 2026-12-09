@@ -34,7 +34,7 @@ import {
   useProfiles,
   useSwitchProfile,
 } from "@/api/hooks";
-import type { MediaItem, ProfileSummary } from "@/api/types";
+import type { ProfileSummary } from "@/api/types";
 import { useAuthStore } from "@/store/auth";
 import { Spinner } from "@/components/common";
 import { avatarColorForUser } from "@/utils/avatarColor";
@@ -75,7 +75,7 @@ export default function WhoIsWatching() {
     { staleTime: 5 * 60 * 1000, retry: false },
   );
   const posters = useMemo(() => {
-    const items = (itemsData?.items ?? []) as MediaItem[];
+    const items = itemsData?.items ?? [];
     // flatMap = map + filter en una pasada. Mantiene el slice(0, 6) al
     // final para no construir más entradas de las necesarias en
     // librerías grandes.

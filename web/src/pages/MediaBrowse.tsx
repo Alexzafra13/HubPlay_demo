@@ -119,7 +119,7 @@ export default function MediaBrowse({ type }: MediaBrowseProps) {
       observerRef.current = new IntersectionObserver(
         (entries) => {
           if (entries[0].isIntersecting && hasNextPage) {
-            fetchNextPage();
+            void fetchNextPage();
           }
         },
         { rootMargin: "400px" },

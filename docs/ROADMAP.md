@@ -96,8 +96,8 @@ para probar en la tele; `v1.0.0` cuando esto esté hecho:
    con la red de Docker.
 3. **Limpieza:** hecha (OpenSubtitles fuera, `hubplay.example.yaml`
    completo y con test, `SECURITY.md`).
-4. **Código:** ningún fichero de más de ~600 líneas (quedan 13 Go y 14
-   web entre 600 y 750); ESLint con reglas type-aware.
+4. **Código:** hecho (ningún fichero pasa de ~600 líneas; ESLint con
+   reglas type-aware).
 5. **Release:** `NSSM_EXPECTED_SHA256` fijado, instalador de Windows
    probado; firma SignPath opcional (sin ella avisa SmartScreen).
 

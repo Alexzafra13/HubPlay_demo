@@ -130,7 +130,7 @@ export function useRefreshM3U() {
               );
             }, REFRESH_M3U_TIMEOUT_MS);
 
-            const onRefreshed = (e: MessageEvent) => {
+            const onRefreshed = (e: MessageEvent<string>) => {
               if (settled) return;
               try {
                 const evt = JSON.parse(e.data) as {
@@ -144,7 +144,7 @@ export function useRefreshM3U() {
               }
             };
 
-            const onFailed = (e: MessageEvent) => {
+            const onFailed = (e: MessageEvent<string>) => {
               if (settled) return;
               try {
                 const evt = JSON.parse(e.data) as {
@@ -184,7 +184,7 @@ export function useRefreshM3U() {
                   return;
                 }
                 cleanup();
-                reject(err);
+                reject(err instanceof Error ? err : new Error(String(err)));
               });
             };
             if (source.readyState === EventSource.OPEN) startRefresh();

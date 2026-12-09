@@ -68,6 +68,32 @@ export default function AccountStep({ onNext, initialData }: AccountStepProps) {
     return Object.keys(newErrors).length === 0;
   }
 
+  // El admin ya existe: se prueba a entrar con lo tecleado. Con clave
+  // autogenerada no se puede (no sabemos la existente).
+  async function recoverFromSetupError(err: Error) {
+    if (err instanceof ApiError && err.code === "SETUP_COMPLETED") {
+      if (autoGenerate) {
+        setServerError(t("setup.account.adminExists"));
+        return;
+      }
+      try {
+        const loginData = await api.login(username.trim(), password);
+        setAuth(loginData.user);
+        onNext({
+          username: username.trim(),
+          password,
+          displayName: displayName.trim() || undefined,
+        });
+      } catch {
+        setServerError(t("setup.account.adminExists"));
+      }
+      return;
+    }
+    setServerError(
+      err.message || "Failed to create admin account. Please try again.",
+    );
+  }
+
   function handleSubmit(e: FormEvent) {
     e.preventDefault();
     setServerError(null);
@@ -95,33 +121,8 @@ export default function AccountStep({ onNext, initialData }: AccountStepProps) {
             generatedPassword: data.generated_password,
           });
         },
-        async onError(err) {
-          // Admin already exists — try logging in with what they
-          // typed. The auto-generate path obviously can't recover
-          // here because we don't know what the existing password
-          // is, so we surface the "completed" message instead.
-          if (err instanceof ApiError && err.code === "SETUP_COMPLETED") {
-            if (autoGenerate) {
-              setServerError(t("setup.account.adminExists"));
-              return;
-            }
-            try {
-              const loginData = await api.login(username.trim(), password);
-              setAuth(loginData.user);
-              onNext({
-                username: username.trim(),
-                password,
-                displayName: displayName.trim() || undefined,
-              });
-              return;
-            } catch {
-              setServerError(t("setup.account.adminExists"));
-              return;
-            }
-          }
-          setServerError(
-            err.message || "Failed to create admin account. Please try again.",
-          );
+        onError(err) {
+          void recoverFromSetupError(err);
         },
       },
     );

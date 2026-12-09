@@ -145,7 +145,8 @@ export function ChannelLogoEditor({
         <form
           onSubmit={(e) => {
             e.preventDefault();
-            handleApplyURL();
+            // El fallo lo pinta anyError (estado de la mutación).
+            handleApplyURL().catch(() => {});
           }}
           className="flex flex-col gap-1.5"
         >
@@ -195,7 +196,7 @@ export function ChannelLogoEditor({
               onChange={(e) => {
                 const file = e.target.files?.[0];
                 if (file) {
-                  handleFile(file);
+                  handleFile(file).catch(() => {});
                   // Limpia el input para que un upload del mismo
                   // archivo dos veces seguidas dispare onChange.
                   e.target.value = "";

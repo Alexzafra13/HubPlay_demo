@@ -32,6 +32,7 @@ import { LiveTvFormFields } from "./LiveTvFormFields";
 import {
   makeInitialLiveTvFormState,
   resolveLiveTvForm,
+  formFieldsKey,
 } from "./liveTvFormState";
 import { CONTENT_TYPES } from "./constants";
 
@@ -55,11 +56,8 @@ export default function LibraryNewPage() {
     void prefetchBrowse();
   }, [prefetchBrowse]);
 
-  // Clear the inline validation message whenever the user edits a
-  // field — they're showing intent to fix it; nagging the previous
-  // error would feel hostile. Render-time guarded setState reacting
-  // to the joint key of all four fields.
-  const fieldsKey = `${name}|${path}|${type}|${String(liveState)}`;
+  // Al editar cualquier campo se borra el error de validación anterior.
+  const fieldsKey = formFieldsKey(name, path, type, liveState);
   const [lastFieldsKey, setLastFieldsKey] = useState(fieldsKey);
   if (fieldsKey !== lastFieldsKey) {
     setLastFieldsKey(fieldsKey);
@@ -117,7 +115,7 @@ export default function LibraryNewPage() {
     }
     createLibrary.mutate(
       { name: name.trim(), content_type: type, paths: [path.trim()] },
-      { onSuccess: () => navigate("/admin/libraries") },
+      { onSuccess: () => void navigate("/admin/libraries") },
     );
   }
 

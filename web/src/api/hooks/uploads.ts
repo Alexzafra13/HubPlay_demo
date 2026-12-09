@@ -20,6 +20,7 @@
 //                                                   cross-device; v1
 //                                                   no la emite todavía.
 
+import type { Upload } from "tus-js-client";
 import { useEffect, useRef } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "../client";
@@ -220,11 +221,8 @@ export interface ActiveUpload {
   // como un spinner + nombre de fase.
   progress: number;
   errorMessage?: string;
-  // Referencia al Upload object de tus-js para poder abort() / start().
-  // any para evitar acoplar este module al tipo de tus-js (que es
-  // pesado de importar a archivos que sólo necesitan el shape).
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  tusUpload?: any;
+  // Upload de tus-js para poder abort(); import solo de tipo.
+  tusUpload?: Upload;
 }
 
 /** Mapa de fases SSE a status de la UI. Helper para que el componente

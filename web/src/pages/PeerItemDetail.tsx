@@ -224,13 +224,13 @@ export default function PeerItemDetail() {
       rows.push({
         label: t("peers.playFromStart"),
         icon: <PlayFromStartIcon />,
-        onClick: handlePlay,
+        onClick: () => void handlePlay(),
       });
     }
     rows.push({
       label: t("peers.backToLibrary"),
       icon: <BackIcon />,
-      onClick: () => navigate(backLink),
+      onClick: () => void navigate(backLink),
     });
     return rows;
   }, [resumeSeconds, t, handlePlay, navigate, backLink]);

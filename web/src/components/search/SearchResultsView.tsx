@@ -198,7 +198,10 @@ function ResultCard({
               // El propio valor del metadato (año, duración, género…) es
               // único dentro de la línea; el índice se usa sólo como
               // discriminador secundario por si se repite.
-              <span key={`${m}-${i}`} className="flex items-center gap-1">
+              <span
+                key={`${typeof m === "string" || typeof m === "number" ? m : ""}-${i}`}
+                className="flex items-center gap-1"
+              >
                 {i > 0 && <span className="opacity-40">·</span>}
                 {m}
               </span>

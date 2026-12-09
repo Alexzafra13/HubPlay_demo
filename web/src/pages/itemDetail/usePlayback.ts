@@ -303,7 +303,7 @@ export function usePlayback({
 
   useEffect(() => {
     if (!nextEpisode) return;
-    queryClient.prefetchQuery({
+    void queryClient.prefetchQuery({
       queryKey: queryKeys.item(nextEpisode.id),
       queryFn: () => api.getItem(nextEpisode.id),
       staleTime: 5 * 60 * 1000,

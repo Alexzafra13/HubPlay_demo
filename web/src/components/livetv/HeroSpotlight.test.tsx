@@ -156,7 +156,7 @@ describe("HeroSpotlight", () => {
       addListener: vi.fn(),
       removeListener: vi.fn(),
       dispatchEvent: vi.fn(),
-    })) as unknown as typeof window.matchMedia;
+    }));
 
     try {
       render(<HeroSpotlight items={[item("a")]} label="Live" />);

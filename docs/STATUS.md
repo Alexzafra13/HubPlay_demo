@@ -123,7 +123,7 @@ Los heredados de audits antiguos están sin verificar.
 - El escáner no avisa del final si falla al listar (el banner queda).
 - Editar una biblioteca guarda solo su primera carpeta.
 - No usa aún los hijos de series de amigos. Fase 2 del rediseño del
-  admin. ESLint sin reglas type-aware; páginas grandes sin tests.
+  admin. Páginas grandes sin tests.
 
 **Otros:** `CODEOWNERS`; activar el aviso privado de vulnerabilidades
 en GitHub (lo cita `SECURITY.md`).

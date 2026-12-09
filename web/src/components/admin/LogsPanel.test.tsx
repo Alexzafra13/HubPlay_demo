@@ -186,3 +186,33 @@ describe("LogsPanel pause / drain", () => {
     expect(screen.queryByText("scan started")).toBeNull();
   });
 });
+
+describe("LogsPanel copiar", () => {
+  it("no marca copiado si el portapapeles falla", async () => {
+    Object.defineProperty(navigator, "clipboard", {
+      configurable: true,
+      value: { writeText: () => Promise.reject(new Error("denied")) },
+    });
+    const { container } = render(<LogsPanel />);
+    emitInfo("algo");
+    await act(async () => {
+      fireEvent.click(screen.getByTitle("Copiar JSON"));
+      await Promise.resolve();
+    });
+    expect(container.querySelector(".lucide-check")).toBeNull();
+  });
+
+  it("marca copiado cuando el portapapeles acepta", async () => {
+    Object.defineProperty(navigator, "clipboard", {
+      configurable: true,
+      value: { writeText: () => Promise.resolve() },
+    });
+    const { container } = render(<LogsPanel />);
+    emitInfo("algo");
+    await act(async () => {
+      fireEvent.click(screen.getByTitle("Copiar JSON"));
+      await Promise.resolve();
+    });
+    expect(container.querySelector(".lucide-check")).not.toBeNull();
+  });
+});

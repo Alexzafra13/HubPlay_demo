@@ -63,7 +63,7 @@ export function useItems(
   options?: Partial<UseQueryOptions<PaginatedResponse<MediaItem>>>,
 ) {
   return useQuery<PaginatedResponse<MediaItem>>({
-    queryKey: queryKeys.items(params as Record<string, unknown>),
+    queryKey: queryKeys.items(params),
     queryFn: () => api.getItems(params),
     ...options,
   });

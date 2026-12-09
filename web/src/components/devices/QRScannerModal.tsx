@@ -136,9 +136,7 @@ export default function QRScannerModal({ onCode, onClose }: Props) {
     // que rompen la sesión de cámara llegan a la UI; el resto va al
     // console para debug sin asustar al usuario.
     const name =
-      err && typeof err === "object" && "name" in err
-        ? String((err as { name: unknown }).name)
-        : "";
+      err && typeof err === "object" && "name" in err ? String(err.name) : "";
     if (!FATAL_CAMERA_ERRORS.has(name)) {
       // Cámara activa, simplemente no decodificó este frame. Lo
       // dejamos pasar — el hint de "no detecta?" salta a los 8s si

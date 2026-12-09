@@ -374,9 +374,9 @@ export function FolderBrowser({
                           aria-hidden
                         />
                       }
-                      value={renameTarget!.newName}
+                      value={renameTarget.newName}
                       onChange={(v) =>
-                        setRenameTarget({ ...renameTarget!, newName: v })
+                        setRenameTarget({ ...renameTarget, newName: v })
                       }
                       onConfirm={confirmRename}
                       onCancel={cancelRename}
@@ -459,9 +459,9 @@ export function FolderBrowser({
                           aria-hidden
                         />
                       }
-                      value={renameTarget!.newName}
+                      value={renameTarget.newName}
                       onChange={(v) =>
-                        setRenameTarget({ ...renameTarget!, newName: v })
+                        setRenameTarget({ ...renameTarget, newName: v })
                       }
                       onConfirm={confirmRename}
                       onCancel={cancelRename}

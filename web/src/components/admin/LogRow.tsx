@@ -132,15 +132,14 @@ export function LogRow({
 
   const handleCopy = (e: React.MouseEvent) => {
     e.stopPropagation();
-    try {
-      const payload = JSON.stringify(entry, null, 2);
-      navigator.clipboard.writeText(payload);
-      setCopied(true);
-      window.setTimeout(() => setCopied(false), 1200);
-    } catch {
-      // navigator.clipboard puede fallar en contextos no-secure;
-      // silenciamos en lugar de petar el row.
-    }
+    // Sin HTTPS no hay clipboard y sin permiso writeText falla: no se marca.
+    navigator.clipboard
+      ?.writeText(JSON.stringify(entry, null, 2))
+      .then(() => {
+        setCopied(true);
+        window.setTimeout(() => setCopied(false), 1200);
+      })
+      .catch(() => {});
   };
 
   return (

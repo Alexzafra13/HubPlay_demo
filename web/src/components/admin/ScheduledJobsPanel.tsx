@@ -163,7 +163,7 @@ function ScheduledJobRow({
           disabled={upsert.isPending || !job.enabled}
           onChange={(e) => {
             const next = Number(e.target.value);
-            save({ interval_hours: next, enabled: job.enabled });
+            void save({ interval_hours: next, enabled: job.enabled });
           }}
           className="rounded border border-border bg-bg-elevated px-2 py-1 text-sm text-text-primary focus:border-accent focus:outline-none disabled:opacity-60"
           aria-label={t("admin.schedule.intervalLabel", {

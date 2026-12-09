@@ -94,11 +94,11 @@ const MediaBrowseFilters: FC<MediaBrowseFiltersProps> = ({ itemType, state, onCh
 
   const commitYearFrom = () => {
     const n = yearFromInput === "" ? null : Number(yearFromInput);
-    onChange({ ...state, yearFrom: Number.isFinite(n!) ? (n as number) : null });
+    onChange({ ...state, yearFrom: Number.isFinite(n!) ? n : null });
   };
   const commitYearTo = () => {
     const n = yearToInput === "" ? null : Number(yearToInput);
-    onChange({ ...state, yearTo: Number.isFinite(n!) ? (n as number) : null });
+    onChange({ ...state, yearTo: Number.isFinite(n!) ? n : null });
   };
   const setMinRating = (n: number) => onChange({ ...state, minRating: n });
 

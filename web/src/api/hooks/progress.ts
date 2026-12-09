@@ -67,7 +67,7 @@ export function useRemoveFromContinueWatching() {
         queryKeys.continueWatching,
         (old: unknown) => {
           if (!Array.isArray(old)) return old;
-          return old.filter((it) => (it as { id?: string }).id !== itemId);
+          return (old as unknown[]).filter((it) => (it as { id?: string }).id !== itemId);
         },
       );
       return { previous };

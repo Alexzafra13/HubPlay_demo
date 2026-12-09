@@ -105,7 +105,7 @@ const LANGUAGE_ALIASES: Record<string, string> = {
 export function normaliseLanguage(raw: string | null | undefined): string {
   if (!raw) return "";
   // BCP-47 / Matroska region tags: keep the first subtag only.
-  const head = raw.toLowerCase().split(/[-_]/, 1)[0]!;
+  const head = raw.toLowerCase().split(/[-_]/, 1)[0];
   return LANGUAGE_ALIASES[head] ?? head;
 }
 

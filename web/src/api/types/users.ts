@@ -123,7 +123,7 @@ export type NotificationKind =
   | "federation.pairing_request_received"
   | "federation.pairing_request_accepted"
   | "federation.pairing_request_declined"
-  | string;
+  | (string & {});
 
 // "App" para no chocar con el Notification del navegador.
 export interface AppNotification {

@@ -162,7 +162,7 @@ export function UploadDropzone({
   function handleDropOnFolder(incoming: File[], targetSubpath: string) {
     if (!libraryID) return;
     const valid = validateFiles(incoming);
-    launchOrCollide(valid, libraryID, targetSubpath);
+    void launchOrCollide(valid, libraryID, targetSubpath);
   }
 
   function onDrop(e: React.DragEvent<HTMLDivElement>) {
@@ -188,7 +188,7 @@ export function UploadDropzone({
 
   function startAll() {
     if (!libraryID) return;
-    launchOrCollide(files, libraryID, subpath);
+    void launchOrCollide(files, libraryID, subpath);
     setFiles([]);
   }
 

@@ -81,7 +81,7 @@ export function LogsPanel() {
     es.onerror = () => setConnected(false);
     es.onmessage = (ev) => {
       try {
-        const e = JSON.parse(ev.data) as LogEntry;
+        const e = JSON.parse(ev.data as string) as LogEntry;
         if (pausedRef.current) {
           bufferRef.current.push(e);
           if (bufferRef.current.length > MAX_ENTRIES) {

@@ -120,3 +120,14 @@ export function resolveLiveTvForm(
     },
   };
 }
+
+// formFieldsKey cambia con cualquier campo del alta, los de TV en directo
+// incluidos: al cambiar se borra el error de validación anterior.
+export function formFieldsKey(
+  name: string,
+  path: string,
+  type: string,
+  live: LiveTvFormState,
+): string {
+  return JSON.stringify([name, path, type, live]);
+}

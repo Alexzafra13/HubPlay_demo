@@ -44,7 +44,7 @@ async function fetchWithTimeout(url: string, init: RequestInit): Promise<Respons
 
 async function unwrap<T>(res: Response): Promise<T> {
   if (res.status === 204) return undefined as T;
-  const json = await res.json();
+  const json: unknown = await res.json();
   // Todas las respuestas van en {"data": ...}.
   if (json && typeof json === "object" && "data" in json) return json.data as T;
   return json as T;
@@ -131,7 +131,7 @@ export class Http {
     const isFormData = typeof FormData !== "undefined" && body instanceof FormData;
     if (body !== undefined && !isFormData) headers["Content-Type"] = "application/json";
     const serializedBody: BodyInit | undefined =
-      body === undefined ? undefined : isFormData ? (body as FormData) : JSON.stringify(body);
+      body === undefined ? undefined : isFormData ? body : JSON.stringify(body);
 
     // Para que el servidor elija entre direct play, remux o transcode.
     const caps = getClientCapabilitiesHeader();

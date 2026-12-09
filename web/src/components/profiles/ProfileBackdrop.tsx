@@ -1,7 +1,6 @@
 import { useMemo } from "react";
 import { m } from "framer-motion";
 import { useItems } from "@/api/hooks";
-import type { MediaItem } from "@/api/types";
 
 // CinematicBackdrop — the layered canvas. Three or four layers
 // depending on whether we're rendering the poster wall:
@@ -27,7 +26,7 @@ export function CinematicBackdrop({
   );
   const backdrops = useMemo(() => {
     if (hasWall) return []; // el wall reemplaza al mosaico como señal del catálogo
-    const items = (data?.items ?? []) as MediaItem[];
+    const items = data?.items ?? [];
     // flatMap = map + filter en una pasada (descarta entradas sin
     // backdrop_url y se queda con los 12 primeros).
     return items.flatMap((it) => (it.backdrop_url ? [it.backdrop_url] : [])).slice(0, 12);

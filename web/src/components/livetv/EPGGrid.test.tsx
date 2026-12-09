@@ -288,7 +288,7 @@ describe("EPGGrid", () => {
     const scrollToSpy = vi.fn();
     // Stub HTMLDivElement.scrollTo before render so the ref picks it up.
     const original = HTMLElement.prototype.scrollTo;
-    HTMLElement.prototype.scrollTo = scrollToSpy as unknown as typeof original;
+    HTMLElement.prototype.scrollTo = scrollToSpy;
 
     try {
       render(
@@ -317,7 +317,7 @@ describe("EPGGrid", () => {
   it("clicking 'Ahora' button smooth-scrolls to now", () => {
     const scrollToSpy = vi.fn();
     const original = HTMLElement.prototype.scrollTo;
-    HTMLElement.prototype.scrollTo = scrollToSpy as unknown as typeof original;
+    HTMLElement.prototype.scrollTo = scrollToSpy;
     try {
       render(
         <EPGGrid
@@ -341,7 +341,7 @@ describe("EPGGrid", () => {
   it("autoScrollToNow=false: does not invoke scrollTo on first render", () => {
     const scrollToSpy = vi.fn();
     const original = HTMLElement.prototype.scrollTo;
-    HTMLElement.prototype.scrollTo = scrollToSpy as unknown as typeof original;
+    HTMLElement.prototype.scrollTo = scrollToSpy;
     try {
       render(
         <EPGGrid

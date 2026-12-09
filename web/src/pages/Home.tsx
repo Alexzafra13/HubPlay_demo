@@ -132,10 +132,10 @@ export default function Home() {
         <button
           type="button"
           onClick={() => {
-            latestItems.refetch();
-            trending.refetch();
-            recommended.refetch();
-            layout.refetch();
+            void latestItems.refetch();
+            void trending.refetch();
+            void recommended.refetch();
+            void layout.refetch();
           }}
           className="rounded-lg bg-white/10 px-5 py-2 text-sm font-medium text-white hover:bg-white/20 transition-colors"
         >

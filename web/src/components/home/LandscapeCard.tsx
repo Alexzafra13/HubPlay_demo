@@ -176,7 +176,7 @@ export function LandscapeCard({
                 vanish into a sub-pixel sliver. */}
             <div
               className="h-full bg-accent"
-              style={{ width: `${Math.min(100, Math.max(2, progress!))}%` }}
+              style={{ width: `${Math.min(100, Math.max(2, progress))}%` }}
             />
           </div>
         )}

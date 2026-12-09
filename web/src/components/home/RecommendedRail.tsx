@@ -78,7 +78,7 @@ export function RecommendedRail() {
 function recommendedToMediaItem(it: HomeRecommendedItem): MediaItem {
   return {
     id: it.id,
-    type: it.type as MediaItem["type"],
+    type: it.type,
     title: it.title,
     original_title: null,
     year: it.year ?? null,

@@ -227,7 +227,8 @@ export function CollectionImageEditor({ isOpen, onClose, collection }: Props) {
         <form
           onSubmit={(e) => {
             e.preventDefault();
-            handleApplyURL();
+            // El fallo lo pinta anyError (estado de la mutación).
+            handleApplyURL().catch(() => {});
           }}
           className="flex flex-col gap-1.5"
         >
@@ -274,7 +275,7 @@ export function CollectionImageEditor({ isOpen, onClose, collection }: Props) {
             onChange={(e) => {
               const file = e.target.files?.[0];
               if (file) {
-                handleFile(file);
+                handleFile(file).catch(() => {});
                 e.target.value = "";
               }
             }}

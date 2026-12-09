@@ -26,7 +26,7 @@ function mk(over: Partial<MediaItem> & Record<string, unknown>): MediaItem {
     episode_number: null,
     path: null,
     ...over,
-  } as MediaItem;
+  };
 }
 
 const NOW = new Date("2026-04-27T20:00:00Z").getTime();
@@ -45,7 +45,7 @@ describe("pickWatchTonight", () => {
       // Synthetic fields the backend adds for /me/continue-watching.
       last_played_at: new Date(NOW - 2 * day).toISOString(),
       position_ticks: 18_000_000_000, // 1800s = 30 min
-    } as never);
+    });
     const got = pickWatchTonight([recent], [], NOW);
     expect(got?.reason).toBe("resume");
     expect(got?.item.id).toBe("r");
@@ -59,7 +59,7 @@ describe("pickWatchTonight", () => {
       backdrop_url: "/b.jpg",
       last_played_at: new Date(NOW - 30 * day).toISOString(),
       position_ticks: 1,
-    } as never);
+    });
     const fresh = mk({
       id: "f",
       title: "Fresh latest",
@@ -98,7 +98,7 @@ describe("pickWatchTonight", () => {
       backdrop_url: "/b.jpg",
       last_played_at: null,
       position_ticks: 100,
-    } as never);
+    });
     const fresh = mk({ id: "f", community_rating: 7.0, backdrop_url: "/f.jpg" });
     const got = pickWatchTonight([broken], [fresh], NOW);
     expect(got?.reason).toBe("recommended");

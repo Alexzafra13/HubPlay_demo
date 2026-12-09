@@ -21,7 +21,7 @@ vi.mock("tus-js-client", () => {
     this.file = file;
     this.options = opts;
     this.start = vi.fn();
-    this.abort = vi.fn();
+    this.abort = vi.fn().mockResolvedValue(undefined);
   });
   return { Upload };
 });

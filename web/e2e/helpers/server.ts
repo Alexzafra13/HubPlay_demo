@@ -176,7 +176,7 @@ export class HubplayServer {
     // claves PascalCase (ID, ContentType). Tolerar ambas formas.
     const created = Array.isArray(libs)
       ? libs
-      : ((libs as Record<string, unknown>).libraries as Array<Record<string, unknown>>);
+      : (libs.libraries as Array<Record<string, unknown>>);
     for (const lib of created ?? []) {
       const id = String(lib.id ?? lib.ID ?? "");
       const contentType = String(lib.content_type ?? lib.ContentType ?? "");

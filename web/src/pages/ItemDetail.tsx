@@ -396,7 +396,7 @@ export default function ItemDetail() {
           onPlay={() => {
             if (!resumeTarget.episode) return;
             if (heroScope === "season") {
-              handlePlay(resumeTarget.episode.id);
+              void handlePlay(resumeTarget.episode.id);
               return;
             }
             // series scope: navigate so the episode's own surface

@@ -103,7 +103,7 @@ export function useUserDataSync({ enabled = true }: { enabled?: boolean } = {}) 
 // inner `data` to the caller, which is the bit that varies per event.
 function parsePayload(raw: string): Record<string, unknown> | null {
   try {
-    const parsed = JSON.parse(raw);
+    const parsed: unknown = JSON.parse(raw);
     if (
       parsed &&
       typeof parsed === "object" &&

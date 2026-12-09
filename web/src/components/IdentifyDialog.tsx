@@ -69,7 +69,7 @@ export function IdentifyDialog({ isOpen, onClose, item }: IdentifyDialogProps) {
     setHasSearched(true);
     // Si ya hay datos cacheados de una búsqueda anterior con los mismos
     // params, refetch para asegurar que el operador ve TMDb actual.
-    candidatesQ.refetch();
+    void candidatesQ.refetch();
   }, [candidatesQ]);
 
   const handleApply = useCallback(async () => {

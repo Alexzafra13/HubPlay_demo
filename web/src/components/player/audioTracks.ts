@@ -121,7 +121,7 @@ const LANGUAGE_NAMES: Record<string, { es: string; en: string }> = {
 
 export function languageLabel(code: string | null | undefined, locale: "es" | "en"): string {
   if (!code) return "";
-  const head = code.toLowerCase().split(/[-_]/, 1)[0]!;
+  const head = code.toLowerCase().split(/[-_]/, 1)[0];
   // Same alias map shape as utils/playbackPrefs.ts so a "es" file
   // tag still resolves to "Español". Kept inline because the
   // playback-prefs alias table is on the user-side; this one is on

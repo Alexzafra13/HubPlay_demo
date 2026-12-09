@@ -95,7 +95,13 @@ export function AreaTimeline({
             fontSize: "10px",
             marginBottom: "2px",
           }}
-          labelFormatter={(v) => (formatX ? formatX(v) : String(v))}
+          labelFormatter={(v) =>
+            formatX
+              ? formatX(v)
+              : typeof v === "string" || typeof v === "number"
+                ? String(v)
+                : ""
+          }
           formatter={(v) => {
             const n = Number(v);
             if (Number.isNaN(n)) return [String(v ?? ""), ""];

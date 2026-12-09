@@ -67,7 +67,7 @@ function openSource(key: string, url: string, ch: Channel): EventSource {
     // CONNECTING = el navegador ya reintenta solo (error de red).
     if (source.readyState !== EventSource.CLOSED || ch.reopenTimer) return;
     const delay = Math.min(MAX_REOPEN_DELAY_MS, 1000 * 2 ** ch.reopens++);
-    ch.reopenTimer = setTimeout(async () => {
+    const reopen = async () => {
       ch.reopenTimer = undefined;
       try {
         await api.refresh();
@@ -76,7 +76,8 @@ function openSource(key: string, url: string, ch: Channel): EventSource {
       }
       if (channels.get(key) !== ch || ch.source !== source) return;
       ch.source = openSource(key, url, ch);
-    }, delay);
+    };
+    ch.reopenTimer = setTimeout(() => void reopen(), delay);
   };
   return source;
 }

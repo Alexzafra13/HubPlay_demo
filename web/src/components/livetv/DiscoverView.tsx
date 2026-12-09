@@ -108,7 +108,7 @@ export function DiscoverView({
   // render would loop it forever.
   const concreteList = useMemo<Channel[]>(() => {
     if (isAggregate) return [];
-    return channelsByCategory.get(category as ChannelCategory) ?? [];
+    return channelsByCategory.get(category) ?? [];
   }, [isAggregate, category, channelsByCategory]);
 
   // Vertical grid pagination — same model as LiveNowView. Caps DOM at

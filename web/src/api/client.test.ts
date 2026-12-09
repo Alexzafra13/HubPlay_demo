@@ -341,7 +341,7 @@ describe("ApiClient — normalización de media_streams", () => {
     const client = createApiClient("http://test/api/v1");
 
     const item = await client.getItem("it-1");
-    const subs = item.media_streams!.filter((s) => s.type === "subtitle");
+    const subs = item.media_streams.filter((s) => s.type === "subtitle");
 
     expect(subs).toHaveLength(2);
     expect(subs[0]).toMatchObject({
@@ -357,9 +357,9 @@ describe("ApiClient — normalización de media_streams", () => {
     expect(subs[1].index).toBe(3);
     // Los extras del wire (profile, width…) sobreviven para la vista
     // de información del fichero.
-    const video = item.media_streams!.find((s) => s.type === "video")!;
+    const video = item.media_streams.find((s) => s.type === "video")!;
     expect((video as unknown as Record<string, unknown>).profile).toBe("High");
-    expect(item.media_streams!.find((s) => s.type === "audio")!.channels).toBe(6);
+    expect(item.media_streams.find((s) => s.type === "audio")!.channels).toBe(6);
   });
 });
 
@@ -447,7 +447,7 @@ describe("ApiClient — fallos de la revisión", () => {
     vi.stubGlobal("fetch", fetch);
     const client = createApiClient("http://test/api/v1");
 
-    await client.migrateDatabase({} as never);
+    await client.migrateDatabase({});
 
     const [url, init] = fetch.mock.calls[0];
     expect(url).toBe("http://test/api/v1/admin/system/db/migrate");
