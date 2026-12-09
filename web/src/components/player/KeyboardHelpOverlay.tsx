@@ -1,9 +1,9 @@
+import { useEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
 
 // KeyboardHelpOverlay — floats over the player when the user hits `?`,
 // listing every shortcut the player binds. Pure documentation surface
-// — no side effects beyond rendering. Backdrop click + Escape (handled
-// by the caller via the existing usePlayerKeyboard close path) dismiss.
+// — no side effects beyond rendering. Backdrop click + Escape dismiss.
 //
 // The list is kept in this file (rather than derived from the
 // usePlayerKeyboard hook) because a hand-written grouping reads
@@ -21,6 +21,23 @@ interface ShortcutGroup {
 
 export function KeyboardHelpOverlay({ onClose }: KeyboardHelpOverlayProps) {
   const { t } = useTranslation();
+
+  // Escape en captura sobre window: el foco no entra en el overlay al
+  // abrirlo con "?", y sin esto Escape llegaba al atajo del reproductor
+  // y lo cerraba entero (PB-33). Mismo patrón que BottomSheet.
+  const onCloseRef = useRef(onClose);
+  useEffect(() => {
+    onCloseRef.current = onClose;
+  }, [onClose]);
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      e.stopPropagation();
+      onCloseRef.current();
+    };
+    window.addEventListener("keydown", onKey, true);
+    return () => window.removeEventListener("keydown", onKey, true);
+  }, []);
 
   const groups: ShortcutGroup[] = [
     {
@@ -114,12 +131,6 @@ export function KeyboardHelpOverlay({ onClose }: KeyboardHelpOverlayProps) {
       onClick={(e) => {
         e.stopPropagation();
         onClose();
-      }}
-      onKeyDown={(e) => {
-        if (e.key === "Escape") {
-          e.stopPropagation();
-          onClose();
-        }
       }}
     >
       <div
