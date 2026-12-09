@@ -4,6 +4,8 @@ import (
 	"net"
 	"net/http"
 	"net/netip"
+
+	"github.com/go-chi/chi/v5/middleware"
 )
 
 // trustForwardedProto borra la cabecera X-Forwarded-Proto de las
@@ -12,8 +14,7 @@ import (
 // el flag Secure de la cookie CSRF, y la cookie de auth) lee XFP para
 // decidir si la conexión es HTTPS; sin este filtro, un atacante que
 // conecte directo podría falsear `X-Forwarded-Proto: https` para forzar
-// cookies Secure / HSTS y desincronizar la frontera de confianza
-// respecto a XFF (que chi sí valida contra trusted_proxies).
+// cookies Secure / HSTS. Misma frontera que clientIPFromTrustedPeer.
 //
 // Sin proxies declarados, XFP nunca se honra (se borra siempre): solo
 // cuenta el TLS real de la conexión. Cierra el olor M4.
@@ -25,6 +26,28 @@ func trustForwardedProto(trustedCIDRs []string) func(http.Handler) http.Handler 
 				r.Header.Del("X-Forwarded-Proto")
 			}
 			next.ServeHTTP(w, r)
+		})
+	}
+}
+
+// clientIPFromTrustedPeer deja en el ctx la IP del cliente (GetClientIP).
+// El X-Forwarded-For solo cuenta si quien conecta está en trusted_proxies:
+// ClientIPFromXFF de chi recorre la cadena pero no mira el peer, y un
+// cliente directo ponía la IP que quisiera.
+func clientIPFromTrustedPeer(trustedCIDRs []string) func(http.Handler) http.Handler {
+	if len(trustedCIDRs) == 0 {
+		return middleware.ClientIPFromRemoteAddr
+	}
+	prefixes := parsePrefixes(trustedCIDRs)
+	fromXFF := middleware.ClientIPFromXFF(trustedCIDRs...)
+	return func(next http.Handler) http.Handler {
+		viaProxy, direct := fromXFF(next), middleware.ClientIPFromRemoteAddr(next)
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if peerInPrefixes(r.RemoteAddr, prefixes) {
+				viaProxy.ServeHTTP(w, r)
+			} else {
+				direct.ServeHTTP(w, r)
+			}
 		})
 	}
 }
