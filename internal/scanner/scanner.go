@@ -172,6 +172,8 @@ func (s *Scanner) ScanLibrary(ctx context.Context, lib *librarymodel.Library) (*
 	// Los episodios se curan solos al procesar el fichero, pero las
 	// temporadas no tienen fichero asociado.
 	var existingSeasons []*librarymodel.Item
+	seasonSeries := make(map[string]string)  // temporada → serie
+	episodeSeason := make(map[string]string) // ruta del episodio → temporada
 	if err := s.iterateLibraryItems(ctx, lib.ID, func(item *librarymodel.Item) {
 		if item.Path != "" {
 			existingPaths[item.Path] = true
@@ -182,12 +184,27 @@ func (s *Scanner) ScanLibrary(ctx context.Context, lib *librarymodel.Library) (*
 		case "season":
 			if item.ParentID != "" && item.SeasonNumber != nil {
 				cache.rememberSeason(item.ParentID, *item.SeasonNumber, item.ID)
+				seasonSeries[item.ID] = item.ParentID
 				copy := *item
 				existingSeasons = append(existingSeasons, &copy)
+			}
+		case "episode":
+			if item.Path != "" && item.ParentID != "" {
+				episodeSeason[item.Path] = item.ParentID
 			}
 		}
 	}); err != nil {
 		return nil, fmt.Errorf("listing existing items: %w", err)
+	}
+	// La serie se reconoce por su carpeta, no por el título: TMDb lo
+	// cambia al idioma configurado ("Money Heist" → "La casa de papel") y
+	// un episodio nuevo de esa carpeta creaba una serie duplicada.
+	for path, seasonID := range episodeSeason {
+		if seriesID, ok := seasonSeries[seasonID]; ok {
+			if dir := seriesDirOf(lib.Paths, path); dir != "" {
+				cache.rememberSeries(dir, seriesID)
+			}
+		}
 	}
 
 	seenPaths := make(map[string]bool)

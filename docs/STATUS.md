@@ -45,7 +45,9 @@ Camino a 1.0: `docs/ROADMAP.md` → "Versión 1.0".
    transcode/IPTV con ffmpeg 8.1 (Alpine 3.24, sin probar con vídeo real),
    películas sin match en TMDb (ahora se ven con nombre limpio, p. ej.
    "Dune Part Two", y no el del fichero; las ya escaneadas se limpian en
-   el siguiente escaneo), y cuánto tarda la indexación de keyframes tras escanear una biblioteca
+   el siguiente escaneo), carpetas con `[tmdbid-N]`, series que TMDb
+   renombra al idioma (ya no se duplican al llegar un episodio nuevo; las
+   duplicadas de antes hay que borrarlas a mano), y cuánto tarda la indexación de keyframes tras escanear una biblioteca
    grande (lee cada fichero entero, de uno en uno).
 
 ## Revisión del proyecto

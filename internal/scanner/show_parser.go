@@ -112,6 +112,21 @@ func ParseEpisode(libraryRoot, filePath string) EpisodeMatch {
 	return EpisodeMatch{OK: false}
 }
 
+// seriesDirOf: carpeta de serie de un episodio (la misma que usa
+// ParseEpisode como nombre), o "" si no está bajo ninguna raíz.
+func seriesDirOf(roots []string, filePath string) string {
+	for _, root := range roots {
+		rel, err := filepath.Rel(root, filePath)
+		if err != nil || strings.HasPrefix(rel, "..") {
+			continue
+		}
+		if parts := strings.Split(filepath.ToSlash(rel), "/"); len(parts) >= 2 {
+			return parts[0]
+		}
+	}
+	return ""
+}
+
 // episodeInfo agrupa season, episode y título extraídos de un nombre
 // de fichero. Sustituye la tupla de 4 valores anterior.
 type episodeInfo struct {

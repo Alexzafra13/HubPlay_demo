@@ -262,17 +262,6 @@ func titleFromPath(path string) string {
 	return strings.TrimSuffix(base, ext)
 }
 
-// titleYearFromPath: nombre legible y año de una película a partir del
-// fichero ("Dune.Part.Two.2024.1080p.WEB-DL.mkv" → "Dune Part Two", 2024).
-// Es lo que se enseña si TMDb no la encuentra y lo que se le pregunta.
-func titleYearFromPath(path string) (string, int) {
-	title, year := parseTitleYear(path)
-	if t := cleanTitle(title); t != "" {
-		title = t
-	}
-	return title, year
-}
-
 // itemTypeFromLibrary: library.content_type → item.type.
 func itemTypeFromLibrary(contentType string) string {
 	switch contentType {

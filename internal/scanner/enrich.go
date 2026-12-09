@@ -16,9 +16,8 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"log/slog"
 	"path/filepath"
-	"regexp"
-	"strconv"
 	"strings"
 
 	librarymodel "hubplay/internal/library/model"
@@ -73,53 +72,6 @@ func (s *Scanner) RefreshMetadata(ctx context.Context, lib *librarymodel.Library
 
 	s.logger.Info("metadata refresh complete", "library", lib.Name, "items", count)
 	return nil
-}
-
-// Reconoce (2023), [2023] o 2023 suelto en un nombre de fichero.
-var yearPattern = regexp.MustCompile(`[\(\[\s]?((?:19|20)\d{2})[\)\]\s]?`)
-
-// parseTitleYear separa el título y el año del nombre del fichero.
-// Ej: "Transformers El despertar (2023)" → ("Transformers El despertar", 2023).
-func parseTitleYear(filename string) (string, int) {
-	ext := filepath.Ext(filename)
-	name := strings.TrimSuffix(filepath.Base(filename), ext)
-
-	// El último número que parece año suele ser el año de estreno.
-	matches := yearPattern.FindAllStringSubmatchIndex(name, -1)
-	if len(matches) == 0 {
-		return name, 0
-	}
-
-	last := matches[len(matches)-1]
-	yearStr := name[last[2]:last[3]]
-	year, _ := strconv.Atoi(yearStr)
-
-	// El título es todo lo que viene antes del año.
-	title := strings.TrimSpace(name[:last[0]])
-	if title == "" {
-		title = name
-	}
-
-	return title, year
-}
-
-// searchTitleYear: título y año que se preguntan a TMDb. Si el título sigue
-// siendo el nombre del fichero (escaneos anteriores a limpiarlo) se saca
-// de la ruta; si no, ya es legible y no se vuelve a partir (así "Blade
-// Runner 2049" no se queda en "Blade Runner").
-func searchTitleYear(item *librarymodel.Item) (string, int) {
-	if hasRawFileTitle(item) {
-		title, year := titleYearFromPath(item.Path)
-		if year == 0 {
-			year = item.Year
-		}
-		return title, year
-	}
-	return item.Title, item.Year
-}
-
-func hasRawFileTitle(item *librarymodel.Item) bool {
-	return item.Path != "" && item.Title == titleFromPath(item.Path)
 }
 
 // enrichIfMissing intenta volver a rellenar los metadatos de un elemento
@@ -181,14 +133,14 @@ func (s *Scanner) enrichMetadata(ctx context.Context, item *librarymodel.Item) {
 		}
 	}
 
-	raw := hasRawFileTitle(item)
-	cleanTitle, year := searchTitleYear(item)
-	if raw && cleanTitle != item.Title {
-		// Item de un escaneo anterior con el nombre del fichero tal cual:
-		// lo dejamos limpio aunque TMDb no lo encuentre.
-		item.Title, item.SortTitle = cleanTitle, strings.ToLower(cleanTitle)
+	// Título que es aún el nombre del fichero o de la carpeta de la serie:
+	// lo dejamos limpio aunque TMDb no lo encuentre.
+	raw := (item.Type == "movie" && hasRawFileTitle(item)) || (item.Type == "series" && item.Year == 0)
+	q := searchName(item)
+	if raw && q.Title != item.Title {
+		item.Title, item.SortTitle = q.Title, strings.ToLower(q.Title)
 		if item.Year == 0 {
-			item.Year = year
+			item.Year = q.Year
 		}
 		if err := s.items.Update(ctx, item); err != nil {
 			s.logger.Warn("failed to clean item title", "item_id", item.ID, "error", err)
@@ -196,36 +148,31 @@ func (s *Scanner) enrichMetadata(ctx context.Context, item *librarymodel.Item) {
 	}
 	// Sub-logger con item_id + title: los 4 Debug de abajo repetían el
 	// title. Reduce ruido y permite filtrar logs por item completo.
-	log := s.logger.With("item_id", item.ID, "title", cleanTitle)
+	log := s.logger.With("item_id", item.ID, "title", q.Title)
 
 	itemType := itemTypeForProvider(item.Type)
 
-	results, err := s.providers.SearchMetadata(ctx, provider.SearchQuery{
-		Title:    cleanTitle,
-		Year:     year,
-		ItemType: itemType,
-	})
-	if err != nil {
-		log.Debug("TMDB search failed", "year", year, "error", err)
-		return
+	// Id de TMDb en el nombre ("Dune (2021) [tmdbid-438631]", como lo
+	// nombran Jellyfin y Radarr): no hace falta buscar.
+	if q.TMDbID != "" {
+		meta, err := s.providers.FetchMetadata(ctx, q.TMDbID, itemType)
+		if err == nil && meta != nil {
+			s.applyMetadata(ctx, item, meta, itemType, q.TMDbID)
+			return
+		}
+		log.Debug("TMDB fetch by id in name failed", "tmdb_id", q.TMDbID, "error", err)
 	}
-	// Fallback: muchos M3U / filenames traen el año entre paréntesis
-	// como pista del operador y NO el año oficial de estreno
-	// (ej. "Toy Story (2020).mkv" cuando la peli es de 1995). Si el
-	// filtro de año no devuelve nada, reintentamos sólo con el título —
-	// mucho mejor un match aproximado que dejar el item sin metadatos.
-	if len(results) == 0 && year > 0 {
-		retry, retryErr := s.providers.SearchMetadata(ctx, provider.SearchQuery{
-			Title:    cleanTitle,
-			ItemType: itemType,
-		})
-		if retryErr == nil && len(retry) > 0 {
-			results = retry
-			log.Debug("TMDB matched after year-less retry", "skipped_year", year)
+
+	results := s.searchWithFallbacks(ctx, log, q, itemType)
+	// Si el fichero no dice nada útil ("pelicula.mkv"), la carpeta suele
+	// llevar "Título (Año)". Sin año no se usa: podría ser la raíz.
+	if len(results) == 0 && item.Path != "" && item.Type == "movie" {
+		if dir := parseReleaseName(filepath.Base(filepath.Dir(item.Path))); dir.Year > 0 && dir.Title != q.Title {
+			results = s.searchWithFallbacks(ctx, log, dir, itemType)
 		}
 	}
 	if len(results) == 0 {
-		log.Debug("no TMDB results", "year", year)
+		log.Debug("no TMDB results", "year", q.Year)
 		return
 	}
 
@@ -238,6 +185,25 @@ func (s *Scanner) enrichMetadata(ctx context.Context, item *librarymodel.Item) {
 	}
 
 	s.applyMetadata(ctx, item, meta, itemType, best.ExternalID)
+}
+
+// searchWithFallbacks busca en TMDb con título y año, y sin año si no sale
+// nada: muchos ficheros traen el año entre paréntesis como pista del
+// operador y NO el de estreno ("Toy Story (2020).mkv" cuando es de 1995).
+func (s *Scanner) searchWithFallbacks(ctx context.Context, log *slog.Logger, q releaseName, itemType provider.ItemType) []provider.SearchResult {
+	results, err := s.providers.SearchMetadata(ctx, provider.SearchQuery{Title: q.Title, Year: q.Year, ItemType: itemType})
+	if err != nil {
+		log.Debug("TMDB search failed", "year", q.Year, "error", err)
+		return nil
+	}
+	if len(results) == 0 && q.Year > 0 {
+		retry, err := s.providers.SearchMetadata(ctx, provider.SearchQuery{Title: q.Title, ItemType: itemType})
+		if err == nil && len(retry) > 0 {
+			log.Debug("TMDB matched after year-less retry", "skipped_year", q.Year)
+			return retry
+		}
+	}
+	return results
 }
 
 // applyMetadata aplica un MetadataResult ya obtenido sobre un item en BD:
