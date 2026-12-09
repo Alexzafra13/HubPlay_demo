@@ -22,35 +22,19 @@
 ## Estado
 
 MVP funcional, cerca de early-production. Go 1.26.11. Backend: tests
-verdes en SQLite (CI también con Postgres 16). Frontend: ~834 tests
+verdes en SQLite (CI también con Postgres 16). Frontend: ~837 tests
 vitest, `knip`/`tsc` limpios. Producción (servidor de la TV,
 `192.168.1.100:8097`) **sin desplegar** desde antes del 2026-11-26.
 
 ## Revisión del proyecto (en curso, desde 2026-11-30)
 
-**Fase 1 — fallos, por bloques.** Leer el código, arreglar lo verificado
-con un test que falle sin el arreglo, apuntar aquí solo lo que quede (lo
-arreglado está en los commits).
+**Fase 1 — fallos, por bloques: terminada (2026-12-09).** Bloques 1–8 (`auth`, `stream`,
+`library`, `iptv`, `federation`, `torrentstream`/`upload`,
+`db`/`config`/`cmd`, `web`): los arreglos están en los commits `fix(...)`.
+Sin leer a fondo: detector de intros, `imagerefresh.go` y los repos de
+`db` salvo migrador, SQLite y cuotas.
 
-Bloques 1–7 hechos (`auth`, `stream`, `library`, `iptv`, `federation`,
-`torrentstream`/`upload`, `db`/`config`/`cmd`): los arreglos están en los
-commits `fix(...)`. Sin leer a fondo: detector de intros,
-`imagerefresh.go` y los repos de `db` salvo migrador, SQLite y cuotas.
-
-| # | Bloque | Estado |
-|---|---|---|
-| 8 | Frontend (`web/`) | ⏳ en curso (2026-12-09) |
-
-Bloque 8, hecho: cliente HTTP y auth, SSE (`eventBus` y los
-`EventSource` propios), reproductor (`useHls`, salto inicial, progreso,
-teclado, overlays), `usePlayback`, subidas (tus), `/pair` y `/link`, TV
-en directo (`useLiveHls`, store), `WhoIsWatching`, búsqueda,
-`PeerItemDetail`, claves de caché de TanStack, migración de BD,
-refresco M3U, invitaciones. Falta leer a fondo: el resto de paneles de
-admin (usuarios, bibliotecas, logs, auditoría), ajustes y la página
-`LiveTV`/EPG.
-
-Al revisar un bloque, recortar su doc de `docs/reference/` si lo tiene.
+En `web`, leídos solo por encima: paneles de usuarios y auditoría.
 
 **Fase 2 — claridad (pedida por el usuario; sin cambiar comportamiento,
 cada paso con los tests en verde).** Ficheros más grandes (2026-11-30):
@@ -77,8 +61,7 @@ campos duplicados; tests de TMDb/Fanart que no prueban el `get()` real
 
 ## Próxima sesión (en orden)
 
-Lo de los bloques 6 y 7 está en `main`. Las dos tandas del bloque 8
-(2026-12-09) están en la rama `claude/jolly-clarke-v8fpmi`, pendiente de PR.
+La revisión fase 1 (bloques 1–8) está en `main`.
 
 1. **Desplegar `main` en el servidor de la TV** (`docker compose pull &&
    docker compose up -d`; arranca con la migración 059 y copia previa de
@@ -89,7 +72,7 @@ Lo de los bloques 6 y 7 está en `main`. Las dos tandas del bloque 8
    `docs/operations/servidores-amigos.md` y el `project-status.md` de la
    app (§0).
 2. Lo que salga de probar en la TV, primero.
-3. Revisión fase 1: **bloque 8 (frontend `web/`)**, lo que falta (arriba).
+3. Revisión fase 2 (claridad), lista de arriba.
 4. Pilar 2: indexar keyframes en segundo plano tras el escaneo.
 
 ## Pendientes abiertos
@@ -181,7 +164,9 @@ Renombrar en el explorador de subidas solo refresca la carpeta de
 origen. La tarjeta "Invitar a un amigo" sigue enseñando el enlace ya
 usado hasta recargar. TV en directo: con el canal fuera de la lista
 filtrada, "canal anterior" salta al penúltimo. El escáner no publica
-`library.scan.completed` si falla al listar los items (el banner queda). ESLint sin reglas type-aware; páginas grandes sin tests;
+`library.scan.completed` si falla al listar los items (el banner queda).
+Editar una biblioteca guarda solo su primera carpeta (la web no crea
+bibliotecas con varias; solo la API). ESLint sin reglas type-aware; páginas grandes sin tests;
 fase 2 del rediseño del admin; la web no usa aún los hijos de series de
 amigos.
 
