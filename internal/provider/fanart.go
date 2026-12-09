@@ -19,6 +19,7 @@ type FanartProvider struct {
 	apiKey    string // project API key
 	clientKey string // personal API key (optional, reduces delay)
 	client    *http.Client
+	baseURL   string // fanartBaseURL; los tests lo apuntan a un httptest.Server
 }
 
 // NewFanartProvider creates a new Fanart.tv provider with caching +
@@ -28,7 +29,8 @@ type FanartProvider struct {
 // across re-runs).
 func NewFanartProvider() *FanartProvider {
 	return &FanartProvider{
-		client: newCachingClient(15*time.Second, 7*24*time.Hour),
+		client:  newCachingClient(15*time.Second, 7*24*time.Hour),
+		baseURL: fanartBaseURL,
 	}
 }
 
@@ -266,7 +268,7 @@ func (f *FanartProvider) getShowImages(ctx context.Context, externalIDs map[stri
 // ──────────────────── HTTP helper ────────────────────
 
 func (f *FanartProvider) get(ctx context.Context, endpoint string, out any) error {
-	reqURL := fanartBaseURL + endpoint + "?api_key=" + f.apiKey
+	reqURL := f.baseURL + endpoint + "?api_key=" + f.apiKey
 	if f.clientKey != "" {
 		reqURL += "&client_key=" + f.clientKey
 	}

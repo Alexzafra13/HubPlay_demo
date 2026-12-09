@@ -2,7 +2,6 @@ package provider
 
 import (
 	"context"
-	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -88,6 +87,7 @@ func newFanartTestServer(t *testing.T) (*httptest.Server, *FanartProvider) {
 	p := NewFanartProvider()
 	p.apiKey = "test-key"
 	p.client = server.Client()
+	p.baseURL = server.URL
 
 	return server, p
 }
@@ -126,29 +126,12 @@ func TestFanart_Name(t *testing.T) {
 }
 
 func TestFanart_GetMovieImages(t *testing.T) {
-	server, p := newFanartTestServer(t)
+	_, p := newFanartTestServer(t)
 
-	// Override the get method by pointing to test server
-	origBaseURL := fanartBaseURL
-	_ = origBaseURL
-
-	// We'll test by calling getMovieImages directly using the test server
-	ctx := context.Background()
-
-	// Test with the mock — need to override fanartBaseURL
-	// Since it's a const, we test via the get helper manually
-	var raw fanartMovieResponse
-	err := p.get(ctx, "/movies/550", &raw)
-	// This will fail because get() uses fanartBaseURL, not the test server URL
-	// So we test the response parsing and scoring instead
+	images, err := p.GetImages(context.Background(), map[string]string{"tmdb": "550"}, ItemMovie)
 	if err != nil {
-		// Expected: the get() call hits the real fanart URL, not the test server
-		// Let's test the parsing differently — hit the test server directly
-		t.Log("Direct get() uses hardcoded URL, testing via HTTP client instead")
+		t.Fatal(err)
 	}
-
-	// Hit test server directly and parse the response
-	images := testFanartMovieImages(t, server.URL, p)
 	if len(images) == 0 {
 		t.Fatal("expected images, got 0")
 	}
@@ -180,9 +163,12 @@ func TestFanart_GetMovieImages(t *testing.T) {
 }
 
 func TestFanart_GetShowImages(t *testing.T) {
-	server, p := newFanartTestServer(t)
+	_, p := newFanartTestServer(t)
 
-	images := testFanartTVImages(t, server.URL, p)
+	images, err := p.GetImages(context.Background(), map[string]string{"tvdb": "81189"}, ItemSeries)
+	if err != nil {
+		t.Fatal(err)
+	}
 	if len(images) == 0 {
 		t.Fatal("expected images, got 0")
 	}
@@ -280,95 +266,4 @@ func TestFanart_Score(t *testing.T) {
 			}
 		})
 	}
-}
-
-// testFanartMovieImages hits the test server's movie endpoint and parses the response
-// the same way the provider does.
-func testFanartMovieImages(t *testing.T, serverURL string, p *FanartProvider) []ImageResult {
-	t.Helper()
-
-	ctx := context.Background()
-	req, _ := http.NewRequestWithContext(ctx, http.MethodGet,
-		serverURL+"/movies/550?api_key="+p.apiKey, nil)
-	resp, err := p.client.Do(req)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer resp.Body.Close() //nolint:errcheck
-
-	var raw fanartMovieResponse
-	if err := decodeJSON(resp, &raw); err != nil {
-		t.Fatal(err)
-	}
-
-	// Replicate the same logic as getMovieImages
-	var images []ImageResult
-	for _, img := range raw.HDMovieLogo {
-		images = append(images, ImageResult{Type: "logo", URL: img.URL, Language: img.Lang, Width: 800, Height: 310, Score: fanartScore(img, 2000)})
-	}
-	for _, img := range raw.MovieLogo {
-		images = append(images, ImageResult{Type: "logo", URL: img.URL, Language: img.Lang, Width: 400, Height: 155, Score: fanartScore(img, 1500)})
-	}
-	for _, img := range raw.MovieBackground {
-		images = append(images, ImageResult{Type: "backdrop", URL: img.URL, Language: img.Lang, Width: 1920, Height: 1080, Score: fanartScore(img, 100)})
-	}
-	for _, img := range raw.MoviePoster {
-		images = append(images, ImageResult{Type: "primary", URL: img.URL, Language: img.Lang, Width: 1000, Height: 1426, Score: fanartScore(img, 100)})
-	}
-	for _, img := range raw.HDMovieClearart {
-		images = append(images, ImageResult{Type: "clearart", URL: img.URL, Language: img.Lang, Width: 1000, Height: 562, Score: fanartScore(img, 100)})
-	}
-	for _, img := range raw.MovieBanner {
-		images = append(images, ImageResult{Type: "banner", URL: img.URL, Language: img.Lang, Width: 1000, Height: 185, Score: fanartScore(img, 100)})
-	}
-	for _, img := range raw.MovieThumb {
-		images = append(images, ImageResult{Type: "thumb", URL: img.URL, Language: img.Lang, Width: 1000, Height: 562, Score: fanartScore(img, 100)})
-	}
-	return images
-}
-
-func testFanartTVImages(t *testing.T, serverURL string, p *FanartProvider) []ImageResult {
-	t.Helper()
-
-	ctx := context.Background()
-	req, _ := http.NewRequestWithContext(ctx, http.MethodGet,
-		serverURL+"/tv/81189?api_key="+p.apiKey, nil)
-	resp, err := p.client.Do(req)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer resp.Body.Close() //nolint:errcheck
-
-	var raw fanartTVResponse
-	if err := decodeJSON(resp, &raw); err != nil {
-		t.Fatal(err)
-	}
-
-	var images []ImageResult
-	for _, img := range raw.HDTVLogo {
-		images = append(images, ImageResult{Type: "logo", URL: img.URL, Language: img.Lang, Width: 800, Height: 310, Score: fanartScore(img, 2000)})
-	}
-	for _, img := range raw.ClearLogo {
-		images = append(images, ImageResult{Type: "logo", URL: img.URL, Language: img.Lang, Width: 400, Height: 155, Score: fanartScore(img, 1500)})
-	}
-	for _, img := range raw.ShowBackground {
-		images = append(images, ImageResult{Type: "backdrop", URL: img.URL, Language: img.Lang, Width: 1920, Height: 1080, Score: fanartScore(img, 100)})
-	}
-	for _, img := range raw.TVPoster {
-		images = append(images, ImageResult{Type: "primary", URL: img.URL, Language: img.Lang, Width: 1000, Height: 1426, Score: fanartScore(img, 100)})
-	}
-	for _, img := range raw.HDClearart {
-		images = append(images, ImageResult{Type: "clearart", URL: img.URL, Language: img.Lang, Width: 1000, Height: 562, Score: fanartScore(img, 100)})
-	}
-	for _, img := range raw.TVBanner {
-		images = append(images, ImageResult{Type: "banner", URL: img.URL, Language: img.Lang, Width: 1000, Height: 185, Score: fanartScore(img, 100)})
-	}
-	for _, img := range raw.TVThumb {
-		images = append(images, ImageResult{Type: "thumb", URL: img.URL, Language: img.Lang, Width: 1000, Height: 562, Score: fanartScore(img, 100)})
-	}
-	return images
-}
-
-func decodeJSON(resp *http.Response, out any) error {
-	return json.NewDecoder(resp.Body).Decode(out)
 }

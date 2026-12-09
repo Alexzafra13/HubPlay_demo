@@ -3,7 +3,6 @@ package provider
 import (
 	"context"
 	"encoding/json"
-	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -54,14 +53,14 @@ func newTMDbTestServer(t *testing.T) (*httptest.Server, *TMDbProvider) {
 	// Movie detail
 	mux.HandleFunc("/movie/550", func(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, map[string]any{
-			"id":             550,
-			"title":          "Fight Club",
-			"original_title": "Fight Club",
-			"overview":       "An insomniac office worker...",
-			"tagline":        "Mischief. Mayhem. Soap.",
-			"release_date":   "1999-10-15",
-			"vote_average":   8.4,
-			"genres":         []map[string]any{{"name": "Drama"}, {"name": "Thriller"}},
+			"id":                   550,
+			"title":                "Fight Club",
+			"original_title":       "Fight Club",
+			"overview":             "An insomniac office worker...",
+			"tagline":              "Mischief. Mayhem. Soap.",
+			"release_date":         "1999-10-15",
+			"vote_average":         8.4,
+			"genres":               []map[string]any{{"name": "Drama"}, {"name": "Thriller"}},
 			"production_companies": []map[string]any{{"name": "20th Century Fox"}},
 			"credits": map[string]any{
 				"cast": []map[string]any{
@@ -107,67 +106,18 @@ func newTMDbTestServer(t *testing.T) (*httptest.Server, *TMDbProvider) {
 	p.apiKey = "test-key"
 	p.client = server.Client()
 
-	// Override base URL — we need to patch the const, so we'll use a helper
-	origBase := tmdbBaseURL
-	_ = origBase
-	// We can't change const, so we need a different approach: override the get method
-	// Instead, we'll set the client and wrap the server URL
+	p.baseURL = server.URL
 
 	return server, p
 }
 
-// testTMDbSearch hits the mock server and parses results like the provider does.
-func testTMDbSearch(t *testing.T, serverURL string, itemType ItemType) []SearchResult {
-	t.Helper()
-	p := &TMDbProvider{
-		apiKey: "test-key",
-		client: &http.Client{},
-		lang:   "en-US",
-	}
+func TestTMDb_SearchMovies(t *testing.T) {
+	_, p := newTMDbTestServer(t)
 
-	// Monkey-patch: override the get method by doing the request manually
-	// Since we can't change the const, we test parseExtInf and the response mapping
-	// by hitting the test server directly
-	ctx := context.Background()
-
-	endpoint := "/search/movie"
-	if itemType == ItemSeries {
-		endpoint = "/search/tv"
-	}
-
-	req, _ := http.NewRequestWithContext(ctx, http.MethodGet,
-		serverURL+endpoint+"?api_key=test&query=test&language=en-US", nil)
-	resp, err := p.client.Do(req)
+	results, err := p.Search(context.Background(), SearchQuery{Title: "fight club", ItemType: ItemMovie})
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer resp.Body.Close() //nolint:errcheck
-
-	var raw tmdbSearchResponse
-	if err := json.NewDecoder(resp.Body).Decode(&raw); err != nil {
-		t.Fatal(err)
-	}
-
-	results := make([]SearchResult, 0)
-	for _, r := range raw.Results {
-		title := r.Title
-		if title == "" {
-			title = r.Name
-		}
-		results = append(results, SearchResult{
-			ExternalID: fmt.Sprintf("%d", r.ID),
-			Title:      title,
-			Overview:   r.Overview,
-			Score:      r.Popularity / 100,
-		})
-	}
-	return results
-}
-
-func TestTMDb_SearchMovies(t *testing.T) {
-	server, _ := newTMDbTestServer(t)
-
-	results := testTMDbSearch(t, server.URL, ItemMovie)
 	if len(results) != 2 {
 		t.Fatalf("expected 2 results, got %d", len(results))
 	}
@@ -180,9 +130,12 @@ func TestTMDb_SearchMovies(t *testing.T) {
 }
 
 func TestTMDb_SearchTV(t *testing.T) {
-	server, _ := newTMDbTestServer(t)
+	_, p := newTMDbTestServer(t)
 
-	results := testTMDbSearch(t, server.URL, ItemSeries)
+	results, err := p.Search(context.Background(), SearchQuery{Title: "breaking bad", ItemType: ItemSeries})
+	if err != nil {
+		t.Fatal(err)
+	}
 	if len(results) != 1 {
 		t.Fatalf("expected 1 result, got %d", len(results))
 	}
@@ -192,82 +145,51 @@ func TestTMDb_SearchTV(t *testing.T) {
 }
 
 func TestTMDb_GetMetadata(t *testing.T) {
-	server, _ := newTMDbTestServer(t)
+	_, p := newTMDbTestServer(t)
 
-	// Fetch detail directly from test server
-	ctx := context.Background()
-	client := &http.Client{}
-
-	req, _ := http.NewRequestWithContext(ctx, http.MethodGet,
-		server.URL+"/movie/550?api_key=test&language=en-US&append_to_response=credits,external_ids", nil)
-	resp, err := client.Do(req)
+	md, err := p.GetMetadata(context.Background(), "550", ItemMovie)
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer resp.Body.Close() //nolint:errcheck
-
-	var detail tmdbDetail
-	if err := json.NewDecoder(resp.Body).Decode(&detail); err != nil {
-		t.Fatal(err)
+	if md.Title != "Fight Club" {
+		t.Errorf("title = %q", md.Title)
 	}
-
-	// Verify parsed fields
-	if detail.Title != "Fight Club" {
-		t.Errorf("title = %q", detail.Title)
+	if md.Tagline != "Mischief. Mayhem. Soap." {
+		t.Errorf("tagline = %q", md.Tagline)
 	}
-	if detail.Tagline != "Mischief. Mayhem. Soap." {
-		t.Errorf("tagline = %q", detail.Tagline)
+	if md.Rating == nil || *md.Rating != 8.4 {
+		t.Errorf("rating = %v, want 8.4", md.Rating)
 	}
-	if detail.VoteAverage != 8.4 {
-		t.Errorf("vote_average = %f", detail.VoteAverage)
+	if len(md.Genres) != 2 {
+		t.Errorf("genres count = %d, want 2", len(md.Genres))
 	}
-	if len(detail.Genres) != 2 {
-		t.Errorf("genres count = %d, want 2", len(detail.Genres))
+	if md.ExternalIDs["imdb"] != "tt0137523" {
+		t.Errorf("imdb_id = %q", md.ExternalIDs["imdb"])
 	}
-	if detail.ExternalIDs.IMDBID != "tt0137523" {
-		t.Errorf("imdb_id = %q", detail.ExternalIDs.IMDBID)
+	found := false
+	for _, person := range md.People {
+		if person.Name == "Brad Pitt" {
+			found = true
+		}
 	}
-	if len(detail.Credits.Cast) != 2 {
-		t.Errorf("cast count = %d, want 2", len(detail.Credits.Cast))
-	}
-	if detail.Credits.Cast[0].Name != "Brad Pitt" {
-		t.Errorf("first cast = %q", detail.Credits.Cast[0].Name)
-	}
-	if len(detail.Credits.Crew) != 2 {
-		t.Errorf("crew count = %d, want 2", len(detail.Credits.Crew))
+	if !found {
+		t.Errorf("Brad Pitt not in people: %+v", md.People)
 	}
 }
 
 func TestTMDb_GetImages(t *testing.T) {
-	server, _ := newTMDbTestServer(t)
+	_, p := newTMDbTestServer(t)
 
-	ctx := context.Background()
-	client := &http.Client{}
-
-	req, _ := http.NewRequestWithContext(ctx, http.MethodGet,
-		server.URL+"/movie/550/images?api_key=test", nil)
-	resp, err := client.Do(req)
+	images, err := p.GetImages(context.Background(), map[string]string{"tmdb": "550"}, ItemMovie)
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer resp.Body.Close() //nolint:errcheck
-
-	var raw tmdbImagesResponse
-	if err := json.NewDecoder(resp.Body).Decode(&raw); err != nil {
-		t.Fatal(err)
+	counts := map[string]int{}
+	for _, img := range images {
+		counts[img.Type]++
 	}
-
-	if len(raw.Posters) != 1 {
-		t.Errorf("posters = %d, want 1", len(raw.Posters))
-	}
-	if len(raw.Backdrops) != 1 {
-		t.Errorf("backdrops = %d, want 1", len(raw.Backdrops))
-	}
-	if len(raw.Logos) != 1 {
-		t.Errorf("logos = %d, want 1", len(raw.Logos))
-	}
-	if raw.Posters[0].Width != 500 {
-		t.Errorf("poster width = %d, want 500", raw.Posters[0].Width)
+	if counts["primary"] != 1 || counts["backdrop"] != 1 || counts["logo"] != 1 {
+		t.Errorf("counts = %v, want 1 primary, 1 backdrop, 1 logo", counts)
 	}
 }
 
@@ -332,4 +254,3 @@ func writeJSON(w http.ResponseWriter, data any) {
 	w.Header().Set("Content-Type", "application/json")
 	json.NewEncoder(w).Encode(data) //nolint:errcheck
 }
-

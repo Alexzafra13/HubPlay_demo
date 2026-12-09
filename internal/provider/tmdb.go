@@ -21,9 +21,10 @@ const (
 
 // TMDbProvider implements MetadataProvider and ImageProvider using The Movie Database API.
 type TMDbProvider struct {
-	apiKey string
-	client *http.Client
-	lang   string // ISO 639-1 language code
+	apiKey  string
+	client  *http.Client
+	lang    string // ISO 639-1 language code
+	baseURL string // tmdbBaseURL; los tests lo apuntan a un httptest.Server
 }
 
 // NewTMDbProvider creates a new TMDb provider with caching + backoff
@@ -33,8 +34,9 @@ type TMDbProvider struct {
 // httptest.Server client to bypass the cache.
 func NewTMDbProvider() *TMDbProvider {
 	return &TMDbProvider{
-		client: newCachingClient(15*time.Second, 7*24*time.Hour),
-		lang:   "en-US",
+		client:  newCachingClient(15*time.Second, 7*24*time.Hour),
+		lang:    "en-US",
+		baseURL: tmdbBaseURL,
 	}
 }
 
@@ -609,7 +611,7 @@ func (t *TMDbProvider) langScore(img tmdbImage, langCode string) float64 {
 
 func (t *TMDbProvider) get(ctx context.Context, endpoint string, params url.Values, out any) error {
 	params.Set("api_key", t.apiKey)
-	reqURL := tmdbBaseURL + endpoint + "?" + params.Encode()
+	reqURL := t.baseURL + endpoint + "?" + params.Encode()
 
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, reqURL, nil)
 	if err != nil {
