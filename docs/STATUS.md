@@ -125,7 +125,8 @@ Los heredados de audits antiguos están sin verificar.
 - No usa aún los hijos de series de amigos. Fase 2 del rediseño del
   admin. ESLint sin reglas type-aware; páginas grandes sin tests.
 
-**Otros:** `SECURITY.md`, `CODEOWNERS`.
+**Otros:** `CODEOWNERS`; activar el aviso privado de vulnerabilidades
+en GitHub (lo cita `SECURITY.md`).
 
 ## Acciones del operador
 

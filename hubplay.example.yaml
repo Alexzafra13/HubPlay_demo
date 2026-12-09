@@ -39,12 +39,15 @@ auth:
   max_sessions_per_user: 10
 
 logging:
-  level: "info"
-  format: "text"
+  level: "info"        # debug | info | warn | error
+  format: "text"       # text | json
+  log_ips: true        # false ⇒ no guarda IPs de cliente en los logs.
 
 rate_limit:
   enabled: true
-  login_attempts: 5
+  login_attempts: 10     # fallos permitidos por IP+usuario dentro de la ventana.
+  login_window: "15m"
+  login_lockout: "5m"    # bloqueo tras agotar los intentos.
 
 observability:
   metrics_enabled: true
@@ -208,3 +211,7 @@ discovery:
   # URL completa a anunciar en vez de http://<ip>:<puerto>, para servidores
   # detrás de un proxy TLS cuyo puerto HTTP no llega a la LAN.
   advertise_url: ""
+
+# Lo pone el asistente de configuración al terminar; con false la web
+# abre el asistente.
+# setup_completed: false

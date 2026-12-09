@@ -94,8 +94,8 @@ para probar en la tele; `v1.0.0` cuando esto esté hecho:
    sesión si el refresco falla por red, `config.Save` que pisa `${VAR}`,
    SSE al apagar, descarga de imágenes y DNS rebinding, `trusted_proxies`
    con la red de Docker.
-3. **Limpieza:** `hubplay.example.yaml` completo; `SECURITY.md`.
-   (OpenSubtitles ya quitado.)
+3. **Limpieza:** hecha (OpenSubtitles fuera, `hubplay.example.yaml`
+   completo y con test, `SECURITY.md`).
 4. **Código:** ningún fichero de más de ~600 líneas (quedan 13 Go y 14
    web entre 600 y 750); ESLint con reglas type-aware.
 5. **Release:** `NSSM_EXPECTED_SHA256` fijado, instalador de Windows
