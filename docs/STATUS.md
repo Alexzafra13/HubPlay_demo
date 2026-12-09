@@ -4,7 +4,7 @@
 > pendientes y "Próxima sesión"). Solo lo vivo: lo terminado se borra de
 > aquí (queda en el git log). Máximo ~150 líneas.
 
-Última actualización: **2026-12-09**.
+Última actualización: **2026-12-09** (dependencias y fase 2).
 
 ## Cómo retomar
 
@@ -28,40 +28,30 @@ vitest, `knip`/`tsc` limpios. Producción (servidor de la TV,
 
 ## Revisión del proyecto (en curso, desde 2026-11-30)
 
-**Fase 1 — fallos, por bloques: terminada (2026-12-09).** Bloques 1–8 (`auth`, `stream`,
-`library`, `iptv`, `federation`, `torrentstream`/`upload`,
-`db`/`config`/`cmd`, `web`): los arreglos están en los commits `fix(...)`.
-Sin leer a fondo: detector de intros, `imagerefresh.go` y los repos de
-`db` salvo migrador, SQLite y cuotas.
-
-En `web`, leídos solo por encima: paneles de usuarios y auditoría.
+**Fase 1 — fallos: terminada (2026-12-09)**, arreglos en los commits
+`fix(...)`. Sin leer a fondo: detector de intros, `imagerefresh.go`, los
+repos de `db` salvo migrador/SQLite/cuotas y, en web, los paneles de
+usuarios y auditoría.
 
 **Fase 2 — claridad (pedida por el usuario; sin cambiar comportamiento,
-cada paso con los tests en verde).** Ficheros más grandes (2026-11-30):
+cada paso con los tests en verde): en curso.** Hecho el 2026-12-09:
+gofmt de todo el repo; repositorios `db` de canales/usuarios/items,
+`iptv/proxy.go`, `federation_admin.go`, `me_home.go`, `PlayerControls`,
+`Uploads` y `WhoIsWatching` partidos en ficheros por tema; torrent fuera
+de `run()` (`build_torrent.go`); un solo `handlers.WaitForFile`; tests de
+TMDb/Fanart contra el `get()` real (campo `baseURL`); limpieza web
+(progreso, invalidaciones sin query, `strategy` de amigos explícita).
 
-- Go: `db/channel_repository.go` 999, `db/user_repository.go` 981,
-  `iptv/proxy.go` 968, `db/item_repository.go` 930,
-  `handlers/federation/federation_admin.go` 915, `handlers/me/me_home.go`
-  906, `cmd/hubplay/main.go` 770.
-- Web:
-  `player/PlayerControls.tsx` 1195,
-  `pages/Uploads.tsx` 1066, `pages/WhoIsWatching.tsx` 914.
-
-Candidatos ya vistos: en web, el cálculo de progreso repetido tres veces
-en `useProgressReporter`, un `if` vacío en `useHls`, `PeerItemDetail`
-compara `strategy` con `direct_play` cuando el servidor manda
-`DirectPlay` (siempre cae a HLS, que es lo correcto: dejarlo explícito),
-invalidaciones de claves sin query (`favorites`, `progress`,
-`users/*/permissions`) y `getFavorites` sin uso; comentario de `DisableWriteDeadline` repetido en
-otros handlers (en media ya es `longResponse`); copia de `waitForFile` en
-`federation`; fachada `auth.Service` con 4 sub-servicios embebidos y
-campos duplicados; tests de TMDb/Fanart que no prueban el `get()` real
-(URL base constante); comentarios largos en inglés; ~145 ficheros sin
-`gofmt` (commit aparte, sin mezclar). Lo ya partido está en el git log.
+Queda:
+- Ficheros grandes: `stream/manager.go` 930, `handlers/iptv/iptv_channels.go`
+  832, `provider/tmdb.go` 795, `cmd/hubplay/main.go` 647 (`run()` aún
+  largo); web `layout/MainNav.tsx` 817, `livetv/EPGGrid.tsx` 769,
+  `player/VideoPlayer.tsx` 742.
+- Fachada `auth.Service` con 4 sub-servicios embebidos y campos duplicados.
+- Comentarios largos en inglés (pasarlos a español corto al tocar cada
+  fichero).
 
 ## Próxima sesión (en orden)
-
-La revisión fase 1 (bloques 1–8) está en `main`.
 
 1. **Desplegar `main` en el servidor de la TV** (`docker compose pull &&
    docker compose up -d`; arranca con la migración 059 y copia previa de
@@ -72,7 +62,7 @@ La revisión fase 1 (bloques 1–8) está en `main`.
    `docs/operations/servidores-amigos.md` y el `project-status.md` de la
    app (§0).
 2. Lo que salga de probar en la TV, primero.
-3. Revisión fase 2 (claridad), lista de arriba.
+3. Revisión fase 2 (claridad): lo que queda en la lista de arriba.
 4. Pilar 2: indexar keyframes en segundo plano tras el escaneo.
 
 ## Pendientes abiertos
@@ -98,6 +88,9 @@ se confirman al revisar su bloque.
 **Biblioteca**
 - A sabiendas: una carpeta de biblioteca vaciada del todo no pasa sus
   items a "no disponible" (no se distingue de un NAS desmontado).
+- TMDb y Fanart tratan un 404 como "sin datos" (`get()` devuelve nil):
+  `GetMetadata` devuelve un resultado vacío en vez de error. Comprobar
+  qué hacen los llamadores (¿pisan metadatos con vacío?).
 - `enrichIfMissing` reconsulta TMDb en cada escaneo por los items sin
   imágenes (lo amortigua la caché de 7 días en memoria).
 
@@ -170,8 +163,25 @@ bibliotecas con varias; solo la API). ESLint sin reglas type-aware; páginas gra
 fase 2 del rediseño del admin; la web no usa aún los hijos de series de
 amigos.
 
-**Otros:** Dependabot (cerrar los cubiertos #547, #543, #542, #511, #532;
-decidir react-router 8; menores uno a uno); `SECURITY.md`, `CODEOWNERS`;
+**Dependencias (2026-12-09):** web actualizada dentro de cada versión
+mayor + sharp 0.35 y plugins PWA v2 (`pnpm audit`: 116 → 4);
+`eslint-plugin-react-compiler` quitado (sus reglas ya están en
+`react-hooks` 7). Go: módulos directos al día salvo
+`anacrolix/torrent`, que desde 1.64 exige Go 1.27. Acciones de CI:
+docker metadata 6, build-push 7, pnpm/action-setup 6. Quedan:
+- PRs de Dependabot ya cubiertos por `main` (cerrarlos si no se cierran
+  solos): #550, #549, #547, #543, #542, #540, #532, #511, #508, #507, #506.
+- #509 Alpine 3.21 → 3.24: 3.21 está sin soporte desde nov-2026, pero el
+  salto cambia la versión de ffmpeg de la imagen. Probar en la TV
+  (saltos, transcode, IPTV) antes de subirlo.
+- #539 react-router 8 y las mayores de vite 8, vitest 5, eslint 10,
+  TS 7, jsdom, i18next 27: sin fallos que lo exijan; una a una.
+- 4 avisos moderados de glob/minimatch dentro de `workbox-build` (su
+  última versión fija glob 11): solo en el build.
+- Go 1.27 (desbloquea torrent ≥ 1.64): toca Dockerfile, CI y
+  golangci-lint.
+
+**Otros:** `SECURITY.md`, `CODEOWNERS`;
 retirar `/subtitles/external*` + OpenSubtitles (sin uso).
 
 **Acciones de operador (no código)**
