@@ -22,7 +22,7 @@
 ## Estado
 
 MVP funcional, cerca de early-production. Go 1.26.11. Backend: tests
-verdes en SQLite (CI también con Postgres 16). Frontend: ~816 tests
+verdes en SQLite (CI también con Postgres 16). Frontend: ~830 tests
 vitest, `knip`/`tsc` limpios. Producción (servidor de la TV,
 `192.168.1.100:8097`) **sin desplegar** desde antes del 2026-11-26.
 
@@ -39,7 +39,13 @@ commits `fix(...)`. Sin leer a fondo: detector de intros,
 
 | # | Bloque | Estado |
 |---|---|---|
-| 8 | Frontend (`web/`) | ⏳ siguiente |
+| 8 | Frontend (`web/`) | ⏳ en curso (2026-12-09) |
+
+Bloque 8, hecho: cliente HTTP y auth, SSE (`eventBus`), reproductor
+(`useHls`, salto inicial, progreso, teclado, overlays), `usePlayback`,
+subidas (tus), `/pair` y `/link`, TV en directo (`useLiveHls`). Falta:
+páginas de admin (`pages/admin`, `components/admin`), `WhoIsWatching`,
+búsqueda, federación (`Peer*`), ajustes y `LiveTV`/EPG.
 
 Al revisar un bloque, recortar su doc de `docs/reference/` si lo tiene.
 
@@ -54,7 +60,8 @@ cada paso con los tests en verde).** Ficheros más grandes (2026-11-30):
   `player/PlayerControls.tsx` 1195,
   `pages/Uploads.tsx` 1066, `pages/WhoIsWatching.tsx` 914.
 
-Candidatos ya vistos: comentario de `DisableWriteDeadline` repetido en
+Candidatos ya vistos: en web, el cálculo de progreso repetido tres veces
+en `useProgressReporter` y un `if` vacío en `useHls`; comentario de `DisableWriteDeadline` repetido en
 otros handlers (en media ya es `longResponse`); copia de `waitForFile` en
 `federation`; fachada `auth.Service` con 4 sub-servicios embebidos y
 campos duplicados; tests de TMDb/Fanart que no prueban el `get()` real
@@ -63,7 +70,8 @@ campos duplicados; tests de TMDb/Fanart que no prueban el `get()` real
 
 ## Próxima sesión (en orden)
 
-Lo de la sesión del 2026-12-09 (bloques 6 y 7) está en `main`.
+Lo de los bloques 6 y 7 está en `main`. La primera tanda del bloque 8
+(2026-12-09) está en la rama `claude/jolly-clarke-v8fpmi`, pendiente de PR.
 
 1. **Desplegar `main` en el servidor de la TV** (`docker compose pull &&
    docker compose up -d`; arranca con la migración 059 y copia previa de
@@ -74,7 +82,7 @@ Lo de la sesión del 2026-12-09 (bloques 6 y 7) está en `main`.
    `docs/operations/servidores-amigos.md` y el `project-status.md` de la
    app (§0).
 2. Lo que salga de probar en la TV, primero.
-3. Revisión fase 1: **bloque 8 (frontend `web/`)**.
+3. Revisión fase 1: **bloque 8 (frontend `web/`)**, lo que falta (arriba).
 4. Pilar 2: indexar keyframes en segundo plano tras el escaneo.
 
 ## Pendientes abiertos
@@ -90,7 +98,8 @@ se confirman al revisar su bloque.
 - B2: la descarga de imágenes (`imaging`) aún resuelve y luego conecta
   (DNS rebinding). Respeta `HTTP(S)_PROXY`, así que validar en el
   `Control` del dialer vería la IP del proxy: decidir antes de tocar.
-- PB-33 (web): atajos de teclado del reproductor activos con modales.
+- Web: con la ayuda de atajos abierta, espacio/flechas siguen
+  controlando el vídeo (Escape ya la cierra sin cerrar el reproductor).
 - Tests que faltan: integración ffmpeg real en `stream/transcode`;
   restart por seek / 429 / Stop↔Restart con `-race`; trickplay TryLock.
 - IPTV: un upstream finito que ffmpeg procesa entero antes del primer
@@ -159,7 +168,10 @@ se confirman al revisar su bloque.
 - `POST /setup/libraries` no usa snake_case; `/health` sin `/api/v1`
   devuelve la SPA.
 
-**Frontend:** ESLint sin reglas type-aware; páginas grandes sin tests;
+**Frontend:** `auth.bootstrap` cierra la sesión local si el refresco
+falla por red (servidor reiniciando), no solo por 401: decidir.
+Renombrar en el explorador de subidas solo refresca la carpeta de
+origen. ESLint sin reglas type-aware; páginas grandes sin tests;
 fase 2 del rediseño del admin; la web no usa aún los hijos de series de
 amigos.
 
