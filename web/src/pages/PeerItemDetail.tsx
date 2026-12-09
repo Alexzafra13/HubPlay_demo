@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { useNavigate, useParams } from "react-router";
+import { useNavigate, useParams, useSearchParams } from "react-router";
 import { useTranslation } from "react-i18next";
 import { useQueryClient } from "@tanstack/react-query";
 import { api } from "@/api/client";
@@ -14,11 +14,14 @@ import { VideoPlayer } from "@/components/player";
 import { federationItemToMediaItem } from "@/api/federationAdapter";
 import { useVibrantColors } from "@/hooks/useVibrantColors";
 import { buildAuroraStyle } from "./itemDetail/aurora";
+import { PeerSeriesEpisodes } from "./peerItemDetail/PeerSeriesEpisodes";
+import { queryKeys } from "@/api/queryKeys";
 import type {
   FederationRemoteItem,
   FederationRemoteItemsResponse,
   MediaItem,
   PeerItemProgress,
+  PeerProgressItem,
   PlaybackMethod,
 } from "@/api/types";
 
@@ -56,6 +59,10 @@ export default function PeerItemDetail() {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const { peerId = "", libraryId = "", itemId = "" } = useParams();
+  // Desde "Seguir viendo", un episodio abre su serie con ?episode=&season=.
+  const [searchParams] = useSearchParams();
+  const resumeEpisodeId = searchParams.get("episode") ?? "";
+  const resumeSeason = Number(searchParams.get("season") ?? "") || undefined;
 
   const peers = useMyPeers();
   const libraries = usePeerLibraries(peerId);
@@ -90,6 +97,9 @@ export default function PeerItemDetail() {
 
   const [showPlayer, setShowPlayer] = useState(false);
   const [playerInfo, setPlayerInfo] = useState<{
+    targetId: string;
+    title: string;
+    peerItem: PeerProgressItem;
     masterUrl: string;
     method: PlaybackMethod;
     startPosition: number;
@@ -100,12 +110,15 @@ export default function PeerItemDetail() {
   // Resume support: fetch the user's stored position for this remote
   // item once on mount. Server returns the all-zero default when
   // nothing's been stored, so we don't have to special-case 404.
+  // En una serie, el progreso que cuenta es el del episodio a reanudar.
+  const isSeries = item?.type === "series";
+  const progressTarget = isSeries ? resumeEpisodeId : itemId;
   const [progress, setProgress] = useState<PeerItemProgress | null>(null);
   useEffect(() => {
-    if (!peerId || !itemId) return;
+    if (!peerId || !progressTarget) return;
     let cancelled = false;
     api
-      .getPeerItemProgress(peerId, itemId)
+      .getPeerItemProgress(peerId, progressTarget)
       .then((p) => {
         if (!cancelled) setProgress(p);
       })
@@ -113,7 +126,7 @@ export default function PeerItemDetail() {
     return () => {
       cancelled = true;
     };
-  }, [peerId, itemId]);
+  }, [peerId, progressTarget]);
 
   const resumeSeconds = useMemo(() => {
     if (!progress || progress.completed) return 0;
@@ -126,16 +139,19 @@ export default function PeerItemDetail() {
   }, [progress]);
 
   const startPlayback = useCallback(
-    async (startSeconds: number) => {
-      if (!peerId || !itemId) return;
+    async (targetId: string, startSeconds: number, title: string, peerItem: PeerProgressItem) => {
+      if (!peerId || !targetId) return;
       setPlayError(null);
       try {
-        const resp = await api.startPeerStreamSession(peerId, itemId);
+        const resp = await api.startPeerStreamSession(peerId, targetId);
         // Un item de un amigo siempre se ve por el HLS del origen (no hay
         // URL directa), así que el reproductor va por la rama de
         // transcode sea cual sea resp.strategy.
         const method: PlaybackMethod = "transcode";
         setPlayerInfo({
+          targetId,
+          title,
+          peerItem,
           masterUrl: resp.master_playlist_url,
           method,
           startPosition: startSeconds,
@@ -146,22 +162,64 @@ export default function PeerItemDetail() {
         setPlayError(t("peers.playFailed", { error: String(err) }));
       }
     },
-    [peerId, itemId, t],
+    [peerId, t],
   );
 
-  const handlePlay = useCallback(() => startPlayback(0), [startPlayback]);
-  const handleResume = useCallback(
-    () => startPlayback(resumeSeconds),
-    [startPlayback, resumeSeconds],
+  // Película: se reproduce el propio item. Serie: el episodio de
+  // "Seguir viendo" (sin título: el servidor conserva el guardado).
+  const heroTarget = useMemo(() => {
+    if (!item) return null;
+    if (!isSeries) {
+      return {
+        id: item.id,
+        title: item.title,
+        peerItem: { library_id: libraryId, type: item.type, title: item.title },
+      };
+    }
+    if (!resumeEpisodeId) return null;
+    return {
+      id: resumeEpisodeId,
+      title: item.title,
+      peerItem: { library_id: libraryId, type: "episode", title: "", series_id: item.id, series_title: item.title },
+    };
+  }, [item, isSeries, libraryId, resumeEpisodeId]);
+
+  const handlePlay = useCallback(() => {
+    if (!heroTarget) {
+      document.getElementById("episodes")?.scrollIntoView({ behavior: "smooth" });
+      return;
+    }
+    void startPlayback(heroTarget.id, 0, heroTarget.title, heroTarget.peerItem);
+  }, [heroTarget, startPlayback]);
+  const handleResume = useCallback(() => {
+    if (heroTarget) void startPlayback(heroTarget.id, resumeSeconds, heroTarget.title, heroTarget.peerItem);
+  }, [heroTarget, startPlayback, resumeSeconds]);
+
+  const handlePlayEpisode = useCallback(
+    (ep: FederationRemoteItem) => {
+      if (!item) return;
+      const code = episodeCode(ep.season_number, ep.episode_number);
+      void startPlayback(ep.id, 0, `${item.title} · ${code ? `${code} · ` : ""}${ep.title}`, {
+        library_id: libraryId,
+        type: "episode",
+        title: ep.title,
+        series_id: item.id,
+        series_title: item.title,
+        season_number: ep.season_number,
+        episode_number: ep.episode_number,
+      });
+    },
+    [item, libraryId, startPlayback],
   );
 
   const handleClosePlayer = useCallback(() => {
     setShowPlayer(false);
     setPlayerInfo(null);
-    if (peerId && itemId) {
-      api.getPeerItemProgress(peerId, itemId).then(setProgress).catch(() => {});
+    if (peerId && progressTarget) {
+      api.getPeerItemProgress(peerId, progressTarget).then(setProgress).catch(() => {});
     }
-  }, [peerId, itemId]);
+    void queryClient.invalidateQueries({ queryKey: queryKeys.myPeersContinueWatching });
+  }, [peerId, progressTarget, queryClient]);
 
   // ─── Adapt to MediaItem so HeroSection consumes it directly ──────
 
@@ -259,7 +317,9 @@ export default function PeerItemDetail() {
   const playLabel =
     resumeSeconds > 0
       ? t("peers.resume", { time: formatHms(resumeSeconds) })
-      : t("peers.play");
+      : isSeries && !heroTarget
+        ? t("peers.seeEpisodes")
+        : t("peers.play");
 
   // Aurora applied directly to the wrapper — same reasoning as
   // ItemDetail.tsx: the fixed/-z-10 canvas lost a stacking battle
@@ -280,15 +340,16 @@ export default function PeerItemDetail() {
 
       {showPlayer && playerInfo && (
         <VideoPlayer
-          itemId={itemId}
+          itemId={playerInfo.targetId}
           peerId={peerId}
           peerStreamSessionId={playerInfo.peerSessionId}
+          peerItem={playerInfo.peerItem}
           sessionToken=""
           masterPlaylistUrl={playerInfo.masterUrl}
           directUrl={null}
           playbackMethod={playerInfo.method}
           startPosition={playerInfo.startPosition}
-          title={item.title}
+          title={playerInfo.title}
           // Federated items don't carry a backdrop in the wire shape
           // (slim by design — see federationItemToMediaItem), so the
           // loading overlay falls back to the poster. Still way more
@@ -335,8 +396,25 @@ export default function PeerItemDetail() {
           )}
         </div>
       </div>
+
+      {isSeries && (
+        <div className="px-6 pb-10 pt-6 sm:px-10">
+          <PeerSeriesEpisodes
+            peerId={peerId}
+            seriesId={item.id}
+            initialSeason={resumeSeason}
+            onPlayEpisode={handlePlayEpisode}
+          />
+        </div>
+      )}
     </div>
   );
+}
+
+// "T2 · E5"; vacío si el amigo no manda los números.
+function episodeCode(season?: number, episode?: number): string {
+  if (season == null || episode == null) return "";
+  return `T${season} · E${episode}`;
 }
 
 function formatHms(totalSeconds: number): string {

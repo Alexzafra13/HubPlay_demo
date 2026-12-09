@@ -244,14 +244,21 @@ type FederationPendingRequest struct {
 }
 
 type FederationProgress struct {
-	UserID        string    `json:"user_id"`
-	PeerID        string    `json:"peer_id"`
-	RemoteItemID  string    `json:"remote_item_id"`
-	PositionTicks int64     `json:"position_ticks"`
-	DurationTicks int64     `json:"duration_ticks"`
-	Completed     bool      `json:"completed"`
-	LastPlayedAt  time.Time `json:"last_played_at"`
-	UpdatedAt     time.Time `json:"updated_at"`
+	UserID        string        `json:"user_id"`
+	PeerID        string        `json:"peer_id"`
+	RemoteItemID  string        `json:"remote_item_id"`
+	PositionTicks int64         `json:"position_ticks"`
+	DurationTicks int64         `json:"duration_ticks"`
+	Completed     bool          `json:"completed"`
+	LastPlayedAt  time.Time     `json:"last_played_at"`
+	UpdatedAt     time.Time     `json:"updated_at"`
+	LibraryID     string        `json:"library_id"`
+	ItemType      string        `json:"item_type"`
+	Title         string        `json:"title"`
+	SeriesID      string        `json:"series_id"`
+	SeriesTitle   string        `json:"series_title"`
+	SeasonNumber  sql.NullInt32 `json:"season_number"`
+	EpisodeNumber sql.NullInt32 `json:"episode_number"`
 }
 
 type FederationRateLimitState struct {

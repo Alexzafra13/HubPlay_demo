@@ -26,6 +26,13 @@ func (r *Repository) UpsertProgress(ctx context.Context, p *federation.Progress)
 			Completed:     p.Completed,
 			LastPlayedAt:  p.LastPlayedAt,
 			UpdatedAt:     p.UpdatedAt,
+			LibraryID:     p.Display.LibraryID,
+			ItemType:      p.Display.Type,
+			Title:         p.Display.Title,
+			SeriesID:      p.Display.SeriesID,
+			SeriesTitle:   p.Display.SeriesTitle,
+			SeasonNumber:  nullInt64(p.Display.SeasonNumber),
+			EpisodeNumber: nullInt64(p.Display.EpisodeNumber),
 		})
 	} else {
 		err = r.pq.UpsertFederationProgress(ctx, sqlc_pg.UpsertFederationProgressParams{
@@ -37,6 +44,13 @@ func (r *Repository) UpsertProgress(ctx context.Context, p *federation.Progress)
 			Completed:     p.Completed,
 			LastPlayedAt:  p.LastPlayedAt,
 			UpdatedAt:     p.UpdatedAt,
+			LibraryID:     p.Display.LibraryID,
+			ItemType:      p.Display.Type,
+			Title:         p.Display.Title,
+			SeriesID:      p.Display.SeriesID,
+			SeriesTitle:   p.Display.SeriesTitle,
+			SeasonNumber:  nullInt32(p.Display.SeasonNumber),
+			EpisodeNumber: nullInt32(p.Display.EpisodeNumber),
 		})
 	}
 	if err != nil {
@@ -147,6 +161,10 @@ func (r *Repository) ListContinueWatching(ctx context.Context, userID string, li
 				PositionTicks: row.PositionTicks,
 				DurationTicks: row.DurationTicks,
 				LastPlayedAt:  row.LastPlayedAt,
+				SeriesID:      row.SeriesID,
+				SeriesTitle:   row.SeriesTitle,
+				SeasonNumber:  intPtr64(row.SeasonNumber),
+				EpisodeNumber: intPtr64(row.EpisodeNumber),
 			})
 		}
 		return out, nil
@@ -173,7 +191,41 @@ func (r *Repository) ListContinueWatching(ctx context.Context, userID string, li
 			PositionTicks: row.PositionTicks,
 			DurationTicks: row.DurationTicks,
 			LastPlayedAt:  row.LastPlayedAt,
+			SeriesID:      row.SeriesID,
+			SeriesTitle:   row.SeriesTitle,
+			SeasonNumber:  intPtr32(row.SeasonNumber),
+			EpisodeNumber: intPtr32(row.EpisodeNumber),
 		})
 	}
 	return out, nil
+}
+
+func nullInt64(v *int) sql.NullInt64 {
+	if v == nil {
+		return sql.NullInt64{}
+	}
+	return sql.NullInt64{Int64: int64(*v), Valid: true}
+}
+
+func nullInt32(v *int) sql.NullInt32 {
+	if v == nil {
+		return sql.NullInt32{}
+	}
+	return sql.NullInt32{Int32: int32(*v), Valid: true}
+}
+
+func intPtr64(v sql.NullInt64) *int {
+	if !v.Valid {
+		return nil
+	}
+	n := int(v.Int64)
+	return &n
+}
+
+func intPtr32(v sql.NullInt32) *int {
+	if !v.Valid {
+		return nil
+	}
+	n := int(v.Int32)
+	return &n
 }

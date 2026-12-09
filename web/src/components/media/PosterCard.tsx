@@ -35,6 +35,8 @@ interface PosterCardProps {
    * local or remote without changing the rest of the layout.
    */
   cornerBadge?: ReactNode;
+  /** Sustituye a la línea de año y géneros (p. ej. "T2 · E5 · Título"). */
+  subtitle?: string;
   onClick?: () => void;
 }
 
@@ -42,7 +44,7 @@ function formatRating(rating: number): string {
   return rating.toFixed(1);
 }
 
-const PosterCard: FC<PosterCardProps> = memo(({ item, progress, href, cornerBadge, onClick }) => {
+const PosterCard: FC<PosterCardProps> = memo(({ item, progress, href, cornerBadge, subtitle, onClick }) => {
   const { t } = useTranslation();
   const resolvedHref =
     href ?? (item.type === "series" ? `/series/${item.id}` : `/movies/${item.id}`);
@@ -214,8 +216,9 @@ const PosterCard: FC<PosterCardProps> = memo(({ item, progress, href, cornerBadg
           {item.title}
         </p>
         <div className="flex items-center gap-1.5 text-xs text-text-muted">
-          {item.year != null && <span>{item.year}</span>}
-          {item.genres?.length > 0 && (
+          {subtitle && <span className="truncate">{subtitle}</span>}
+          {!subtitle && item.year != null && <span>{item.year}</span>}
+          {!subtitle && item.genres?.length > 0 && (
             <>
               {item.year != null && <span className="text-text-muted/40">·</span>}
               <span className="truncate">{item.genres.slice(0, 2).join(", ")}</span>

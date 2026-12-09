@@ -174,7 +174,7 @@ type Querier interface {
 	GetDeviceCodeByDeviceCode(ctx context.Context, deviceCode string) (DeviceCode, error)
 	GetDeviceCodeByUserCode(ctx context.Context, userCode string) (DeviceCode, error)
 	GetExternalIDByProvider(ctx context.Context, arg GetExternalIDByProviderParams) (ExternalID, error)
-	GetFederationProgress(ctx context.Context, arg GetFederationProgressParams) (FederationProgress, error)
+	GetFederationProgress(ctx context.Context, arg GetFederationProgressParams) (GetFederationProgressRow, error)
 	GetIPTVScheduledJob(ctx context.Context, arg GetIPTVScheduledJobParams) (IptvScheduledJob, error)
 	GetImageByID(ctx context.Context, id string) (GetImageByIDRow, error)
 	GetInviteByCode(ctx context.Context, code string) (FederationInvite, error)
@@ -339,12 +339,10 @@ type Querier interface {
 	// Cross-peer Continue Watching rail. Only rows that look genuinely
 	// "in progress" are returned: not completed, position > 0, and (when
 	// duration is known) less than 90 percent played -- mirrors the local
-	// ContinueWatching filter so peer rows behave the same way the user
-	// already expects from local rows. Joins the catalog cache for
-	// title / poster availability so the rail can render without a
-	// per-row hop. Rows whose cache entry has been evicted (peer
-	// catalog refreshed against newer state) are dropped from the rail
-	// rather than rendered title-less.
+	// ContinueWatching filter. Title and type come from the catalog cache
+	// (movies, series) or, for episodes, from what the client stored with
+	// the progress (061). Rows with neither are dropped rather than
+	// rendered title-less.
 	ListFederationContinueWatching(ctx context.Context, arg ListFederationContinueWatchingParams) ([]ListFederationContinueWatchingRow, error)
 	// Filmography: every movie + series this person has a direct credit
 	// on. Episode-level credits drop through for now (parent series

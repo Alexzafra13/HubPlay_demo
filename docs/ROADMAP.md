@@ -51,8 +51,10 @@ compartir por biblioteca (browse/play/download), navegar, buscar, seguir
 viendo, pósters en miniatura, streaming HLS (también de MP4 DirectPlay),
 series (temporadas/episodios) en servidor y app de TV. Límite de
 concurrencia por amigo.
-**Falta:** episodios de amigos en "Seguir viendo de tus amigos"; series
-de amigos en la web; saltar más allá de lo ya codificado cuando el amigo
+Hecho 2026-12-09: series de amigos en la web (temporadas y episodios) y
+episodios en "Seguir viendo de tus amigos" (el cliente manda con el
+progreso los datos para pintarlo; la app de TV aún no).
+**Falta:** que la app de TV mande esos datos; saltar más allá de lo ya codificado cuando el amigo
 transcodifica; probar con dos servidores reales. Hecho 2026-11-30: sin
 429 a mitad de película (F-5) y la reproducción sobrevive a pausas
 largas.
@@ -86,8 +88,8 @@ Hoy no hay ninguna etiqueta: solo `nightly`. Una etiqueta `v*` publica la
 release estable (instaladores incluidos). Plan: `v0.9.0` como candidata
 para probar en la tele; `v1.0.0` cuando esto esté hecho:
 
-1. **Funcionalidad:** keyframes en segundo plano (hecho); series y
-   episodios de amigos en la web (pilar 3); probado en un servidor real
+1. **Funcionalidad:** keyframes en segundo plano y series de amigos en
+   la web (hechos); probado en un servidor real
    con la tele (pilares 2–4).
 2. **Decisiones abiertas** (marcadas "Decidir" en `STATUS.md`): cierre de
    sesión si el refresco falla por red, `config.Save` que pisa `${VAR}`,

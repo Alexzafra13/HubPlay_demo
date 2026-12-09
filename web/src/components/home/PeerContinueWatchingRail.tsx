@@ -15,6 +15,7 @@ import type { MediaItem, PeerContinueWatchingItem } from "@/api/types";
 import { PosterCard } from "@/components/media";
 import { Skeleton } from "@/components/common";
 import { HomeRail } from "./HomeRail";
+import { episodeSubtitle, hrefFor } from "./peerContinueWatching";
 
 function usePeerContinueWatching() {
   return useQuery<PeerContinueWatchingItem[]>({
@@ -70,6 +71,7 @@ export function PeerContinueWatchingRail() {
           <PosterCard
             item={rowToMediaItem(it)}
             href={hrefFor(it)}
+            subtitle={episodeSubtitle(it)}
             cornerBadge={
               <span
                 className="inline-flex items-center gap-1 rounded-full bg-black/65 px-2 py-0.5 text-[10px] font-medium text-white shadow-sm backdrop-blur-sm"
@@ -93,7 +95,8 @@ function rowToMediaItem(row: PeerContinueWatchingItem): MediaItem {
   const base = federationItemToMediaItem({
     id: row.id,
     type: row.type,
-    title: row.title,
+    // Un episodio se presenta con el nombre de su serie.
+    title: row.series_title || row.title,
     year: row.year,
     overview: row.overview,
     poster_url: row.poster_url,
@@ -114,9 +117,4 @@ function rowToMediaItem(row: PeerContinueWatchingItem): MediaItem {
       last_played_at: row.last_played_at || null,
     },
   };
-}
-
-function hrefFor(row: PeerContinueWatchingItem): string {
-  if (!row.library_id) return `/peers/${row.peer_id}`;
-  return `/peers/${row.peer_id}/libraries/${row.library_id}/items/${row.id}`;
 }

@@ -47,15 +47,15 @@ export function federationItemToMediaItem(it: FederationRemoteItem): MediaItem {
     genres: [],
     community_rating: null,
     content_rating: null,
-    duration_ticks: null,
+    duration_ticks: it.duration_ticks ?? null,
     premiere_date: null,
     poster_url: it.poster_url ?? null,
     backdrop_url: null,
     logo_url: null,
     parent_id: null,
     series_id: null,
-    season_number: null,
-    episode_number: null,
+    season_number: it.season_number ?? null,
+    episode_number: it.episode_number ?? null,
     path: null,
     // Forward the peer's pre-extracted swatches so the aurora canvas
     // paints on first render. Same field name + shape MediaItem

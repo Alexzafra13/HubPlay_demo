@@ -279,8 +279,10 @@ LIMIT $3 OFFSET $4;
 -- name: UpsertFederationProgress :exec
 INSERT INTO federation_progress
     (user_id, peer_id, remote_item_id, position_ticks, duration_ticks,
-     completed, last_played_at, updated_at)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+     completed, last_played_at, updated_at,
+     library_id, item_type, title, series_id, series_title,
+     season_number, episode_number)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)
 ON CONFLICT(user_id, peer_id, remote_item_id) DO UPDATE SET
     position_ticks = excluded.position_ticks,
     -- Only overwrite duration when the caller actually knows it.
@@ -293,7 +295,16 @@ ON CONFLICT(user_id, peer_id, remote_item_id) DO UPDATE SET
                           ELSE federation_progress.duration_ticks END,
     completed = excluded.completed,
     last_played_at = excluded.last_played_at,
-    updated_at = excluded.updated_at;
+    updated_at = excluded.updated_at,
+    -- Los datos de pintado solo se pisan si llegan (los clientes viejos
+    -- no los mandan).
+    library_id = CASE WHEN excluded.library_id <> '' THEN excluded.library_id ELSE federation_progress.library_id END,
+    item_type = CASE WHEN excluded.item_type <> '' THEN excluded.item_type ELSE federation_progress.item_type END,
+    title = CASE WHEN excluded.title <> '' THEN excluded.title ELSE federation_progress.title END,
+    series_id = CASE WHEN excluded.series_id <> '' THEN excluded.series_id ELSE federation_progress.series_id END,
+    series_title = CASE WHEN excluded.series_title <> '' THEN excluded.series_title ELSE federation_progress.series_title END,
+    season_number = COALESCE(excluded.season_number, federation_progress.season_number),
+    episode_number = COALESCE(excluded.episode_number, federation_progress.episode_number);
 
 -- name: GetFederationProgress :one
 SELECT user_id, peer_id, remote_item_id, position_ticks, duration_ticks,
@@ -309,27 +320,30 @@ WHERE user_id = $1 AND peer_id = $2 AND remote_item_id = $3;
 -- Cross-peer Continue Watching rail. Only rows that look genuinely
 -- "in progress" are returned: not completed, position > 0, and (when
 -- duration is known) less than 90 percent played -- mirrors the local
--- ContinueWatching filter so peer rows behave the same way the user
--- already expects from local rows. Joins the catalog cache for
--- title / poster availability so the rail can render without a
--- per-row hop. Rows whose cache entry has been evicted (peer
--- catalog refreshed against newer state) are dropped from the rail
--- rather than rendered title-less.
+-- ContinueWatching filter. Title and type come from the catalog cache
+-- (movies, series) or, for episodes, from what the client stored with
+-- the progress (061). Rows with neither are dropped rather than
+-- rendered title-less.
 SELECT fp.peer_id, fp.remote_item_id, fp.position_ticks,
        fp.duration_ticks, fp.last_played_at,
-       c.library_id, c.type, c.title,
+       COALESCE(c.library_id, fp.library_id) AS library_id,
+       COALESCE(c.type, fp.item_type) AS type,
+       COALESCE(c.title, fp.title) AS title,
        COALESCE(c.year, 0) AS year,
        COALESCE(c.overview, '') AS overview,
-       c.has_poster,
+       COALESCE(c.has_poster, FALSE) AS has_poster,
+       fp.series_id, fp.series_title,
+       fp.season_number, fp.episode_number,
        p.name AS peer_name
 FROM federation_progress fp
-JOIN federation_item_cache c
+LEFT JOIN federation_item_cache c
   ON c.peer_id = fp.peer_id AND c.remote_id = fp.remote_item_id
 JOIN federation_peers p
   ON p.id = fp.peer_id
 WHERE fp.user_id = $1
   AND NOT fp.completed
   AND fp.position_ticks > 0
+  AND (c.remote_id IS NOT NULL OR fp.title <> '')
   AND p.status = 'paired'
   AND NOT (
     fp.duration_ticks > 0

@@ -63,6 +63,19 @@ type updatePeerProgressRequest struct {
 	PositionTicks int64 `json:"position_ticks"`
 	DurationTicks int64 `json:"duration_ticks"`
 	Completed     *bool `json:"completed"`
+	// Opcional: con qué pintar el item en "Seguir viendo". Necesario en
+	// episodios (no están en la caché del catálogo).
+	Item *peerProgressItemWire `json:"item"`
+}
+
+type peerProgressItemWire struct {
+	LibraryID     string `json:"library_id"`
+	Type          string `json:"type"`
+	Title         string `json:"title"`
+	SeriesID      string `json:"series_id"`
+	SeriesTitle   string `json:"series_title"`
+	SeasonNumber  *int   `json:"season_number"`
+	EpisodeNumber *int   `json:"episode_number"`
 }
 
 // UpdatePeerItemProgress upserts the user's position for a (peer,
@@ -104,6 +117,14 @@ func (h *MePeersHandler) UpdatePeerItemProgress(w http.ResponseWriter, r *http.R
 	if req.Completed != nil {
 		completed = *req.Completed
 	}
+	var display federation.ItemDisplay
+	if it := req.Item; it != nil {
+		display = federation.ItemDisplay{
+			LibraryID: it.LibraryID, Type: it.Type, Title: it.Title,
+			SeriesID: it.SeriesID, SeriesTitle: it.SeriesTitle,
+			SeasonNumber: it.SeasonNumber, EpisodeNumber: it.EpisodeNumber,
+		}
+	}
 
 	if err := h.mgr.RecordProgress(r.Context(), federation.ProgressUpdate{
 		UserID:        claims.UserID,
@@ -112,6 +133,7 @@ func (h *MePeersHandler) UpdatePeerItemProgress(w http.ResponseWriter, r *http.R
 		PositionTicks: req.PositionTicks,
 		DurationTicks: req.DurationTicks,
 		Completed:     completed,
+		Display:       display,
 	}); err != nil {
 		h.logger.Error("federation: update peer item progress",
 			"peer_id", peerID, "item_id", itemID, "error", err)
@@ -135,6 +157,11 @@ type peerContinueWatchingItemWire struct {
 	DurationTicks int64   `json:"duration_ticks"`
 	Percentage    float64 `json:"percentage"`
 	LastPlayedAt  string  `json:"last_played_at"`
+	// Solo episodios.
+	SeriesID      string `json:"series_id,omitempty"`
+	SeriesTitle   string `json:"series_title,omitempty"`
+	SeasonNumber  *int   `json:"season_number,omitempty"`
+	EpisodeNumber *int   `json:"episode_number,omitempty"`
 }
 
 // PeerContinueWatching is the cross-peer Continue Watching rail.
@@ -187,8 +214,16 @@ func (h *MePeersHandler) PeerContinueWatching(w http.ResponseWriter, r *http.Req
 			Percentage:    pct,
 			LastPlayedAt:  row.LastPlayedAt.UTC().Format("2006-01-02T15:04:05Z07:00"),
 		}
-		if row.HasPoster {
+		entry.SeriesID = row.SeriesID
+		entry.SeriesTitle = row.SeriesTitle
+		entry.SeasonNumber = row.SeasonNumber
+		entry.EpisodeNumber = row.EpisodeNumber
+		switch {
+		case row.HasPoster:
 			entry.PosterURL = "/api/v1/me/peers/" + row.PeerID + "/items/" + row.RemoteItemID + "/poster"
+		case row.SeriesID != "":
+			// Un episodio no está en la caché: se usa el póster de su serie.
+			entry.PosterURL = "/api/v1/me/peers/" + row.PeerID + "/items/" + row.SeriesID + "/poster"
 		}
 		out = append(out, entry)
 	}

@@ -288,6 +288,17 @@ export function usePeerItems(peerID: string, libraryID: string, offset = 0, limi
   });
 }
 
+// usePeerItemChildren: temporadas de una serie o episodios de una
+// temporada de un amigo. Sin caché en el servidor: se pide al abrir.
+export function usePeerItemChildren(peerID: string, itemID: string) {
+  return useQuery({
+    queryKey: queryKeys.myPeerItemChildren(peerID, itemID),
+    queryFn: () => api.browsePeerItemChildren(peerID, itemID),
+    enabled: Boolean(peerID && itemID),
+    staleTime: 60 * 1000,
+  });
+}
+
 // usePeersSearch — federated full-text search across every paired
 // peer. Runs in parallel with the local /items/search query so the
 // page renders local hits immediately and merges peer hits as they

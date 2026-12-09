@@ -44,6 +44,7 @@ const VideoPlayer: FC<VideoPlayerProps> = ({
   itemId,
   peerId,
   peerStreamSessionId,
+  peerItem,
   audioStreamIndex = -1,
   onAudioStreamSelected,
   sessionToken,
@@ -175,7 +176,7 @@ const VideoPlayer: FC<VideoPlayerProps> = ({
   // Velocidad solo para esta sesión: al recargar vuelve a 1×.
   const [playbackRate, setPlaybackRate] = useState(1);
 
-  useProgressReporter(videoRef, itemId, peerId);
+  useProgressReporter(videoRef, itemId, peerId, peerItem);
 
   // Miniaturas de la barra: la primera petición las genera (5-30 s);
   // mientras tanto la barra va sin vista previa.

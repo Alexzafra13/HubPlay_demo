@@ -1,6 +1,7 @@
 import { useEffect, useRef } from "react";
 import type { RefObject } from "react";
 import { api } from "@/api/client";
+import type { PeerProgressItem } from "@/api/types";
 
 const PROGRESS_SAVE_INTERVAL = 10_000;
 const TICKS_PER_SECOND = 10_000_000;
@@ -13,6 +14,7 @@ function saveProgress(
   video: HTMLVideoElement,
   itemId: string,
   peerId: string | undefined,
+  peerItem: PeerProgressItem | undefined,
   keepalive: boolean,
 ): void {
   if (video.currentTime <= 0 || video.seeking) return;
@@ -27,7 +29,7 @@ function saveProgress(
       .updatePeerItemProgress(
         peerId,
         itemId,
-        { position_ticks: positionTicks, duration_ticks: durationTicks },
+        { position_ticks: positionTicks, duration_ticks: durationTicks, item: peerItem },
         opts,
       )
       .catch(() => {});
@@ -45,7 +47,13 @@ export function useProgressReporter(
   videoRef: RefObject<HTMLVideoElement | null>,
   itemId: string,
   peerId?: string,
+  peerItem?: PeerProgressItem,
 ): void {
+  // En ref: cambia de identidad en cada render y no debe reiniciar el timer.
+  const peerItemRef = useRef(peerItem);
+  useEffect(() => {
+    peerItemRef.current = peerItem;
+  });
   const progressTimerRef = useRef<ReturnType<typeof setInterval>>(0 as never);
 
   // Periodic progress save
@@ -53,7 +61,7 @@ export function useProgressReporter(
     progressTimerRef.current = setInterval(() => {
       const video = videoRef.current;
       if (!video || video.paused) return;
-      saveProgress(video, itemId, peerId, false);
+      saveProgress(video, itemId, peerId, peerItemRef.current, false);
     }, PROGRESS_SAVE_INTERVAL);
 
     return () => clearInterval(progressTimerRef.current);
@@ -71,8 +79,8 @@ export function useProgressReporter(
     const video = videoRef.current;
     if (!video) return;
 
-    const onPageHide = () => saveProgress(video, itemId, peerId, true);
-    const onPause = () => saveProgress(video, itemId, peerId, false);
+    const onPageHide = () => saveProgress(video, itemId, peerId, peerItemRef.current, true);
+    const onPause = () => saveProgress(video, itemId, peerId, peerItemRef.current, false);
     window.addEventListener("pagehide", onPageHide);
     video.addEventListener("pause", onPause);
     return () => {
@@ -96,7 +104,7 @@ export function useProgressReporter(
   useEffect(() => {
     const video = videoRef.current;
     return () => {
-      if (video) saveProgress(video, itemId, peerId, true);
+      if (video) saveProgress(video, itemId, peerId, peerItemRef.current, true);
     };
     // Deps included properly: if itemId/peerId change mid-flight (rare
     // — the parent doesn't recycle the player across items), the cleanup

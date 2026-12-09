@@ -30,6 +30,7 @@ type ProgressUpdate struct {
 	PositionTicks int64
 	DurationTicks int64
 	Completed     bool
+	Display       ItemDisplay
 }
 
 // RecordProgress writes the user's playback position for a federated
@@ -63,6 +64,7 @@ func (m *Manager) RecordProgress(ctx context.Context, update ProgressUpdate) err
 		Completed:     update.Completed,
 		LastPlayedAt:  now,
 		UpdatedAt:     now,
+		Display:       update.Display,
 	})
 }
 

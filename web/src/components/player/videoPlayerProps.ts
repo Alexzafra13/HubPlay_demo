@@ -1,3 +1,4 @@
+import type { PeerProgressItem } from "@/api/types";
 import type { UpNextInfo } from "./UpNextOverlay";
 
 export interface VideoPlayerProps {
@@ -18,6 +19,8 @@ export interface VideoPlayerProps {
    * for the picked one — same plumbing as external subs).
    */
   peerStreamSessionId?: string;
+  /** Con qué pinta el servidor este item de un amigo en "Seguir viendo". */
+  peerItem?: PeerProgressItem;
   sessionToken: string;
   masterPlaylistUrl: string | null;
   directUrl: string | null;

@@ -199,9 +199,20 @@ type GetFederationProgressParams struct {
 	RemoteItemID string `json:"remote_item_id"`
 }
 
-func (q *Queries) GetFederationProgress(ctx context.Context, arg GetFederationProgressParams) (FederationProgress, error) {
+type GetFederationProgressRow struct {
+	UserID        string    `json:"user_id"`
+	PeerID        string    `json:"peer_id"`
+	RemoteItemID  string    `json:"remote_item_id"`
+	PositionTicks int64     `json:"position_ticks"`
+	DurationTicks int64     `json:"duration_ticks"`
+	Completed     bool      `json:"completed"`
+	LastPlayedAt  time.Time `json:"last_played_at"`
+	UpdatedAt     time.Time `json:"updated_at"`
+}
+
+func (q *Queries) GetFederationProgress(ctx context.Context, arg GetFederationProgressParams) (GetFederationProgressRow, error) {
 	row := q.db.QueryRowContext(ctx, getFederationProgress, arg.UserID, arg.PeerID, arg.RemoteItemID)
-	var i FederationProgress
+	var i GetFederationProgressRow
 	err := row.Scan(
 		&i.UserID,
 		&i.PeerID,
@@ -782,19 +793,24 @@ func (q *Queries) ListFederationAuditEntries(ctx context.Context, arg ListFedera
 const listFederationContinueWatching = `-- name: ListFederationContinueWatching :many
 SELECT fp.peer_id, fp.remote_item_id, fp.position_ticks,
        fp.duration_ticks, fp.last_played_at,
-       c.library_id, c.type, c.title,
+       COALESCE(c.library_id, fp.library_id) AS library_id,
+       COALESCE(c.type, fp.item_type) AS type,
+       COALESCE(c.title, fp.title) AS title,
        COALESCE(c.year, 0) AS year,
        COALESCE(c.overview, '') AS overview,
-       c.has_poster,
+       COALESCE(c.has_poster, FALSE) AS has_poster,
+       fp.series_id, fp.series_title,
+       fp.season_number, fp.episode_number,
        p.name AS peer_name
 FROM federation_progress fp
-JOIN federation_item_cache c
+LEFT JOIN federation_item_cache c
   ON c.peer_id = fp.peer_id AND c.remote_id = fp.remote_item_id
 JOIN federation_peers p
   ON p.id = fp.peer_id
 WHERE fp.user_id = ?
   AND fp.completed = 0
   AND fp.position_ticks > 0
+  AND (c.remote_id IS NOT NULL OR fp.title <> '')
   AND p.status = 'paired'
   AND NOT (
     fp.duration_ticks > 0
@@ -810,29 +826,31 @@ type ListFederationContinueWatchingParams struct {
 }
 
 type ListFederationContinueWatchingRow struct {
-	PeerID        string    `json:"peer_id"`
-	RemoteItemID  string    `json:"remote_item_id"`
-	PositionTicks int64     `json:"position_ticks"`
-	DurationTicks int64     `json:"duration_ticks"`
-	LastPlayedAt  time.Time `json:"last_played_at"`
-	LibraryID     string    `json:"library_id"`
-	Type          string    `json:"type"`
-	Title         string    `json:"title"`
-	Year          int64     `json:"year"`
-	Overview      string    `json:"overview"`
-	HasPoster     bool      `json:"has_poster"`
-	PeerName      string    `json:"peer_name"`
+	PeerID        string        `json:"peer_id"`
+	RemoteItemID  string        `json:"remote_item_id"`
+	PositionTicks int64         `json:"position_ticks"`
+	DurationTicks int64         `json:"duration_ticks"`
+	LastPlayedAt  time.Time     `json:"last_played_at"`
+	LibraryID     string        `json:"library_id"`
+	Type          string        `json:"type"`
+	Title         string        `json:"title"`
+	Year          int64         `json:"year"`
+	Overview      string        `json:"overview"`
+	HasPoster     bool          `json:"has_poster"`
+	SeriesID      string        `json:"series_id"`
+	SeriesTitle   string        `json:"series_title"`
+	SeasonNumber  sql.NullInt64 `json:"season_number"`
+	EpisodeNumber sql.NullInt64 `json:"episode_number"`
+	PeerName      string        `json:"peer_name"`
 }
 
 // Cross-peer Continue Watching rail. Only rows that look genuinely
 // "in progress" are returned: not completed, position > 0, and (when
 // duration is known) less than 90 percent played -- mirrors the local
-// ContinueWatching filter so peer rows behave the same way the user
-// already expects from local rows. Joins the catalog cache for
-// title / poster availability so the rail can render without a
-// per-row hop. Rows whose cache entry has been evicted (peer
-// catalog refreshed against newer state) are dropped from the rail
-// rather than rendered title-less.
+// ContinueWatching filter. Title and type come from the catalog cache
+// (movies, series) or, for episodes, from what the client stored with
+// the progress (061). Rows with neither are dropped rather than
+// rendered title-less.
 func (q *Queries) ListFederationContinueWatching(ctx context.Context, arg ListFederationContinueWatchingParams) ([]ListFederationContinueWatchingRow, error) {
 	rows, err := q.db.QueryContext(ctx, listFederationContinueWatching, arg.UserID, arg.Limit)
 	if err != nil {
@@ -854,6 +872,10 @@ func (q *Queries) ListFederationContinueWatching(ctx context.Context, arg ListFe
 			&i.Year,
 			&i.Overview,
 			&i.HasPoster,
+			&i.SeriesID,
+			&i.SeriesTitle,
+			&i.SeasonNumber,
+			&i.EpisodeNumber,
 			&i.PeerName,
 		); err != nil {
 			return nil, err
@@ -1386,8 +1408,10 @@ const upsertFederationProgress = `-- name: UpsertFederationProgress :exec
 
 INSERT INTO federation_progress
     (user_id, peer_id, remote_item_id, position_ticks, duration_ticks,
-     completed, last_played_at, updated_at)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+     completed, last_played_at, updated_at,
+     library_id, item_type, title, series_id, series_title,
+     season_number, episode_number)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 ON CONFLICT(user_id, peer_id, remote_item_id) DO UPDATE SET
     position_ticks = excluded.position_ticks,
     -- Only overwrite duration when the caller actually knows it.
@@ -1400,18 +1424,34 @@ ON CONFLICT(user_id, peer_id, remote_item_id) DO UPDATE SET
                           ELSE federation_progress.duration_ticks END,
     completed = excluded.completed,
     last_played_at = excluded.last_played_at,
-    updated_at = excluded.updated_at
+    updated_at = excluded.updated_at,
+    -- Los datos de pintado solo se pisan si llegan (los clientes viejos
+    -- no los mandan).
+    library_id = CASE WHEN excluded.library_id <> '' THEN excluded.library_id ELSE federation_progress.library_id END,
+    item_type = CASE WHEN excluded.item_type <> '' THEN excluded.item_type ELSE federation_progress.item_type END,
+    title = CASE WHEN excluded.title <> '' THEN excluded.title ELSE federation_progress.title END,
+    series_id = CASE WHEN excluded.series_id <> '' THEN excluded.series_id ELSE federation_progress.series_id END,
+    series_title = CASE WHEN excluded.series_title <> '' THEN excluded.series_title ELSE federation_progress.series_title END,
+    season_number = COALESCE(excluded.season_number, federation_progress.season_number),
+    episode_number = COALESCE(excluded.episode_number, federation_progress.episode_number)
 `
 
 type UpsertFederationProgressParams struct {
-	UserID        string    `json:"user_id"`
-	PeerID        string    `json:"peer_id"`
-	RemoteItemID  string    `json:"remote_item_id"`
-	PositionTicks int64     `json:"position_ticks"`
-	DurationTicks int64     `json:"duration_ticks"`
-	Completed     bool      `json:"completed"`
-	LastPlayedAt  time.Time `json:"last_played_at"`
-	UpdatedAt     time.Time `json:"updated_at"`
+	UserID        string        `json:"user_id"`
+	PeerID        string        `json:"peer_id"`
+	RemoteItemID  string        `json:"remote_item_id"`
+	PositionTicks int64         `json:"position_ticks"`
+	DurationTicks int64         `json:"duration_ticks"`
+	Completed     bool          `json:"completed"`
+	LastPlayedAt  time.Time     `json:"last_played_at"`
+	UpdatedAt     time.Time     `json:"updated_at"`
+	LibraryID     string        `json:"library_id"`
+	ItemType      string        `json:"item_type"`
+	Title         string        `json:"title"`
+	SeriesID      string        `json:"series_id"`
+	SeriesTitle   string        `json:"series_title"`
+	SeasonNumber  sql.NullInt64 `json:"season_number"`
+	EpisodeNumber sql.NullInt64 `json:"episode_number"`
 }
 
 // ============================================================
@@ -1427,6 +1467,13 @@ func (q *Queries) UpsertFederationProgress(ctx context.Context, arg UpsertFedera
 		arg.Completed,
 		arg.LastPlayedAt,
 		arg.UpdatedAt,
+		arg.LibraryID,
+		arg.ItemType,
+		arg.Title,
+		arg.SeriesID,
+		arg.SeriesTitle,
+		arg.SeasonNumber,
+		arg.EpisodeNumber,
 	)
 	return err
 }

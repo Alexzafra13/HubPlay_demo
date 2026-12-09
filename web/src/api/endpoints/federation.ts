@@ -4,6 +4,7 @@ import type {
   FederationLibraryShare,
   FederationPeer,
   FederationPendingRequest,
+  FederationRemoteItem,
   FederationRemoteItemsResponse,
   FederationRemoteLibrary,
   FederationSearchResponse,
@@ -11,6 +12,7 @@ import type {
   FederationUnifiedLibrary,
   PeerContinueWatchingItem,
   PeerItemProgress,
+  PeerProgressItem,
   PeerStreamSessionResponse,
 } from "../types";
 import type { Http } from "../http";
@@ -68,6 +70,11 @@ export function federationApi(h: Http) {
         offset: opts.offset,
         limit: opts.limit,
       }),
+    /** Temporadas de una serie o episodios de una temporada (sin caché). */
+    browsePeerItemChildren: (peerID: string, itemID: string) =>
+      h.get<{ items: FederationRemoteItem[]; total: number }>(
+        `/me/peers/${encodeURIComponent(peerID)}/items/${encodeURIComponent(itemID)}/children`,
+      ),
     refreshPeerLibrary: (peerID: string, libraryID: string) =>
       h.post(`/me/peers/${peerID}/libraries/${libraryID}/refresh`),
 
@@ -97,7 +104,7 @@ export function federationApi(h: Http) {
     updatePeerItemProgress: async (
       peerID: string,
       itemID: string,
-      data: { position_ticks: number; duration_ticks?: number; completed?: boolean },
+      data: { position_ticks: number; duration_ticks?: number; completed?: boolean; item?: PeerProgressItem },
       options: { keepalive?: boolean } = {},
     ) => {
       await h.post(`/me/peers/${peerID}/items/${itemID}/progress`, data, { keepalive: options.keepalive });

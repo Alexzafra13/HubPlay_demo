@@ -105,6 +105,10 @@ export interface FederationRemoteItem {
   overview?: string;
   poster_url?: string;
   backdrop_colors?: { vibrant?: string; muted?: string };
+  /** Solo en temporadas y episodios (children). */
+  season_number?: number;
+  episode_number?: number;
+  duration_ticks?: number;
 }
 
 export interface FederationRemoteItemsResponse {
@@ -160,6 +164,22 @@ export interface PeerContinueWatchingItem {
   duration_ticks: number;
   percentage: number;
   last_played_at: string;
+  /** Solo episodios. */
+  series_id?: string;
+  series_title?: string;
+  season_number?: number;
+  episode_number?: number;
+}
+
+/** Con qué pinta el servidor el item en "Seguir viendo de tus amigos". */
+export interface PeerProgressItem {
+  library_id: string;
+  type: string;
+  title: string;
+  series_id?: string;
+  series_title?: string;
+  season_number?: number;
+  episode_number?: number;
 }
 
 /** Una biblioteca de un amigo, aplanada para la rejilla de /peers. */

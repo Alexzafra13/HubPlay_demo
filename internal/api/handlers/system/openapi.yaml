@@ -1682,6 +1682,10 @@ paths:
                         duration_ticks: { type: integer, format: int64 }
                         percentage:     { type: number, format: double }
                         last_played_at: { type: string, format: date-time }
+                        series_id:      { type: string, description: "Solo episodios" }
+                        series_title:   { type: string, description: "Solo episodios" }
+                        season_number:  { type: integer }
+                        episode_number: { type: integer }
 
   /me/peers/{peerID}/items/{itemId}/progress:
     parameters:
@@ -1732,6 +1736,17 @@ paths:
                 position_ticks: { type: integer, format: int64 }
                 duration_ticks: { type: integer, format: int64 }
                 completed:      { type: boolean }
+                item:
+                  type: object
+                  description: "Opcional. Con que pintar el item en Seguir viendo (necesario en episodios)."
+                  properties:
+                    library_id:     { type: string }
+                    type:           { type: string }
+                    title:          { type: string }
+                    series_id:      { type: string }
+                    series_title:   { type: string }
+                    season_number:  { type: integer }
+                    episode_number: { type: integer }
       responses:
         "204":
           description: Progress saved

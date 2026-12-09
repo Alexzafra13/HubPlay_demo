@@ -22,6 +22,21 @@ type Progress struct {
 	Completed     bool
 	LastPlayedAt  time.Time
 	UpdatedAt     time.Time
+	Display       ItemDisplay
+}
+
+// ItemDisplay son los datos para pintar el item en "Seguir viendo" sin
+// preguntar al amigo. Los manda el cliente al guardar el progreso; hacen
+// falta para los episodios, que no están en la caché del catálogo.
+// Vacíos = no se tocan.
+type ItemDisplay struct {
+	LibraryID     string
+	Type          string
+	Title         string
+	SeriesID      string
+	SeriesTitle   string
+	SeasonNumber  *int
+	EpisodeNumber *int
 }
 
 // PeerContinueWatchingItem is one row of the cross-peer Continue
@@ -41,4 +56,8 @@ type PeerContinueWatchingItem struct {
 	PositionTicks int64
 	DurationTicks int64
 	LastPlayedAt  time.Time
+	SeriesID      string
+	SeriesTitle   string
+	SeasonNumber  *int
+	EpisodeNumber *int
 }

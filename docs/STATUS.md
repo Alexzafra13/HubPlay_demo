@@ -28,8 +28,9 @@ un servidor ya instalado no cambia hasta que se actualiza (ver abajo).
 
 Camino a 1.0: `docs/ROADMAP.md` → "Versión 1.0".
 
-1. Pilar 3: series y episodios de amigos en la web ("Seguir viendo de
-   tus amigos" sin episodios; la web no usa los hijos de sus series).
+1. App de TV: que mande `item` al guardar el progreso de un amigo
+   (`POST /me/peers/{peer}/items/{id}/progress`, ver `openapi.yaml`);
+   sin eso sus episodios no salen en "Seguir viendo de tus amigos".
 2. Elegir de "Pendientes abiertos" (los marcados "Decidir" primero).
 3. Cuando se pruebe la imagen nueva en un servidor real: orden de canales
    tras "Actualizar canales", admin en el móvil, invitar a un amigo, QR
@@ -93,7 +94,6 @@ Los heredados de audits antiguos están sin verificar.
   `X-Forwarded-Host` (F-11). `aud` multivaluado (F-12). Goroutines de
   pairing sin drenar al apagar (F-13).
 - Transcode federado: no se puede saltar más allá de lo codificado.
-- "Seguir viendo de tus amigos" no muestra episodios.
 
 **Torrent**
 - Sin tests de handler `Play`/`HLS*`; el reaper del torrent puede
@@ -126,8 +126,7 @@ Los heredados de audits antiguos están sin verificar.
 - TV en directo: "canal anterior" falla con el canal fuera del filtro.
 - El escáner no avisa del final si falla al listar (el banner queda).
 - Editar una biblioteca guarda solo su primera carpeta.
-- No usa aún los hijos de series de amigos. Fase 2 del rediseño del
-  admin. Páginas grandes sin tests.
+- Fase 2 del rediseño del admin. Páginas grandes sin tests.
 
 **Otros:** `CODEOWNERS`; activar el aviso privado de vulnerabilidades
 en GitHub (lo cita `SECURITY.md`).

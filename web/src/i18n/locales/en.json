@@ -303,6 +303,8 @@
     "play": "Play",
     "resume": "Resume {{time}}",
     "playFromStart": "Play from start",
+    "seeEpisodes": "See episodes",
+    "episodesFailed": "Couldn't load the episodes: your friend's server isn't responding.",
     "playFailed": "Couldn't start playback: {{error}}",
     "backToLibrary": "Back to library",
     "itemNotFoundTitle": "Item not available",

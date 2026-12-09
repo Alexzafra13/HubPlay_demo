@@ -303,6 +303,8 @@
     "play": "Reproducir",
     "resume": "Reanudar {{time}}",
     "playFromStart": "Reproducir desde el inicio",
+    "seeEpisodes": "Ver episodios",
+    "episodesFailed": "No se pudieron cargar los episodios: el servidor de tu amigo no responde.",
     "playFailed": "No se pudo iniciar la reproducción: {{error}}",
     "backToLibrary": "Volver a la biblioteca",
     "itemNotFoundTitle": "Título no disponible",

@@ -512,3 +512,69 @@ func TestFederationRepository_Progress_PeerRevokedDropsFromRail(t *testing.T) {
 		t.Fatalf("revoked peer should be off the rail, got %d", len(rows))
 	}
 }
+
+// Los episodios no están en la caché del catálogo: antes el JOIN los
+// tiraba y "Seguir viendo de tus amigos" nunca mostraba uno.
+func TestFederationRepository_Progress_EpisodeOnRail(t *testing.T) {
+	database := testutil.NewTestDB(t)
+	ctx := context.Background()
+	fedRepo := storage.NewRepository(testutil.Driver(), database)
+	insertTestUser(t, database, "u-1")
+	pub, _, err := ed25519.GenerateKey(rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now().UTC()
+	if err := fedRepo.InsertPeer(ctx, &federation.Peer{
+		ID: "peer-A", ServerUUID: "uuid-A", Name: "A",
+		BaseURL: "https://a.test", PublicKey: pub,
+		Status: federation.PeerPaired, CreatedAt: now, PairedAt: &now,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	season, episode := 2, 5
+	if err := fedRepo.UpsertProgress(ctx, &federation.Progress{
+		UserID: "u-1", PeerID: "peer-A", RemoteItemID: "ep-1",
+		PositionTicks: 1_000, DurationTicks: 10_000, LastPlayedAt: now, UpdatedAt: now,
+		Display: federation.ItemDisplay{
+			LibraryID: "lib-tv", Type: "episode", Title: "El piloto",
+			SeriesID: "series-1", SeriesTitle: "Mi serie",
+			SeasonNumber: &season, EpisodeNumber: &episode,
+		},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	// Un guardado sin datos de pintado (cliente viejo) no los borra.
+	if err := fedRepo.UpsertProgress(ctx, &federation.Progress{
+		UserID: "u-1", PeerID: "peer-A", RemoteItemID: "ep-1",
+		PositionTicks: 2_000, LastPlayedAt: now, UpdatedAt: now,
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	rail, err := fedRepo.ListContinueWatching(ctx, "u-1", 10)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(rail) != 1 {
+		t.Fatalf("rail: want 1 row, got %d", len(rail))
+	}
+	r := rail[0]
+	if r.Title != "El piloto" || r.Type != "episode" || r.LibraryID != "lib-tv" ||
+		r.SeriesID != "series-1" || r.SeriesTitle != "Mi serie" ||
+		r.SeasonNumber == nil || *r.SeasonNumber != 2 || r.EpisodeNumber == nil || *r.EpisodeNumber != 5 ||
+		r.PositionTicks != 2_000 || r.DurationTicks != 10_000 {
+		t.Fatalf("rail row: %+v", r)
+	}
+
+	// Sin caché ni datos de pintado, la fila no sale (no se pinta sin título).
+	if err := fedRepo.UpsertProgress(ctx, &federation.Progress{
+		UserID: "u-1", PeerID: "peer-A", RemoteItemID: "unknown",
+		PositionTicks: 1_000, LastPlayedAt: now.Add(time.Second), UpdatedAt: now,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if rail, _ := fedRepo.ListContinueWatching(ctx, "u-1", 10); len(rail) != 1 {
+		t.Fatalf("untitled row leaked onto the rail: %d rows", len(rail))
+	}
+}
