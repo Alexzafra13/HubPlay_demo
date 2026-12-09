@@ -63,6 +63,8 @@ campos duplicados; tests de TMDb/Fanart que no prueban el `get()` real
 
 ## Próxima sesión (en orden)
 
+Lo de la sesión del 2026-12-09 (bloques 6 y 7) está en `main`.
+
 1. **Desplegar `main` en el servidor de la TV** (`docker compose pull &&
    docker compose up -d`; arranca con la migración 059 y copia previa de
    la BD) y probar: orden estándar de canales que sobrevive a "Actualizar

@@ -79,7 +79,14 @@ qué.
   validar la IP en el `Dial` (DNS rebinding).
 - **Rutas:** validar que un path está dentro de su raíz con
   `EvalSymlinks` antes de `filepath.Rel`; ids en nombres de fichero con
-  `IsSafePathSegment`.
+  `IsSafePathSegment`. Una ruta que apunta a algo que ya existe se valida
+  sin reescribirla (`upload.CleanSubpath`); solo se sanea el nombre nuevo.
+- **IP del cliente:** siempre `handlers.ClientIP(r)`; nunca leer
+  `X-Forwarded-For` a mano. El middleware solo lo cree si quien conecta
+  está en `trusted_proxies`.
+- **Claves en URLs:** el error de una petición cuya URL lleva una clave
+  (`?apikey=`, `?api_key=`) se envuelve con `logging.RedactURLError`
+  antes de loguearlo o devolverlo: `*url.Error` incluye la URL entera.
 - **Auth:** el rol y el estado de la cuenta se leen de BD en cada request;
   cambiar la clave cierra las demás sesiones; login no revela si la
   cuenta existe o está desactivada.
@@ -103,6 +110,9 @@ qué.
 
 - YAML + `HUBPLAY_*` para lo que necesita reinicio (puertos, BD, rutas,
   secreto inicial). Preferencias cambiables en caliente en `app_settings`.
+- El YAML solo expande `${VAR}`: un `$` suelto es literal (contraseñas,
+  DSN). Una `HUBPLAY_*` que no se entiende impide arrancar; los
+  booleanos van con `strconv.ParseBool`.
 - Imágenes: siempre descargadas a disco; al cliente nunca se le da una
   URL externa. Una imagen elegida a mano queda bloqueada frente a
   refrescos automáticos.
@@ -127,6 +137,10 @@ qué.
   una versión con soporte: una sin parches acumula CVEs de stdlib.
 - `golangci-lint` v2.15.0, compilado con Go ≥ el de `go.mod`.
 - `-race` necesita CGO (en Linux/CI sí; en Windows sin gcc, no).
+- Tests contra Postgres: `HUBPLAY_TEST_DRIVER=postgres
+  HUBPLAY_TEST_POSTGRES_DSN=postgres://…/postgres go test ./...`. En el
+  contenedor de Claude hay Postgres 16 (`/usr/lib/postgresql/16/bin`):
+  `initdb` y `pg_ctl` como usuario `postgres` en un dir suyo.
 - Windows: Go por zip en `~/sdk/go`; `CI=true pnpm install
   --frozen-lockfile`; `gofmt -l` da ruido por CRLF (usar `gofmt -d` sobre
   los ficheros tocados).
