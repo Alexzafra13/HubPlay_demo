@@ -48,8 +48,9 @@ un servidor ya instalado no cambia hasta que se actualiza (ver abajo).
 - TypeScript se queda en 6.0: typescript-eslint aún no admite TS 7.
 - 4 avisos moderados de glob/minimatch dentro de `workbox-build` (solo
   build); se van cuando workbox suba glob.
-- PRs de Dependabot ya cubiertos por `main`: cerrarlos si no se cierran
-  solos.
+- PRs de Dependabot: todos cerrados a 2026-12-09 (ya cubiertos).
+- Release: `darwin-amd64` se compila en Linux (los Macs de GitHub a veces
+  no se asignan); el instalador de Windows descomprime con 7z.
 
 ## Pendientes abiertos
 
