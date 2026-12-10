@@ -1390,7 +1390,7 @@ paths:
       responses:
         "204": { description: Renamed }
         "400": { description: Validation error }
-        "403": { description: Caller is not admin, self, or parent of the target }
+        "403": { description: "Caller is not admin, self, or parent of the target" }
 
   /users/{id}/avatar-color:
     put:
@@ -1415,7 +1415,7 @@ paths:
       responses:
         "204": { description: Updated }
         "400": { description: Hex not in palette }
-        "403": { description: Caller is not admin, self, or parent of the target }
+        "403": { description: "Caller is not admin, self, or parent of the target" }
 
   /users/{id}/pin:
     put:
@@ -1438,7 +1438,7 @@ paths:
       responses:
         "204": { description: Updated }
         "400": { description: PIN format invalid }
-        "403": { description: Caller is not admin, self, or parent of the target }
+        "403": { description: "Caller is not admin, self, or parent of the target" }
 
   /users/{id}/library-access:
     get:
@@ -1494,7 +1494,7 @@ paths:
                   description: "Full desired grant set. Duplicates are deduplicated."
       responses:
         "204": { description: Grant set replaced }
-        "400": { description: Target is a profile, or library_ids contains an empty value }
+        "400": { description: "Target is a profile, or library_ids contains an empty value" }
         "404": { description: User or one of the library_ids does not exist }
 
   /users/{id}/content-rating:
@@ -1521,7 +1521,7 @@ paths:
       responses:
         "204": { description: Updated }
         "400": { description: Unknown rating literal }
-        "403": { description: Caller is not admin, self, or parent of the target }
+        "403": { description: "Caller is not admin, self, or parent of the target" }
 
   # ─── Federation user surface ────────────────────────────────────────
   /me/peers:
@@ -1825,7 +1825,7 @@ paths:
           description: Peer unreachable, or it does not share / know the item
           content:
             application/json:
-              schema: { $ref: "#/components/schemas/Error" }
+              schema: { $ref: "#/components/schemas/ErrorEnvelope" }
 
   /me/peers/{peerID}/items/{itemId}/poster:
     parameters:
@@ -2649,9 +2649,6 @@ components:
         Send as `Authorization: Bearer <access_token>`. Tokens expire in
         15 min by default — refresh proactively or on the first 401.
 
-  security:
-    - bearerAuth: []
-
   parameters:
     ClientCapabilitiesHeader:
       name: X-Hubplay-Client-Capabilities
@@ -3036,6 +3033,9 @@ components:
           properties:
             position_seconds: { type: number, format: float }
             updated_at: { type: string, format: date-time }
+            series_id: { type: string, description: "Episodes only" }
+            series_title: { type: string, description: "Episodes only" }
+            series_year: { type: integer, description: "Episodes only: year of the series" }
 
     # ─── Federation ──────────────────────────────────────────────────
     ConnectedPeer:

@@ -172,6 +172,45 @@ func TestUserData_ContinueWatching(t *testing.T) {
 	}
 }
 
+// El año viaja en "Seguir viendo": el de la película y, en episodios, el de
+// su serie (las tarjetas de la app de TV lo pintan).
+func TestUserData_ContinueWatching_CarriesYears(t *testing.T) {
+	repo, items := setupUserDataTest(t)
+	ctx := context.Background()
+	now := time.Now()
+	for _, it := range []*librarymodel.Item{
+		{ID: "movie-y", LibraryID: "lib-ud", Type: "movie", Title: "Dune", SortTitle: "dune",
+			Year: 2021, DurationTicks: 1000, AddedAt: now, UpdatedAt: now, IsAvailable: true},
+		{ID: "series-y", LibraryID: "lib-ud", Type: "series", Title: "Dark", SortTitle: "dark",
+			Year: 2017, AddedAt: now, UpdatedAt: now, IsAvailable: true},
+		{ID: "season-y", LibraryID: "lib-ud", ParentID: "series-y", Type: "season", Title: "S1",
+			SortTitle: "s1", AddedAt: now, UpdatedAt: now, IsAvailable: true},
+		{ID: "ep-y", LibraryID: "lib-ud", ParentID: "season-y", Type: "episode", Title: "Secrets",
+			SortTitle: "secrets", DurationTicks: 1000, AddedAt: now, UpdatedAt: now, IsAvailable: true},
+	} {
+		if err := items.Create(ctx, it); err != nil {
+			t.Fatal(err)
+		}
+	}
+	_ = repo.UpdateProgress(ctx, "user-1", "movie-y", 100, false)
+	_ = repo.UpdateProgress(ctx, "user-1", "ep-y", 100, false)
+
+	got, err := repo.ContinueWatching(ctx, "user-1", 10)
+	if err != nil {
+		t.Fatal(err)
+	}
+	byID := map[string]*librarymodel.ContinueWatchingItem{}
+	for _, it := range got {
+		byID[it.ItemID] = it
+	}
+	if m := byID["movie-y"]; m == nil || m.Year != 2021 {
+		t.Errorf("movie year: %+v", m)
+	}
+	if e := byID["ep-y"]; e == nil || e.SeriesYear != 2017 {
+		t.Errorf("episode series year: %+v", e)
+	}
+}
+
 // ContinueWatching's filtered shape — near-complete and abandoned
 // items are dropped instead of polluting the rail.
 

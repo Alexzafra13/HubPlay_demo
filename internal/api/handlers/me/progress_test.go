@@ -533,6 +533,7 @@ func TestProgressHandler_ContinueWatching_EpisodeSurfacesSeasonAndSeriesArt(t *t
 				EpisodeNumber: ptrTestInt(3),
 				SeriesID:      "series-1",
 				SeriesTitle:   "Mr Robot",
+				SeriesYear:    2015,
 			},
 		}, nil
 	}
@@ -598,6 +599,9 @@ func TestProgressHandler_ContinueWatching_EpisodeSurfacesSeasonAndSeriesArt(t *t
 	}
 	if entry["series_title"] != "Mr Robot" {
 		t.Errorf("series_title: %v", entry["series_title"])
+	}
+	if entry["series_year"] != float64(2015) {
+		t.Errorf("series_year: %v", entry["series_year"])
 	}
 }
 

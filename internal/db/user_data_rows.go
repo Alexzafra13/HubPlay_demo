@@ -110,6 +110,8 @@ func continueWatchingFromSqliteRows(rows []sqlc.ContinueWatchingRow) []*librarym
 			EpisodeNumber: ptrInt(int64(r.EpisodeNumber)),
 			SeriesID:      r.SeriesID,
 			SeriesTitle:   r.SeriesTitle,
+			Year:          int(r.Year),
+			SeriesYear:    int(r.SeriesYear),
 		}
 		if r.LastPlayedAt.Valid {
 			item.LastPlayedAt = &r.LastPlayedAt.Time
@@ -137,6 +139,8 @@ func continueWatchingFromPgRows(rows []sqlc_pg.ContinueWatchingRow) []*librarymo
 			EpisodeNumber: ptrInt(int64(r.EpisodeNumber)),
 			SeriesID:      r.SeriesID,
 			SeriesTitle:   r.SeriesTitle,
+			Year:          int(r.Year),
+			SeriesYear:    int(r.SeriesYear),
 		}
 		if r.LastPlayedAt.Valid {
 			item.LastPlayedAt = &r.LastPlayedAt.Time
