@@ -2,6 +2,7 @@ import { useTranslation } from "react-i18next";
 import { Link } from "react-router";
 import { useItemRecommendations } from "@/api/hooks";
 import type { Recommendation } from "@/api/types";
+import { HorizontalScroller } from "@/components/common";
 
 // "More like this" rail rendered under the cast strip on the detail
 // page. Each card opens either the local detail page (when the user
@@ -25,11 +26,17 @@ export function RecommendationsRail({ itemId }: { itemId: string }) {
       <h2 className="mb-3 text-lg font-semibold text-text-primary">
         {t("itemDetail.recommendations")}
       </h2>
-      <div className="flex flex-wrap gap-4">
+      {/* Fila con scroll lateral, como el reparto: sangra a borde en móvil. */}
+      <HorizontalScroller
+        ariaLabel={t("itemDetail.recommendations")}
+        className="-mx-6 sm:mx-0"
+        innerClassName="flex w-max gap-4 px-6 sm:px-0"
+        paddingClassName="py-2"
+      >
         {items.map((rec) => (
           <RecommendationCard key={rec.tmdb_id} rec={rec} />
         ))}
-      </div>
+      </HorizontalScroller>
     </section>
   );
 }

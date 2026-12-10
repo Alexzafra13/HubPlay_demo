@@ -500,7 +500,11 @@
     "openOnTmdb": "Open on TMDb",
     "openOnTvdb": "Open on TVDb",
     "recommendations": "More like this",
-    "recInLibrary": "On HubPlay"
+    "recInLibrary": "On HubPlay",
+    "audioTracks_one": "{{count}} audio track",
+    "audioTracks_other": "{{count}} audio tracks",
+    "subtitleTracks_one": "{{count}} subtitle",
+    "subtitleTracks_other": "{{count}} subtitles"
   },
   "liveTV": {
     "title": "Live TV",

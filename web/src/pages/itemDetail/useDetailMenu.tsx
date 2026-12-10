@@ -5,7 +5,6 @@ import type { HeroMenuItem } from "@/components/media/HeroSection";
 import {
   ImageIcon,
   RefreshIcon,
-  InfoIcon,
 } from "@/components/media/icons";
 import { Search, Edit3, Lock, Unlock } from "lucide-react";
 
@@ -111,18 +110,6 @@ export function useDetailMenu({
       // a estudio/saga, descarga de imágenes. Lock-aware.
       onClick: () => {
         refresh.mutate();
-      },
-    });
-  }
-
-  if (item?.media_streams && item.media_streams.length > 0) {
-    items.push({
-      label: t("itemDetail.mediaInfo"),
-      icon: <InfoIcon />,
-      onClick: () => {
-        document
-          .getElementById("media-info-section")
-          ?.scrollIntoView({ behavior: "smooth" });
       },
     });
   }

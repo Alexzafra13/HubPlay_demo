@@ -1,6 +1,6 @@
 import type { FC } from "react";
+import { useTranslation } from "react-i18next";
 import type { MediaStream } from "@/api/types";
-import { Badge } from "@/components/common/Badge";
 
 interface MediaMetaProps {
   streams: MediaStream[];
@@ -25,7 +25,12 @@ function getChannelLayout(channels: number | null): string | null {
   return `${channels}ch`;
 }
 
+// Info técnica del medio en la portada: resolución, HDR, códec de vídeo,
+// audio por defecto y subtítulos. Etiquetas pequeñas con borde, como las
+// de las tiendas de vídeo. El id es el destino de "Info del medio" en
+// los menús de los pósters.
 const MediaMeta: FC<MediaMetaProps> = ({ streams }) => {
+  const { t } = useTranslation();
   const videoStream = streams.find((s) => s.type === "video");
   const audioStreams = streams.filter((s) => s.type === "audio");
   const subtitleCount = streams.filter((s) => s.type === "subtitle").length;
@@ -34,33 +39,40 @@ const MediaMeta: FC<MediaMetaProps> = ({ streams }) => {
   const badges: { label: string; key: string }[] = [];
 
   if (videoStream) {
-    const codec = videoStream.codec.toUpperCase();
     const resolution = getResolutionLabel(videoStream.height);
-    const hdr = videoStream.hdr_type ? ` ${videoStream.hdr_type}` : "";
-    const label = resolution ? `${codec} ${resolution}${hdr}` : `${codec}${hdr}`;
-    badges.push({ label, key: "video" });
+    if (resolution) badges.push({ label: resolution, key: "resolution" });
+    if (videoStream.hdr_type) badges.push({ label: videoStream.hdr_type, key: "hdr" });
+    badges.push({ label: videoStream.codec.toUpperCase(), key: "video" });
   }
 
   if (defaultAudio) {
     const codec = defaultAudio.codec.toUpperCase();
     const channels = getChannelLayout(defaultAudio.channels);
-    const label = channels ? `${codec} ${channels}` : codec;
-    badges.push({ label, key: "audio" });
+    badges.push({ label: channels ? `${codec} ${channels}` : codec, key: "audio" });
+  }
+  if (audioStreams.length > 1) {
+    badges.push({ label: t("itemDetail.audioTracks", { count: audioStreams.length }), key: "audios" });
   }
 
   if (subtitleCount > 0) {
-    badges.push({
-      label: `${subtitleCount} ${subtitleCount === 1 ? "Subtitle" : "Subtitles"}`,
-      key: "subtitles",
-    });
+    badges.push({ label: t("itemDetail.subtitleTracks", { count: subtitleCount }), key: "subtitles" });
   }
 
   if (badges.length === 0) return null;
 
   return (
-    <div className="flex flex-wrap items-center gap-2">
+    <div
+      id="media-info-section"
+      aria-label={t("itemDetail.mediaInfo")}
+      className="flex scroll-mt-24 flex-wrap items-center justify-center gap-1.5 md:justify-start"
+    >
       {badges.map(({ label, key }) => (
-        <Badge key={key}>{label}</Badge>
+        <span
+          key={key}
+          className="rounded-[5px] border border-white/30 bg-black/20 px-1.5 py-0.5 text-[11px] font-semibold uppercase leading-4 tracking-wide text-white/85"
+        >
+          {label}
+        </span>
       ))}
     </div>
   );

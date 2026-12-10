@@ -1,14 +1,13 @@
-import { HubGlass } from "@/components/liquid-glass/HubGlass";
-import { useState, useRef, useMemo } from "react";
+import { useState, useMemo } from "react";
 import type { FC, ReactNode } from "react";
 import { Link } from "react-router";
 import { useTranslation } from "react-i18next";
-import type { MediaItem, Person } from "@/api/types";
-import { Badge } from "@/components/common/Badge";
+import type { MediaItem, MediaStream, Person } from "@/api/types";
 import { thumb } from "@/utils/imageUrl";
 import { HeroTrailer } from "./HeroTrailer";
-import { StickyActionBar } from "./StickyActionBar";
 import { HeroMenu } from "./HeroMenu";
+import { DetailHero, HeroFavoriteButton, HeroPlayButton } from "./DetailHero";
+import { HeroFacts } from "./HeroFacts";
 import { useTitleInBar } from "@/hooks/useTitleInBar";
 import { useUserPreference } from "@/api/hooks";
 import { TRAILERS_ENABLED_PREF_KEY } from "@/utils/playbackPrefs";
@@ -60,6 +59,8 @@ interface HeroSectionProps {
    * pass nothing and the line just doesn't render.
    */
   people?: Person[];
+  /** Pistas del fichero, para la info del medio de la portada. */
+  streams?: MediaStream[];
 }
 
 // Extract the headline crew credit. Movies almost always have a single
@@ -79,10 +80,6 @@ function findDirector(people: Person[] | undefined): string | null {
 // the same chips/markup without copy-pasting (any drift between the
 // two surfaces would be hard to spot — the bits are visually
 // identical even if the layout around them differs).
-
-function formatRating(rating: number): string {
-  return rating.toFixed(1);
-}
 
 function formatRuntime(ticks: number | null | undefined): string | null {
   if (!ticks) return null;
@@ -120,9 +117,9 @@ const HeroSection: FC<HeroSectionProps> = ({
   isFavorite = false,
   menuItems = NO_MENU_ITEMS,
   people,
+  streams,
 }) => {
   const { t, i18n } = useTranslation();
-  const actionsRef = useRef<HTMLDivElement>(null);
   const [titleEl, setTitleEl] = useState<HTMLElement | null>(null);
   useTitleInBar(titleEl, item.title);
   const duration = formatRuntime(item.duration_ticks);
@@ -194,74 +191,25 @@ const HeroSection: FC<HeroSectionProps> = ({
   );
   const showTrailer = item.type === "movie" && !!item.trailer;
 
-  return (
-    <section
-      className="relative overflow-hidden"
-      style={{
-        // Bleed behind the sticky TopBar so the backdrop reaches the
-        // very top of the viewport. Same pattern as SeriesHero — keeps
-        // both detail surfaces visually aligned.
-        marginTop: "calc(var(--topbar-height) * -1)",
-      }}
-    >
-      <div className="relative min-h-[400px] sm:min-h-[440px] lg:min-h-[480px]">
-        {/* Plex-style backdrop placement: image lives in the RIGHT
-            half of the hero only and is masked into the page colour
-            on its left edge. The result is that the page's 4-corner
-            aurora shows through the left of the hero (under the
-            poster + title) instead of the image bleeding edge to
-            edge. Plex implements this with an SVG mask; CSS
-            mask-image with a linear-gradient gives the same look in
-            ~3 lines and stays responsive. */}
-        {heroBackdropUrl ? (
-          <img
-            src={heroBackdropUrl}
-            alt=""
-            loading="eager"
-            className={[
-              "absolute inset-y-0 right-0 size-full sm:w-4/5 lg:w-2/3 object-cover transition-opacity duration-700",
-              // Fade out when the trailer reveals (movies only) so
-              // the iframe and the static still don't fight for
-              // attention. 700ms matches HeroTrailer's own opacity
-              // transition so the swap reads as a single move.
-              trailerActive ? "opacity-0" : "opacity-100",
-            ].join(" ")}
-            style={{
-              objectPosition: "right top",
-              // Two-axis fade composited via mask-composite:intersect.
-              // Mask 1 fades the image's left edge to transparent so
-              // the page colour shows through under the title column.
-              // Mask 2 fades the bottom edge to transparent so the
-              // image dissolves into the page below the hero with no
-              // visible seam (Plex's SVG mask does the same job; CSS
-              // mask-composite is the lighter equivalent). Without
-              // this, an extra `bottom-fade` overlay used to paint a
-              // solid `--detail-tint` band that didn't match the
-              // page's 4-corner aurora at that y-coordinate.
-              // mask-composite: intersect (modern) +
-              // -webkit-mask-composite: source-in (Safari legacy).
-              maskImage:
-                "linear-gradient(to right, transparent 0%, rgba(0,0,0,0.2) 25%, rgba(0,0,0,0.85) 55%, black 75%), linear-gradient(to bottom, black 55%, rgba(0,0,0,0.2) 92%, transparent 100%)",
-              WebkitMaskImage:
-                "linear-gradient(to right, transparent 0%, rgba(0,0,0,0.2) 25%, rgba(0,0,0,0.85) 55%, black 75%), linear-gradient(to bottom, black 55%, rgba(0,0,0,0.2) 92%, transparent 100%)",
-              maskComposite: "intersect",
-              WebkitMaskComposite: "source-in",
-            }}
-          />
-        ) : (
-          <div className="absolute inset-0 bg-gradient-to-br from-bg-elevated to-bg-card" />
-        )}
+  const dateLabel =
+    (isEpisode ? episodeAirDate : movieReleaseDate) ??
+    (item.year != null ? String(item.year) : null);
 
-        {/* Netflix-style trailer reveal — movies only. SeriesHero
-            renders its own copy for series/seasons; episodes have no
-            trailer field so this branch never fires for them. The
-            HeroTrailer component handles the load + reveal timers,
-            the embed URL (YouTube / Vimeo) and graceful dismissal —
-            when there's no trailer or the user opted out it renders
-            nothing. The reveal/dismiss callbacks coordinate with
-            `trailerActive` above so the static backdrop fades out
-            while the trailer is on screen. */}
-        {showTrailer && item.trailer && (
+  return (
+    <DetailHero
+      backdropUrl={heroBackdropUrl}
+      // Episodios: el póster de la serie junto a una imagen apaisada
+      // del episodio sobraba.
+      posterUrl={
+        heroPosterUrl && !isEpisode
+          ? (thumb(heroPosterUrl, HERO_POSTER_WIDTH) ?? heroPosterUrl)
+          : null
+      }
+      posterAlt={item.title}
+      backdropHidden={trailerActive}
+      trailer={
+        showTrailer &&
+        item.trailer && (
           <HeroTrailer
             siteKey={item.trailer.site}
             videoKey={item.trailer.key}
@@ -269,230 +217,95 @@ const HeroSection: FC<HeroSectionProps> = ({
             onReveal={() => setTrailerActive(true)}
             onDismiss={() => setTrailerActive(false)}
           />
-        )}
-
-        {/* Bottom-fade overlay removed — the image's own mask
-            (above) now fades the bottom edge to transparent so the
-            page background flows through uninterrupted. The old
-            overlay painted a solid `--detail-tint` band that left
-            a visible horizontal seam against the page's 4-corner
-            aurora (the colour at the centre-bottom of the page does
-            not match `--detail-tint`). */}
-
-        {/* Content column. `max-w` keeps it on the left third on wide
-            screens; on mobile it stretches and the gradient extends
-            further across. Vertical centering matches Plex / Jellyfin
-            where the poster sits in the optical centre of the hero. */}
-        <div
-          className="relative z-10 flex h-full items-center px-6 pb-12 sm:px-10 lg:px-16"
-          style={{ paddingTop: "calc(var(--topbar-height) + 1.5rem)" }}
-        >
-          <div className="flex w-full max-w-md flex-col items-start gap-5 lg:max-w-lg">
-            {/* Poster — same vertical orientation as SeriesHero.
-                Suppressed for episodes (the show's vertical poster
-                next to a horizontal episode still feels redundant
-                and clashes; the still IS the episode's identity, but
-                here we render the series poster anyway as a parent
-                anchor — falls back gracefully when there's no
-                inherited series_poster_url). */}
-            {heroPosterUrl && !isEpisode && (
-              <img
-                src={thumb(heroPosterUrl, HERO_POSTER_WIDTH) ?? heroPosterUrl}
-                alt={item.title}
-                className="h-[240px] w-auto rounded-[--radius-lg] shadow-2xl shadow-black/60 object-cover sm:h-[280px] lg:h-[340px]"
-              />
-            )}
-
-            <div className="flex flex-col gap-3">
-              {/* Series breadcrumb — episodes only. Anchors the page
-                  to "what show is this?" before the episode title
-                  takes over. */}
-              {isEpisode && item.series_title && (
-                <p className="text-sm font-semibold uppercase tracking-wider text-text-muted">
-                  {item.series_title}
-                </p>
-              )}
-
-              {!isEpisode && logoUrl ? (
-                <img
-                  ref={setTitleEl}
-                  src={logoUrl}
-                  alt={item.title}
-                  className="max-h-[60px] sm:max-h-[80px] w-auto max-w-full object-contain object-left drop-shadow-lg"
-                />
+        )
+      }
+      title={
+        <>
+          {/* Episodios: la serie encima, para saber de qué va. */}
+          {isEpisode && item.series_title && (
+            <p className="text-sm font-semibold uppercase tracking-wider text-white/70">
+              {item.series_title}
+            </p>
+          )}
+          {!isEpisode && logoUrl ? (
+            <img
+              ref={setTitleEl}
+              src={logoUrl}
+              alt={item.title}
+              className="max-h-[72px] w-auto max-w-[80%] object-contain drop-shadow-lg md:max-h-[96px] md:max-w-full md:object-left"
+            />
+          ) : (
+            <h1 ref={setTitleEl} className="text-3xl font-bold text-white drop-shadow-lg md:text-5xl">
+              {episodeCode ? (
+                <>
+                  <span className="text-white/70">{episodeCode}</span>
+                  <span className="px-2 text-white/50">·</span>
+                  {item.title}
+                </>
               ) : (
-                <h1 ref={setTitleEl} className="text-3xl font-semibold text-text-primary drop-shadow-lg sm:text-4xl">
-                  {episodeCode ? (
-                    <>
-                      <span className="text-text-secondary">{episodeCode}</span>
-                      <span className="px-2 text-text-muted">·</span>
-                      {item.title}
-                    </>
-                  ) : (
-                    item.title
-                  )}
-                </h1>
+                item.title
               )}
-
-              {/* Tagline — italic line under the title, suppressed on
-                  episodes. */}
-              {!isEpisode && item.tagline && (
-                <p className="-mt-1 max-w-xl text-sm italic text-text-primary/80 drop-shadow-md">
-                  {item.tagline}
-                </p>
-              )}
-
-              {/* "Directed by …" — Plex surfaces this prominently
-                  between tagline and meta chips so the headline crew
-                  credit isn't buried in the cast strip below the
-                  fold. Only rendered for movies; episodes inherit
-                  their show's directors per-episode (mixed bag, not
-                  worth a single line) and series/seasons don't have
-                  a single director attribution. */}
-              {item.type === "movie" && director && (
-                <p className="text-sm font-medium text-text-primary/85 drop-shadow-md">
-                  {t("itemDetail.directedBy", { name: director })}
-                </p>
-              )}
-
-              {/* "Part of: <saga>" — Jellyfin-style movie-collection
-                  link that takes the viewer to /collections/{id}.
-                  Movies-only because TV doesn't carry
-                  belongs_to_collection in TMDb. Hidden when the
-                  scanner had no provider match. */}
-              {item.type === "movie" && item.collection && (
-                <p className="text-sm text-text-primary/85 drop-shadow-md">
-                  <span className="text-text-secondary">
-                    {t("collectionDetail.partOf")}:
-                  </span>{" "}
-                  <Link
-                    to={`/collections/${encodeURIComponent(item.collection.id)}`}
-                    className="font-medium text-accent hover:underline outline-none focus-visible:ring-2 focus-visible:ring-accent rounded"
-                  >
-                    {item.collection.name}
-                  </Link>
-                </p>
-              )}
-
-              {/* Studio / network — own line above the chip row, the
-                  way Plex surfaces it. Crammed inline with year /
-                  rating / genre badges the pill competed with the
-                  text and read smaller than it should. */}
-              {(item.studio_logo_url || item.studio) && (
-                <div className="pt-0.5">
-                  <StudioMark
-                    studio={item.studio}
-                    studioLogoUrl={item.studio_logo_url}
-                    studioSlug={item.studio_slug}
-                  />
-                </div>
-              )}
-
-              <div className="flex flex-wrap items-center gap-2 text-sm text-text-primary/85">
-                {/* Episodes: prefer the full air date — "12 Mar 2025"
-                    reads more meaningfully than the bare year on the
-                    per-episode page. Movies use the same full date
-                    when available (Plex parity). Series/seasons
-                    keep the year-only line because their air
-                    "premiere" is per-season and a single date is
-                    misleading. */}
-                {isEpisode && episodeAirDate ? (
-                  <span className="font-medium">{episodeAirDate}</span>
-                ) : movieReleaseDate ? (
-                  <span className="font-medium">{movieReleaseDate}</span>
-                ) : item.year != null ? (
-                  <span className="font-medium">{item.year}</span>
-                ) : null}
-
-                {item.community_rating != null && (
-                  <Badge variant="warning">
-                    <svg className="size-3" viewBox="0 0 24 24" fill="currentColor">
-                      <path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z" />
-                    </svg>
-                    {formatRating(item.community_rating)}
-                  </Badge>
-                )}
-
-                {item.content_rating != null && <Badge>{item.content_rating}</Badge>}
-
-                {duration && (
-                  <span className="text-text-primary/80">{duration}</span>
-                )}
-
-                {item.genres?.slice(0, 3).map((genre) => (
-                  <Badge key={genre}>{genre}</Badge>
-                ))}
-              </div>
-
-              <OverviewWithReadMore overview={item.overview} />
-
-              {/* External-ID chips — IMDb / TMDb / TVDb. Empty row
-                  hides itself, so no surrounding gap when none. */}
-              <ExternalIdRow item={item} />
-
-              <div ref={actionsRef} className="flex items-center gap-3 pt-1">
-                {/* Wrapped so the click event isn't forwarded as the
-                    first argument — usePlayback's handlePlay accepts
-                    an optional `targetId` and would receive the
-                    SyntheticEvent here, then build a stream URL with
-                    "[object Object]" as the item id. */}
-                {/* Cristal teñido con el color de acento (el de la marca). */}
-                <button
-                  type="button"
-                  onClick={() => onPlay?.()}
-                  data-glass-host=""
-                  className="relative inline-flex h-11 items-center gap-2 rounded-full bg-accent px-6 text-[15px] font-semibold text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70"
-                >
-                  <HubGlass material="tinted" />
-                  <svg className="size-5" viewBox="0 0 24 24" fill="currentColor" aria-hidden>
-                    <path d="M8 5v14l11-7z" />
-                  </svg>
-                  {playLabel ?? t("common.play")}
-                </button>
-
-                {onToggleFavorite && (
-                  <button
-                    type="button"
-                    onClick={onToggleFavorite}
-                    data-glass-host=""
-                    className="relative flex size-11 items-center justify-center rounded-full border border-white/20 bg-black/40 backdrop-blur-sm cursor-pointer"
-                    aria-label={
-                      isFavorite
-                        ? t("itemDetail.removeFromFavorites")
-                        : t("itemDetail.addToFavorites")
-                    }
-                  >
-                    <HubGlass tint={0.55} />
-                    <svg
-                      className={`size-5 transition-colors ${isFavorite ? "text-error fill-error" : "text-white"}`}
-                      viewBox="0 0 24 24"
-                      fill={isFavorite ? "currentColor" : "none"}
-                      stroke="currentColor"
-                      strokeWidth={2}
-                    >
-                      <path
-                        strokeLinecap="round"
-                        strokeLinejoin="round"
-                        d="M20.84 4.61a5.5 5.5 0 00-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 00-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 000-7.78z"
-                      />
-                    </svg>
-                  </button>
-                )}
-
-                {menuItems.length > 0 && <HeroMenu items={menuItems} />}
-              </div>
-              <StickyActionBar
-                anchorRef={actionsRef}
-                onPlay={onPlay}
-                playLabel={playLabel}
-                onToggleFavorite={onToggleFavorite}
-                isFavorite={isFavorite}
+            </h1>
+          )}
+          {!isEpisode && item.tagline && (
+            <p className="text-sm italic text-white/75 drop-shadow-md">{item.tagline}</p>
+          )}
+        </>
+      }
+      facts={
+        <HeroFacts
+          date={dateLabel}
+          duration={duration}
+          rating={item.community_rating}
+          contentRating={item.content_rating}
+          genres={item.genres}
+          streams={streams}
+        />
+      }
+      actions={
+        <>
+          {/* Envuelto para no pasar el evento como `targetId` a
+              handlePlay (montaría la URL con "[object Object]"). */}
+          <HeroPlayButton onClick={() => onPlay?.()} label={playLabel ?? t("common.play")} />
+          {onToggleFavorite && (
+            <HeroFavoriteButton isFavorite={isFavorite} onToggle={onToggleFavorite} />
+          )}
+          {menuItems.length > 0 && <HeroMenu items={menuItems} />}
+        </>
+      }
+      body={
+        <>
+          <OverviewWithReadMore overview={item.overview} />
+          {/* Créditos: dirección, saga y estudio, juntos y al final. */}
+          {item.type === "movie" && director && (
+            <p className="text-sm text-white/85">
+              {t("itemDetail.directedBy", { name: director })}
+            </p>
+          )}
+          {item.type === "movie" && item.collection && (
+            <p className="text-sm text-white/85">
+              <span className="text-white/60">{t("collectionDetail.partOf")}:</span>{" "}
+              <Link
+                to={`/collections/${encodeURIComponent(item.collection.id)}`}
+                className="rounded font-medium text-accent outline-none hover:underline focus-visible:ring-2 focus-visible:ring-accent"
+              >
+                {item.collection.name}
+              </Link>
+            </p>
+          )}
+          {(item.studio_logo_url || item.studio) && (
+            <div>
+              <StudioMark
+                studio={item.studio}
+                studioLogoUrl={item.studio_logo_url}
+                studioSlug={item.studio_slug}
               />
             </div>
-          </div>
-        </div>
-      </div>
-    </section>
+          )}
+          <ExternalIdRow item={item} />
+        </>
+      }
+    />
   );
 };
 

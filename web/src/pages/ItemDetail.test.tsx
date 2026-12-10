@@ -217,7 +217,7 @@ describe("ItemDetail", () => {
     await waitFor(() => expect(apiMock.toggleFavorite).toHaveBeenCalledWith("ep-1"));
   });
 
-  it("does not show admin-only menu items for a non-admin user", async () => {
+  it("non-admin: info del medio en la portada y sin menú de admin", async () => {
     apiMock.getItem.mockResolvedValue(
       makeItemDetail({
         media_streams: [{
@@ -230,19 +230,14 @@ describe("ItemDetail", () => {
     apiMock.getItemChildren.mockResolvedValue([]);
     renderItemDetail("ep-1");
 
-    // Open the kebab menu so its items mount.
-    const kebab = await screen.findByLabelText(/more options|mas opciones/i);
-    fireEvent.click(kebab);
-    // "Refresh metadata" / "Image manager" are admin-only — must be absent.
+    // La info del medio va en la portada (antes era una entrada del
+    // menú que bajaba al final de la página): sin opciones de admin no
+    // queda nada en el menú y no se pinta.
+    const media = await screen.findByLabelText(/media info|info del medio/i);
+    expect(media).toHaveTextContent(/1080p/i);
+    expect(media).toHaveTextContent(/h264/i);
+    expect(screen.queryByLabelText(/more options|mas opciones/i)).toBeNull();
     expect(screen.queryByText(/refresh metadata|actualizar metadatos/i)).toBeNull();
-    // The non-admin-visible "Media info" entry mounts as an ARIA
-    // menuitem (the kebab is now `role="menu"` with `role="menuitem"`
-    // on each row — same label also appears as a section heading
-    // lower in the page, so narrowing to the menuitem role keeps the
-    // assertion unambiguous).
-    expect(
-      screen.getByRole("menuitem", { name: /media info|info del medio/i }),
-    ).toBeInTheDocument();
   });
 
   it("shows admin-only menu items when the user is an admin", async () => {

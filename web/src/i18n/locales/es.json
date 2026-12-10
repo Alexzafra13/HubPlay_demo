@@ -500,7 +500,11 @@
     "openOnTmdb": "Abrir en TMDb",
     "openOnTvdb": "Abrir en TVDb",
     "recommendations": "Más como esta",
-    "recInLibrary": "En HubPlay"
+    "recInLibrary": "En HubPlay",
+    "audioTracks_one": "{{count}} audio",
+    "audioTracks_other": "{{count}} audios",
+    "subtitleTracks_one": "{{count}} subtítulo",
+    "subtitleTracks_other": "{{count}} subtítulos"
   },
   "liveTV": {
     "title": "TV en directo",

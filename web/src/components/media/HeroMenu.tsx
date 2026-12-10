@@ -135,7 +135,7 @@ export function HeroMenu({ items }: { items: HeroMenuItem[] }) {
         type="button"
         data-glass-host=""
         onClick={() => (phase === "open" ? close() : open())}
-        className="relative flex size-11 shrink-0 cursor-pointer items-center justify-center rounded-full border border-white/20 bg-black/40 text-white"
+        className="relative flex size-12 shrink-0 cursor-pointer items-center justify-center rounded-full border border-white/20 bg-black/40 text-white md:size-11"
         aria-label={t("common.moreOptions")}
         aria-haspopup="menu"
         aria-expanded={phase === "open"}

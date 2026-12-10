@@ -48,7 +48,7 @@ export function CastChip({ person }: { person: Person }) {
           {person.name}
         </span>
         {subtitle && (
-          <span className="line-clamp-2 text-xs leading-snug text-text-muted">
+          <span className="line-clamp-2 text-xs leading-snug text-white/60">
             {subtitle}
           </span>
         )}

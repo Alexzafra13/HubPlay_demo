@@ -6,7 +6,6 @@ import { Spinner, EmptyState, HorizontalScroller } from "@/components/common";
 import {
   HeroSection,
   SeriesHero,
-  MediaMeta,
   EpisodeRow,
   CastChip,
 } from "@/components/media";
@@ -411,6 +410,7 @@ export default function ItemDetail() {
         <HeroSection
           item={item}
           people={item.people}
+          streams={item.media_streams}
           onPlay={handlePlay}
           onToggleFavorite={handleToggleFavorite}
           isFavorite={isFavorite}
@@ -433,7 +433,7 @@ export default function ItemDetail() {
               2. Seasons / episodes (series + season scope)
               3. Cast
               4. More like this
-              5. Media info (technical detail; lowest signal)
+              (la info del medio va en la portada)
             Movies skip 1 + 2 and fall straight to cast — the same
             order then degrades gracefully without a special case. */}
 
@@ -544,18 +544,6 @@ export default function ItemDetail() {
             />
           )}
 
-        {/* Media info — technical metadata (codecs, audio tracks,
-            subtitles). Lowest signal for a casual user, highest for
-            an admin debugging playback, so it sits at the bottom
-            where it stays out of the way but remains findable. */}
-        {item.media_streams?.length > 0 && (
-          <section id="media-info-section">
-            <h2 className="mb-3 text-lg font-semibold text-text-primary">
-              {t('itemDetail.mediaInfo')}
-            </h2>
-            <MediaMeta streams={item.media_streams} />
-          </section>
-        )}
       </div>
 
       {/* Image Manager (admin only) */}
