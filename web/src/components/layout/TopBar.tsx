@@ -1,3 +1,4 @@
+import { useBarTitle } from "@/store/barTitle";
 import { useEffect, useRef, useState } from "react";
 import { useNavigate, useLocation, NavLink } from "react-router";
 import { useTranslation } from "react-i18next";
@@ -50,6 +51,10 @@ export function TopBar() {
     else navigate("/");
   };
   const scrolled = useScrolledPast(8);
+  const barTitle = useBarTitle((st) => st.title);
+  // Se conserva el último título mientras se desvanece.
+  const [shownTitle, setShownTitle] = useState(barTitle);
+  if (barTitle && barTitle !== shownTitle) setShownTitle(barTitle);
 
   // No calculamos iniciales aquí — UserAvatar las deriva sólo
   // cuando el usuario no tiene foto subida. El componente vive
@@ -107,9 +112,21 @@ export function TopBar() {
         <BrandWordmark height={32} />
       </NavLink>
 
-      {/* Center nav — desktop only; on mobile the drawer holds it. */}
+      {/* Center nav — solo escritorio. En móvil, en la ficha, aquí
+          aparece el título de la peli cuando el del hero pasa bajo la
+          barra (estilo iOS); arriba del todo la barra va limpia. */}
       <div className="flex-1 flex items-center justify-center min-w-0">
         <MainNav />
+        {!atTabRoot && (
+          <span
+            aria-hidden={!barTitle}
+            className={`md:hidden truncate text-[15px] font-semibold text-white drop-shadow transition-all duration-300 ${
+              barTitle ? "opacity-100 translate-y-0" : "opacity-0 translate-y-1"
+            }`}
+          >
+            {barTitle ?? shownTitle}
+          </span>
+        )}
       </div>
 
       {/* Search — animated icon → input expansion. ⌘K opens from anywhere.

@@ -9,6 +9,7 @@ import { thumb } from "@/utils/imageUrl";
 import { HeroTrailer } from "./HeroTrailer";
 import { StickyActionBar } from "./StickyActionBar";
 import { HeroMenu } from "./HeroMenu";
+import { useTitleInBar } from "@/hooks/useTitleInBar";
 import { useUserPreference } from "@/api/hooks";
 import { TRAILERS_ENABLED_PREF_KEY } from "@/utils/playbackPrefs";
 import { ExternalIdRow, OverviewWithReadMore, StudioMark } from "./heroMeta";
@@ -122,6 +123,8 @@ const HeroSection: FC<HeroSectionProps> = ({
 }) => {
   const { t, i18n } = useTranslation();
   const actionsRef = useRef<HTMLDivElement>(null);
+  const [titleEl, setTitleEl] = useState<HTMLElement | null>(null);
+  useTitleInBar(titleEl, item.title);
   const duration = formatRuntime(item.duration_ticks);
   const director = useMemo(() => findDirector(people), [people]);
 
@@ -312,12 +315,13 @@ const HeroSection: FC<HeroSectionProps> = ({
 
               {!isEpisode && logoUrl ? (
                 <img
+                  ref={setTitleEl}
                   src={logoUrl}
                   alt={item.title}
                   className="max-h-[60px] sm:max-h-[80px] w-auto max-w-full object-contain object-left drop-shadow-lg"
                 />
               ) : (
-                <h1 className="text-3xl font-semibold text-text-primary drop-shadow-lg sm:text-4xl">
+                <h1 ref={setTitleEl} className="text-3xl font-semibold text-text-primary drop-shadow-lg sm:text-4xl">
                   {episodeCode ? (
                     <>
                       <span className="text-text-secondary">{episodeCode}</span>

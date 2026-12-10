@@ -69,3 +69,18 @@ afterEach(() => {
   cleanup();
   localStorage.clear();
 });
+
+// jsdom tampoco implementa IntersectionObserver. El título que sube a la
+// barra en la ficha (useTitleInBar) lo usa; los tests que lo necesitan
+// lo sustituyen con vi.stubGlobal.
+if (typeof globalThis !== "undefined" && typeof (globalThis as { IntersectionObserver?: unknown }).IntersectionObserver === "undefined") {
+  class NoopIntersectionObserver {
+    observe() {}
+    unobserve() {}
+    disconnect() {}
+    takeRecords() {
+      return [];
+    }
+  }
+  (globalThis as { IntersectionObserver: unknown }).IntersectionObserver = NoopIntersectionObserver;
+}

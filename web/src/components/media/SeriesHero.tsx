@@ -5,6 +5,7 @@ import { Badge } from "@/components/common/Badge";
 import type { HeroMenuItem } from "./HeroSection";
 import { HeroTrailer } from "./HeroTrailer";
 import { HeroMenu } from "./HeroMenu";
+import { useTitleInBar } from "@/hooks/useTitleInBar";
 import { ExternalIdRow, OverviewWithReadMore, StudioMark } from "./heroMeta";
 import { formatPremiereDate } from "@/utils/heroMeta";
 import { useUserPreference } from "@/api/hooks";
@@ -99,6 +100,8 @@ const SeriesHero: FC<SeriesHeroProps> = ({
   // <img> sits in a sibling tree — coordination has to happen at
   // the common parent.
   const [trailerActive, setTrailerActive] = useState(false);
+  const [titleEl, setTitleEl] = useState<HTMLElement | null>(null);
+  useTitleInBar(titleEl, item.title);
 
   // Cross-session opt-out, persisted in user_preferences. Default
   // true so a fresh account gets the Netflix-style preview without
@@ -221,12 +224,13 @@ const SeriesHero: FC<SeriesHeroProps> = ({
             <div className="flex flex-col gap-3">
               {item.logo_url ? (
                 <img
+                  ref={setTitleEl}
                   src={item.logo_url}
                   alt={item.title}
                   className="max-h-[60px] w-auto max-w-full object-contain object-left drop-shadow-lg"
                 />
               ) : (
-                <h1 className="text-3xl font-semibold text-text-primary drop-shadow-lg sm:text-4xl">
+                <h1 ref={setTitleEl} className="text-3xl font-semibold text-text-primary drop-shadow-lg sm:text-4xl">
                   {item.title}
                 </h1>
               )}
