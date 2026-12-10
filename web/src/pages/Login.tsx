@@ -1,3 +1,4 @@
+import { GlassCard } from "@/components/liquid-glass/glass-card";
 import { useState } from "react";
 import type { FormEvent, KeyboardEvent } from "react";
 import { useLocation, useNavigate } from "react-router";
@@ -158,123 +159,126 @@ export default function Login() {
           duration: 0.5,
           ease: [0.22, 0.61, 0.36, 1],
         }}
-        className="relative z-10 w-full max-w-sm rounded-2xl border border-white/10 bg-bg-card/70 p-8 shadow-2xl backdrop-blur-xl"
+        className="relative z-10 w-full max-w-sm"
       >
-        <div className="mb-7 flex justify-center">
-          <BrandWordmark height={48} />
-        </div>
-
-        <form onSubmit={handleSubmit} className="flex flex-col gap-4">
-          <Input
-            label={t("login.username")}
-            type="text"
-            value={username}
-            onChange={(e) => setUsername(e.target.value)}
-            placeholder={t("login.usernamePlaceholder")}
-            autoComplete="username"
-            autoFocus
-            required
-          />
-
-          <div>
-            <Input
-              label={t("login.password")}
-              type={showPassword ? "text" : "password"}
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              onKeyDown={trackCapsLock}
-              onKeyUp={trackCapsLock}
-              placeholder={t("login.passwordPlaceholder")}
-              autoComplete="current-password"
-              required
-              trailing={
-                <button
-                  type="button"
-                  onClick={() => setShowPassword((v) => !v)}
-                  aria-pressed={showPassword}
-                  aria-label={
-                    showPassword
-                      ? t("login.hidePassword", { defaultValue: "Hide password" })
-                      : t("login.showPassword", { defaultValue: "Show password" })
-                  }
-                  className="flex size-7 items-center justify-center rounded-md text-text-muted transition-colors hover:text-text-primary focus:outline-none focus-visible:ring-1 focus-visible:ring-accent"
-                  tabIndex={-1}
-                >
-                  <EyeIcon open={showPassword} />
-                </button>
-              }
-            />
-            {capsLockOn && (
-              <p className="mt-1.5 text-xs text-amber-400" role="status">
-                {t("login.capsLockOn", { defaultValue: "Caps Lock is on" })}
-              </p>
-            )}
+        {/* Tarjeta de cristal líquido: el borde dobla el fondo y los pósters que pasan. */}
+        <GlassCard className="rounded-[28px] p-8">
+          <div className="mb-7 flex justify-center">
+            <BrandWordmark height={48} />
           </div>
 
-          {error && (
-            <p
-              role="alert"
-              className="rounded-md border border-error/30 bg-error/10 px-3 py-2 text-sm text-error"
-            >
-              {error}
-            </p>
-          )}
+          <form onSubmit={handleSubmit} className="flex flex-col gap-4">
+            <Input
+              label={t("login.username")}
+              type="text"
+              value={username}
+              onChange={(e) => setUsername(e.target.value)}
+              placeholder={t("login.usernamePlaceholder")}
+              autoComplete="username"
+              autoFocus
+              required
+            />
 
-          <Button
-            type="submit"
-            fullWidth
-            size="lg"
-            isLoading={login.isPending}
-            className="mt-2"
-          >
-            {t("login.signIn")}
-          </Button>
-        </form>
+            <div>
+              <Input
+                label={t("login.password")}
+                type={showPassword ? "text" : "password"}
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                onKeyDown={trackCapsLock}
+                onKeyUp={trackCapsLock}
+                placeholder={t("login.passwordPlaceholder")}
+                autoComplete="current-password"
+                required
+                trailing={
+                  <button
+                    type="button"
+                    onClick={() => setShowPassword((v) => !v)}
+                    aria-pressed={showPassword}
+                    aria-label={
+                      showPassword
+                        ? t("login.hidePassword", { defaultValue: "Hide password" })
+                        : t("login.showPassword", { defaultValue: "Show password" })
+                    }
+                    className="flex size-7 items-center justify-center rounded-md text-text-muted transition-colors hover:text-text-primary focus:outline-none focus-visible:ring-1 focus-visible:ring-accent"
+                    tabIndex={-1}
+                  >
+                    <EyeIcon open={showPassword} />
+                  </button>
+                }
+              />
+              {capsLockOn && (
+                <p className="mt-1.5 text-xs text-amber-400" role="status">
+                  {t("login.capsLockOn", { defaultValue: "Caps Lock is on" })}
+                </p>
+              )}
+            </div>
 
-        {/* Pairing entry. TVs / consoles where typing a password on a
-            remote is awful land on /pair instead. The link is small
-            so it does not compete with the primary login flow. */}
-        <p className="mt-5 text-center text-xs text-text-muted">
-          {t("login.pairPrompt", {
-            defaultValue: "¿Estás en una TV o consola? ",
-          })}
-          <a
-            href="/pair"
-            className="font-medium text-accent hover:underline"
-          >
-            {t("login.pairCta", { defaultValue: "Vincula este dispositivo" })}
-          </a>
-        </p>
-
-        {/* Language switcher. Surfaced pre-auth because the detected
-            locale isn't always right (shared device, kiosk, a guest
-            whose browser is in another language) and there's no other
-            place to change it before logging in. Writes through to the
-            same localStorage key i18next reads on next load. */}
-        <div className="mt-4 flex items-center justify-center gap-1 text-xs">
-          <span className="sr-only">
-            {t("login.language", { defaultValue: "Language" })}
-          </span>
-          {(["es", "en"] as const).map((lng) => {
-            const active = i18n.resolvedLanguage === lng;
-            return (
-              <button
-                key={lng}
-                type="button"
-                onClick={() => void i18n.changeLanguage(lng)}
-                aria-pressed={active}
-                className={[
-                  "rounded-md px-2 py-1 font-medium uppercase tracking-wider transition-colors",
-                  active
-                    ? "bg-accent/15 text-accent"
-                    : "text-text-muted hover:text-text-primary",
-                ].join(" ")}
+            {error && (
+              <p
+                role="alert"
+                className="rounded-md border border-error/30 bg-error/10 px-3 py-2 text-sm text-error"
               >
-                {lng}
-              </button>
-            );
-          })}
-        </div>
+                {error}
+              </p>
+            )}
+
+            <Button
+              type="submit"
+              fullWidth
+              size="lg"
+              isLoading={login.isPending}
+              className="mt-2"
+            >
+              {t("login.signIn")}
+            </Button>
+          </form>
+
+          {/* Pairing entry. TVs / consoles where typing a password on a
+              remote is awful land on /pair instead. The link is small
+              so it does not compete with the primary login flow. */}
+          <p className="mt-5 text-center text-xs text-text-muted">
+            {t("login.pairPrompt", {
+              defaultValue: "¿Estás en una TV o consola? ",
+            })}
+            <a
+              href="/pair"
+              className="font-medium text-accent hover:underline"
+            >
+              {t("login.pairCta", { defaultValue: "Vincula este dispositivo" })}
+            </a>
+          </p>
+
+          {/* Language switcher. Surfaced pre-auth because the detected
+              locale isn't always right (shared device, kiosk, a guest
+              whose browser is in another language) and there's no other
+              place to change it before logging in. Writes through to the
+              same localStorage key i18next reads on next load. */}
+          <div className="mt-4 flex items-center justify-center gap-1 text-xs">
+            <span className="sr-only">
+              {t("login.language", { defaultValue: "Language" })}
+            </span>
+            {(["es", "en"] as const).map((lng) => {
+              const active = i18n.resolvedLanguage === lng;
+              return (
+                <button
+                  key={lng}
+                  type="button"
+                  onClick={() => void i18n.changeLanguage(lng)}
+                  aria-pressed={active}
+                  className={[
+                    "rounded-md px-2 py-1 font-medium uppercase tracking-wider transition-colors",
+                    active
+                      ? "bg-accent/15 text-accent"
+                      : "text-text-muted hover:text-text-primary",
+                  ].join(" ")}
+                >
+                  {lng}
+                </button>
+              );
+            })}
+          </div>
+        </GlassCard>
       </m.div>
     </div>
   );

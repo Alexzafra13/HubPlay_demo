@@ -36,6 +36,7 @@
     "showMoreCount": "Mostrar {{count}} más"
   },
   "nav": {
+    "main": "Navegación principal",
     "home": "Inicio",
     "movies": "Películas",
     "series": "Series",

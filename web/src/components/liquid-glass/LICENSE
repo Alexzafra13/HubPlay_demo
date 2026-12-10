@@ -1,4 +1,5 @@
-engine.ts, glass-layer.tsx y dom-snapshot.ts son copia literal de
+engine.ts, glass-layer.tsx, dom-snapshot.ts, glass-lens.tsx, glass-card.tsx y
+glass-badge.tsx son copia literal de
 Liquid Glass UI — https://github.com/bilalgursen/liquid-glass
 
 MIT License

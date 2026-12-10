@@ -40,12 +40,16 @@ Camino a 1.0: `docs/ROADMAP.md` → "Versión 1.0".
    compilar en el PC.
 2. Elegir de "Pendientes abiertos" (los marcados "Decidir" primero).
    Decidir si se queda el cristal líquido estilo iOS (rama
-   `claude/laughing-gates-khzbd9`, sin fusionar): librería Liquid Glass
-   (MIT, WebGL2) copiada en `web/src/components/liquid-glass/` y puesta
-   en el menú superior, el buscador y los botones redondos del hero de la
-   ficha, vía `HubGlass`. En reposo 0 % de CPU; al hacer scroll sube
-   (medido con GPU por software: falta probarlo en tele y móvil reales).
-   No usar `live`: deja el hilo principal al 100 %.
+   `claude/laughing-gates-khzbd9`, sin fusionar). Librería Liquid Glass
+   (MIT, WebGL2) copiada tal cual en `web/src/components/liquid-glass/`,
+   sin `@ui-sdk`. Puesto en: menú y buscador de arriba, botones redondos
+   de la ficha, barra de pestañas abajo en móvil (`MobileTabBar`, sustituye
+   al drawer; "Servidores conectados" pasa al menú del avatar), tarjeta
+   del login y etiqueta del hero (`GlassBadge`). No hay toasts en la app y
+   el usuario prefiere no añadirlos. Pendiente: probar en móvil/tele reales
+   (el perfil sin GPU apunta a `drawImage`, no a la librería), cargar el
+   motor en diferido, y decidir `@ui-sdk` para menús que crecen
+   (`GlassPopup`), diálogos y demás. No usar `live`: hilo principal al 100 %.
 3. Cuando se pruebe la imagen nueva en un servidor real: orden de canales
    tras "Actualizar canales", admin en el móvil, invitar a un amigo, QR
    de emparejado, saltos y pausas largas, series de amigos, y

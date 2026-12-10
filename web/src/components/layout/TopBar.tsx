@@ -3,7 +3,6 @@ import { useNavigate, NavLink } from "react-router";
 import { useTranslation } from "react-i18next";
 import { m, AnimatePresence } from "framer-motion";
 import {
-  Menu,
   LogOut,
   Settings as SettingsIcon,
   ShieldCheck,
@@ -19,14 +18,10 @@ import { NotificationsBell } from "@/components/notifications/NotificationsBell"
 import { BrandWordmark } from "./BrandWordmark";
 import { SearchBar } from "./SearchBar";
 import { MainNav } from "./MainNav";
+import { PEERS_NAV } from "./navConfig";
+import { useAllPeerLibraries } from "@/api/hooks/federation";
 
-interface TopBarProps {
-  /** Toggles mobile drawer (only shown <md). */
-  onMobileMenuClick: () => void;
-}
-
-export function TopBar({ onMobileMenuClick }: TopBarProps) {
-  const { t } = useTranslation();
+export function TopBar() {
   const { user, logout } = useAuthStore();
   const navigate = useNavigate();
   const scrolled = useScrolledPast(8);
@@ -51,14 +46,6 @@ export function TopBar({ onMobileMenuClick }: TopBarProps) {
       ].join(" ")}
       style={{ height: "var(--topbar-height)" }}
     >
-      {/* Hamburger — mobile only. Desktop has no sidebar to toggle. */}
-      <button
-        onClick={onMobileMenuClick}
-        className="flex md:hidden items-center justify-center size-10 rounded-lg text-text-secondary hover:text-text-primary hover:bg-bg-hover transition-colors"
-        aria-label={t("nav.toggleMenu")}
-      >
-        <Menu className="size-[19px]" strokeWidth={1.7} />
-      </button>
 
       {/* Brand */}
       <NavLink
@@ -142,6 +129,8 @@ function UserAvatarMenu({
   const { data: me } = useMe();
   const avatarUser = me ?? (user ? { username: user.username, display_name: user.display_name ?? "" } : null);
   const isMobile = useIsMobile();
+  const { data: peerLibs } = useAllPeerLibraries();
+  const showPeers = isAdmin && (peerLibs?.length ?? 0) > 0;
 
   // Enlaces de cuenta para el drawer de móvil. El dropdown de desktop
   // de abajo los mantiene inline; mantener ambas listas en sync si se
@@ -158,6 +147,10 @@ function UserAvatarMenu({
       : []),
     ...(canSwitchProfile
       ? [{ to: "/select-profile", Icon: UserCog, label: t("topbar.switchProfile") }]
+      : []),
+    // Sin drawer de navegación en móvil: los servidores conectados van aquí.
+    ...(showPeers
+      ? [{ to: PEERS_NAV.to, Icon: PEERS_NAV.icon, label: t(PEERS_NAV.labelKey) }]
       : []),
     ...(isAdmin
       ? [{ to: "/admin", Icon: ShieldCheck, label: t("common.administration") }]

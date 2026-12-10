@@ -9,7 +9,7 @@ import {
 } from "lucide-react";
 
 // navConfig — single source of truth for the topbar nav. The render
-// layer (MainNav on desktop, MobileDrawer on mobile) consumes this
+// layer (MainNav on desktop, MobileTabBar on mobile) consumes this
 // shape; adding/removing a section or dropdown link only requires a
 // change here. Per-section gating (e.g. peers admin-only) is left to
 // the consumer because it depends on auth state.

@@ -1,18 +1,15 @@
-import { useState } from "react";
 import { Outlet, useLocation } from "react-router";
-import { useTranslation } from "react-i18next";
 import { TopBar } from "./TopBar";
-import { MobileDrawer } from "./MobileDrawer";
+import { MobileTabBar } from "./MobileTabBar";
 import { MiniPlayer } from "@/components/livetv/MiniPlayer";
 import { usePlaylistRefreshEvents } from "@/hooks/usePlaylistRefreshEvents";
 import { useUserDataSync } from "@/hooks/useUserDataSync";
-import { useIsMobile } from "@/hooks/useIsMobile";
 import { ErrorBoundary } from "@/components/common";
 
 // ─── AppLayout ──────────────────────────────────────────────────────────────
 
 export function AppLayout() {
-  const { t } = useTranslation();
+  const location = useLocation();
   // App-wide listener for IPTV M3U refresh completion. Mounted here so
   // every authenticated route picks up backend invalidations regardless
   // of which page kicked off the import (or whether the kick came from
@@ -24,28 +21,6 @@ export function AppLayout() {
   // and we invalidate the right TanStack queries so the UI catches up.
   // Mounts at the shell so it works regardless of the active route.
   useUserDataSync();
-
-  const [mobileOpen, setMobileOpen] = useState(false);
-  const isMobile = useIsMobile();
-  const location = useLocation();
-
-  // Close drawer on navigation or when leaving the mobile viewport.
-  // React-docs "reset on prop change" pattern (track last seen, compare
-  // during render) avoids the extra render that useEffect+setState pays.
-  const [lastResetKey, setLastResetKey] = useState({
-    pathname: location.pathname,
-    isMobile,
-  });
-  if (
-    lastResetKey.pathname !== location.pathname ||
-    lastResetKey.isMobile !== isMobile
-  ) {
-    setLastResetKey({ pathname: location.pathname, isMobile });
-    if (mobileOpen) setMobileOpen(false);
-  }
-
-  const toggleMobile = () => setMobileOpen((prev) => !prev);
-  const closeMobile = () => setMobileOpen(false);
 
   return (
     /*
@@ -59,38 +34,15 @@ export function AppLayout() {
     <div className="min-h-screen font-sans">
       {/* TopBar — full-width fixed at the top (z-40). Owns brand,
           center MainNav (desktop), search, avatar dropdown. */}
-      <TopBar onMobileMenuClick={toggleMobile} />
+      <TopBar />
 
-      {/* Backdrop del drawer móvil. Usamos <button> en lugar de <div>
-          para que el cierre sea accesible por teclado (Enter / Space)
-          y los lectores de pantalla lo anuncien como acción. */}
-      <button
-        type="button"
-        aria-label={t("common.close", { defaultValue: "Cerrar" })}
-        className={[
-          "fixed inset-0 z-30 bg-black/60 backdrop-blur-sm transition-opacity duration-300 md:hidden cursor-default",
-          mobileOpen ? "opacity-100" : "opacity-0 pointer-events-none",
-        ].join(" ")}
-        style={{ top: "var(--topbar-height)" }}
-        onClick={closeMobile}
-      />
-      <div
-        className={[
-          "fixed left-0 z-40 transition-transform duration-300 ease-out md:hidden",
-          mobileOpen ? "translate-x-0" : "-translate-x-full pointer-events-none",
-        ].join(" ")}
-        style={{
-          top: "var(--topbar-height)",
-          height: "calc(100dvh - var(--topbar-height))",
-        }}
-      >
-        <MobileDrawer onClose={closeMobile} />
-      </div>
+      {/* Móvil: barra de pestañas de cristal abajo (sustituye al drawer). */}
+      <MobileTabBar />
 
       {/* Main content — full width below the topbar. No sidebar means
           no horizontal margin gymnastics; pages get the entire viewport. */}
       <main
-        className="px-4 pb-4 md:px-6 md:pb-6"
+        className="px-4 pb-28 md:px-6 md:pb-6"
         style={{ paddingTop: "var(--topbar-height)" }}
       >
         {/* Error boundary POR RUTA: un crash de render en una página se
