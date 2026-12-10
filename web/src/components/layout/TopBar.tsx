@@ -21,6 +21,15 @@ import { MainNav } from "./MainNav";
 import { PEERS_NAV } from "./navConfig";
 import { useAllPeerLibraries } from "@/api/hooks/federation";
 
+const SCROLL_EDGE_MASK = "linear-gradient(to bottom, black 45%, transparent)";
+const SCROLL_EDGE: React.CSSProperties = {
+  background: "linear-gradient(to bottom, rgba(7,9,14,0.82), rgba(7,9,14,0.5) 60%, transparent)",
+  backdropFilter: "blur(16px) saturate(160%)",
+  WebkitBackdropFilter: "blur(16px) saturate(160%)",
+  maskImage: SCROLL_EDGE_MASK,
+  WebkitMaskImage: SCROLL_EDGE_MASK,
+};
+
 export function TopBar() {
   const { user, logout } = useAuthStore();
   const navigate = useNavigate();
@@ -41,11 +50,21 @@ export function TopBar() {
         "fixed top-0 left-0 right-0 z-40 flex items-center gap-3 px-4 md:px-8",
         // Barra flotante estilo iOS: sin fondo propio; el menú y el
         // buscador son piezas de cristal sobre el contenido.
-        "transition-opacity duration-200 bg-gradient-to-b from-black/55 to-transparent",
-        scrolled ? "from-black/40" : "",
+        "bg-gradient-to-b from-black/55 to-transparent",
       ].join(" ")}
       style={{ height: "var(--topbar-height)" }}
     >
+      {/* Borde de scroll de iOS 26: al bajar, desenfoque progresivo que
+          oscurece lo que pasa por debajo para que se lean el logo y los
+          botones; se desvanece hacia abajo, sin línea de corte. Lo hace la
+          GPU con backdrop-filter, así que no cuesta durante el scroll. */}
+      <div
+        aria-hidden
+        className={`pointer-events-none absolute inset-x-0 top-0 -z-10 h-[calc(100%+32px)] transition-opacity duration-300 ${
+          scrolled ? "opacity-100" : "opacity-0"
+        }`}
+        style={SCROLL_EDGE}
+      />
 
       {/* Brand */}
       <NavLink

@@ -333,23 +333,28 @@ export function HeroBanner(props: HeroBannerProps) {
       {slots.map((s, i) => {
         const bg = pickBackdrop(s.item);
         if (!bg) return null;
+        // En móvil el hueco es vertical: el fondo 16:9 se recortaba al
+        // tercio central (y con él el título dibujado). El póster 2:3 encaja.
+        const poster = pickPoster(s.item);
         return (
-          <img
-            key={s.key}
-            src={bg}
-            alt=""
-            // object-position lifts the framing so subjects' faces
-            // (which sit in the upper third on most movie / series
-            // backdrops) don't get cropped by the bottom gradient.
-            // Pure `object-cover` defaults to centre-centre, which
-            // routinely chops off the top of heads on portrait-heavy
-            // posters (Transformers / superhero ensembles especially).
-            // 50% 28% biases up enough to preserve heads without
-            // exposing letterboxing on landscape-heavy backdrops.
-            className={`absolute inset-0 size-full object-cover [object-position:50%_28%] transition-opacity duration-1000 ${
-              i === safeIndex ? "opacity-100" : "opacity-0"
-            }`}
-          />
+          <picture key={s.key}>
+            {poster && <source media="(max-width: 767px)" srcSet={poster} />}
+            <img
+              src={bg}
+              alt=""
+              // object-position lifts the framing so subjects' faces
+              // (which sit in the upper third on most movie / series
+              // backdrops) don't get cropped by the bottom gradient.
+              // Pure `object-cover` defaults to centre-centre, which
+              // routinely chops off the top of heads on portrait-heavy
+              // posters (Transformers / superhero ensembles especially).
+              // 50% 28% biases up enough to preserve heads without
+              // exposing letterboxing on landscape-heavy backdrops.
+              className={`absolute inset-0 size-full object-cover [object-position:50%_28%] transition-opacity duration-1000 ${
+                i === safeIndex ? "opacity-100" : "opacity-0"
+              }`}
+            />
+          </picture>
         );
       })}
 
