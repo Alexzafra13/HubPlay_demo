@@ -1,5 +1,5 @@
 import { HubGlass } from "@/components/liquid-glass/HubGlass";
-import { useState, useRef, useEffect, useMemo } from "react";
+import { useState, useRef, useMemo } from "react";
 import type { FC, ReactNode } from "react";
 import { Link } from "react-router";
 import { useTranslation } from "react-i18next";
@@ -8,6 +8,7 @@ import { Badge } from "@/components/common/Badge";
 import { thumb } from "@/utils/imageUrl";
 import { HeroTrailer } from "./HeroTrailer";
 import { StickyActionBar } from "./StickyActionBar";
+import { HeroMenu } from "./HeroMenu";
 import { useUserPreference } from "@/api/hooks";
 import { TRAILERS_ENABLED_PREF_KEY } from "@/utils/playbackPrefs";
 import { ExternalIdRow, OverviewWithReadMore, StudioMark } from "./heroMeta";
@@ -90,88 +91,6 @@ function formatRuntime(ticks: number | null | undefined): string | null {
   const m = totalMin % 60;
   return m > 0 ? `${h}h ${m}m` : `${h}h`;
 }
-
-// ─── Kebab menu ─────────────────────────────────────────────────────────────
-
-const KebabMenu: FC<{ items: HeroMenuItem[] }> = ({ items }) => {
-  const { t } = useTranslation();
-  const [open, setOpen] = useState(false);
-  const menuRef = useRef<HTMLDivElement>(null);
-
-  // close se llama solo desde dentro de los listeners, así que en vez
-  // de pasarla como dep (donde el linter pediría una identidad estable
-  // con useCallback) la inlinearemos: `setOpen(false)` directo.
-  useEffect(() => {
-    if (!open) return;
-    const onClickOutside = (e: MouseEvent) => {
-      if (menuRef.current && !menuRef.current.contains(e.target as Node)) {
-        setOpen(false);
-      }
-    };
-    const onEsc = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setOpen(false);
-    };
-    document.addEventListener("mousedown", onClickOutside);
-    document.addEventListener("keydown", onEsc);
-    return () => {
-      document.removeEventListener("mousedown", onClickOutside);
-      document.removeEventListener("keydown", onEsc);
-    };
-  }, [open]);
-
-  if (items.length === 0) return null;
-
-  return (
-    <div ref={menuRef} className="relative">
-      <button
-        type="button"
-        onClick={() => setOpen((o) => !o)}
-        data-glass-host=""
-        className="relative flex size-11 items-center justify-center rounded-full border border-white/20 bg-black/40 backdrop-blur-sm cursor-pointer"
-        aria-label={t("common.moreOptions")}
-        aria-expanded={open}
-      >
-        <HubGlass tint={0.55} />
-        <svg className="size-5 text-white" viewBox="0 0 24 24" fill="currentColor">
-          <circle cx="12" cy="5" r="1.5" />
-          <circle cx="12" cy="12" r="1.5" />
-          <circle cx="12" cy="19" r="1.5" />
-        </svg>
-      </button>
-
-      {open && (
-        <div
-          role="menu"
-          className="absolute bottom-full left-0 z-50 mb-2 min-w-[220px] overflow-hidden rounded-[--radius-lg] border border-border/70 bg-bg-card/95 py-1 shadow-xl shadow-black/50 backdrop-blur-xl"
-        >
-          {items.map((item) => (
-            <button
-              // El label es único dentro del menú y visible al usuario.
-              key={item.label}
-              type="button"
-              role="menuitem"
-              onClick={() => {
-                setOpen(false);
-                item.onClick();
-              }}
-              className={[
-                "flex w-full items-center gap-3 px-3.5 py-2 text-sm font-medium transition-colors cursor-pointer",
-                item.variant === "danger"
-                  ? "text-error hover:bg-error/10"
-                  : "text-text-primary/90 hover:bg-bg-elevated hover:text-text-primary",
-              ].join(" ")}
-            >
-              <span className="flex size-4 shrink-0 items-center justify-center text-text-secondary">
-                {item.icon}
-              </span>
-              {item.label}
-            </button>
-          ))}
-        </div>
-      )}
-    </div>
-  );
-};
 
 // ─── Hero section ───────────────────────────────────────────────────────────
 
@@ -556,7 +475,7 @@ const HeroSection: FC<HeroSectionProps> = ({
                   </button>
                 )}
 
-                {menuItems.length > 0 && <KebabMenu items={menuItems} />}
+                {menuItems.length > 0 && <HeroMenu items={menuItems} />}
               </div>
               <StickyActionBar
                 anchorRef={actionsRef}

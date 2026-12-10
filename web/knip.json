@@ -2,7 +2,7 @@
   "$schema": "https://unpkg.com/knip@6/schema.json",
   "ignore": [
     "verify/**",
-    "src/components/liquid-glass/{engine,glass-layer,dom-snapshot,glass-lens,glass-card}.*"
+    "src/components/liquid-glass/{engine,glass-layer,dom-snapshot,glass-lens,glass-card,glass-popup}.*"
   ],
   "ignoreDependencies": [
     "playwright-core"

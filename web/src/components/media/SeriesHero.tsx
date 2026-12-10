@@ -1,9 +1,10 @@
-import { useEffect, useRef, useState, type FC, type ReactNode } from "react";
+import { useState, type FC, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import type { MediaItem } from "@/api/types";
 import { Badge } from "@/components/common/Badge";
 import type { HeroMenuItem } from "./HeroSection";
 import { HeroTrailer } from "./HeroTrailer";
+import { HeroMenu } from "./HeroMenu";
 import { ExternalIdRow, OverviewWithReadMore, StudioMark } from "./heroMeta";
 import { formatPremiereDate } from "@/utils/heroMeta";
 import { useUserPreference } from "@/api/hooks";
@@ -373,81 +374,13 @@ const SeriesHero: FC<SeriesHeroProps> = ({
                   </svg>
                 </button>
 
-                {menuItems.length > 0 && <SeriesHeroKebab items={menuItems} />}
+                {menuItems.length > 0 && <HeroMenu items={menuItems} />}
               </div>
             </div>
           </div>
         </div>
       </div>
     </section>
-  );
-};
-
-// Lightweight kebab variant of HeroSection's menu, kept inline here so
-// SeriesHero stays self-contained. Mirrors the original API + visual.
-const SeriesHeroKebab: FC<{ items: HeroMenuItem[] }> = ({ items }) => {
-  const { t } = useTranslation();
-  // Local open state — no portal needed, the hero overflow is hidden but
-  // the menu pops upward on top of it.
-  const [open, setOpen] = useState(false);
-  const ref = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    if (!open) return;
-    const onClickOutside = (e: MouseEvent) => {
-      if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false);
-    };
-    const onEsc = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setOpen(false);
-    };
-    document.addEventListener("mousedown", onClickOutside);
-    document.addEventListener("keydown", onEsc);
-    return () => {
-      document.removeEventListener("mousedown", onClickOutside);
-      document.removeEventListener("keydown", onEsc);
-    };
-  }, [open]);
-
-  return (
-    <div ref={ref} className="relative">
-      <button
-        type="button"
-        onClick={() => setOpen((o) => !o)}
-        className="flex size-11 sm:size-10 items-center justify-center rounded-full border border-border bg-bg-card/60 backdrop-blur-sm transition-colors hover:bg-bg-elevated cursor-pointer"
-        aria-label={t("common.moreOptions")}
-        aria-expanded={open}
-      >
-        <svg className="size-5 text-text-secondary" viewBox="0 0 24 24" fill="currentColor">
-          <circle cx="12" cy="5" r="1.5" />
-          <circle cx="12" cy="12" r="1.5" />
-          <circle cx="12" cy="19" r="1.5" />
-        </svg>
-      </button>
-      {open && (
-        <div className="absolute bottom-full mb-2 left-0 z-50 min-w-[200px] rounded-[--radius-lg] border border-border bg-bg-card shadow-xl shadow-black/40 backdrop-blur-xl overflow-hidden">
-          {items.map((mi) => (
-            <button
-              // El label es visible al usuario y único dentro del menú.
-              key={mi.label}
-              type="button"
-              onClick={() => {
-                setOpen(false);
-                mi.onClick();
-              }}
-              className={[
-                "flex w-full items-center gap-3 px-4 py-2.5 text-sm transition-colors cursor-pointer",
-                mi.variant === "danger"
-                  ? "text-error hover:bg-error/10"
-                  : "text-text-secondary hover:text-text-primary hover:bg-bg-elevated",
-              ].join(" ")}
-            >
-              <span className="flex size-5 shrink-0 items-center justify-center">{mi.icon}</span>
-              {mi.label}
-            </button>
-          ))}
-        </div>
-      )}
-    </div>
   );
 };
 

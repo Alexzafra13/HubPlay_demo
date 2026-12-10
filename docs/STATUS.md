@@ -49,11 +49,15 @@ Camino a 1.0: `docs/ROADMAP.md` → "Versión 1.0".
    del login, etiqueta del hero (cristal teñido), chips de categorías de
    TV en directo con lente, botón de volver de cristal en móvil fuera de
    las pestañas, barra flotante "Reproducir"/favorito en la ficha (móvil)
-   y "Reproducir" de la ficha como cristal teñido. No hay toasts en la app y
-   el usuario prefiere no añadirlos. Pendiente: probar en móvil/tele reales
-   (el perfil sin GPU apunta a `drawImage`, no a la librería), cargar el
-   motor en diferido, y decidir `@ui-sdk` para menús que crecen
-   (`GlassPopup`), diálogos y demás. No usar `live`: hilo principal al 100 %.
+   y "Reproducir" de la ficha como cristal teñido, menú "más opciones" de
+   la ficha (`HeroMenu`: el botón crece hasta ser el menú, `GlassPopup`
+   con el contrato de @ui-sdk cumplido a mano). Reparto en fila con
+   scroll lateral. No hay toasts en la app y el usuario prefiere no
+   añadirlos. Pendiente: probar en móvil/tele reales (el perfil sin GPU
+   apunta a `drawImage`, no a la librería), cargar el motor en diferido,
+   decidir la barra de arriba en la ficha móvil (propuesto: título de la
+   peli en la barra al pasar el hero, estilo iOS) y diálogos/ajustes de
+   cristal. No usar `live`: hilo principal al 100 %.
 3. Cuando se pruebe la imagen nueva en un servidor real: orden de canales
    tras "Actualizar canales", admin en el móvil, invitar a un amigo, QR
    de emparejado, saltos y pausas largas, series de amigos, y

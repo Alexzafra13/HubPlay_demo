@@ -2,7 +2,7 @@ import { useState, useCallback, useEffect, useMemo, useRef } from "react";
 import { useParams, useNavigate, useSearchParams } from "react-router";
 import { useTranslation } from "react-i18next";
 import { useItem, useToggleFavorite } from "@/api/hooks";
-import { Spinner, EmptyState } from "@/components/common";
+import { Spinner, EmptyState, HorizontalScroller } from "@/components/common";
 import {
   HeroSection,
   SeriesHero,
@@ -499,11 +499,19 @@ export default function ItemDetail() {
             <h2 className="mb-3 text-lg font-semibold text-text-primary">
               {t('itemDetail.cast')}
             </h2>
-            <div className="flex flex-wrap gap-3">
+            {/* Fila con scroll lateral: en móvil la rejilla de dos
+                columnas ocupaba varias pantallas. Sangra a borde en
+                móvil como los rails de inicio. */}
+            <HorizontalScroller
+              ariaLabel={t('itemDetail.cast')}
+              className="-mx-6 sm:mx-0"
+              innerClassName="flex w-max gap-3 px-6 sm:px-0"
+              paddingClassName="py-2"
+            >
               {item.people.slice(0, 12).map((person) => (
                 <CastChip key={person.id} person={person} />
               ))}
-            </div>
+            </HorizontalScroller>
           </section>
         )}
 
