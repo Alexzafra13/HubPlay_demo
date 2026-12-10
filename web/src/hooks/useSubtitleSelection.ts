@@ -48,6 +48,19 @@ const TEXT_SUB_CODECS = new Set([
   "mov_text", "text",
 ]);
 
+/**
+ * Cómo se muestra un subtítulo según su códec: texto (WebVTT montado
+ * como <track>), quemado en el vídeo por el transcoder, o null si no
+ * hay forma. Lo usa también el selector de la ficha, para ofrecer solo
+ * lo que el reproductor sabe poner.
+ */
+export function subtitleKind(codec: string | null | undefined): "text" | "burn" | null {
+  const c = (codec || "").toLowerCase();
+  if (TEXT_SUB_CODECS.has(c)) return "text";
+  if (BURNABLE_CODECS.has(c)) return "burn";
+  return null;
+}
+
 interface SubtitleTrackEntry {
   id: number;
   name: string;

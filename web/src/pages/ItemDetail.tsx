@@ -354,6 +354,7 @@ export default function ItemDetail() {
           onAudioStreamSelected={switchAudioStream}
           subtitleStreams={surfaceItem.media_streams?.filter((s) => s.type === "subtitle")}
           burnSubtitleIndex={playerInfo.burnSubtitleIndex}
+          initialTextSubtitleIndex={playerInfo.initialTextSubtitleIndex}
           onBurnSubtitleSelected={switchBurnSubtitle}
           onClose={async () => {
             await handleClosePlayer();
@@ -411,7 +412,7 @@ export default function ItemDetail() {
           item={item}
           people={item.people}
           streams={item.media_streams}
-          onPlay={handlePlay}
+          onPlay={(choice) => void handlePlay(undefined, choice)}
           onToggleFavorite={handleToggleFavorite}
           isFavorite={isFavorite}
           menuItems={menuItems}

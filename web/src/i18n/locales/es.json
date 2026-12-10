@@ -504,7 +504,12 @@
     "audioTracks_one": "{{count}} audio",
     "audioTracks_other": "{{count}} audios",
     "subtitleTracks_one": "{{count}} subtítulo",
-    "subtitleTracks_other": "{{count}} subtítulos"
+    "subtitleTracks_other": "{{count}} subtítulos",
+    "audio": "Audio",
+    "subtitles": "Subtítulos",
+    "subtitlesOff": "Desactivados",
+    "subtitleForced": "Forzados",
+    "trackDefault": "Predeterminado"
   },
   "liveTV": {
     "title": "TV en directo",

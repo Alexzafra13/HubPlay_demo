@@ -34,6 +34,8 @@ interface DetailHeroProps {
   /** Fecha, duración, nota, géneros e info del medio. */
   facts: ReactNode;
   actions: ReactNode;
+  /** Selectores de audio y subtítulos, bajo los botones. */
+  pickers?: ReactNode;
   /** Sinopsis, créditos y enlaces externos. */
   body: ReactNode;
 }
@@ -47,6 +49,7 @@ export const DetailHero: FC<DetailHeroProps> = ({
   title,
   facts,
   actions,
+  pickers,
   body,
 }) => (
   <section
@@ -103,6 +106,7 @@ export const DetailHero: FC<DetailHeroProps> = ({
         <div className="flex flex-col items-center gap-2 text-center md:items-start md:text-left">{title}</div>
         <div className="flex flex-col items-center gap-2 md:items-start">{facts}</div>
         <div className="flex items-center gap-3 pt-1">{actions}</div>
+        {pickers}
         <div className="flex flex-col gap-3">{body}</div>
       </div>
     </div>

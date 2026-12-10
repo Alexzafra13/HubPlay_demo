@@ -121,6 +121,9 @@ export interface VideoPlayerProps {
    * for burn-in entries so the user sees the active row checked.
    */
   burnSubtitleIndex?: number;
+  /** Subtítulo de texto con el que arrancar (índice absoluto del
+   *  stream), elegido en la ficha antes de reproducir. */
+  initialTextSubtitleIndex?: number;
   /**
    * Click-to-burn subtitle mid-playback. Same shape as
    * onAudioStreamSelected — the parent rebuilds the master URL

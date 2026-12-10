@@ -16,11 +16,13 @@ interface HeroFactsProps {
   contentRating?: string | null;
   genres?: string[] | null;
   streams?: MediaStream[] | null;
+  /** "Termina a las 23:45", como Jellyfin. */
+  endsAt?: string | null;
   /** Algo más en la primera línea (p. ej. episodios vistos). */
   extra?: ReactNode;
 }
 
-export const HeroFacts: FC<HeroFactsProps> = ({ date, duration, rating, contentRating, genres, streams, extra }) => {
+export const HeroFacts: FC<HeroFactsProps> = ({ date, duration, rating, contentRating, genres, streams, endsAt, extra }) => {
   const parts: { key: string; node: ReactNode }[] = [];
   if (date) parts.push({ key: "date", node: <span className="font-medium text-white">{date}</span> });
   if (duration) parts.push({ key: "duration", node: <span>{duration}</span> });
@@ -36,6 +38,7 @@ export const HeroFacts: FC<HeroFactsProps> = ({ date, duration, rating, contentR
         </span>
       ),
     });
+  if (endsAt) parts.push({ key: "ends", node: <span>{endsAt}</span> });
   if (contentRating)
     parts.push({
       key: "content",

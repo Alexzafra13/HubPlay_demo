@@ -8,6 +8,9 @@ import { HeroTrailer } from "./HeroTrailer";
 import { HeroMenu } from "./HeroMenu";
 import { DetailHero, HeroFavoriteButton, HeroPlayButton } from "./DetailHero";
 import { HeroFacts } from "./HeroFacts";
+import { TrackPickers } from "./TrackPickers";
+import { useTrackChoice, type PlayChoice } from "./useTrackChoice";
+import { useNowTick } from "@/hooks/useNowTick";
 import { useTitleInBar } from "@/hooks/useTitleInBar";
 import { useUserPreference } from "@/api/hooks";
 import { TRAILERS_ENABLED_PREF_KEY } from "@/utils/playbackPrefs";
@@ -40,7 +43,8 @@ export interface HeroMenuItem {
 
 interface HeroSectionProps {
   item: MediaItem;
-  onPlay?: () => void;
+  /** Recibe el audio y el subtítulo elegidos en los selectores. */
+  onPlay?: (choice?: PlayChoice) => void;
   /**
    * Custom label for the primary CTA. Defaults to t("common.play").
    * Used by the federation peer detail page to surface
@@ -191,6 +195,22 @@ const HeroSection: FC<HeroSectionProps> = ({
   );
   const showTrailer = item.type === "movie" && !!item.trailer;
 
+  const tracks = useTrackChoice(streams);
+
+  // "Termina a las …": ahora + lo que queda (descontando lo ya visto).
+  const now = useNowTick(60_000);
+  const remainingTicks =
+    (item.duration_ticks ?? 0) - (item.user_data?.progress?.position_ticks ?? 0);
+  const endsAt =
+    remainingTicks > 0 && item.type !== "season"
+      ? t("itemDetail.endsAt", {
+          time: new Date(now + remainingTicks / 10_000).toLocaleTimeString(i18n.language, {
+            hour: "2-digit",
+            minute: "2-digit",
+          }),
+        })
+      : null;
+
   const dateLabel =
     (isEpisode ? episodeAirDate : movieReleaseDate) ??
     (item.year != null ? String(item.year) : null);
@@ -260,19 +280,21 @@ const HeroSection: FC<HeroSectionProps> = ({
           contentRating={item.content_rating}
           genres={item.genres}
           streams={streams}
+          endsAt={endsAt}
         />
       }
       actions={
         <>
           {/* Envuelto para no pasar el evento como `targetId` a
               handlePlay (montaría la URL con "[object Object]"). */}
-          <HeroPlayButton onClick={() => onPlay?.()} label={playLabel ?? t("common.play")} />
+          <HeroPlayButton onClick={() => onPlay?.(tracks.choice)} label={playLabel ?? t("common.play")} />
           {onToggleFavorite && (
             <HeroFavoriteButton isFavorite={isFavorite} onToggle={onToggleFavorite} />
           )}
           {menuItems.length > 0 && <HeroMenu items={menuItems} />}
         </>
       }
+      pickers={<TrackPickers {...tracks} />}
       body={
         <>
           <OverviewWithReadMore overview={item.overview} />

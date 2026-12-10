@@ -4,6 +4,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { api } from "@/api/client";
 import { queryKeys, useItem, useItemChildren, useUserPreference } from "@/api/hooks";
 import type { ItemDetail, MediaItem, PlaybackMethod } from "@/api/types";
+import type { PlayChoice } from "@/components/media/useTrackChoice";
 import {
   PREFERRED_AUDIO_LANG_PREF_KEY,
   pickAudioStreamIndex,
@@ -31,6 +32,9 @@ interface PlayerSourceInfo {
   // pick up the same value. Drives the picker's "selected"
   // indicator for burn-in entries (PGS / DVDSUB / ASS).
   burnSubtitleIndex: number;
+  // Subtítulo de texto elegido en la ficha antes de reproducir (índice
+  // absoluto del stream): el reproductor arranca con él puesto.
+  initialTextSubtitleIndex?: number;
   // Seconds to seek to once the new manifest attaches. Set when
   // the user switches audio dub mid-playback so the next master
   // load resumes at the same playhead. Undefined for fresh plays.
@@ -137,7 +141,7 @@ export interface UsePlaybackResult extends PlayerOverlayState {
   /** Trigger inline playback. Pass an episode id to play that one
    *  instead of the page's default item (used by EpisodeRow on
    *  season pages). */
-  handlePlay: (targetId?: string) => Promise<void>;
+  handlePlay: (targetId?: string, choice?: PlayChoice) => Promise<void>;
   /** Hooked into VideoPlayer.onEnded — finds the next sibling
    *  episode and advances to it without closing the overlay. */
   handlePlayerEnded: () => void;
@@ -240,7 +244,7 @@ export function usePlayback({
   }, []);
 
   const handlePlay = useCallback(
-    async (targetId?: string) => {
+    async (targetId?: string, choice?: PlayChoice) => {
       const playId = targetId ?? pageItemId;
       if (!playId) return;
       setPlayError(null);
@@ -249,8 +253,10 @@ export function usePlayback({
         if (isPlayingRef.current && playingItemId) {
           await cleanup(playingItemId);
         }
-        const audioIdx = await resolveAudioStreamIndex(playId, preferredAudio);
-        const source = await resolvePlayerSource(playId, audioIdx, -1);
+        const audioIdx =
+          choice?.audioIndex ?? (await resolveAudioStreamIndex(playId, preferredAudio));
+        const sub = choice?.subtitle;
+        const source = await resolvePlayerSource(playId, audioIdx, sub?.kind === "burn" ? sub.index : -1);
 
         // Resume from the saved playhead when there's progress on
         // record AND the item isn't already marked as fully watched
@@ -282,7 +288,11 @@ export function usePlayback({
 
         isPlayingRef.current = true;
         setPlayingItemId(playId);
-        setPlayerInfo({ ...source, startPosition });
+        setPlayerInfo({
+          ...source,
+          startPosition,
+          initialTextSubtitleIndex: sub?.kind === "text" ? sub.absIndex : undefined,
+        });
         setShowPlayer(true);
       } catch {
         setPlayError(t("itemDetail.playbackError"));

@@ -9,8 +9,8 @@ import {
 } from "@/components/liquid-glass/glass-popup";
 import type { HeroMenuItem } from "./HeroSection";
 
-// Menú "más opciones" de la ficha: el cristal del botón crece hasta ser
-// el menú y vuelve a él al cerrar (GlassPopup con opening "grow"). La
+// Menú "más opciones" de la ficha: el menú sale del botón como una gota
+// de cristal y vuelve a él al cerrar (GlassPopup con opening "stretch"). La
 // librería espera el contrato de los popups de @ui-sdk; aquí lo cumplimos
 // a mano para no traer esa dependencia: el contenido lleva `data-open`
 // abierto, `data-ending-style` cerrando, `data-side`, y sigue montado
@@ -49,7 +49,10 @@ function place(trigger: DOMRect, rows: number): Placement {
 
 export function HeroMenu({ items }: { items: HeroMenuItem[] }) {
   const { t } = useTranslation();
-  const popup = useGlassPopup({ opening: "grow" });
+  // "stretch": el menú brota del botón como una gota y el botón se
+  // queda con su icono ("grow" se tragaba el botón entero). "quick":
+  // abre en 250 ms y cierra en 200; el ritmo por defecto se hacía lento.
+  const popup = useGlassPopup({ opening: "stretch", tempo: "quick" });
   const [phase, setPhase] = useState<Phase>("closed");
   const [placement, setPlacement] = useState<Placement | null>(null);
   const [starting, setStarting] = useState(false);

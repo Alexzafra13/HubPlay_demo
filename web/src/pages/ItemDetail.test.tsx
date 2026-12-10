@@ -26,9 +26,13 @@ vi.mock("@/components/player", async () => {
       title,
       nextUp,
       audioStreams,
+      masterPlaylistUrl,
+      initialTextSubtitleIndex,
       onClose,
       onEnded,
     }: {
+      masterPlaylistUrl?: string | null;
+      initialTextSubtitleIndex?: number;
       title?: string;
       nextUp?: { title: string };
       audioStreams?: unknown[];
@@ -39,6 +43,8 @@ vi.mock("@/components/player", async () => {
         <span>{title}</span>
         <span data-testid="player-next-up">{nextUp?.title ?? "none"}</span>
         <span data-testid="player-audio-count">{audioStreams?.length ?? 0}</span>
+        <span data-testid="player-url">{masterPlaylistUrl}</span>
+        <span data-testid="player-text-sub">{initialTextSubtitleIndex ?? "none"}</span>
         <button onClick={onClose}>close-player</button>
         <button onClick={() => onEnded?.()}>fire-ended</button>
       </div>
@@ -316,5 +322,45 @@ describe("ItemDetail", () => {
       expect(screen.getByTestId("player-next-up")).toHaveTextContent("Episode 2"),
     );
     expect(player).toHaveTextContent("Episode 1");
+  });
+
+  describe("selectores de audio y subtítulos de la portada", () => {
+    const stream = (index: number, type: string, codec: string, language: string, is_default = false) => ({
+      index, type, codec, language, title: null, channels: type === "audio" ? 6 : null,
+      width: null, height: null, bitrate: null, is_default, is_forced: false, hdr_type: null,
+    });
+    const streams = [
+      stream(0, "video", "h264", ""),
+      stream(1, "audio", "ac3", "eng", true),
+      stream(2, "audio", "ac3", "spa"),
+      stream(3, "subtitle", "subrip", "spa"),
+      stream(4, "subtitle", "hdmv_pgs_subtitle", "eng"),
+    ];
+
+    async function playWith(audio: string, subtitle: string) {
+      apiMock.getItem.mockResolvedValue(
+        makeItemDetail({ media_streams: streams } as Partial<ItemDetailT>),
+      );
+      apiMock.getItemChildren.mockResolvedValue([]);
+      apiMock.getStreamInfo.mockResolvedValue({ method: "Transcode" });
+      renderItemDetail("ep-1");
+      fireEvent.change(await screen.findByLabelText(/^audio$/i), { target: { value: audio } });
+      fireEvent.change(screen.getByLabelText(/^(subtítulos|subtitles)$/i), { target: { value: subtitle } });
+      fireEvent.click(screen.getByRole("button", { name: /^(play|reproducir)$/i }));
+      await screen.findByTestId("video-player");
+    }
+
+    it("arranca con el audio y el subtítulo de texto elegidos", async () => {
+      await playWith("1", "text:3");
+      expect(screen.getByTestId("player-url")).toHaveTextContent("audio=1");
+      expect(screen.getByTestId("player-url")).not.toHaveTextContent("subtitle=");
+      expect(screen.getByTestId("player-text-sub")).toHaveTextContent("3");
+    });
+
+    it("un subtítulo de imagen se pide quemado al transcoder", async () => {
+      await playWith("0", "burn:1");
+      expect(screen.getByTestId("player-url")).toHaveTextContent("subtitle=1");
+      expect(screen.getByTestId("player-text-sub")).toHaveTextContent("none");
+    });
   });
 });

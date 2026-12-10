@@ -64,6 +64,7 @@ const VideoPlayer: FC<VideoPlayerProps> = ({
   audioStreams,
   subtitleStreams,
   burnSubtitleIndex = -1,
+  initialTextSubtitleIndex,
   onBurnSubtitleSelected,
   onClose,
   onEnded: onEndedCallback,
@@ -105,7 +106,10 @@ const VideoPlayer: FC<VideoPlayerProps> = ({
   const [localSubPick, setLocalSubPick] = useState<{
     itemId: string;
     index: number;
-  } | null>(null);
+  } | null>(() =>
+    // Elegido en la ficha antes de reproducir.
+    initialTextSubtitleIndex != null ? { itemId, index: initialTextSubtitleIndex } : null,
+  );
   const activeLocalSubIndex =
     localSubPick && localSubPick.itemId === itemId ? localSubPick.index : null;
   const setActiveLocalSubIndex = useCallback(

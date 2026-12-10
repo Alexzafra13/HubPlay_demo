@@ -50,12 +50,16 @@ Camino a 1.0: `docs/ROADMAP.md` → "Versión 1.0".
    TV en directo con lente, botón de volver de cristal en móvil fuera de
    las pestañas, y "Reproducir" de la ficha como cristal teñido (la
    barra flotante con Reproducir se quitó: no gustó), menú "más opciones" de
-   la ficha (`HeroMenu`: el botón crece hasta ser el menú, `GlassPopup`
-   con el contrato de @ui-sdk cumplido a mano). Portada de las fichas
+   la ficha (`HeroMenu`: el menú brota del botón como una gota, `GlassPopup`
+   "stretch" a ritmo "quick", con el contrato de @ui-sdk cumplido a
+   mano). Portada de las fichas
    rehecha sobre `DetailHero` (pelis y series iguales): en móvil franja
    de fondo arriba y todo el texto debajo, centrado; en PC póster al lado
    de la info. La info del medio (resolución, códecs, audio, subtítulos)
-   va en la portada, no al final. Reparto y relacionadas con scroll
+   va en la portada, no al final. Como en Jellyfin, la portada deja
+   elegir audio y subtítulos antes de reproducir (`useTrackChoice`; el
+   subtítulo de texto preferido sale marcado, los de imagen solo a mano
+   porque obligan a transcodificar) y dice a qué hora termina. Reparto y relacionadas con scroll
    lateral. En la ficha móvil la barra lleva solo volver, y el
    título de la peli aparece en ella al pasar el del hero
    (`useTitleInBar`). No hay toasts en la app y el usuario prefiere no
