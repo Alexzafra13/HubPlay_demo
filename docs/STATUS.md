@@ -52,7 +52,9 @@ Camino a 1.0: `docs/ROADMAP.md` → "Versión 1.0".
    barra flotante con Reproducir se quitó: no gustó), menú "más opciones" de
    la ficha (`HeroMenu`: el menú brota del botón como una gota, `GlassPopup`
    "stretch" a ritmo "quick", con el contrato de @ui-sdk cumplido a
-   mano). Portada de las fichas
+   mano; es `fixed` y se cierra al desplazar, porque su lienzo sobresale y
+   ensanchaba la página). Tráiler del hero: "Saltar avance" arriba en móvil
+   y el vídeo recortado por abajo para que sus subtítulos no tapen el título. Portada de las fichas
    rehecha sobre `DetailHero` (pelis y series iguales): en móvil franja
    de fondo arriba y todo el texto debajo, centrado; en PC póster al lado
    de la info. La info del medio (resolución, códecs, audio, subtítulos)

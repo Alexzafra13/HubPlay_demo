@@ -317,8 +317,11 @@ export function HeroTrailer({
   // transparent there, fading to opaque past ~50%. Top stays opaque,
   // bottom fades. Composited via mask-composite: intersect so the
   // image is only solid where both gradients agree.
+  // El vídeo es más alto que la franja (130 %) y se recorta por abajo:
+  // ahí salen los subtítulos que YouTube pone al ir en silencio, y en
+  // móvil caían encima del título. El fundido termina en el borde visible.
   const fadeMask =
-    "linear-gradient(to right, transparent 0%, rgba(0,0,0,0.25) 20%, rgba(0,0,0,0.85) 50%, black 75%), linear-gradient(to bottom, black 0%, black 70%, rgba(0,0,0,0.25) 92%, transparent 100%)";
+    "linear-gradient(to right, transparent 0%, rgba(0,0,0,0.25) 20%, rgba(0,0,0,0.85) 50%, black 75%), linear-gradient(to bottom, black 0%, black 52%, rgba(0,0,0,0.25) 70%, transparent 77%)";
 
   return (
     <div
@@ -340,7 +343,7 @@ export function HeroTrailer({
             onError={handleDismiss}
             className="absolute right-0 top-0 border-0 pointer-events-none"
             style={{
-              height: "100%",
+              height: "130%",
               aspectRatio: "16 / 9",
               width: "auto",
               maskImage: fadeMask,
@@ -352,12 +355,14 @@ export function HeroTrailer({
         )}
       </div>
 
+      {/* En móvil arriba, bajo la barra: al pie de la franja tapaba el
+          título. */}
       {revealed && (
         <button
           type="button"
           onClick={handleDismiss}
           aria-label={t("itemDetail.dismissTrailer")}
-          className="absolute bottom-4 right-4 z-20 flex h-9 items-center gap-1.5 rounded-full bg-black/60 px-3 text-xs font-medium text-white backdrop-blur-sm transition-colors hover:bg-black/80 cursor-pointer"
+          className="absolute right-4 top-[calc(var(--topbar-height)_+_0.75rem)] z-20 flex md:top-auto md:bottom-4 h-9 items-center gap-1.5 rounded-full bg-black/60 px-3 text-xs font-medium text-white backdrop-blur-sm transition-colors hover:bg-black/80 cursor-pointer"
         >
           <svg className="size-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2}>
             <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />

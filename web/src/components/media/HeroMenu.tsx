@@ -33,17 +33,19 @@ const MENU_WIDTH = 240;
 
 // Arriba si cabe (los botones están al pie del hero); si no, abajo. Se
 // alinea al borde derecho del botón cuando a la izquierda no cabe: en
-// móvil el menú se salía de la pantalla.
+// móvil el menú se salía de la pantalla. Coordenadas de ventana: el menú
+// es `fixed` porque el lienzo del cristal sobresale de la caja y, en el
+// flujo de la página, la ensanchaba y la pantalla bailaba al abrir.
 function place(trigger: DOMRect, rows: number): Placement {
   const height = rows * ROW_HEIGHT + MENU_PADDING;
   const side = trigger.top >= height + GAP + 16 ? "top" : "bottom";
   const top =
     side === "top"
-      ? trigger.top + window.scrollY - GAP - height
-      : trigger.bottom + window.scrollY + GAP;
+      ? trigger.top - GAP - height
+      : trigger.bottom + GAP;
   const fitsRight = trigger.left + MENU_WIDTH <= window.innerWidth - 8;
   return fitsRight
-    ? { side, top, left: trigger.left + window.scrollX }
+    ? { side, top, left: trigger.left }
     : { side, top, right: document.documentElement.clientWidth - trigger.right };
 }
 
@@ -99,7 +101,8 @@ export function HeroMenu({ items }: { items: HeroMenuItem[] }) {
     };
   }, [phase]);
 
-  // Fuera del menú o Escape cierran.
+  // Fuera del menú, Escape o desplazar la página cierran (es `fixed`: se
+  // quedaría flotando lejos del botón).
   useEffect(() => {
     if (phase !== "open") return;
     const onDown = (e: PointerEvent) => {
@@ -114,7 +117,9 @@ export function HeroMenu({ items }: { items: HeroMenuItem[] }) {
     };
     document.addEventListener("pointerdown", onDown);
     document.addEventListener("keydown", onKey);
+    window.addEventListener("scroll", close, { passive: true });
     return () => {
+      window.removeEventListener("scroll", close);
       document.removeEventListener("pointerdown", onDown);
       document.removeEventListener("keydown", onKey);
     };
@@ -165,7 +170,7 @@ export function HeroMenu({ items }: { items: HeroMenuItem[] }) {
             data-closed={phase === "closing" ? "" : undefined}
             data-ending-style={phase === "closing" ? "" : undefined}
             data-starting-style={starting ? "" : undefined}
-            className="absolute z-50 w-max min-w-44 max-w-[calc(100vw-16px)] rounded-3xl p-1.5 text-[15px] text-white"
+            className="fixed z-50 w-max min-w-44 max-w-[calc(100vw-16px)] rounded-3xl p-1.5 text-[15px] text-white"
             style={{ top: placement.top, left: placement.left, right: placement.right }}
           >
             <GlassPopupSurface popup={popup} />
