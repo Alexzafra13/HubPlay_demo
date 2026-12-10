@@ -375,6 +375,12 @@ func (h *ProgressHandler) ContinueWatching(w http.ResponseWriter, r *http.Reques
 		if item.SeriesTitle != "" {
 			entry["series_title"] = item.SeriesTitle
 		}
+		if item.Year > 0 {
+			entry["year"] = item.Year
+		}
+		if item.SeriesYear > 0 {
+			entry["series_year"] = item.SeriesYear
+		}
 		if urls, ok := imageMap[item.ItemID]; ok {
 			if u, ok := urls["primary"]; ok {
 				entry["poster_url"] = u.Path

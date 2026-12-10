@@ -33,6 +33,9 @@ type ContinueWatchingItem struct {
 	EpisodeNumber *int
 	SeriesTitle   string
 	SeriesID      string
+	// Año del item y, en episodios, el de su serie (0 = desconocido).
+	Year       int
+	SeriesYear int
 }
 
 // FavoriteItem es una entrada del listado de favoritos.

@@ -3,7 +3,7 @@
 > Leer al empezar; actualizar al cerrar. Solo lo vivo (lo hecho está en
 > el git log). Una línea por punto, máximo ~150 líneas.
 
-Última actualización: **2026-12-09**.
+Última actualización: **2026-12-10**.
 
 ## Cómo retomar
 
@@ -13,7 +13,8 @@
 3. CI de `main` y PRs abiertos.
 4. Comprobar que todo está verde antes de tocar nada:
    - `go build ./... && go vet ./... && go test ./...`
-   - `golangci-lint run ./...` (v2.16.0)
+   - `golangci-lint run ./...` (v2.16.0; el que trae la nube es más viejo y
+     no arranca: `GOTOOLCHAIN=go1.27.5 go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.16.0`)
    - `cd web && pnpm install --frozen-lockfile && pnpm exec tsc -b && pnpm test --run && pnpm exec knip && pnpm exec eslint .`
 5. Seguir "Próxima sesión".
 
@@ -28,16 +29,16 @@ un servidor ya instalado no cambia hasta que se actualiza (ver abajo).
 
 Camino a 1.0: `docs/ROADMAP.md` → "Versión 1.0".
 
-1. App de TV (`Alexzafra13/Hubplay_Demo_Android`). Para trabajar en
-   ella, pedir al empezar la sesión que añada ese repo (con permiso de
-   escritura) y leer su `docs/memory/project-status.md` → "Novedades del
-   servidor" (ya en su `main`). Revisada contra la API el 2026-12-09:
-   rutas y campos cuadran salvo `series_year` en "Seguir viendo", que el
-   servidor no manda (las tarjetas salen sin año). Primer cambio: que mande `item` al guardar el progreso de un amigo
-   (`POST /me/peers/{peer}/items/{id}/progress`, ver `openapi.yaml`);
-   sin eso sus episodios no salen en "Seguir viendo de tus amigos". La
-   sesión en la nube no trae SDK de Android: instalarlo (su §2) o
-   compilar en el PC.
+1. Fusionar en `main` la rama `claude/awesome-volta-6g6jws` de los DOS
+   repos (revisión completa del 2026-12-10, todo verde): el servidor manda
+   `year`/`series_year` en "Seguir viendo", `openapi.yaml` vuelve a ser
+   válido para generadores (tenía 11 errores; un test lo vigila) y la app
+   manda `item` al guardar el progreso de un amigo (sus episodios ya salen
+   en "Seguir viendo de tus amigos" con serie y T·E). Fusionar el backend
+   primero.
+   Para trabajar en la app: pedir al empezar que añada ese repo (con
+   permiso de escritura) y leer su `docs/memory/project-status.md`. En la
+   nube hay que instalar SDK y Gradle (su §2; probado el 2026-12-10).
 2. Elegir de "Pendientes abiertos" (los marcados "Decidir" primero).
 3. Cuando se pruebe la imagen nueva en un servidor real: orden de canales
    tras "Actualizar canales", admin en el móvil, invitar a un amigo, QR

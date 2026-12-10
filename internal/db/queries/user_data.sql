@@ -94,7 +94,9 @@ SELECT ud.item_id, ud.position_ticks, ud.last_played_at,
        COALESCE(i.season_number, 0) AS season_number,
        COALESCE(i.episode_number, 0) AS episode_number,
        COALESCE(season.parent_id, '') AS series_id,
-       COALESCE(series.title, '') AS series_title
+       COALESCE(series.title, '') AS series_title,
+       COALESCE(i.year, 0) AS year,
+       COALESCE(series.year, 0) AS series_year
 FROM user_data ud
 JOIN items i ON i.id = ud.item_id
 LEFT JOIN items season ON season.id = i.parent_id

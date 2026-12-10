@@ -41,7 +41,9 @@ SELECT ud.item_id, ud.position_ticks, ud.last_played_at,
        COALESCE(i.season_number, 0) AS season_number,
        COALESCE(i.episode_number, 0) AS episode_number,
        COALESCE(season.parent_id, '') AS series_id,
-       COALESCE(series.title, '') AS series_title
+       COALESCE(series.title, '') AS series_title,
+       COALESCE(i.year, 0) AS year,
+       COALESCE(series.year, 0) AS series_year
 FROM user_data ud
 JOIN items i ON i.id = ud.item_id
 LEFT JOIN items season ON season.id = i.parent_id
@@ -81,6 +83,8 @@ type ContinueWatchingRow struct {
 	EpisodeNumber int64         `json:"episode_number"`
 	SeriesID      string        `json:"series_id"`
 	SeriesTitle   string        `json:"series_title"`
+	Year          int64         `json:"year"`
+	SeriesYear    int64         `json:"series_year"`
 }
 
 // Two extra filters vs. the obvious "started but not completed" rail:
@@ -128,6 +132,8 @@ func (q *Queries) ContinueWatching(ctx context.Context, arg ContinueWatchingPara
 			&i.EpisodeNumber,
 			&i.SeriesID,
 			&i.SeriesTitle,
+			&i.Year,
+			&i.SeriesYear,
 		); err != nil {
 			return nil, err
 		}
