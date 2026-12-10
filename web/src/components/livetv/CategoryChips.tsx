@@ -1,4 +1,5 @@
 import { useTranslation } from "react-i18next";
+import { GlassLens } from "@/components/liquid-glass/glass-lens";
 import type { ChannelCategory } from "@/api/types";
 import { CATEGORY_FILTER_ORDER } from "./categoryOrder";
 
@@ -56,67 +57,64 @@ export function CategoryChips({
 }: CategoryChipsProps) {
   const { t } = useTranslation();
 
+  // Pista de cristal con lente (GlassLens de Liquid Glass): al cambiar de
+  // categoría la selección viaja como una lupa. La pista hace scroll en
+  // horizontal cuando no caben todas.
   return (
-    <div
-      className="flex gap-2 overflow-x-auto pb-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
-      role="tablist"
-      aria-label={t("liveTV.categoriesAria", { defaultValue: "Categorías" })}
-    >
-      {order.map((cat) => {
-        const count = counts[cat] ?? 0;
-        const isActive = active === cat;
-        // Hide empty chips so the bar stays tight on libraries that
-        // only carry a subset of categories — UNLESS this is the
-        // currently active filter. If we hid the active chip, the
-        // user would be stuck on a "ghost" filter with no way to
-        // deselect it from the bar (only "Todos" stays visible).
-        if (cat !== "all" && count === 0 && !isActive) return null;
-        const swatch = categoryAccent[cat];
-        return (
-          <button
-            key={cat}
-            type="button"
-            role="tab"
-            aria-selected={isActive}
-            onClick={() => onChange(cat)}
-            // The `::after` pseudo is a left-anchored 2px bar that draws
-            // from scaleX(0) → 1 on hover. Origin-left + transform keeps
-            // the animation compositor-only (no layout). Each chip carries
-            // its own swatch via the --chip-swatch CSS var so the bar
-            // matches the dot colour.
-            className={[
-              "group relative flex shrink-0 items-center gap-2 overflow-hidden rounded-full border px-3.5 py-1.5 text-xs font-medium transition-colors",
-              // Animated underline on hover. `motion-reduce:` disables
-              // the transition + leaves the bar at its current position
-              // for users who asked for less motion.
-              "after:pointer-events-none after:absolute after:inset-x-3 after:bottom-1 after:h-[2px] after:origin-left after:scale-x-0 after:rounded-full after:bg-[var(--chip-swatch,var(--color-accent))] after:transition-transform after:duration-300 hover:after:scale-x-100",
-              "motion-reduce:after:transition-none motion-reduce:hover:after:scale-x-0",
-              isActive
-                ? "border-accent/60 bg-accent-soft text-tv-fg-0 after:scale-x-100 after:bg-accent"
-                : "border-tv-line bg-tv-bg-1 text-tv-fg-1 hover:bg-tv-bg-2 hover:text-tv-fg-0",
-            ].join(" ")}
-            style={{ ["--chip-swatch" as string]: swatch }}
-          >
-            <span
-              className="size-1.5 rounded-full"
-              style={{
-                backgroundColor: swatch,
-                boxShadow:
-                  cat === "all" ? `0 0 6px ${swatch}` : undefined,
-              }}
-              aria-hidden="true"
-            />
-            <span>
-              {t(`liveTV.category.${cat}`, {
-                defaultValue: defaultLabel(cat),
-              })}
-            </span>
-            <span className="font-mono text-[10px] tabular-nums text-tv-fg-3">
-              {count}
-            </span>
-          </button>
-        );
-      })}
+    <div className="mb-2 min-w-0 overflow-x-auto rounded-full bg-white/[0.08] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+      <div
+        role="tablist"
+        aria-label={t("liveTV.categoriesAria", { defaultValue: "Categorías" })}
+        data-glass-host=""
+        className="relative isolate inline-flex w-max items-center gap-1 rounded-full p-1"
+      >
+        <GlassLens value={active} orientation="horizontal" />
+        {order.map((cat) => {
+          const count = counts[cat] ?? 0;
+          const isActive = active === cat;
+          if (cat !== "all" && count === 0 && !isActive) return null;
+          const swatch = categoryAccent[cat];
+          return (
+            <button
+              key={cat}
+              type="button"
+              role="tab"
+              aria-selected={isActive}
+              onClick={() => onChange(cat)}
+              className={[
+                "relative inline-flex h-8 shrink-0 items-center gap-2 rounded-full px-3.5 text-[13px] font-semibold whitespace-nowrap outline-none select-none transition-colors duration-200 focus-visible:ring-2 focus-visible:ring-accent [[data-glass-moving]_&]:transition-none",
+                isActive
+                  ? "text-white [[data-glass-traveling]_&]:text-neutral-400"
+                  : "text-neutral-400 hover:text-white",
+              ].join(" ")}
+            >
+              {isActive && (
+                <span
+                  aria-hidden="true"
+                  data-glass-highlight=""
+                  className="absolute inset-0 rounded-full bg-neutral-700 [[data-glass-moving]_&]:opacity-0"
+                />
+              )}
+              <span
+                className="relative z-20 size-1.5 rounded-full"
+                style={{
+                  backgroundColor: swatch,
+                  boxShadow: cat === "all" ? `0 0 6px ${swatch}` : undefined,
+                }}
+                aria-hidden="true"
+              />
+              <span className="relative z-20">
+                {t(`liveTV.category.${cat}`, {
+                  defaultValue: defaultLabel(cat),
+                })}
+              </span>
+              <span className="relative z-20 font-mono text-[10px] tabular-nums opacity-60">
+                {count}
+              </span>
+            </button>
+          );
+        })}
+      </div>
     </div>
   );
 }

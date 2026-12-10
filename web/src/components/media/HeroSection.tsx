@@ -4,10 +4,10 @@ import type { FC, ReactNode } from "react";
 import { Link } from "react-router";
 import { useTranslation } from "react-i18next";
 import type { MediaItem, Person } from "@/api/types";
-import { Button } from "@/components/common/Button";
 import { Badge } from "@/components/common/Badge";
 import { thumb } from "@/utils/imageUrl";
 import { HeroTrailer } from "./HeroTrailer";
+import { StickyActionBar } from "./StickyActionBar";
 import { useUserPreference } from "@/api/hooks";
 import { TRAILERS_ENABLED_PREF_KEY } from "@/utils/playbackPrefs";
 import { ExternalIdRow, OverviewWithReadMore, StudioMark } from "./heroMeta";
@@ -127,12 +127,12 @@ const KebabMenu: FC<{ items: HeroMenuItem[] }> = ({ items }) => {
         type="button"
         onClick={() => setOpen((o) => !o)}
         data-glass-host=""
-        className="flex size-11 items-center justify-center rounded-full border border-border bg-bg-card/60 backdrop-blur-sm transition-colors hover:bg-bg-elevated cursor-pointer"
+        className="relative flex size-11 items-center justify-center rounded-full border border-white/20 bg-black/40 backdrop-blur-sm cursor-pointer"
         aria-label={t("common.moreOptions")}
         aria-expanded={open}
       >
-        <HubGlass tint={0.2} />
-        <svg className="size-5 text-text-secondary" viewBox="0 0 24 24" fill="currentColor">
+        <HubGlass tint={0.55} />
+        <svg className="size-5 text-white" viewBox="0 0 24 24" fill="currentColor">
           <circle cx="12" cy="5" r="1.5" />
           <circle cx="12" cy="12" r="1.5" />
           <circle cx="12" cy="19" r="1.5" />
@@ -202,6 +202,7 @@ const HeroSection: FC<HeroSectionProps> = ({
   people,
 }) => {
   const { t, i18n } = useTranslation();
+  const actionsRef = useRef<HTMLDivElement>(null);
   const duration = formatRuntime(item.duration_ticks);
   const director = useMemo(() => findDirector(people), [people]);
 
@@ -506,34 +507,41 @@ const HeroSection: FC<HeroSectionProps> = ({
                   hides itself, so no surrounding gap when none. */}
               <ExternalIdRow item={item} />
 
-              <div className="flex items-center gap-3 pt-1">
+              <div ref={actionsRef} className="flex items-center gap-3 pt-1">
                 {/* Wrapped so the click event isn't forwarded as the
                     first argument — usePlayback's handlePlay accepts
                     an optional `targetId` and would receive the
                     SyntheticEvent here, then build a stream URL with
                     "[object Object]" as the item id. */}
-                <Button size="lg" onClick={() => onPlay?.()}>
-                  <svg className="size-5" viewBox="0 0 24 24" fill="currentColor">
+                {/* Cristal teñido con el color de acento (el de la marca). */}
+                <button
+                  type="button"
+                  onClick={() => onPlay?.()}
+                  data-glass-host=""
+                  className="relative inline-flex h-11 items-center gap-2 rounded-full bg-accent px-6 text-[15px] font-semibold text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70"
+                >
+                  <HubGlass material="tinted" />
+                  <svg className="size-5" viewBox="0 0 24 24" fill="currentColor" aria-hidden>
                     <path d="M8 5v14l11-7z" />
                   </svg>
                   {playLabel ?? t("common.play")}
-                </Button>
+                </button>
 
                 {onToggleFavorite && (
                   <button
                     type="button"
                     onClick={onToggleFavorite}
                     data-glass-host=""
-        className="flex size-11 items-center justify-center rounded-full border border-border bg-bg-card/60 backdrop-blur-sm transition-colors hover:bg-bg-elevated cursor-pointer"
+                    className="relative flex size-11 items-center justify-center rounded-full border border-white/20 bg-black/40 backdrop-blur-sm cursor-pointer"
                     aria-label={
                       isFavorite
                         ? t("itemDetail.removeFromFavorites")
                         : t("itemDetail.addToFavorites")
                     }
                   >
-                    <HubGlass tint={0.2} />
+                    <HubGlass tint={0.55} />
                     <svg
-                      className={`size-5 transition-colors ${isFavorite ? "text-error fill-error" : "text-text-secondary"}`}
+                      className={`size-5 transition-colors ${isFavorite ? "text-error fill-error" : "text-white"}`}
                       viewBox="0 0 24 24"
                       fill={isFavorite ? "currentColor" : "none"}
                       stroke="currentColor"
@@ -550,6 +558,13 @@ const HeroSection: FC<HeroSectionProps> = ({
 
                 {menuItems.length > 0 && <KebabMenu items={menuItems} />}
               </div>
+              <StickyActionBar
+                anchorRef={actionsRef}
+                onPlay={onPlay}
+                playLabel={playLabel}
+                onToggleFavorite={onToggleFavorite}
+                isFavorite={isFavorite}
+              />
             </div>
           </div>
         </div>

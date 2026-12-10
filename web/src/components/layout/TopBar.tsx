@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from "react";
-import { useNavigate, NavLink } from "react-router";
+import { useNavigate, useLocation, NavLink } from "react-router";
 import { useTranslation } from "react-i18next";
 import { m, AnimatePresence } from "framer-motion";
 import {
+  ChevronLeft,
   LogOut,
   Settings as SettingsIcon,
   ShieldCheck,
@@ -18,8 +19,14 @@ import { NotificationsBell } from "@/components/notifications/NotificationsBell"
 import { BrandWordmark } from "./BrandWordmark";
 import { SearchBar } from "./SearchBar";
 import { MainNav } from "./MainNav";
-import { PEERS_NAV } from "./navConfig";
+import { MAIN_NAV, PEERS_NAV } from "./navConfig";
+import { HubGlass } from "@/components/liquid-glass/HubGlass";
 import { useAllPeerLibraries } from "@/api/hooks/federation";
+
+/** Las secciones de la barra de pestañas: ahí se ve el logo y no "volver". */
+function isTabRoot(pathname: string) {
+  return MAIN_NAV.some((item) => item.to.split("?")[0] === pathname);
+}
 
 const SCROLL_EDGE_MASK = "linear-gradient(to bottom, black 45%, transparent)";
 const SCROLL_EDGE: React.CSSProperties = {
@@ -31,8 +38,17 @@ const SCROLL_EDGE: React.CSSProperties = {
 };
 
 export function TopBar() {
+  const { t } = useTranslation();
   const { user, logout } = useAuthStore();
   const navigate = useNavigate();
+  const { pathname } = useLocation();
+  const atTabRoot = isTabRoot(pathname);
+  // Sin historial dentro de la app (enlace directo), volver lleva a inicio.
+  const goBack = () => {
+    const idx = (window.history.state as { idx?: number } | null)?.idx ?? 0;
+    if (idx > 0) navigate(-1);
+    else navigate("/");
+  };
   const scrolled = useScrolledPast(8);
 
   // No calculamos iniciales aquí — UserAvatar las deriva sólo
@@ -66,12 +82,27 @@ export function TopBar() {
         style={SCROLL_EDGE}
       />
 
+      {/* Móvil, fuera de las pestañas principales: botón de volver de
+          cristal en el sitio del logo, como en iOS. */}
+      {!atTabRoot && (
+        <button
+          type="button"
+          onClick={goBack}
+          data-glass-host=""
+          className="relative flex md:hidden size-10 flex-shrink-0 items-center justify-center rounded-full border border-white/15 bg-white/10 text-white"
+          aria-label={t("common.back")}
+        >
+          <HubGlass tint={0.3} />
+          <ChevronLeft className="size-6" strokeWidth={2} />
+        </button>
+      )}
+
       {/* Brand */}
       <NavLink
         to="/"
         end
         aria-label="HubPlay"
-        className="flex items-center px-1 py-1.5 rounded-lg hover:bg-bg-hover/60 transition-colors min-w-0 flex-shrink-0"
+        className={`${atTabRoot ? "flex" : "hidden md:flex"} items-center px-1 py-1.5 rounded-lg hover:bg-bg-hover/60 transition-colors min-w-0 flex-shrink-0`}
       >
         <BrandWordmark height={32} />
       </NavLink>

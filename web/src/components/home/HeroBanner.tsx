@@ -32,7 +32,7 @@
 // rather than blind bullets so the user can tell what each slide
 // will give them at a glance.
 
-import { GlassBadge } from "@/components/liquid-glass/glass-badge";
+import { HubGlass } from "@/components/liquid-glass/HubGlass";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router";
 import { useTranslation } from "react-i18next";
@@ -163,10 +163,15 @@ function SlideContents({
   // title — same hierarchy Plex uses on its hero spotlight.
   const tagChip = (
     <div className="flex flex-wrap items-center gap-2 text-xs font-semibold uppercase tracking-wider">
-      {/* Gota de cristal con el texto fluyendo dentro (GlassBadge). */}
-      <GlassBadge className="h-[26px] w-44 bg-accent text-[11px] tracking-wider">
+      {/* Gota de cristal teñida con el color de acento; texto quieto y
+          entero (el de GlassBadge corría y se cortaba en móvil). */}
+      <span
+        data-glass-host=""
+        className="relative inline-flex h-[26px] items-center rounded-full bg-accent px-3 text-[11px] text-white"
+      >
+        <HubGlass material="tinted" swell={false} />
         {tagLabel(tag, t)}
-      </GlassBadge>
+      </span>
       {badge && (
         <span className="rounded-full border border-white/25 px-3 py-1 text-white/80">
           {badge}
