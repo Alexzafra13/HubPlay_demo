@@ -8,7 +8,9 @@ import { defineConfig, globalIgnores } from 'eslint/config'
 export default defineConfig([
   // e2e/.tmp contiene fixtures generados (¡incluido un MPEG-TS llamado
   // channel.ts que NO es TypeScript!).
-  globalIgnores(['dist', 'e2e/.tmp']),
+  // liquid-glass: copia literal de github.com/bilalgursen/liquid-glass (MIT);
+  // no se retoca para poder actualizarla. HubGlass.tsx es nuestro y sí se revisa.
+  globalIgnores(['dist', 'e2e/.tmp', 'src/components/liquid-glass/{engine,glass-layer,dom-snapshot}.*']),
   {
     files: ['**/*.{ts,tsx}'],
     extends: [

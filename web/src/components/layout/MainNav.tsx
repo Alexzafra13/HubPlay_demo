@@ -1,3 +1,4 @@
+import { HubGlass } from "@/components/liquid-glass/HubGlass";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { NavLink, useLocation } from "react-router";
 import { useTranslation } from "react-i18next";
@@ -145,9 +146,12 @@ export function MainNav() {
   return (
     <nav
       aria-label="Main"
-      className="hidden md:flex items-center gap-1 relative"
+      data-glass-host=""
+      className="hidden md:flex items-center gap-1 relative rounded-full px-1.5 py-1 border border-white/10 bg-white/5 backdrop-blur-md"
       onMouseLeave={scheduleClose}
     >
+      {/* Cristal líquido: tiene que ser el primer hijo del host. */}
+      <HubGlass swell={false} tint={0.45} blur={1.5} />
       {MAIN_NAV.map((item) => (
         <MainNavItem
           key={item.id}

@@ -1,3 +1,4 @@
+import { HubGlass } from "@/components/liquid-glass/HubGlass";
 import { useState, useRef, useEffect, useMemo } from "react";
 import type { FC, ReactNode } from "react";
 import { Link } from "react-router";
@@ -125,10 +126,12 @@ const KebabMenu: FC<{ items: HeroMenuItem[] }> = ({ items }) => {
       <button
         type="button"
         onClick={() => setOpen((o) => !o)}
-        className="flex size-10 items-center justify-center rounded-full border border-border bg-bg-card/60 backdrop-blur-sm transition-colors hover:bg-bg-elevated cursor-pointer"
+        data-glass-host=""
+        className="flex size-11 items-center justify-center rounded-full border border-border bg-bg-card/60 backdrop-blur-sm transition-colors hover:bg-bg-elevated cursor-pointer"
         aria-label={t("common.moreOptions")}
         aria-expanded={open}
       >
+        <HubGlass tint={0.2} />
         <svg className="size-5 text-text-secondary" viewBox="0 0 24 24" fill="currentColor">
           <circle cx="12" cy="5" r="1.5" />
           <circle cx="12" cy="12" r="1.5" />
@@ -520,13 +523,15 @@ const HeroSection: FC<HeroSectionProps> = ({
                   <button
                     type="button"
                     onClick={onToggleFavorite}
-                    className="flex size-10 items-center justify-center rounded-full border border-border bg-bg-card/60 backdrop-blur-sm transition-colors hover:bg-bg-elevated cursor-pointer"
+                    data-glass-host=""
+        className="flex size-11 items-center justify-center rounded-full border border-border bg-bg-card/60 backdrop-blur-sm transition-colors hover:bg-bg-elevated cursor-pointer"
                     aria-label={
                       isFavorite
                         ? t("itemDetail.removeFromFavorites")
                         : t("itemDetail.addToFavorites")
                     }
                   >
+                    <HubGlass tint={0.2} />
                     <svg
                       className={`size-5 transition-colors ${isFavorite ? "text-error fill-error" : "text-text-secondary"}`}
                       viewBox="0 0 24 24"

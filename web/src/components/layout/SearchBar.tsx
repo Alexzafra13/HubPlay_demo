@@ -1,3 +1,4 @@
+import { HubGlass } from "@/components/liquid-glass/HubGlass";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useLocation, useNavigate, useSearchParams } from "react-router";
 import { useTranslation } from "react-i18next";
@@ -213,6 +214,7 @@ export function SearchBar() {
           para que enseñar el campo no sea una caja gris cualquiera. */}
       <div ref={wrapRef} className="relative size-9 flex-shrink-0">
         <m.div
+          data-glass-host=""
           layout
           initial={false}
           animate={{ width: open ? 320 : 36 }}
@@ -224,6 +226,7 @@ export function SearchBar() {
               : "bg-bg-hover/40 ring-1 ring-white/8 hover:ring-white/20",
           ].join(" ")}
         >
+          <HubGlass tint={open ? 0.6 : 0.3} blur={open ? 6 : 1.5} />
           <button
             type="button"
             onClick={() => (open ? inputRef.current?.focus() : openSearch())}

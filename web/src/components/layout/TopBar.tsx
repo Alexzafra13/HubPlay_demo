@@ -44,10 +44,10 @@ export function TopBar({ onMobileMenuClick }: TopBarProps) {
         // "stuck to the left" against the search bar and avatar
         // sitting comfortably to the right with their own padding.
         "fixed top-0 left-0 right-0 z-40 flex items-center gap-3 px-4 md:px-8",
-        "transition-[background-color,backdrop-filter,border-color] duration-200",
-        scrolled
-          ? "bg-bg-base/85 backdrop-blur-xl border-b border-border-subtle"
-          : "bg-bg-base/70 backdrop-blur-xl border-b border-border-subtle/60",
+        // Barra flotante estilo iOS: sin fondo propio; el menú y el
+        // buscador son piezas de cristal sobre el contenido.
+        "transition-opacity duration-200 bg-gradient-to-b from-black/55 to-transparent",
+        scrolled ? "from-black/40" : "",
       ].join(" ")}
       style={{ height: "var(--topbar-height)" }}
     >
