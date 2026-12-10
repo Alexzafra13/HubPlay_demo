@@ -1,8 +1,7 @@
 import { useBarTitle } from "@/store/barTitle";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { useNavigate, useLocation, NavLink } from "react-router";
 import { useTranslation } from "react-i18next";
-import { m, AnimatePresence } from "framer-motion";
 import {
   ChevronLeft,
   LogOut,
@@ -14,8 +13,8 @@ import {
 } from "lucide-react";
 import { useMe, useProfiles } from "@/api/hooks";
 import { useAuthStore } from "@/store/auth";
-import { useIsMobile } from "@/hooks/useIsMobile";
 import { UserAvatar } from "@/components/common";
+import { GlassMenu } from "@/components/common/GlassMenu";
 import { NotificationsBell } from "@/components/notifications/NotificationsBell";
 import { BrandWordmark } from "./BrandWordmark";
 import { SearchBar } from "./SearchBar";
@@ -167,8 +166,7 @@ function UserAvatarMenu({
   onLogout: () => void;
 }) {
   const { t } = useTranslation();
-  const [open, setOpen] = useState(false);
-  const ref = useRef<HTMLDivElement>(null);
+  const navigate = useNavigate();
 
   // Only show "Cambiar perfil" when there's actually more than one
   // profile under this account. Solo deploys (parent only) had the
@@ -178,30 +176,16 @@ function UserAvatarMenu({
   const { data: profiles } = useProfiles();
   const canSwitchProfile = (profiles?.length ?? 0) > 1;
 
-  useEffect(() => {
-    if (!open) return;
-    function onDocClick(e: MouseEvent) {
-      if (ref.current && !ref.current.contains(e.target as Node)) {
-        setOpen(false);
-      }
-    }
-    document.addEventListener("mousedown", onDocClick);
-    return () => document.removeEventListener("mousedown", onDocClick);
-  }, [open]);
-
   // useMe da datos frescos (incluye avatar_image_url cuando el usuario
   // sube foto desde Settings); useAuthStore.user es el cache del login
   // y no incluye la foto, así que sirve sólo de fallback para el
   // username/role mientras /me todavía está resolviendo.
   const { data: me } = useMe();
   const avatarUser = me ?? (user ? { username: user.username, display_name: user.display_name ?? "" } : null);
-  const isMobile = useIsMobile();
   const { data: peerLibs } = useAllPeerLibraries();
   const showPeers = isAdmin && (peerLibs?.length ?? 0) > 0;
 
-  // Enlaces de cuenta para el drawer de móvil. El dropdown de desktop
-  // de abajo los mantiene inline; mantener ambas listas en sync si se
-  // añade una entrada nueva.
+  // Entradas de cuenta del menú del avatar.
   const accountLinks: {
     to: string;
     Icon: React.ComponentType<{ className?: string; strokeWidth?: number }>;
@@ -224,191 +208,37 @@ function UserAvatarMenu({
       : []),
   ];
 
+  // Menú de cristal igual en PC y móvil (antes, desplegable en PC y
+  // cajón lateral en móvil).
   return (
-    <div ref={ref} className="relative flex-shrink-0">
-      <button
-        onClick={() => setOpen((v) => !v)}
-        className="relative flex items-center justify-center size-9 rounded-full ring-1 ring-white/15 hover:ring-white/35 transition-all"
-        aria-label={t("topbar.userMenu")}
-        aria-haspopup="menu"
-        aria-expanded={open}
-      >
-        <UserAvatar user={avatarUser} size="md" />
-      </button>
-
-      {/* Desktop: dropdown flotante. En móvil usamos el drawer de abajo
-          (mismo lenguaje que el hamburguesa de la izquierda). */}
-      <AnimatePresence>
-        {open && !isMobile && (
-          <m.div
-            initial={{ opacity: 0, y: -6, scale: 0.98 }}
-            animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={{ opacity: 0, y: -6, scale: 0.98 }}
-            transition={{ duration: 0.15, ease: [0.32, 0.72, 0, 1] }}
-            className="absolute right-0 top-full mt-2 w-60 rounded-xl border border-border bg-bg-overlay shadow-2xl shadow-black/50 overflow-hidden z-50"
-            role="menu"
-          >
-            <div className="px-3 py-2.5 border-b border-border-subtle">
-              <p className="text-[13px] font-medium text-text-primary truncate">
-                {user?.display_name || user?.username}
-              </p>
-              <p className="text-[11px] text-text-muted capitalize mt-0.5">
-                {user?.role}
-              </p>
-            </div>
-            <NavLink
-              to="/settings"
-              onClick={() => setOpen(false)}
-              className="flex items-center gap-2.5 px-3 py-2.5 text-[13px] text-text-secondary hover:text-text-primary hover:bg-bg-hover transition-colors"
-              role="menuitem"
-            >
-              <SettingsIcon className="size-[15px]" strokeWidth={1.6} />
-              {t("nav.settings")}
-            </NavLink>
-            <NavLink
-              to="/link"
-              onClick={() => setOpen(false)}
-              className="flex items-center gap-2.5 px-3 py-2.5 text-[13px] text-text-secondary hover:text-text-primary hover:bg-bg-hover transition-colors"
-              role="menuitem"
-            >
-              <Smartphone className="size-[15px]" strokeWidth={1.6} />
-              {t("nav.linkDevice")}
-            </NavLink>
-            {me?.can_upload && (
-              <NavLink
-                to="/uploads"
-                onClick={() => setOpen(false)}
-                className="flex items-center gap-2.5 px-3 py-2.5 text-[13px] text-text-secondary hover:text-text-primary hover:bg-bg-hover transition-colors"
-                role="menuitem"
-              >
-                <Upload className="size-[15px]" strokeWidth={1.6} />
-                {t("nav.uploads")}
-              </NavLink>
-            )}
-            {canSwitchProfile && (
-              <NavLink
-                to="/select-profile"
-                onClick={() => setOpen(false)}
-                className="flex items-center gap-2.5 px-3 py-2.5 text-[13px] text-text-secondary hover:text-text-primary hover:bg-bg-hover transition-colors"
-                role="menuitem"
-              >
-                <UserCog className="size-[15px]" strokeWidth={1.6} />
-                {t("topbar.switchProfile")}
-              </NavLink>
-            )}
-            {isAdmin && (
-              <NavLink
-                to="/admin"
-                onClick={() => setOpen(false)}
-                className="flex items-center gap-2.5 px-3 py-2.5 text-[13px] text-text-secondary hover:text-text-primary hover:bg-bg-hover transition-colors"
-                role="menuitem"
-              >
-                <ShieldCheck className="size-[15px]" strokeWidth={1.6} />
-                {t("common.administration")}
-              </NavLink>
-            )}
-            <div className="border-t border-border-subtle" />
-            <button
-              onClick={() => {
-                setOpen(false);
-                onLogout();
-              }}
-              className="w-full flex items-center gap-2.5 px-3 py-2.5 text-[13px] text-text-secondary hover:text-text-primary hover:bg-bg-hover transition-colors"
-              role="menuitem"
-            >
-              <LogOut className="size-[15px]" strokeWidth={1.6} />
-              {t("common.logOut")}
-            </button>
-          </m.div>
-        )}
-      </AnimatePresence>
-
-      {/* Móvil: drawer de cuenta desde la derecha. El hamburguesa de la
-          izquierda lleva la navegación; este lleva la cuenta (perfil +
-          ajustes + logout). Cada menú una función, sin solape. */}
-      <AnimatePresence>
-        {open && isMobile && (
-          <>
-            <m.button
-              type="button"
-              aria-label={t("common.close")}
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              exit={{ opacity: 0 }}
-              transition={{ duration: 0.2 }}
-              onClick={() => setOpen(false)}
-              className="fixed inset-0 z-40 bg-black/60 backdrop-blur-sm md:hidden cursor-default"
-              style={{ top: "var(--topbar-height)" }}
-            />
-            <m.aside
-              initial={{ x: "100%" }}
-              animate={{ x: 0 }}
-              exit={{ x: "100%" }}
-              transition={{ duration: 0.25, ease: [0.32, 0.72, 0, 1] }}
-              className="fixed right-0 z-40 flex w-[80vw] max-w-[300px] flex-col md:hidden"
-              style={{
-                top: "var(--topbar-height)",
-                height: "calc(100dvh - var(--topbar-height))",
-                background:
-                  "linear-gradient(180deg, rgba(11,15,23,0.96) 0%, rgba(7,9,14,0.98) 100%)",
-                backdropFilter: "blur(8px) saturate(140%)",
-                borderLeft: "1px solid var(--color-border-subtle)",
-              }}
-              role="menu"
-            >
-              <div className="flex items-center gap-3 border-b border-border-subtle px-4 py-4">
-                <UserAvatar user={avatarUser} size="md" className="flex-shrink-0" />
-                <div className="min-w-0">
-                  <p className="truncate text-sm font-medium text-text-primary">
-                    {user?.display_name || user?.username}
-                  </p>
-                  <p className="mt-0.5 text-[11px] capitalize text-text-muted">
-                    {user?.role}
-                  </p>
-                </div>
-              </div>
-              <nav className="scrollbar-hide flex-1 overflow-y-auto px-3 py-3">
-                <ul className="flex flex-col gap-0.5">
-                  {accountLinks.map((l) => (
-                    <li key={l.to}>
-                      <NavLink
-                        to={l.to}
-                        onClick={() => setOpen(false)}
-                        className={({ isActive }) =>
-                          [
-                            "flex h-11 items-center gap-3 rounded-lg px-3 text-[13.5px] font-medium transition-colors",
-                            isActive
-                              ? "bg-bg-hover text-text-primary"
-                              : "text-text-secondary hover:bg-bg-hover/60 hover:text-text-primary",
-                          ].join(" ")
-                        }
-                        role="menuitem"
-                      >
-                        <l.Icon className="size-[18px]" strokeWidth={1.6} />
-                        <span className="truncate">{l.label}</span>
-                      </NavLink>
-                    </li>
-                  ))}
-                </ul>
-              </nav>
-              <div className="flex-shrink-0 px-3 pb-3">
-                <button
-                  onClick={() => {
-                    setOpen(false);
-                    onLogout();
-                  }}
-                  className="flex h-11 w-full items-center gap-3 rounded-lg px-3 text-[13.5px] font-medium text-text-secondary transition-colors hover:bg-bg-hover hover:text-text-primary"
-                  role="menuitem"
-                >
-                  <LogOut className="size-[18px]" strokeWidth={1.6} />
-                  {t("common.logOut")}
-                </button>
-              </div>
-            </m.aside>
-          </>
-        )}
-      </AnimatePresence>
-    </div>
+    <GlassMenu
+      label={t("topbar.userMenu")}
+      prefer="bottom"
+      triggerClassName="relative flex size-9 flex-shrink-0 items-center justify-center rounded-full ring-1 ring-white/15 transition-all hover:ring-white/35"
+      trigger={<UserAvatar user={avatarUser} size="md" />}
+      header={
+        <div className="mb-1 flex items-center gap-3 border-b border-white/10 px-3 pb-2.5 pt-1.5">
+          <div className="min-w-0">
+            <p className="truncate text-sm font-semibold text-white">
+              {user?.display_name || user?.username}
+            </p>
+            <p className="mt-0.5 text-xs capitalize text-white/55">{user?.role}</p>
+          </div>
+        </div>
+      }
+      items={[
+        ...accountLinks.map((l) => ({
+          label: l.label,
+          icon: <l.Icon className="size-4" strokeWidth={1.8} />,
+          onSelect: () => navigate(l.to),
+        })),
+        {
+          label: t("common.logOut"),
+          icon: <LogOut className="size-4" strokeWidth={1.8} />,
+          onSelect: onLogout,
+        },
+      ]}
+    />
   );
 }
 

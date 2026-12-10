@@ -10,7 +10,7 @@ export default defineConfig([
   // channel.ts que NO es TypeScript!).
   // liquid-glass: copia literal de github.com/bilalgursen/liquid-glass (MIT);
   // no se retoca para poder actualizarla. HubGlass.tsx es nuestro y sí se revisa.
-  globalIgnores(['dist', 'e2e/.tmp', 'src/components/liquid-glass/{engine,glass-layer,dom-snapshot,glass-lens,glass-card,glass-popup}.*']),
+  globalIgnores(['dist', 'e2e/.tmp', 'src/components/liquid-glass/{engine,glass-layer,dom-snapshot,glass-lens,glass-card,glass-popup}.*', 'src/components/liquid-glass/controls/glass/**']),
   {
     files: ['**/*.{ts,tsx}'],
     extends: [

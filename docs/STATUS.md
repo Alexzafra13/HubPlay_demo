@@ -50,10 +50,17 @@ Camino a 1.0: `docs/ROADMAP.md` → "Versión 1.0".
    TV en directo con lente, botón de volver de cristal en móvil fuera de
    las pestañas, y "Reproducir" de la ficha como cristal teñido (la
    barra flotante con Reproducir se quitó: no gustó), menú "más opciones" de
-   la ficha (`HeroMenu`: el menú brota del botón como una gota, `GlassPopup`
-   "stretch" a ritmo "quick", con el contrato de @ui-sdk cumplido a
-   mano; es `fixed` y se cierra al desplazar, porque su lienzo sobresale y
-   ensanchaba la página). Tráiler del hero: "Saltar avance" arriba en móvil
+   la ficha y todos los menús (`GlassMenu` común: el menú brota del botón
+   como una gota, `GlassPopup` "stretch" a ritmo "quick", con el contrato
+   de @ui-sdk cumplido a mano; es `fixed` y se cierra al desplazar de
+   verdad, porque su lienzo sobresale y ensanchaba la página). Lo usan el
+   "más opciones" de la ficha, los `KebabMenu` de admin, el avatar (igual
+   en PC y móvil; el cajón lateral se quitó) y los selectores de audio y
+   subtítulos. `Modal` es cristal oscuro (`GlassCard`); `Sheet` (solo
+   admin) sigue sólido. Barra de progreso del reproductor con el dibujo
+   del `RangeSlider` de la librería (`SeekGlass`, motor en
+   `controls/glass/` copiado tal cual): píldora blanca en reposo, lente al
+   arrastrar; el `<input type=range>` sigue debajo para arrastre y teclado. Tráiler del hero: "Saltar avance" arriba en móvil
    y el vídeo recortado por abajo para que sus subtítulos no tapen el título. Portada de las fichas
    rehecha sobre `DetailHero` (pelis y series iguales): en móvil franja
    de fondo arriba y todo el texto debajo, centrado; en PC póster al lado
@@ -67,7 +74,9 @@ Camino a 1.0: `docs/ROADMAP.md` → "Versión 1.0".
    (`useTitleInBar`). No hay toasts en la app y el usuario prefiere no
    añadirlos. Pendiente: probar en móvil/tele reales (el perfil sin GPU
    apunta a `drawImage`, no a la librería), cargar el motor en diferido,
-   y diálogos/ajustes de cristal. No usar `live`: hilo principal al 100 %.
+   ver si la barra de progreso de cristal pesa en la tele (pinta en cada
+   `timeupdate` aunque los controles estén ocultos), y ajustes/admin de
+   cristal. No usar `live`: hilo principal al 100 %.
 3. Cuando se pruebe la imagen nueva en un servidor real: orden de canales
    tras "Actualizar canales", admin en el móvil, invitar a un amigo, QR
    de emparejado, saltos y pausas largas, series de amigos, y

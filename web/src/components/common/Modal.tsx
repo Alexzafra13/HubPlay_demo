@@ -2,6 +2,7 @@ import { useEffect, useId, useRef } from "react";
 import { createPortal } from "react-dom";
 import type { FC, ReactNode } from "react";
 import { useModalStack, modalStackSelectors } from "@/store/modalStack";
+import { GlassCard } from "@/components/liquid-glass/glass-card";
 
 type ModalSize = "sm" | "md" | "lg";
 
@@ -194,35 +195,34 @@ const Modal: FC<ModalProps> = ({
         // tabIndex=-1 so the dialog itself can receive focus as a
         // last-resort fallback when no interactive children exist.
         tabIndex={-1}
-        className={[
-          "relative w-full rounded-[--radius-lg] outline-none",
-          "bg-bg-card border border-border shadow-2xl",
-          "animate-fade-in",
-          sizeStyles[size],
-        ].join(" ")}
+        className={["relative w-full outline-none animate-fade-in", sizeStyles[size]].join(" ")}
       >
-        {/* Header */}
-        {title && (
-          <div className="flex items-center justify-between px-6 py-4 border-b border-border">
-            <h2 className="text-lg font-semibold text-text-primary">{title}</h2>
-            <button
-              onClick={onClose}
-              className="p-1 rounded-[--radius-sm] text-text-muted hover:text-text-primary hover:bg-bg-elevated transition-colors cursor-pointer"
-              aria-label="Close"
-            >
-              <svg
-                className="size-5"
-                viewBox="0 0 20 20"
-                fill="currentColor"
+        {/* Cristal oscuro como los menús; el tinte alto deja leer los
+            formularios sobre cualquier fondo. */}
+        <GlassCard tint={0.78} className="rounded-[28px] text-white">
+          {/* Header */}
+          {title && (
+            <div className="flex items-center justify-between px-6 py-4 border-b border-white/10">
+              <h2 className="text-lg font-semibold text-text-primary">{title}</h2>
+              <button
+                onClick={onClose}
+                className="rounded-full p-1.5 text-white/60 transition-colors hover:bg-white/10 hover:text-white cursor-pointer"
+                aria-label="Close"
               >
-                <path d="M6.28 5.22a.75.75 0 00-1.06 1.06L8.94 10l-3.72 3.72a.75.75 0 101.06 1.06L10 11.06l3.72 3.72a.75.75 0 101.06-1.06L11.06 10l3.72-3.72a.75.75 0 00-1.06-1.06L10 8.94 6.28 5.22z" />
-              </svg>
-            </button>
-          </div>
-        )}
+                <svg
+                  className="size-5"
+                  viewBox="0 0 20 20"
+                  fill="currentColor"
+                >
+                  <path d="M6.28 5.22a.75.75 0 00-1.06 1.06L8.94 10l-3.72 3.72a.75.75 0 101.06 1.06L10 11.06l3.72 3.72a.75.75 0 101.06-1.06L11.06 10l3.72-3.72a.75.75 0 00-1.06-1.06L10 8.94 6.28 5.22z" />
+                </svg>
+              </button>
+            </div>
+          )}
 
-        {/* Body */}
-        <div className="px-6 py-4">{children}</div>
+          {/* Body */}
+          <div className="px-6 py-4">{children}</div>
+        </GlassCard>
       </div>
     </div>,
     document.body,

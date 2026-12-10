@@ -64,6 +64,9 @@ export function useTrackChoice(streams: MediaStream[] | undefined) {
     const parts = [languageLabel(s.language, locale) || s.title || `${perType + 1}`];
     if (s.title && !parts.includes(s.title)) parts.push(s.title);
     if (s.is_forced) parts.push(t("itemDetail.subtitleForced"));
+    // Los de imagen se queman en el vídeo; además, sin esto un PGS y un
+    // SRT del mismo idioma salían con el mismo nombre.
+    if (kind === "burn") parts.push(t("itemDetail.subtitleImage"));
     subtitleOptions.push({ value, label: parts.join(" · ") });
     if (
       defaultSub === "off" &&

@@ -337,28 +337,37 @@ describe("ItemDetail", () => {
       stream(4, "subtitle", "hdmv_pgs_subtitle", "eng"),
     ];
 
-    async function playWith(audio: string, subtitle: string) {
+    // Abre el selector (menú de cristal) y elige la opción n-ésima.
+    async function pick(name: RegExp, nth: number) {
+      fireEvent.click(await screen.findByRole("button", { name }));
+      fireEvent.click(screen.getAllByRole("menuitemradio")[nth]);
+      await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());
+    }
+
+    async function playWith(audio: number, subtitle: number) {
       apiMock.getItem.mockResolvedValue(
         makeItemDetail({ media_streams: streams } as Partial<ItemDetailT>),
       );
       apiMock.getItemChildren.mockResolvedValue([]);
       apiMock.getStreamInfo.mockResolvedValue({ method: "Transcode" });
       renderItemDetail("ep-1");
-      fireEvent.change(await screen.findByLabelText(/^audio$/i), { target: { value: audio } });
-      fireEvent.change(screen.getByLabelText(/^(subtítulos|subtitles)$/i), { target: { value: subtitle } });
+      await pick(/^audio:/i, audio);
+      await pick(/^(subtítulos|subtitles):/i, subtitle);
       fireEvent.click(screen.getByRole("button", { name: /^(play|reproducir)$/i }));
       await screen.findByTestId("video-player");
     }
 
     it("arranca con el audio y el subtítulo de texto elegidos", async () => {
-      await playWith("1", "text:3");
+      // Segundo audio (índice 1) y el subrip (text:3).
+      await playWith(1, 1);
       expect(screen.getByTestId("player-url")).toHaveTextContent("audio=1");
       expect(screen.getByTestId("player-url")).not.toHaveTextContent("subtitle=");
       expect(screen.getByTestId("player-text-sub")).toHaveTextContent("3");
     });
 
     it("un subtítulo de imagen se pide quemado al transcoder", async () => {
-      await playWith("0", "burn:1");
+      // Primer audio y el PGS (burn:1).
+      await playWith(0, 2);
       expect(screen.getByTestId("player-url")).toHaveTextContent("subtitle=1");
       expect(screen.getByTestId("player-text-sub")).toHaveTextContent("none");
     });

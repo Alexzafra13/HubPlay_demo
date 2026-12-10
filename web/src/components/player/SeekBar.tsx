@@ -3,6 +3,7 @@ import type { FC } from "react";
 import { useTranslation } from "react-i18next";
 import type { TrickplayManifest } from "@/hooks/useTrickplay";
 import type { ChapterMarker, TrickplayProps } from "./playerControlsTypes";
+import { SeekGlass } from "./SeekGlass";
 
 export const SeekBar: FC<{
   currentTime: number;
@@ -29,6 +30,8 @@ export const SeekBar: FC<{
   // "+366-segment" cadence in server logs for one user click.
   const [dragValue, setDragValue] = useState<number | null>(null);
   const isDraggingRef = useRef(false);
+  // Solo para el dibujo: el tirador se hace lente mientras se arrastra.
+  const [pressed, setPressed] = useState(false);
 
   const displayedTime = dragValue ?? currentTime;
   const progress = duration > 0 ? (displayedTime / duration) * 100 : 0;
@@ -68,6 +71,7 @@ export const SeekBar: FC<{
   // and pointercancel both end the interaction cleanly.
   const commitPending = () => {
     isDraggingRef.current = false;
+    setPressed(false);
     setDragValue((current) => {
       if (current != null) {
         onSeek(current);
@@ -101,6 +105,7 @@ export const SeekBar: FC<{
         value={displayedTime}
         onPointerDown={() => {
           isDraggingRef.current = true;
+          setPressed(true);
         }}
         onPointerUp={commitPending}
         onPointerCancel={commitPending}
@@ -115,15 +120,9 @@ export const SeekBar: FC<{
         className="absolute inset-0 size-full opacity-0 cursor-pointer z-10"
         aria-label={t("playerControls.seek")}
       />
-      <div className="relative w-full h-1 group-hover/seek:h-1.5 bg-white/20 rounded-full transition-all duration-150">
-        <div
-          className="absolute inset-y-0 left-0 bg-white/30 rounded-full"
-          style={{ width: `${bufferedPercent}%` }}
-        />
-        <div
-          className="absolute inset-y-0 left-0 bg-accent rounded-full"
-          style={{ width: `${progress}%` }}
-        />
+      <SeekGlass fraction={progress / 100} buffered={bufferedPercent / 100} pressed={pressed} />
+      {/* Marcas de capítulo sobre la barra de cristal. */}
+      <div className="relative w-full h-1.5">
         {duration > 0 && chapters?.map((c, i) => {
           if (c.startSeconds <= 0 || c.startSeconds >= duration) return null;
           const left = (c.startSeconds / duration) * 100;
@@ -156,10 +155,6 @@ export const SeekBar: FC<{
             leftPercent={(chapters[hoveredChapter].startSeconds / duration) * 100}
           />
         )}
-        <div
-          className="absolute top-1/2 -translate-y-1/2 -translate-x-1/2 size-3 bg-accent rounded-full opacity-0 group-hover/seek:opacity-100 transition-opacity duration-150"
-          style={{ left: `${progress}%` }}
-        />
       </div>
     </div>
   );
