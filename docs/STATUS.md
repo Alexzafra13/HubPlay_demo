@@ -39,8 +39,8 @@ Camino a 1.0: `docs/ROADMAP.md` → "Versión 1.0".
    sesión en la nube no trae SDK de Android: instalarlo (su §2) o
    compilar en el PC.
 2. Elegir de "Pendientes abiertos" (los marcados "Decidir" primero).
-   Decidir si se queda el cristal líquido estilo iOS (rama
-   `claude/laughing-gates-khzbd9`, sin fusionar). Librería Liquid Glass
+   Cristal líquido estilo iOS: en `main` desde 2026-12-10 para probarlo
+   desde la imagen Docker; decidir si se queda tras verlo. Librería Liquid Glass
    (MIT, WebGL2) copiada tal cual en `web/src/components/liquid-glass/`,
    sin `@ui-sdk`. Puesto en: menú y buscador de arriba, botones redondos
    de la ficha, barra de pestañas abajo en móvil (`MobileTabBar`, sustituye
