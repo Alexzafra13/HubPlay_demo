@@ -146,3 +146,67 @@ func TestOpenAPISpec_CoversCriticalPaths(t *testing.T) {
 		}
 	}
 }
+
+// El generador de la app de TV valida la estructura del spec, no solo el
+// YAML: una descripción sin comillas con comas se partía en claves sueltas,
+// había un $ref a un schema inexistente y `security` dentro de components.
+func TestOpenAPISpec_StructureValidForGenerators(t *testing.T) {
+	var doc map[string]any
+	if err := yaml.Unmarshal(system.OpenAPIBytes(), &doc); err != nil {
+		t.Fatal(err)
+	}
+	components, _ := doc["components"].(map[string]any)
+	allowedComponents := map[string]bool{
+		"schemas": true, "responses": true, "parameters": true, "examples": true,
+		"requestBodies": true, "headers": true, "securitySchemes": true,
+		"links": true, "callbacks": true, "pathItems": true,
+	}
+	for k := range components {
+		if !allowedComponents[k] {
+			t.Errorf("components.%s no es una sección válida", k)
+		}
+	}
+
+	allowedResponse := map[string]bool{"description": true, "headers": true, "content": true, "links": true, "$ref": true}
+	paths, _ := doc["paths"].(map[string]any)
+	for path, item := range paths {
+		ops, _ := item.(map[string]any)
+		for method, op := range ops {
+			opMap, ok := op.(map[string]any)
+			if !ok {
+				continue
+			}
+			responses, _ := opMap["responses"].(map[string]any)
+			for code, resp := range responses {
+				respMap, _ := resp.(map[string]any)
+				for k := range respMap {
+					if !allowedResponse[k] {
+						t.Errorf("%s %s respuesta %s: clave inesperada %q (¿descripción sin comillas?)", method, path, code, k)
+					}
+				}
+			}
+		}
+	}
+
+	var walk func(v any)
+	walk = func(v any) {
+		switch n := v.(type) {
+		case map[string]any:
+			if ref, ok := n["$ref"].(string); ok && strings.HasPrefix(ref, "#/components/") {
+				parts := strings.Split(strings.TrimPrefix(ref, "#/components/"), "/")
+				section, _ := components[parts[0]].(map[string]any)
+				if len(parts) != 2 || section[parts[1]] == nil {
+					t.Errorf("$ref roto: %s", ref)
+				}
+			}
+			for _, child := range n {
+				walk(child)
+			}
+		case []any:
+			for _, child := range n {
+				walk(child)
+			}
+		}
+	}
+	walk(doc)
+}
