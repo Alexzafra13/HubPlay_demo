@@ -135,7 +135,7 @@ export default function CompleteStep({ setupData }: CompleteStepProps) {
           The warning copy nudges the operator to act before they
           finish setup. */}
       {setupData.user?.generatedPassword && (
-        <div className="mb-6 rounded-[--radius-md] border border-warning/40 bg-warning/10 p-4">
+        <div className="mb-6 rounded-(--radius-md) border border-warning/40 bg-warning/10 p-4">
           <p className="text-sm font-medium text-warning">
             {t("setup.complete.generatedPasswordTitle", {
               defaultValue: "Tu contraseña de admin",
@@ -147,7 +147,7 @@ export default function CompleteStep({ setupData }: CompleteStepProps) {
                 "Cópiala ahora a tu gestor de contraseñas. Solo se mostrará una vez. Si la pierdes, tendrás que recuperar la cuenta a mano desde la base de datos.",
             })}
           </p>
-          <div className="mt-3 flex items-center gap-2 rounded-[--radius-md] border border-border bg-bg-card px-3 py-2 font-mono text-sm text-text-primary">
+          <div className="mt-3 flex items-center gap-2 rounded-(--radius-md) border border-border bg-bg-card px-3 py-2 font-mono text-sm text-text-primary">
             <span className="flex-1 select-all break-all">
               {setupData.user.generatedPassword}
             </span>
@@ -157,7 +157,7 @@ export default function CompleteStep({ setupData }: CompleteStepProps) {
       )}
 
       {/* Summary card */}
-      <div className="rounded-[--radius-md] border border-border bg-bg-surface p-4 mb-6">
+      <div className="rounded-(--radius-md) border border-border bg-bg-surface p-4 mb-6">
         <div className="divide-y divide-border">
           {/* Admin account */}
           <SummaryItem
@@ -247,7 +247,7 @@ export default function CompleteStep({ setupData }: CompleteStepProps) {
 
       {/* Scan checkbox */}
       {libraries.length > 0 && (
-        <label className="mb-6 flex items-center gap-3 rounded-[--radius-md] border border-border bg-bg-surface px-4 py-3 cursor-pointer hover:bg-bg-elevated transition-colors">
+        <label className="mb-6 flex items-center gap-3 rounded-(--radius-md) border border-border bg-bg-surface px-4 py-3 cursor-pointer hover:bg-bg-elevated transition-colors">
           <input
             type="checkbox"
             checked={scanLibraries}
@@ -266,7 +266,7 @@ export default function CompleteStep({ setupData }: CompleteStepProps) {
       )}
 
       {serverError && (
-        <p className="mb-4 rounded-[--radius-sm] bg-error/10 px-3 py-2 text-sm text-error">
+        <p className="mb-4 rounded-(--radius-sm) bg-error/10 px-3 py-2 text-sm text-error">
           {serverError}
         </p>
       )}

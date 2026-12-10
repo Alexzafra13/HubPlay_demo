@@ -42,7 +42,7 @@ const ACCESS_OPTIONS = [
 ];
 
 const selectClass =
-  "rounded-[--radius-sm] border border-border bg-bg-elevated px-2 py-1 text-xs text-text-primary focus:border-accent focus:outline-none focus:ring-1 focus:ring-accent/30 disabled:cursor-not-allowed disabled:opacity-60";
+  "rounded-(--radius-sm) border border-border bg-bg-elevated px-2 py-1 text-xs text-text-primary focus:border-accent focus:outline-none focus:ring-1 focus:ring-accent/30 disabled:cursor-not-allowed disabled:opacity-60";
 
 const Dash = () => <span className="text-xs text-text-muted">—</span>;
 

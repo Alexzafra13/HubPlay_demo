@@ -199,7 +199,7 @@ const Sheet: FC<SheetProps> = ({
             <button
               type="button"
               onClick={onClose}
-              className="mt-0.5 -ml-1.5 p-1.5 rounded-[--radius-sm] text-text-muted hover:text-text-primary hover:bg-bg-elevated transition-colors"
+              className="mt-0.5 -ml-1.5 p-1.5 rounded-(--radius-sm) text-text-muted hover:text-text-primary hover:bg-bg-elevated transition-colors"
               aria-label="Close"
             >
               <svg

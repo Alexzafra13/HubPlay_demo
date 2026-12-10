@@ -249,7 +249,7 @@ export function ChannelOrderEditor({
             aria-label={t("livetv.customize.searchPlaceholder", {
               defaultValue: "Buscar canal o grupo",
             })}
-            className="w-full rounded-[--radius-md] border border-border bg-bg-card py-2 pl-8 pr-8 text-sm text-text placeholder:text-text-muted focus:border-accent focus:outline-none focus:ring-1 focus:ring-accent/30"
+            className="w-full rounded-(--radius-md) border border-border bg-bg-card py-2 pl-8 pr-8 text-sm text-text placeholder:text-text-muted focus:border-accent focus:outline-none focus:ring-1 focus:ring-accent/30"
           />
           {query && (
             <button
@@ -283,7 +283,7 @@ export function ChannelOrderEditor({
           aria-label={t("livetv.customize.bulkAriaLabel", {
             defaultValue: "Acciones en bloque",
           })}
-          className="mb-2 flex flex-wrap items-center justify-between gap-2 rounded-[--radius-md] border border-accent/30 bg-accent/10 px-3 py-2 text-sm"
+          className="mb-2 flex flex-wrap items-center justify-between gap-2 rounded-(--radius-md) border border-accent/30 bg-accent/10 px-3 py-2 text-sm"
         >
           <span className="font-medium text-text">
             {t("livetv.customize.bulkSelected", {
@@ -350,7 +350,7 @@ export function ChannelOrderEditor({
           items={visibleIds}
           strategy={verticalListSortingStrategy}
         >
-          <ol className="rounded-[--radius-md] border border-border bg-bg-card divide-y divide-border-subtle">
+          <ol className="rounded-(--radius-md) border border-border bg-bg-card divide-y divide-border-subtle">
             {visible.length === 0 ? (
               <li className="px-3 py-6 text-center text-sm text-text-muted">
                 {t("livetv.customize.noMatches", {
@@ -395,7 +395,7 @@ export function ChannelOrderEditor({
       {savedMessage && (
         <div
           role="status"
-          className="mt-3 rounded-[--radius-sm] bg-success/10 px-3 py-2 text-sm text-success"
+          className="mt-3 rounded-(--radius-sm) bg-success/10 px-3 py-2 text-sm text-success"
         >
           ✓ {savedMessage}
         </div>

@@ -133,7 +133,7 @@ export default function DatabaseStep({ onNext }: DatabaseStepProps) {
   return (
     <div className="flex flex-col gap-5">
       <header className="flex items-start gap-3">
-        <span className="rounded-[--radius-md] bg-accent/15 p-2 text-accent">
+        <span className="rounded-(--radius-md) bg-accent/15 p-2 text-accent">
           <Database className="size-6" />
         </span>
         <div>
@@ -170,12 +170,12 @@ export default function DatabaseStep({ onNext }: DatabaseStepProps) {
             />
           </div>
           {oneClickError && (
-            <div role="alert" className="rounded-[--radius-sm] bg-danger/10 px-3 py-2 text-sm text-danger">
+            <div role="alert" className="rounded-(--radius-sm) bg-danger/10 px-3 py-2 text-sm text-danger">
               ✗ {oneClickError}
             </div>
           )}
           {savedBanner && (
-            <div role="status" className="rounded-[--radius-sm] bg-info/10 px-3 py-2 text-sm text-info">
+            <div role="status" className="rounded-(--radius-sm) bg-info/10 px-3 py-2 text-sm text-info">
               {savedBanner}
             </div>
           )}
@@ -188,7 +188,7 @@ export default function DatabaseStep({ onNext }: DatabaseStepProps) {
         // or with a managed external DB).
         <>
           <fieldset className="flex flex-wrap gap-4">
-            <label className="flex flex-1 min-w-[200px] cursor-pointer items-start gap-3 rounded-[--radius-md] border border-border bg-bg-elevated p-3 hover:border-accent/50">
+            <label className="flex flex-1 min-w-[200px] cursor-pointer items-start gap-3 rounded-(--radius-md) border border-border bg-bg-elevated p-3 hover:border-accent/50">
               <input
                 type="radio"
                 name="setup-db-driver"
@@ -203,7 +203,7 @@ export default function DatabaseStep({ onNext }: DatabaseStepProps) {
                 </p>
               </div>
             </label>
-            <label className="flex flex-1 min-w-[200px] cursor-pointer items-start gap-3 rounded-[--radius-md] border border-border bg-bg-elevated p-3 hover:border-accent/50">
+            <label className="flex flex-1 min-w-[200px] cursor-pointer items-start gap-3 rounded-(--radius-md) border border-border bg-bg-elevated p-3 hover:border-accent/50">
               <input
                 type="radio"
                 name="setup-db-driver"
@@ -247,7 +247,7 @@ export default function DatabaseStep({ onNext }: DatabaseStepProps) {
             <div
               role="status"
               className={[
-                "rounded-[--radius-sm] px-3 py-2 text-sm",
+                "rounded-(--radius-sm) px-3 py-2 text-sm",
                 testResult.ok ? "bg-success/10 text-success" : "bg-danger/10 text-danger",
               ].join(" ")}
             >
@@ -264,7 +264,7 @@ export default function DatabaseStep({ onNext }: DatabaseStepProps) {
           )}
 
           {savedBanner && (
-            <div role="status" className="rounded-[--radius-sm] bg-info/10 px-3 py-2 text-sm text-info">
+            <div role="status" className="rounded-(--radius-sm) bg-info/10 px-3 py-2 text-sm text-info">
               {savedBanner}
             </div>
           )}
@@ -320,7 +320,7 @@ function ChoiceCard({
       type="button"
       onClick={onPick}
       disabled={disabled}
-      className="flex flex-col items-start gap-2 rounded-[--radius-md] border border-border bg-bg-elevated p-4 text-left transition-colors hover:border-accent/60 disabled:opacity-50"
+      className="flex flex-col items-start gap-2 rounded-(--radius-md) border border-border bg-bg-elevated p-4 text-left transition-colors hover:border-accent/60 disabled:opacity-50"
     >
       <div className="flex w-full items-center justify-between gap-2">
         <span className="font-medium text-text">{label}</span>

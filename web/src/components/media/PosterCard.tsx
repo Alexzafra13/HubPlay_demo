@@ -69,7 +69,7 @@ const PosterCard: FC<PosterCardProps> = memo(({ item, progress, href, cornerBadg
       to={resolvedHref}
       onClick={onClick}
       data-testid="poster-card"
-      className="group flex flex-col outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 focus-visible:ring-offset-bg-card rounded-[--radius-lg]"
+      className="group flex flex-col outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 focus-visible:ring-offset-bg-card rounded-(--radius-lg)"
     >
       {/* Poster image stack:
           1. Wrapper tinted con el dominant colour pre-calculado.
@@ -80,7 +80,7 @@ const PosterCard: FC<PosterCardProps> = memo(({ item, progress, href, cornerBadg
              "sólo agrandar la imagen". El ring es lo que hace que
              la card parezca responder en su totalidad. */}
       <div
-        className="relative aspect-[2/3] overflow-hidden rounded-[--radius-lg] bg-bg-elevated ring-1 ring-border/40 transition-all duration-300 group-hover:scale-[1.03] group-hover:ring-accent/40"
+        className="relative aspect-[2/3] overflow-hidden rounded-(--radius-lg) bg-bg-elevated ring-1 ring-border/40 transition-all duration-300 group-hover:scale-[1.03] group-hover:ring-accent/40"
         style={item.poster_color ? { backgroundColor: item.poster_color } : undefined}
       >
         {item.poster_blurhash && !imageLoaded && (
@@ -134,7 +134,7 @@ const PosterCard: FC<PosterCardProps> = memo(({ item, progress, href, cornerBadg
             progreso cuando ésta existe (progress es full-width, 1px
             alto, así que no pelean). */}
         {item.community_rating != null && (
-          <div className="absolute bottom-2 left-2 flex items-center gap-1 rounded-[--radius-sm] bg-black/70 backdrop-blur-sm px-1.5 py-0.5 text-[11px] font-semibold text-white">
+          <div className="absolute bottom-2 left-2 flex items-center gap-1 rounded-(--radius-sm) bg-black/70 backdrop-blur-sm px-1.5 py-0.5 text-[11px] font-semibold text-white">
             <svg className="size-2.5 text-warning" viewBox="0 0 24 24" fill="currentColor">
               <path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z" />
             </svg>

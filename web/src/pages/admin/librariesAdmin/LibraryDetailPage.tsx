@@ -83,7 +83,7 @@ export default function LibraryDetailPage() {
           <button
             type="button"
             onClick={back}
-            className="-ml-1 inline-flex items-center gap-1 rounded-[--radius-sm] px-1 py-0.5 text-[13px] text-text-muted transition-colors hover:text-text-primary"
+            className="-ml-1 inline-flex items-center gap-1 rounded-(--radius-sm) px-1 py-0.5 text-[13px] text-text-muted transition-colors hover:text-text-primary"
           >
             <ChevronLeft className="size-4" aria-hidden="true" />
             {t("admin.libraries.title")}

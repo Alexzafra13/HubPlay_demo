@@ -122,7 +122,7 @@ export function CorsOriginsPanel() {
 
       {data && (
         <div className="flex flex-col gap-4">
-          <ul className="divide-y divide-border rounded-[--radius-sm] border border-border">
+          <ul className="divide-y divide-border rounded-(--radius-sm) border border-border">
             {data.statics.map((o) => (
               <li key={o} className="flex items-center justify-between gap-3 px-3 py-2">
                 <span className="min-w-0 truncate font-mono text-[13px] text-text-secondary">{o}</span>

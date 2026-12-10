@@ -321,7 +321,7 @@ export function DatabasePanel() {
         {oneClickError && (
           <div
             role="alert"
-            className="rounded-[--radius-sm] bg-danger/10 px-3 py-2 text-sm text-danger"
+            className="rounded-(--radius-sm) bg-danger/10 px-3 py-2 text-sm text-danger"
           >
             ✗ {oneClickError}
           </div>
@@ -330,7 +330,7 @@ export function DatabasePanel() {
         {savedBanner && (
           <div
             role="status"
-            className="rounded-[--radius-sm] bg-info/10 px-3 py-2 text-sm text-info"
+            className="rounded-(--radius-sm) bg-info/10 px-3 py-2 text-sm text-info"
           >
             {savedBanner}
           </div>
@@ -362,7 +362,7 @@ export function DatabasePanel() {
 
         {/* ── Custom DSN form (collapsible) ───────────────────────────── */}
         {customOpen && (
-          <div className="rounded-[--radius-md] border border-border bg-bg-card p-4">
+          <div className="rounded-(--radius-md) border border-border bg-bg-card p-4">
             <p className="mb-3 text-xs text-text-muted">
               {t("admin.database.customDSNHint")}
             </p>
@@ -444,7 +444,7 @@ export function DatabasePanel() {
               <div
                 role="status"
                 className={[
-                  "mt-3 rounded-[--radius-sm] px-3 py-2 text-sm",
+                  "mt-3 rounded-(--radius-sm) px-3 py-2 text-sm",
                   testResult.ok
                     ? "bg-success/10 text-success"
                     : "bg-danger/10 text-danger",
@@ -470,7 +470,7 @@ export function DatabasePanel() {
 
         {/* ── Data migration (only when live driver is sqlite) ────────── */}
         {liveDriver === "sqlite" && (
-          <div className="rounded-[--radius-md] border border-warning/30 bg-warning/5 p-4">
+          <div className="rounded-(--radius-md) border border-warning/30 bg-warning/5 p-4">
             <header className="mb-3 flex items-start gap-2">
               <ShieldAlert className="mt-0.5 size-5 text-warning" />
               <div className="flex-1">

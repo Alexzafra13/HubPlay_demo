@@ -29,7 +29,7 @@ export function UpdateBanner() {
   // sutil informando — no spammeamos al developer.
   if (!data.check_enabled) {
     return (
-      <div className="rounded-[--radius-md] border border-border bg-bg-elevated px-4 py-3 text-sm text-text-muted flex items-center gap-2">
+      <div className="rounded-(--radius-md) border border-border bg-bg-elevated px-4 py-3 text-sm text-text-muted flex items-center gap-2">
         <ShieldCheck size={16} aria-hidden />
         <span>
           {t("admin.updates.disabled", {
@@ -47,7 +47,7 @@ export function UpdateBanner() {
     return (
       <div
         role="alert"
-        className="rounded-[--radius-md] border border-accent/40 bg-accent/10 px-4 py-3 text-sm"
+        className="rounded-(--radius-md) border border-accent/40 bg-accent/10 px-4 py-3 text-sm"
       >
         <div className="flex items-start gap-3">
           <ArrowUpCircle size={20} className="text-accent shrink-0 mt-0.5" aria-hidden />
@@ -100,7 +100,7 @@ export function UpdateBanner() {
 
   // Al día — tarjeta neutra con botón de comprobación manual.
   return (
-    <div className="rounded-[--radius-md] border border-border bg-bg-elevated px-4 py-3 text-sm">
+    <div className="rounded-(--radius-md) border border-border bg-bg-elevated px-4 py-3 text-sm">
       <div className="flex items-center gap-3">
         <ShieldCheck size={18} className="text-green-500 shrink-0" aria-hidden />
         <div className="flex-1 min-w-0">

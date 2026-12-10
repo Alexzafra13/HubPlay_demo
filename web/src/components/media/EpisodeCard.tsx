@@ -38,10 +38,10 @@ const EpisodeCard: FC<EpisodeCardProps> = ({ item, progress, onClick }) => {
     <Link
       to={href}
       onClick={onClick}
-      className="group flex flex-col gap-2 outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 focus-visible:ring-offset-bg-card rounded-[--radius-lg]"
+      className="group flex flex-col gap-2 outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 focus-visible:ring-offset-bg-card rounded-(--radius-lg)"
     >
       {/* Thumbnail */}
-      <div className="relative aspect-video overflow-hidden rounded-[--radius-lg] bg-bg-elevated transition-all duration-300 group-hover:shadow-lg group-hover:shadow-accent/10">
+      <div className="relative aspect-video overflow-hidden rounded-(--radius-lg) bg-bg-elevated transition-all duration-300 group-hover:shadow-lg group-hover:shadow-accent/10">
         {item.backdrop_url ?? item.poster_url ? (
           <img
             src={
@@ -97,7 +97,7 @@ const EpisodeCard: FC<EpisodeCardProps> = ({ item, progress, onClick }) => {
           {item.title}
         </p>
         <div className="flex items-center gap-2 text-xs text-text-muted">
-          <span className="rounded-[--radius-sm] bg-bg-elevated px-1.5 py-0.5 font-medium text-text-secondary">
+          <span className="rounded-(--radius-sm) bg-bg-elevated px-1.5 py-0.5 font-medium text-text-secondary">
             {episodeCode}
           </span>
           {duration != null && <span>{duration}</span>}

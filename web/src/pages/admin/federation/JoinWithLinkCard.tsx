@@ -121,7 +121,7 @@ export function JoinWithLinkCard() {
         spellCheck={false}
         placeholder="https://…/join#hp1…"
         aria-label={t("admin.federation.join.inputLabel", { defaultValue: "Pega aquí el enlace de invitación" })}
-        className="w-full resize-none rounded-[--radius-md] border border-border bg-bg-base px-3 py-2 font-mono text-xs text-text-primary placeholder:text-text-muted focus:border-accent focus:outline-none focus:ring-1 focus:ring-accent/30"
+        className="w-full resize-none rounded-(--radius-md) border border-border bg-bg-base px-3 py-2 font-mono text-xs text-text-primary placeholder:text-text-muted focus:border-accent focus:outline-none focus:ring-1 focus:ring-accent/30"
       />
 
       <div className="mt-3 min-h-[1.5rem]" aria-live="polite">
@@ -146,7 +146,7 @@ export function JoinWithLinkCard() {
           </p>
         )}
         {info && !accept.isError && (
-          <div className="flex items-center gap-3 rounded-[--radius-md] border border-success/30 bg-success/5 p-3">
+          <div className="flex items-center gap-3 rounded-(--radius-md) border border-success/30 bg-success/5 p-3">
             <UserAvatar
               user={{
                 username: info.name,

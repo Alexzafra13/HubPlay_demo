@@ -140,7 +140,7 @@ export default function AccountStep({ onNext, initialData }: AccountStepProps) {
       </div>
 
       {/* Warning */}
-      <div className="mb-6 flex items-start gap-3 rounded-[--radius-md] bg-warning/10 px-4 py-3">
+      <div className="mb-6 flex items-start gap-3 rounded-(--radius-md) bg-warning/10 px-4 py-3">
         <svg
           className="mt-0.5 size-5 shrink-0 text-warning"
           viewBox="0 0 20 20"
@@ -178,7 +178,7 @@ export default function AccountStep({ onNext, initialData }: AccountStepProps) {
           hint={t("setup.account.displayNameHint")}
         />
 
-        <label className="flex cursor-pointer select-none items-start gap-2 rounded-[--radius-md] border border-border bg-bg-elevated/40 px-3 py-2.5 text-sm text-text-secondary">
+        <label className="flex cursor-pointer select-none items-start gap-2 rounded-(--radius-md) border border-border bg-bg-elevated/40 px-3 py-2.5 text-sm text-text-secondary">
           <input
             type="checkbox"
             checked={autoGenerate}
@@ -227,7 +227,7 @@ export default function AccountStep({ onNext, initialData }: AccountStepProps) {
         )}
 
         {serverError && (
-          <p className="rounded-[--radius-sm] bg-error/10 px-3 py-2 text-sm text-error">
+          <p className="rounded-(--radius-sm) bg-error/10 px-3 py-2 text-sm text-error">
             {serverError}
           </p>
         )}

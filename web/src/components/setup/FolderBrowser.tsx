@@ -134,7 +134,7 @@ const FolderBrowserContent: FC<FolderBrowserContentProps> = ({
           request is in flight so the user sees motion even when the
           previous listing is still painted underneath. The cold-start
           spinner only fires when there's no cached listing at all. */}
-      <div className="relative min-h-[280px] max-h-[400px] overflow-y-auto rounded-[--radius-md] border border-border bg-bg-base">
+      <div className="relative min-h-[280px] max-h-[400px] overflow-y-auto rounded-(--radius-md) border border-border bg-bg-base">
         {isNavigating && (
           <div
             className="absolute inset-x-0 top-0 z-10 h-0.5 overflow-hidden bg-bg-elevated"

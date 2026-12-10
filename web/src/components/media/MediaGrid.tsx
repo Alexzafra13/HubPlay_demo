@@ -115,7 +115,7 @@ const MediaGrid: FC<MediaGridProps> = ({
           <div key={k} className="flex flex-col gap-2">
             <Skeleton
               variant="rectangular"
-              className="aspect-[2/3] w-full rounded-[--radius-lg]"
+              className="aspect-[2/3] w-full rounded-(--radius-lg)"
             />
             <Skeleton variant="text" width="80%" />
             <Skeleton variant="text" width="40%" />

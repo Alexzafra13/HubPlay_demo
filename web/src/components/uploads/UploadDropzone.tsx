@@ -211,7 +211,7 @@ export function UploadDropzone({
         onDragLeave={() => setDragging(false)}
         onDrop={onDrop}
         className={[
-          "flex flex-col items-center justify-center gap-3 rounded-[--radius-lg] border-2 border-dashed p-8 transition-colors text-center",
+          "flex flex-col items-center justify-center gap-3 rounded-(--radius-lg) border-2 border-dashed p-8 transition-colors text-center",
           dragging
             ? "border-accent bg-accent/10"
             : "border-border bg-bg-elevated",
@@ -261,7 +261,7 @@ export function UploadDropzone({
       />
 
       {files.length > 0 && (
-        <div className="flex flex-col gap-3 rounded-[--radius-md] border border-border bg-bg-elevated p-4">
+        <div className="flex flex-col gap-3 rounded-(--radius-md) border border-border bg-bg-elevated p-4">
           <ul className="flex flex-col gap-1">
             {files.map((f, i) => (
               // name+size+lastModified hace la key única por fichero

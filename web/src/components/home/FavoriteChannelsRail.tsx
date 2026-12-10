@@ -37,7 +37,7 @@ export function FavoriteChannelsRail() {
           <div key={`fav-channel-skeleton-${i}`} className={RAIL_ITEM}>
             <Skeleton
               variant="rectangular"
-              className="aspect-video w-full rounded-[--radius-md]"
+              className="aspect-video w-full rounded-(--radius-md)"
             />
             <Skeleton variant="text" width="70%" className="mt-2" />
           </div>
@@ -65,7 +65,7 @@ function FavoriteChannelCard({ channel }: { channel: Channel }) {
   const href = `/live-tv?channel=${encodeURIComponent(channel.id)}`;
   return (
     <Link to={href} className="group flex flex-col gap-2">
-      <div className="relative flex aspect-video items-center justify-center overflow-hidden rounded-[--radius-md] bg-bg-elevated ring-1 ring-border-subtle/50 transition-colors group-hover:ring-accent/40">
+      <div className="relative flex aspect-video items-center justify-center overflow-hidden rounded-(--radius-md) bg-bg-elevated ring-1 ring-border-subtle/50 transition-colors group-hover:ring-accent/40">
         <ChannelLogo
           logoUrl={channel.logo_url}
           initials={channel.logo_initials}

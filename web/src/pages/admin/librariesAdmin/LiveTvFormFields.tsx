@@ -60,7 +60,7 @@ export function LiveTvFormFields({
         aria-label={t("admin.libraries.livetvSource", {
           defaultValue: "Fuente",
         })}
-        className="flex gap-1 rounded-[--radius-md] border border-border bg-bg-surface p-1"
+        className="flex gap-1 rounded-(--radius-md) border border-border bg-bg-surface p-1"
       >
         <button
           type="button"
@@ -68,7 +68,7 @@ export function LiveTvFormFields({
           aria-selected={value.liveSource === "public"}
           onClick={() => patch({ liveSource: "public" })}
           className={[
-            "flex-1 rounded-[--radius-sm] px-3 py-1.5 text-xs font-medium transition-colors",
+            "flex-1 rounded-(--radius-sm) px-3 py-1.5 text-xs font-medium transition-colors",
             value.liveSource === "public"
               ? "bg-accent/15 text-accent"
               : "text-text-secondary hover:text-text-primary",
@@ -84,7 +84,7 @@ export function LiveTvFormFields({
           aria-selected={value.liveSource === "custom"}
           onClick={() => patch({ liveSource: "custom" })}
           className={[
-            "flex-1 rounded-[--radius-sm] px-3 py-1.5 text-xs font-medium transition-colors",
+            "flex-1 rounded-(--radius-sm) px-3 py-1.5 text-xs font-medium transition-colors",
             value.liveSource === "custom"
               ? "bg-accent/15 text-accent"
               : "text-text-secondary hover:text-text-primary",
@@ -101,7 +101,7 @@ export function LiveTvFormFields({
           <div
             role="tablist"
             aria-label="Tipo de lista"
-            className="grid grid-cols-4 gap-1 rounded-[--radius-md] border border-border bg-bg-surface p-1 text-xs"
+            className="grid grid-cols-4 gap-1 rounded-(--radius-md) border border-border bg-bg-surface p-1 text-xs"
           >
             {(
               [
@@ -125,7 +125,7 @@ export function LiveTvFormFields({
                   })
                 }
                 className={[
-                  "rounded-[--radius-sm] px-2 py-1 font-medium transition-colors",
+                  "rounded-(--radius-sm) px-2 py-1 font-medium transition-colors",
                   value.liveKind === k
                     ? "bg-accent/15 text-accent"
                     : "text-text-secondary hover:text-text-primary",

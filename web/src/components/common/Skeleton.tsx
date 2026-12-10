@@ -10,9 +10,9 @@ interface SkeletonProps {
 }
 
 const variantStyles: Record<SkeletonVariant, string> = {
-  text: "rounded-[--radius-sm] h-4",
+  text: "rounded-(--radius-sm) h-4",
   circular: "rounded-full",
-  rectangular: "rounded-[--radius-md]",
+  rectangular: "rounded-(--radius-md)",
 };
 
 const Skeleton: FC<SkeletonProps> = ({

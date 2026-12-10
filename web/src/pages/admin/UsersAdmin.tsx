@@ -78,7 +78,7 @@ export default function UsersAdmin() {
   let body: ReactNode;
   if (isLoading) {
     body = (
-      <div className="overflow-x-auto rounded-[--radius-lg] border border-border">
+      <div className="overflow-x-auto rounded-(--radius-lg) border border-border">
         <table className="w-full text-sm">
           {header}
           <tbody className="divide-y divide-border">
@@ -110,7 +110,7 @@ export default function UsersAdmin() {
   } else {
     // Sin overflow: el menú "⋯" de la última fila tiene que poder salir por abajo.
     body = (
-      <div className="rounded-[--radius-lg] border border-border">
+      <div className="rounded-(--radius-lg) border border-border">
         <table className="w-full text-sm">
           {header}
           <tbody className="divide-y divide-border">{renderUsers(users)}</tbody>

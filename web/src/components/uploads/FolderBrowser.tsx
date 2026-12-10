@@ -242,7 +242,7 @@ export function FolderBrowser({
   }
 
   return (
-    <section className="rounded-[--radius-md] border border-border bg-bg-elevated overflow-hidden">
+    <section className="rounded-(--radius-md) border border-border bg-bg-elevated overflow-hidden">
       {/* Library selector */}
       <header className="flex items-center gap-2 border-b border-border bg-bg-base px-3 py-2">
         <LibraryIcon

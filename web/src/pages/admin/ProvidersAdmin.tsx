@@ -187,7 +187,7 @@ function ProviderCard({ provider }: { provider: ProviderData }) {
                     })
                   : info.keyPlaceholder
               }
-              className="w-full rounded-[--radius-md] border border-border bg-bg-base px-3 py-2 pr-10 text-sm text-text-primary placeholder:text-text-muted focus:border-accent focus:outline-none focus:ring-1 focus:ring-accent/30"
+              className="w-full rounded-(--radius-md) border border-border bg-bg-base px-3 py-2 pr-10 text-sm text-text-primary placeholder:text-text-muted focus:border-accent focus:outline-none focus:ring-1 focus:ring-accent/30"
               onKeyDown={(e) => {
                 if (e.key === "Enter") handleSaveKey();
               }}
@@ -211,7 +211,7 @@ function ProviderCard({ provider }: { provider: ProviderData }) {
             <select
               value={currentLang}
               onChange={(e) => handleLanguageChange(e.target.value)}
-              className="w-full max-w-xs rounded-[--radius-md] border border-border bg-bg-base px-3 py-2 text-sm text-text-primary focus:border-accent focus:outline-none focus:ring-1 focus:ring-accent/30"
+              className="w-full max-w-xs rounded-(--radius-md) border border-border bg-bg-base px-3 py-2 text-sm text-text-primary focus:border-accent focus:outline-none focus:ring-1 focus:ring-accent/30"
             >
               {LANGUAGES.map((lang) => (
                 <option key={lang.code} value={lang.code}>
@@ -241,7 +241,7 @@ export default function ProvidersAdmin() {
         {Array.from({ length: 2 }, (_, i) => (
           <div
             key={`provider-skeleton-${i}`}
-            className="rounded-[--radius-lg] border border-border bg-bg-card p-4"
+            className="rounded-(--radius-lg) border border-border bg-bg-card p-4"
           >
             <div className="mb-3 flex flex-col gap-2">
               <Skeleton variant="text" width="35%" height={16} />

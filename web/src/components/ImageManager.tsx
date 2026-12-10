@@ -186,14 +186,14 @@ const ImageManager: FC<ImageManagerProps> = ({ itemId, isOpen, onClose, itemType
         role="dialog"
         aria-modal="true"
         aria-label={t("imageManager.title")}
-        className="relative w-full max-w-4xl max-h-[85vh] flex flex-col rounded-[--radius-lg] bg-bg-card border border-border shadow-2xl animate-fade-in"
+        className="relative w-full max-w-4xl max-h-[85vh] flex flex-col rounded-(--radius-lg) bg-bg-card border border-border shadow-2xl animate-fade-in"
       >
         {/* Header */}
         <div className="flex items-center justify-between px-6 py-4 border-b border-border shrink-0">
           <h2 className="text-lg font-semibold text-text-primary">{t("imageManager.title")}</h2>
           <button
             onClick={onClose}
-            className="p-1 rounded-[--radius-sm] text-text-muted hover:text-text-primary hover:bg-bg-elevated transition-colors cursor-pointer"
+            className="p-1 rounded-(--radius-sm) text-text-muted hover:text-text-primary hover:bg-bg-elevated transition-colors cursor-pointer"
             aria-label={t("common.close")}
           >
             <svg className="size-5" viewBox="0 0 20 20" fill="currentColor">
@@ -206,7 +206,7 @@ const ImageManager: FC<ImageManagerProps> = ({ itemId, isOpen, onClose, itemType
         {statusMessage && (
           <div
             className={[
-              "mx-6 mt-4 rounded-[--radius-md] px-4 py-2 text-sm",
+              "mx-6 mt-4 rounded-(--radius-md) px-4 py-2 text-sm",
               statusMessage.type === "success"
                 ? "bg-success/10 text-success"
                 : "bg-error/10 text-error",
@@ -224,7 +224,7 @@ const ImageManager: FC<ImageManagerProps> = ({ itemId, isOpen, onClose, itemType
               type="button"
               onClick={() => setActiveTab(type.key)}
               className={[
-                "shrink-0 rounded-[--radius-md] px-4 py-2 text-sm font-medium transition-colors cursor-pointer",
+                "shrink-0 rounded-(--radius-md) px-4 py-2 text-sm font-medium transition-colors cursor-pointer",
                 activeTab === type.key
                   ? "bg-accent text-white"
                   : "bg-bg-elevated text-text-secondary hover:text-text-primary hover:bg-bg-card",
@@ -362,7 +362,7 @@ const CurrentImageCard: FC<CurrentImageCardProps> = ({
     ? `${image.path}${image.path.includes("?") ? "&" : "?"}v=${nonce}`
     : image.path;
   return (
-  <div className="group relative rounded-[--radius-md] border border-border bg-bg-elevated overflow-hidden">
+  <div className="group relative rounded-(--radius-md) border border-border bg-bg-elevated overflow-hidden">
     <img
       src={src}
       alt={image.type}
@@ -448,7 +448,7 @@ const AvailableImageCard: FC<AvailableImageCardProps> = ({
         onSelect();
       }
     }}
-    className="group relative rounded-[--radius-md] border border-border bg-bg-elevated overflow-hidden cursor-pointer"
+    className="group relative rounded-(--radius-md) border border-border bg-bg-elevated overflow-hidden cursor-pointer"
   >
     <img
       src={image.url}

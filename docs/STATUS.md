@@ -56,7 +56,8 @@ Camino a 1.0: `docs/ROADMAP.md` → "Versión 1.0".
    verdad, porque su lienzo sobresale y ensanchaba la página). Lo usan el
    "más opciones" de la ficha, los `KebabMenu` de admin, el avatar (igual
    en PC y móvil; el cajón lateral se quitó) y los selectores de audio y
-   subtítulos. `Modal` es cristal oscuro (`GlassCard`); `Sheet` (solo
+   subtítulos. `Button` es píldora y el principal cristal teñido del
+   acento, como "Reproducir". `Modal` es cristal oscuro (`GlassCard`); `Sheet` (solo
    admin) sigue sólido. Barra de progreso del reproductor con el dibujo
    del `RangeSlider` de la librería (`SeekGlass`, motor en
    `controls/glass/` copiado tal cual): píldora blanca en reposo, lente al

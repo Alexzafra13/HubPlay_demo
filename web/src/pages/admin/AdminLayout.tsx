@@ -39,7 +39,7 @@ function NavItem({ item, onNavigate }: { item: AdminSection; onNavigate?: () => 
       onClick={onNavigate}
       aria-current={isActive ? "page" : undefined}
       className={[
-        "group relative flex items-center gap-2.5 rounded-[--radius-sm] px-2.5 py-1.5 text-[13.5px] transition-colors",
+        "group relative flex items-center gap-2.5 rounded-(--radius-sm) px-2.5 py-1.5 text-[13.5px] transition-colors",
         isActive
           ? "bg-bg-active text-text-primary"
           : "text-text-secondary hover:bg-bg-hover hover:text-text-primary",
@@ -97,7 +97,7 @@ function MobileSwitcher() {
         aria-expanded={open}
         aria-controls="admin-mobile-nav"
         onClick={() => setOpen((o) => !o)}
-        className="flex w-full items-center gap-2.5 rounded-[--radius-md] border border-border bg-bg-card px-3 py-2.5 text-left text-sm text-text-primary"
+        className="flex w-full items-center gap-2.5 rounded-(--radius-md) border border-border bg-bg-card px-3 py-2.5 text-left text-sm text-text-primary"
       >
         {Icon && <Icon className="size-4 shrink-0 text-accent" />}
         <span className="flex-1 truncate">
@@ -114,7 +114,7 @@ function MobileSwitcher() {
         <nav
           id="admin-mobile-nav"
           aria-label={t("admin.title")}
-          className="mt-2 rounded-[--radius-md] border border-border bg-bg-card p-3 pl-5"
+          className="mt-2 rounded-(--radius-md) border border-border bg-bg-card p-3 pl-5"
         >
           <NavGroups onNavigate={() => setOpen(false)} />
         </nav>

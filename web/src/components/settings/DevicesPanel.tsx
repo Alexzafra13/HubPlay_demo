@@ -81,7 +81,7 @@ export function DevicesPanel() {
   };
 
   return (
-    <ul className="flex flex-col divide-y divide-border-subtle rounded-[--radius-lg] border border-border bg-bg-card">
+    <ul className="flex flex-col divide-y divide-border-subtle rounded-(--radius-lg) border border-border bg-bg-card">
       {sorted.map((s) => (
         <DeviceRow key={s.id} session={s} onRevoke={() => handleRevoke(s)} />
       ))}

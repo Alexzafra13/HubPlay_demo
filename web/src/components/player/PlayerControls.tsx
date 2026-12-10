@@ -286,7 +286,7 @@ const PlayerControls: FC<PlayerControlsProps> = ({
               onSkip(-10);
               setSkipPulse((p) => ({ ...p, back: p.back + 1 }));
             }}
-            className="p-2 sm:p-1.5 rounded-[--radius-sm] text-white/80 hover:text-white hover:bg-white/10 transition-colors cursor-pointer"
+            className="p-2 sm:p-1.5 rounded-(--radius-sm) text-white/80 hover:text-white hover:bg-white/10 transition-colors cursor-pointer"
             aria-label={t("playerControls.skipBack")}
           >
             <span
@@ -304,7 +304,7 @@ const PlayerControls: FC<PlayerControlsProps> = ({
           <button
             type="button"
             onClick={onPlayPause}
-            className="p-2 sm:p-1.5 rounded-[--radius-sm] text-white/80 hover:text-white hover:bg-white/10 transition-colors cursor-pointer"
+            className="p-2 sm:p-1.5 rounded-(--radius-sm) text-white/80 hover:text-white hover:bg-white/10 transition-colors cursor-pointer"
             aria-label={isPlaying ? t("playerControls.pause") : t("playerControls.play")}
           >
             {isPlaying ? <PauseIcon /> : <PlayIcon />}
@@ -316,7 +316,7 @@ const PlayerControls: FC<PlayerControlsProps> = ({
               onSkip(10);
               setSkipPulse((p) => ({ ...p, fwd: p.fwd + 1 }));
             }}
-            className="p-2 sm:p-1.5 rounded-[--radius-sm] text-white/80 hover:text-white hover:bg-white/10 transition-colors cursor-pointer"
+            className="p-2 sm:p-1.5 rounded-(--radius-sm) text-white/80 hover:text-white hover:bg-white/10 transition-colors cursor-pointer"
             aria-label={t("playerControls.skipForward")}
           >
             <span
@@ -342,7 +342,7 @@ const PlayerControls: FC<PlayerControlsProps> = ({
                 setFavPulse((n) => n + 1);
                 onToggleFavorite();
               }}
-              className="relative p-2 sm:p-1.5 rounded-[--radius-sm] text-white/80 hover:text-white hover:bg-white/10 transition-colors cursor-pointer"
+              className="relative p-2 sm:p-1.5 rounded-(--radius-sm) text-white/80 hover:text-white hover:bg-white/10 transition-colors cursor-pointer"
               style={isFavorite ? { color: "var(--color-accent-light)" } : undefined}
               aria-label={
                 isFavorite
@@ -415,7 +415,7 @@ const PlayerControls: FC<PlayerControlsProps> = ({
             <button
               type="button"
               onClick={onTogglePiP}
-              className="p-2 sm:p-1.5 rounded-[--radius-sm] text-white/80 hover:text-white hover:bg-white/10 transition-colors cursor-pointer"
+              className="p-2 sm:p-1.5 rounded-(--radius-sm) text-white/80 hover:text-white hover:bg-white/10 transition-colors cursor-pointer"
               aria-label={t("playerControls.pip")}
             >
               <PiPIcon />
@@ -425,7 +425,7 @@ const PlayerControls: FC<PlayerControlsProps> = ({
           <button
             type="button"
             onClick={onToggleFullscreen}
-            className="p-2 sm:p-1.5 rounded-[--radius-sm] text-white/80 hover:text-white hover:bg-white/10 transition-colors cursor-pointer"
+            className="p-2 sm:p-1.5 rounded-(--radius-sm) text-white/80 hover:text-white hover:bg-white/10 transition-colors cursor-pointer"
             aria-label={isFullscreen ? t("playerControls.exitFullscreen") : t("playerControls.fullscreen")}
           >
             {isFullscreen ? <ExitFullscreenIcon /> : <FullscreenIcon />}

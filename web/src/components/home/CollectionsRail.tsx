@@ -35,7 +35,7 @@ export function CollectionsRail() {
           <div key={`collections-skeleton-${i}`} className={RAIL_ITEM}>
             <Skeleton
               variant="rectangular"
-              className="aspect-[2/3] w-full rounded-[--radius-lg]"
+              className="aspect-[2/3] w-full rounded-(--radius-lg)"
             />
             <Skeleton variant="text" width="80%" className="mt-2" />
           </div>
@@ -64,9 +64,9 @@ function CollectionTile({ entry }: { entry: CollectionListEntry }) {
   return (
     <Link
       to={`/collections/${encodeURIComponent(entry.id)}`}
-      className="group flex flex-col gap-2 rounded-[--radius-lg] outline-none focus-visible:ring-2 focus-visible:ring-accent"
+      className="group flex flex-col gap-2 rounded-(--radius-lg) outline-none focus-visible:ring-2 focus-visible:ring-accent"
     >
-      <div className="relative aspect-[2/3] overflow-hidden rounded-[--radius-lg] bg-bg-elevated ring-1 ring-border/40 transition-transform duration-300 group-hover:scale-[1.03] group-hover:ring-accent/40">
+      <div className="relative aspect-[2/3] overflow-hidden rounded-(--radius-lg) bg-bg-elevated ring-1 ring-border/40 transition-transform duration-300 group-hover:scale-[1.03] group-hover:ring-accent/40">
         {showPoster ? (
           <img
             src={entry.poster_url}

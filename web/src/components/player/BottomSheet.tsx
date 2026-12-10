@@ -122,7 +122,7 @@ const BottomSheet: FC<BottomSheetProps> = ({ open, title, onClose, children }) =
             type="button"
             onClick={onClose}
             aria-label={t("playerControls.sheet.close")}
-            className="p-2 -mr-2 rounded-[--radius-sm] text-text-muted hover:text-text-primary hover:bg-white/10 transition-colors cursor-pointer"
+            className="p-2 -mr-2 rounded-(--radius-sm) text-text-muted hover:text-text-primary hover:bg-white/10 transition-colors cursor-pointer"
           >
             <svg className="size-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2}>
               <path d="M6 6l12 12M18 6L6 18" strokeLinecap="round" />
@@ -156,7 +156,7 @@ const SheetRow: FC<SheetRowProps> = ({ selected, label, sublabel, onClick, leadi
     type="button"
     onClick={onClick}
     className={[
-      "w-full flex items-center gap-3 p-3 rounded-[--radius-md] text-left transition-colors cursor-pointer",
+      "w-full flex items-center gap-3 p-3 rounded-(--radius-md) text-left transition-colors cursor-pointer",
       selected
         ? "bg-accent/15 text-accent"
         : "text-text-primary hover:bg-white/5",

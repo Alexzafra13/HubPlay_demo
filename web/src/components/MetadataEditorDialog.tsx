@@ -94,7 +94,7 @@ export function MetadataEditorDialog({ isOpen, onClose, item }: Props) {
       size="lg"
     >
       <div className="flex flex-col gap-3">
-        <div className="flex items-start gap-2 rounded-[--radius-md] border border-warning/30 bg-warning/10 px-3 py-2 text-xs text-warning">
+        <div className="flex items-start gap-2 rounded-(--radius-md) border border-warning/30 bg-warning/10 px-3 py-2 text-xs text-warning">
           <Lock className="size-3.5 shrink-0" />
           <span>
             {t("metadataEditor.lockHint", {
@@ -108,7 +108,7 @@ export function MetadataEditorDialog({ isOpen, onClose, item }: Props) {
             mal identificado de raíz; en vez de teclear todos los campos
             a mano, salta a TMDb, elige el match correcto, y vuelve aquí
             con los datos auto-rellenos para ajustar lo que falte. */}
-        <div className="flex items-center justify-between gap-2 rounded-[--radius-md] border border-border bg-bg-card px-3 py-2">
+        <div className="flex items-center justify-between gap-2 rounded-(--radius-md) border border-border bg-bg-card px-3 py-2">
           <span className="text-xs text-text-muted">
             {t("metadataEditor.identifyHint", {
               defaultValue: "¿El item está mal identificado? Busca el correcto en TMDb.",
@@ -165,12 +165,12 @@ export function MetadataEditorDialog({ isOpen, onClose, item }: Props) {
             value={overview}
             onChange={(e) => setOverview(e.target.value)}
             rows={6}
-            className="rounded-[--radius-md] border border-border bg-bg-card px-3 py-2 text-sm text-text placeholder:text-text-muted focus:border-accent focus:outline-none focus:ring-1 focus:ring-accent/30"
+            className="rounded-(--radius-md) border border-border bg-bg-card px-3 py-2 text-sm text-text placeholder:text-text-muted focus:border-accent focus:outline-none focus:ring-1 focus:ring-accent/30"
           />
         </div>
 
         {update.isError && (
-          <div className="flex items-start gap-2 rounded-[--radius-md] border border-danger/30 bg-danger/10 px-3 py-2 text-sm text-danger">
+          <div className="flex items-start gap-2 rounded-(--radius-md) border border-danger/30 bg-danger/10 px-3 py-2 text-sm text-danger">
             <AlertCircle className="size-4 shrink-0" />
             <span>
               {t("metadataEditor.errorGeneric", {
@@ -223,7 +223,7 @@ function Field({ id, label, value, onChange, type = "text", width = "" }: FieldP
         type={type}
         value={value}
         onChange={(e) => onChange(e.target.value)}
-        className={`${width || "w-full"} rounded-[--radius-md] border border-border bg-bg-card px-3 py-2 text-sm text-text placeholder:text-text-muted focus:border-accent focus:outline-none focus:ring-1 focus:ring-accent/30`}
+        className={`${width || "w-full"} rounded-(--radius-md) border border-border bg-bg-card px-3 py-2 text-sm text-text placeholder:text-text-muted focus:border-accent focus:outline-none focus:ring-1 focus:ring-accent/30`}
       />
     </div>
   );

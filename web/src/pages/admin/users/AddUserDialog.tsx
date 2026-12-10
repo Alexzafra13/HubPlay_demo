@@ -112,7 +112,7 @@ export function AddUserDialog({ onClose, onPassword }: Props) {
             id="user-role"
             value={role}
             onChange={(e) => setRole(e.target.value)}
-            className="w-full rounded-[--radius-md] border border-border bg-bg-card px-3 py-2 text-sm text-text-primary focus:border-accent focus:outline-none focus:ring-1 focus:ring-accent/30"
+            className="w-full rounded-(--radius-md) border border-border bg-bg-card px-3 py-2 text-sm text-text-primary focus:border-accent focus:outline-none focus:ring-1 focus:ring-accent/30"
           >
             <option value="user">{t("admin.users.roleUser")}</option>
             <option value="admin">{t("admin.users.roleAdmin")}</option>

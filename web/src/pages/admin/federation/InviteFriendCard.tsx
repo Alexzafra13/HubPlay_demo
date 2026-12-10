@@ -139,7 +139,7 @@ export function InviteFriendCard() {
         <div className="flex flex-col gap-4 sm:flex-row sm:items-start">
           {qr && (
             <div
-              className="mx-auto size-36 shrink-0 overflow-hidden rounded-[--radius-sm] bg-[#F8FAFC] p-1.5 sm:mx-0"
+              className="mx-auto size-36 shrink-0 overflow-hidden rounded-(--radius-sm) bg-[#F8FAFC] p-1.5 sm:mx-0"
               role="img"
               aria-label={t("admin.federation.invite.qrLabel", {
                 defaultValue: "Código QR de la invitación",
@@ -154,7 +154,7 @@ export function InviteFriendCard() {
               value={invite.link}
               onFocus={(e) => e.currentTarget.select()}
               aria-label={t("admin.federation.invite.linkLabel", { defaultValue: "Tu enlace de invitación" })}
-              className="w-full min-w-0 truncate rounded-[--radius-md] border border-border bg-bg-base px-3 py-2 font-mono text-xs text-text-secondary"
+              className="w-full min-w-0 truncate rounded-(--radius-md) border border-border bg-bg-base px-3 py-2 font-mono text-xs text-text-secondary"
             />
             <div className="flex flex-wrap gap-2">
               <Button size="sm" onClick={handleCopy}>
@@ -175,7 +175,7 @@ export function InviteFriendCard() {
               )}
             </div>
             {invite.reach === "local" ? (
-              <p className="flex gap-2 rounded-[--radius-sm] border border-warning/30 bg-warning/10 px-3 py-2 text-xs text-warning">
+              <p className="flex gap-2 rounded-(--radius-sm) border border-warning/30 bg-warning/10 px-3 py-2 text-xs text-warning">
                 <AlertTriangle className="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
                 <span>
                   {t("admin.federation.invite.localWarning", {

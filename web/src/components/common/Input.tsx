@@ -50,7 +50,7 @@ function Input({
           ref={ref}
           id={inputId}
           className={[
-            "w-full rounded-[--radius-md] bg-bg-card border px-3 py-2 text-sm",
+            "w-full rounded-(--radius-md) bg-bg-card border px-3 py-2 text-sm",
             "text-text-primary placeholder:text-text-muted",
             "transition-colors duration-150",
             "focus:outline-none focus:border-accent focus:ring-1 focus:ring-accent/30",

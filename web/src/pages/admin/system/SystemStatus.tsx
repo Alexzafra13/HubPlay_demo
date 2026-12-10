@@ -127,7 +127,7 @@ export default function SystemStatus() {
       </AdminBlock>
       {/* Go runtime internals are for troubleshooting, not for running
           the server day to day: folded at the bottom. */}
-      <details className="group mt-10 rounded-[--radius-md] border border-border">
+      <details className="group mt-10 rounded-(--radius-md) border border-border">
         <summary className="flex cursor-pointer list-none items-center justify-between gap-3 px-4 py-3 text-sm [&::-webkit-details-marker]:hidden">
           <span>
             <span className="font-medium text-text-primary">

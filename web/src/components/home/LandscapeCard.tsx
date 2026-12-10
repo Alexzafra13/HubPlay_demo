@@ -94,7 +94,7 @@ export function LandscapeCard({
       to={href}
       className="group flex-shrink-0 w-[300px] md:w-[340px] lg:w-[380px] xl:w-[420px] flex flex-col gap-2"
     >
-      <div className="relative aspect-[16/9] overflow-hidden rounded-[--radius-md] bg-bg-elevated">
+      <div className="relative aspect-[16/9] overflow-hidden rounded-(--radius-md) bg-bg-elevated">
         {image ? (
           <img
             src={image}
@@ -160,7 +160,7 @@ export function LandscapeCard({
 
         {/* Rating badge */}
         {item.community_rating != null && (
-          <div className="absolute top-2 right-2 flex items-center gap-1 rounded-[--radius-sm] bg-black/70 backdrop-blur-sm px-1.5 py-0.5 text-[11px] font-semibold text-white">
+          <div className="absolute top-2 right-2 flex items-center gap-1 rounded-(--radius-sm) bg-black/70 backdrop-blur-sm px-1.5 py-0.5 text-[11px] font-semibold text-white">
             <svg className="size-2.5 text-warning" viewBox="0 0 24 24" fill="currentColor">
               <path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z" />
             </svg>

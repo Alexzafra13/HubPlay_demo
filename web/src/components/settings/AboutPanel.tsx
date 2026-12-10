@@ -5,7 +5,7 @@ import { useTranslation } from "react-i18next";
 export function AboutPanel() {
   const { t } = useTranslation();
   return (
-    <div className="flex flex-col gap-3 rounded-[--radius-lg] border border-border bg-bg-card p-5 text-sm text-text-secondary">
+    <div className="flex flex-col gap-3 rounded-(--radius-lg) border border-border bg-bg-card p-5 text-sm text-text-secondary">
       <p>
         {t("settings.about.tmdbNotice")}{" "}
         <a

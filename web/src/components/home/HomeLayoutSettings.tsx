@@ -86,7 +86,7 @@ export function HomeLayoutSettings() {
       </p>
 
       <ol
-        className="rounded-[--radius-lg] border border-border bg-bg-card divide-y divide-border"
+        className="rounded-(--radius-lg) border border-border bg-bg-card divide-y divide-border"
         aria-label={t("settings.homeLayout.listLabel", {
           defaultValue: "Secciones del inicio",
         })}

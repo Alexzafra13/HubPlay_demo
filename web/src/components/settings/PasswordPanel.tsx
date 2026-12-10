@@ -56,7 +56,7 @@ export function PasswordPanel() {
   return (
     <form
       onSubmit={handleSubmit}
-      className="rounded-[--radius-lg] border border-border bg-bg-card p-6 flex flex-col gap-4"
+      className="rounded-(--radius-lg) border border-border bg-bg-card p-6 flex flex-col gap-4"
     >
       <div className="flex flex-col gap-1">
         <h3 className="text-base font-semibold text-text-primary">

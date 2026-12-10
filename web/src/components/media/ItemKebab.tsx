@@ -119,7 +119,7 @@ export function ItemKebab({ itemID, itemType, detailHref }: Props) {
       {open && (
         <div
           role="menu"
-          className="absolute right-0 top-full z-20 mt-1 min-w-[200px] overflow-hidden rounded-[--radius-md] border border-border bg-bg-card shadow-lg"
+          className="absolute right-0 top-full z-20 mt-1 min-w-[200px] overflow-hidden rounded-(--radius-md) border border-border bg-bg-card shadow-lg"
         >
           {canEditImages && (
             <MenuButton

@@ -285,7 +285,7 @@ export function AuditLogPanel() {
       )}
 
       {data && data.rows.length > 0 && (
-        <div className="overflow-hidden rounded-[--radius-md] border border-border bg-bg-card">
+        <div className="overflow-hidden rounded-(--radius-md) border border-border bg-bg-card">
           {/* Desktop: table. */}
           <table className="hidden w-full text-sm md:table">
             <thead>

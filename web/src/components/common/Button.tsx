@@ -1,4 +1,5 @@
 import type { ButtonHTMLAttributes, ReactNode, Ref } from "react";
+import { HubGlass } from "@/components/liquid-glass/HubGlass";
 
 type ButtonVariant = "primary" | "secondary" | "ghost" | "danger";
 type ButtonSize = "sm" | "md" | "lg";
@@ -16,9 +17,10 @@ interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
   ref?: Ref<HTMLButtonElement>;
 }
 
+// Píldoras, como los botones de la ficha. El principal es cristal teñido
+// del acento, igual que "Reproducir".
 const variantStyles: Record<ButtonVariant, string> = {
-  primary:
-    "bg-accent hover:bg-accent-hover text-white shadow-sm shadow-accent/20",
+  primary: "bg-accent text-white",
   secondary:
     "bg-bg-elevated hover:bg-bg-card text-text-primary border border-border",
   ghost: "hover:bg-bg-elevated text-text-secondary hover:text-text-primary",
@@ -45,10 +47,11 @@ function Button({
   return (
     <button
       ref={ref}
+      data-glass-host={variant === "primary" ? "" : undefined}
       disabled={disabled || isLoading}
       className={[
         "inline-flex items-center justify-center font-medium",
-        "rounded-[--radius-md] transition-colors duration-150",
+        "relative rounded-full transition-colors duration-150",
         "focus-visible:outline-2 focus-visible:outline-accent focus-visible:outline-offset-2",
         "disabled:opacity-50 disabled:pointer-events-none",
         "cursor-pointer",
@@ -61,6 +64,7 @@ function Button({
         .join(" ")}
       {...props}
     >
+      {variant === "primary" && <HubGlass material="tinted" />}
       {isLoading && (
         <svg
           className="animate-spin size-4 shrink-0"

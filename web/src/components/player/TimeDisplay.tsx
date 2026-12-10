@@ -90,7 +90,7 @@ const TimeDisplay: FC<TimeDisplayProps> = ({ currentTime, duration }) => {
         aria-label={t("playerControls.timeModeToggle", {
           defaultValue: "Alternar duración total / tiempo restante",
         })}
-        className="cursor-pointer rounded-[--radius-sm] px-1 -mx-1 text-xs text-white/90 tabular-nums transition-colors hover:bg-white/10"
+        className="cursor-pointer rounded-(--radius-sm) px-1 -mx-1 text-xs text-white/90 tabular-nums transition-colors hover:bg-white/10"
       >
         {formatTime(currentTime)}
         <span className="text-white/50"> / </span>

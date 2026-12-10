@@ -141,7 +141,7 @@ function InfraCard({
   children: React.ReactNode;
 }) {
   return (
-    <div className="flex h-full min-w-0 flex-col gap-3 rounded-[--radius-lg] border border-border bg-bg-card p-4">
+    <div className="flex h-full min-w-0 flex-col gap-3 rounded-(--radius-lg) border border-border bg-bg-card p-4">
       <header className="flex items-baseline justify-between gap-3">
         <div className="flex items-center gap-2 text-text-muted">
           <Icon className="size-3.5" />

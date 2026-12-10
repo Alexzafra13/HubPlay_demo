@@ -238,7 +238,7 @@ function ActivityPanel({ activity, t }: ActivityPanelProps) {
   }));
 
   return (
-    <div className="flex flex-col gap-3 rounded-[--radius-lg] border border-border bg-bg-card p-5">
+    <div className="flex flex-col gap-3 rounded-(--radius-lg) border border-border bg-bg-card p-5">
       <div className="flex items-baseline justify-between gap-3">
         <span className="text-xs font-medium uppercase tracking-wider text-text-muted">
           {t("admin.summary.watchTime")}
@@ -291,7 +291,7 @@ function TopItemsPanel({ items, t }: TopItemsPanelProps) {
   // el doble que este otro" de un vistazo sin tener que leer numeros.
   const max = items.reduce((m, x) => Math.max(m, x.play_count), 1);
   return (
-    <div className="flex flex-col gap-3 rounded-[--radius-lg] border border-border bg-bg-card p-5">
+    <div className="flex flex-col gap-3 rounded-(--radius-lg) border border-border bg-bg-card p-5">
       <div className="flex items-baseline justify-between gap-3">
         <span className="text-xs font-medium uppercase tracking-wider text-text-muted">
           {t("admin.summary.mostWatched")}
@@ -364,13 +364,13 @@ function CatalogueBlock({
 
   if (l.total === 0) {
     return (
-      <div className="flex flex-col gap-3 rounded-[--radius-lg] border border-dashed border-border bg-bg-card/50 p-5">
+      <div className="flex flex-col gap-3 rounded-(--radius-lg) border border-dashed border-border bg-bg-card/50 p-5">
         <p className="text-sm text-text-secondary">
           {t("admin.dashboard.inventoryEmptyHint")}
         </p>
         <Link
           to="/admin/libraries"
-          className="self-start rounded-[--radius-md] bg-accent px-4 py-2 text-sm font-medium text-white hover:bg-accent-hover"
+          className="self-start rounded-(--radius-md) bg-accent px-4 py-2 text-sm font-medium text-white hover:bg-accent-hover"
         >
           {t("admin.dashboard.actionGoToLibraries")}
         </Link>
@@ -465,7 +465,7 @@ function ContentTypeCard({
   return (
     <Link
       to="/admin/libraries"
-      className="group flex flex-col gap-2.5 rounded-[--radius-lg] border border-border bg-bg-card p-4 transition-colors hover:border-border-strong"
+      className="group flex flex-col gap-2.5 rounded-(--radius-lg) border border-border bg-bg-card p-4 transition-colors hover:border-border-strong"
     >
       <div className="flex items-center gap-2">
         <div className="rounded-md bg-bg-elevated p-1.5 text-text-secondary group-hover:text-accent transition-colors">

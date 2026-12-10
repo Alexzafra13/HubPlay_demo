@@ -245,7 +245,7 @@ export function AdminChannelOrderPanel({ libraryId }: Props) {
       <div className="mb-4 grid min-w-0 gap-3 lg:grid-cols-2">
         <ChannelPresetBar libraryId={libraryId} onApplied={handlePresetApplied} />
 
-        <section className="flex min-w-0 flex-col gap-3 rounded-[--radius-md] border border-border bg-bg-elevated/40 p-3">
+        <section className="flex min-w-0 flex-col gap-3 rounded-(--radius-md) border border-border bg-bg-elevated/40 p-3">
           <div className="min-w-0">
             <h3 className="text-sm font-semibold text-text-primary">
               {t("admin.livetv.channelOrder.iptvOrgTitle", {

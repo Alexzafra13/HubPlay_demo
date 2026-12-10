@@ -158,7 +158,7 @@ export function LibraryCard({
     );
 
   return (
-    <li className="rounded-[--radius-lg] border border-border bg-bg-card">
+    <li className="rounded-(--radius-lg) border border-border bg-bg-card">
       <div className="flex flex-col gap-3 px-4 py-3 sm:flex-row sm:items-start sm:gap-4">
         <div className="min-w-0 flex-1">
           <h3 className="font-medium text-text-primary truncate">{lib.name}</h3>
@@ -280,7 +280,7 @@ function DiskUsageRow({
       : pct < 90 ? "var(--color-warning)"
         : "var(--color-error)";
   return (
-    <div className="rounded-b-[--radius-lg] border-t border-border-subtle bg-bg-base/40 px-4 py-2.5">
+    <div className="rounded-b-(--radius-lg) border-t border-border-subtle bg-bg-base/40 px-4 py-2.5">
       <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 text-[11px]">
         <span className="flex items-baseline gap-1.5">
           <span className="text-text-muted">

@@ -40,7 +40,7 @@ export function UserCard({ user, isSelf, actions, ...group }: Props) {
   );
 
   return (
-    <li className={`flex flex-col gap-3 rounded-[--radius-lg] border p-4 transition-colors ${style}`}>
+    <li className={`flex flex-col gap-3 rounded-(--radius-lg) border p-4 transition-colors ${style}`}>
       <div className="flex items-start gap-3">
         {group.expandable && <ExpandButton {...group} className="mt-1.5" />}
         <div className="relative shrink-0">

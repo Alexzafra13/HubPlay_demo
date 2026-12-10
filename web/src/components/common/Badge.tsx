@@ -33,7 +33,7 @@ const Badge: FC<BadgeProps> = ({
     <span
       className={[
         "inline-flex items-center gap-1.5 px-2 py-0.5 text-xs font-medium",
-        "rounded-[--radius-sm]",
+        "rounded-(--radius-sm)",
         variantStyles[variant],
         className,
       ]

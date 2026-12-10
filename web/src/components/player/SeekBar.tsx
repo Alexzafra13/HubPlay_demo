@@ -192,7 +192,7 @@ const TrickplayTooltip: FC<{
       aria-hidden="true"
     >
       <div
-        className="rounded-[--radius-md] border border-border shadow-lg shadow-black/50 overflow-hidden bg-black"
+        className="rounded-(--radius-md) border border-border shadow-lg shadow-black/50 overflow-hidden bg-black"
         style={{
           width: tw,
           height: th,

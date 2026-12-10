@@ -32,7 +32,7 @@ export const ErrorOverlay: FC<Props> = ({ message, closeLabel, onClose }) => {
             e.stopPropagation();
             onClose();
           }}
-          className="px-4 py-2 bg-white/10 hover:bg-white/20 rounded-[--radius-md] text-sm text-white transition-colors cursor-pointer"
+          className="px-4 py-2 bg-white/10 hover:bg-white/20 rounded-(--radius-md) text-sm text-white transition-colors cursor-pointer"
         >
           {closeLabel}
         </button>

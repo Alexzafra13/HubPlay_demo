@@ -132,7 +132,7 @@ export const TrackButton: FC<TrackButtonProps> = ({
         // doesn't feel like a desktop-port. Desktop keeps the compact
         // 28-px footprint to leave room for the volume slider next to
         // it on hover.
-        "inline-flex items-center gap-1.5 rounded-[--radius-sm] p-2 sm:p-1.5 transition-colors cursor-pointer",
+        "inline-flex items-center gap-1.5 rounded-(--radius-sm) p-2 sm:p-1.5 transition-colors cursor-pointer",
         disabled ? "opacity-40 cursor-not-allowed" : tintClass,
       ].join(" ")}
       aria-label={label}
@@ -185,7 +185,7 @@ export const TrackButton: FC<TrackButtonProps> = ({
       {Btn}
       {open && (
         <div className="absolute bottom-full right-0 mb-2 z-30 min-w-[200px] max-w-[calc(100vw-1.5rem)]">
-          <div className="bg-bg-card/95 backdrop-blur-md border border-border rounded-[--radius-md] shadow-xl py-1">
+          <div className="bg-bg-card/95 backdrop-blur-md border border-border rounded-(--radius-md) shadow-xl py-1">
             <div className="px-3 py-1.5 text-xs font-medium text-text-muted uppercase tracking-wide">
               {label}
             </div>
@@ -309,7 +309,7 @@ export const SettingsButton: FC<SettingsButtonProps> = ({
         setOpen((v) => !v);
       }}
       className={[
-        "inline-flex items-center gap-1.5 rounded-[--radius-sm] p-2 sm:p-1.5 transition-colors cursor-pointer",
+        "inline-flex items-center gap-1.5 rounded-(--radius-sm) p-2 sm:p-1.5 transition-colors cursor-pointer",
         tintClass,
       ].join(" ")}
       aria-label={t("playerControls.settings")}
@@ -387,7 +387,7 @@ export const SettingsButton: FC<SettingsButtonProps> = ({
           {methodLabel && (
             <div
               className={[
-                "mx-3 my-2 rounded-[--radius-md] border px-3 py-2 text-xs font-medium",
+                "mx-3 my-2 rounded-(--radius-md) border px-3 py-2 text-xs font-medium",
                 tint === "warning"
                   ? "border-warning/40 bg-warning/10 text-warning"
                   : "border-success/40 bg-success/10 text-success",
@@ -408,11 +408,11 @@ export const SettingsButton: FC<SettingsButtonProps> = ({
       {Btn}
       {open && (
         <div className="absolute bottom-full right-0 mb-2 z-30 min-w-[240px] max-w-[calc(100vw-1.5rem)]">
-          <div className="bg-bg-card/95 backdrop-blur-md border border-border rounded-[--radius-md] shadow-xl py-2 px-1">
+          <div className="bg-bg-card/95 backdrop-blur-md border border-border rounded-(--radius-md) shadow-xl py-2 px-1">
             {methodLabel && (
               <div
                 className={[
-                  "mx-2 mb-2 rounded-[--radius-sm] border px-2.5 py-1.5 text-[11px] font-semibold uppercase tracking-wider",
+                  "mx-2 mb-2 rounded-(--radius-sm) border px-2.5 py-1.5 text-[11px] font-semibold uppercase tracking-wider",
                   tint === "warning"
                     ? "border-warning/40 bg-warning/10 text-warning"
                     : "border-success/40 bg-success/10 text-success",

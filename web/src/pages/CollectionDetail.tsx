@@ -25,9 +25,9 @@ function MovieTile({ item }: { item: StudioItem }) {
   return (
     <Link
       to={`/movies/${item.id}`}
-      className="group flex flex-col gap-2 outline-none focus-visible:ring-2 focus-visible:ring-accent rounded-[--radius-lg]"
+      className="group flex flex-col gap-2 outline-none focus-visible:ring-2 focus-visible:ring-accent rounded-(--radius-lg)"
     >
-      <div className="relative aspect-[2/3] overflow-hidden rounded-[--radius-lg] bg-bg-elevated ring-1 ring-border/40 transition-transform duration-300 group-hover:scale-[1.03] group-hover:ring-accent/40">
+      <div className="relative aspect-[2/3] overflow-hidden rounded-(--radius-lg) bg-bg-elevated ring-1 ring-border/40 transition-transform duration-300 group-hover:scale-[1.03] group-hover:ring-accent/40">
         {showPoster ? (
           <img
             src={item.poster_url}
@@ -165,7 +165,7 @@ export default function CollectionDetail() {
         )}
 
         <header className="relative flex flex-col items-center gap-8 px-6 pt-12 pb-10 text-center sm:flex-row sm:items-end sm:gap-10 sm:px-10 sm:pt-16 sm:pb-12 sm:text-left">
-          <div className="flex h-64 w-44 shrink-0 items-center justify-center overflow-hidden rounded-[--radius-lg] bg-bg-elevated ring-1 ring-white/10 shadow-2xl shadow-black/60 sm:h-80 sm:w-56">
+          <div className="flex h-64 w-44 shrink-0 items-center justify-center overflow-hidden rounded-(--radius-lg) bg-bg-elevated ring-1 ring-white/10 shadow-2xl shadow-black/60 sm:h-80 sm:w-56">
             {collection.poster_url ? (
               <img
                 src={collection.poster_url}

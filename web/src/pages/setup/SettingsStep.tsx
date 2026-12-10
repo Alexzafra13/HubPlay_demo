@@ -88,7 +88,7 @@ export default function SettingsStep({
 
       <form onSubmit={handleSubmit} className="flex flex-col gap-6">
         {/* TMDb API Key */}
-        <div className="rounded-[--radius-md] border border-border bg-bg-surface p-4">
+        <div className="rounded-(--radius-md) border border-border bg-bg-surface p-4">
           <h3 className="text-sm font-semibold text-text-primary mb-1">
             {t("setup.settings.metadataProvider")}
           </h3>
@@ -106,7 +106,7 @@ export default function SettingsStep({
         </div>
 
         {/* FFmpeg / Transcoding */}
-        <div className="rounded-[--radius-md] border border-border bg-bg-surface p-4">
+        <div className="rounded-(--radius-md) border border-border bg-bg-surface p-4">
           <h3 className="text-sm font-semibold text-text-primary mb-1">
             {t("setup.settings.transcoding")}
           </h3>
@@ -124,7 +124,7 @@ export default function SettingsStep({
           )}
 
           {capabilities.isError && (
-            <div className="flex items-center gap-2 rounded-[--radius-sm] bg-error/10 px-3 py-2">
+            <div className="flex items-center gap-2 rounded-(--radius-sm) bg-error/10 px-3 py-2">
               <svg
                 className="size-4 shrink-0 text-error"
                 viewBox="0 0 20 20"
@@ -210,7 +210,7 @@ export default function SettingsStep({
                     {t("setup.settings.hwAcceleration")}
                   </p>
                   <div className="flex flex-col gap-2">
-                    <label className="flex items-center gap-3 rounded-[--radius-sm] px-3 py-2 hover:bg-bg-elevated transition-colors cursor-pointer">
+                    <label className="flex items-center gap-3 rounded-(--radius-sm) px-3 py-2 hover:bg-bg-elevated transition-colors cursor-pointer">
                       <input
                         type="radio"
                         name="hwAccel"
@@ -227,7 +227,7 @@ export default function SettingsStep({
                     {hwAccels.map((accel) => (
                       <label
                         key={accel}
-                        className="flex items-center gap-3 rounded-[--radius-sm] px-3 py-2 hover:bg-bg-elevated transition-colors cursor-pointer"
+                        className="flex items-center gap-3 rounded-(--radius-sm) px-3 py-2 hover:bg-bg-elevated transition-colors cursor-pointer"
                       >
                         <input
                           type="radio"
@@ -250,7 +250,7 @@ export default function SettingsStep({
         </div>
 
         {serverError && (
-          <p className="rounded-[--radius-sm] bg-error/10 px-3 py-2 text-sm text-error">
+          <p className="rounded-(--radius-sm) bg-error/10 px-3 py-2 text-sm text-error">
             {serverError}
           </p>
         )}

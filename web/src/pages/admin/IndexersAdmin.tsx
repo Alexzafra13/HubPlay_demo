@@ -24,7 +24,7 @@ export default function IndexersAdmin() {
             href={`${origin}/prowlarr/`}
             target="_blank"
             rel="noreferrer"
-            className="inline-flex items-center gap-1.5 rounded-[--radius-sm] border border-border bg-bg-card px-3 py-1.5 text-sm text-text-secondary transition-colors hover:border-border-strong hover:text-text-primary"
+            className="inline-flex items-center gap-1.5 rounded-(--radius-sm) border border-border bg-bg-card px-3 py-1.5 text-sm text-text-secondary transition-colors hover:border-border-strong hover:text-text-primary"
           >
             <ExternalLink className="size-4" />
             {t("indexersAdmin.openProwlarr", { defaultValue: "Abrir Prowlarr" })}

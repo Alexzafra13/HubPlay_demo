@@ -66,7 +66,7 @@ export function LibraryAccessCheckboxes({
       aria-label={t("admin.users.libraryAccessAriaLabel", {
         defaultValue: "Bibliotecas accesibles para este usuario",
       })}
-      className="flex flex-col gap-2 max-h-56 overflow-y-auto rounded-[--radius-md] border border-border bg-bg-elevated px-3 py-2"
+      className="flex flex-col gap-2 max-h-56 overflow-y-auto rounded-(--radius-md) border border-border bg-bg-elevated px-3 py-2"
     >
       {libraries.map((lib) => {
         const isChecked = selected.has(lib.id);

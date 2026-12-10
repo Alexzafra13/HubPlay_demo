@@ -111,12 +111,12 @@ const UpNextOverlay: FC<UpNextOverlayProps> = ({
       data-testid="upnext-overlay"
       aria-live="polite"
       aria-label={t("upNext.title")}
-      className="flex w-full max-w-md gap-4 rounded-[--radius-lg] border border-border bg-bg-card/95 p-4 shadow-2xl shadow-black/50 backdrop-blur-md"
+      className="flex w-full max-w-md gap-4 rounded-(--radius-lg) border border-border bg-bg-card/95 p-4 shadow-2xl shadow-black/50 backdrop-blur-md"
     >
       {/* Thumb. Falls back to a tinted block when no art available so
           the layout doesn't collapse and the overlay still reads as a
           discrete card. */}
-      <div className="relative h-24 w-40 shrink-0 overflow-hidden rounded-[--radius-md] bg-bg-elevated">
+      <div className="relative h-24 w-40 shrink-0 overflow-hidden rounded-(--radius-md) bg-bg-elevated">
         {nextUp.backdropUrl || nextUp.posterUrl ? (
           <img
             src={nextUp.backdropUrl ?? nextUp.posterUrl ?? ""}
@@ -128,7 +128,7 @@ const UpNextOverlay: FC<UpNextOverlayProps> = ({
         )}
         <div className="absolute inset-0 bg-gradient-to-t from-black/60 to-transparent" />
         {code && (
-          <span className="absolute bottom-1 left-1.5 rounded-[--radius-sm] bg-black/70 px-1.5 py-0.5 text-[10px] font-semibold text-white">
+          <span className="absolute bottom-1 left-1.5 rounded-(--radius-sm) bg-black/70 px-1.5 py-0.5 text-[10px] font-semibold text-white">
             {code}
           </span>
         )}
@@ -152,7 +152,7 @@ const UpNextOverlay: FC<UpNextOverlayProps> = ({
             // ahora" sin tocar el ratón. Test cubre este orden.
             autoFocus
             onClick={onPlayNow}
-            className="flex flex-1 items-center justify-center gap-2 rounded-[--radius-md] bg-accent px-3 py-1.5 text-sm font-semibold text-white transition-colors hover:bg-accent/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 focus-visible:ring-offset-bg-card cursor-pointer"
+            className="flex flex-1 items-center justify-center gap-2 rounded-(--radius-md) bg-accent px-3 py-1.5 text-sm font-semibold text-white transition-colors hover:bg-accent/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 focus-visible:ring-offset-bg-card cursor-pointer"
           >
             <svg className="size-3.5" viewBox="0 0 24 24" fill="currentColor">
               <path d="M8 5v14l11-7z" />

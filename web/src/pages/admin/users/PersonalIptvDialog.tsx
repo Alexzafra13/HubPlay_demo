@@ -90,7 +90,7 @@ export function PersonalIptvDialog({ user, onClose }: Props) {
         {error && (
           <p
             role="alert"
-            className="rounded-[--radius-sm] border border-error/40 bg-error-soft px-3 py-2 text-xs text-error"
+            className="rounded-(--radius-sm) border border-error/40 bg-error-soft px-3 py-2 text-xs text-error"
           >
             {error}
           </p>

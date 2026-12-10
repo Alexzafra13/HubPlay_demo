@@ -80,7 +80,7 @@ function LiveNowCard({ channel }: LiveNowCardProps) {
       to={href}
       className="group flex-shrink-0 w-[320px] md:w-[360px] lg:w-[400px] xl:w-[440px] flex flex-col gap-2"
     >
-      <div className="relative aspect-video overflow-hidden rounded-[--radius-md] bg-bg-elevated flex items-center justify-center">
+      <div className="relative aspect-video overflow-hidden rounded-(--radius-md) bg-bg-elevated flex items-center justify-center">
         {/* ChannelLogo paints the deterministic colored tile + initials
             underneath and overlays the upstream logo image on top when
             it loads cleanly, swapping back to the tile on <img> error.

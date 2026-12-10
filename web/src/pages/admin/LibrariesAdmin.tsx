@@ -95,7 +95,7 @@ export default function LibrariesAdmin() {
               {Array.from({ length: 2 }, (_, i) => (
                 <li
                   key={`${section.type}-skeleton-${i}`}
-                  className="rounded-[--radius-lg] border border-border bg-bg-card overflow-hidden"
+                  className="rounded-(--radius-lg) border border-border bg-bg-card overflow-hidden"
                 >
                   <div className="flex flex-col gap-2 px-4 py-3 sm:flex-row sm:items-center sm:gap-4">
                     <div className="flex flex-1 flex-col gap-2">
@@ -140,7 +140,7 @@ export default function LibrariesAdmin() {
       {refreshMessage && (
         <div
           className={[
-            "rounded-[--radius-md] border px-3 py-2 text-[13px]",
+            "rounded-(--radius-md) border px-3 py-2 text-[13px]",
             refreshMessage.type === "success"
               ? "border-success/30 bg-success/10 text-success"
               : "border-error/30 bg-error/10 text-error",

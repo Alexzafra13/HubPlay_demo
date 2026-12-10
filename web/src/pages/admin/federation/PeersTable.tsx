@@ -210,7 +210,7 @@ export function PeersTable({ peers }: { peers: FederationPeer[] }) {
 function EmptyPeers() {
   const { t } = useTranslation();
   return (
-    <p className="rounded-[--radius-md] border border-dashed border-border px-4 py-5 text-sm text-text-muted">
+    <p className="rounded-(--radius-md) border border-dashed border-border px-4 py-5 text-sm text-text-muted">
       {t("admin.federation.peers.emptyShort", {
         defaultValue:
           "Aún no tienes servidores amigos. Crea una invitación o pega la que te hayan enviado.",

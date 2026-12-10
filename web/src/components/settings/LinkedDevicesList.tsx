@@ -47,7 +47,7 @@ export function LinkedDevicesList({ sessions }: { sessions: MySession[] }) {
             "Aparatos que ya autorizaste desde aquí. Cierra la sesión de uno si lo prestaste o si ya no lo usas.",
         })}
       </p>
-      <ul className="flex flex-col divide-y divide-border-subtle rounded-[--radius-lg] border border-border bg-bg-card">
+      <ul className="flex flex-col divide-y divide-border-subtle rounded-(--radius-lg) border border-border bg-bg-card">
         {linked.map((s) => (
           <DeviceRow
             key={s.id}

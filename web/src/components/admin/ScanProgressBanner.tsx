@@ -20,7 +20,7 @@ export function ScanProgressBanner() {
   if (scans.size === 0) return null;
 
   return (
-    <div className="flex flex-col gap-2 rounded-[--radius-md] border border-accent/30 bg-accent/5 px-4 py-3">
+    <div className="flex flex-col gap-2 rounded-(--radius-md) border border-accent/30 bg-accent/5 px-4 py-3">
       {Array.from(scans.values()).map((s) => (
         <div
           key={s.libraryId}

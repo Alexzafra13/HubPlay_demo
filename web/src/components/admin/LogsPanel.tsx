@@ -182,8 +182,8 @@ export function LogsPanel() {
   const hiddenOlder = visible.length - shown.length;
 
   const containerCls = fullscreen
-    ? "fixed inset-4 z-50 flex flex-col gap-3 rounded-[--radius-lg] border border-border bg-bg-card p-5 shadow-2xl"
-    : "flex flex-col gap-3 rounded-[--radius-lg] border border-border bg-bg-card p-5";
+    ? "fixed inset-4 z-50 flex flex-col gap-3 rounded-(--radius-lg) border border-border bg-bg-card p-5 shadow-2xl"
+    : "flex flex-col gap-3 rounded-(--radius-lg) border border-border bg-bg-card p-5";
 
   return (
     <div className={containerCls}>

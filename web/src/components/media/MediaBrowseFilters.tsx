@@ -105,7 +105,7 @@ const MediaBrowseFilters: FC<MediaBrowseFiltersProps> = ({ itemType, state, onCh
   const clearAll = () => onChange(emptyFilters);
 
   return (
-    <div className="flex flex-col gap-4 rounded-[--radius-md] border border-border bg-bg-card/60 p-4">
+    <div className="flex flex-col gap-4 rounded-(--radius-md) border border-border bg-bg-card/60 p-4">
       {/* Genre chips */}
       <div>
         <div className="mb-2 flex items-center justify-between">
@@ -166,7 +166,7 @@ const MediaBrowseFilters: FC<MediaBrowseFiltersProps> = ({ itemType, state, onCh
               onKeyDown={(e) => {
                 if (e.key === "Enter") commitYearFrom();
               }}
-              className="w-24 rounded-[--radius-md] border border-border bg-bg-elevated px-2 py-1 text-sm text-text-primary focus:border-accent focus:outline-none focus:ring-1 focus:ring-accent/30"
+              className="w-24 rounded-(--radius-md) border border-border bg-bg-elevated px-2 py-1 text-sm text-text-primary focus:border-accent focus:outline-none focus:ring-1 focus:ring-accent/30"
               aria-label={t("filters.from")}
             />
             <span className="text-text-muted">–</span>
@@ -180,7 +180,7 @@ const MediaBrowseFilters: FC<MediaBrowseFiltersProps> = ({ itemType, state, onCh
               onKeyDown={(e) => {
                 if (e.key === "Enter") commitYearTo();
               }}
-              className="w-24 rounded-[--radius-md] border border-border bg-bg-elevated px-2 py-1 text-sm text-text-primary focus:border-accent focus:outline-none focus:ring-1 focus:ring-accent/30"
+              className="w-24 rounded-(--radius-md) border border-border bg-bg-elevated px-2 py-1 text-sm text-text-primary focus:border-accent focus:outline-none focus:ring-1 focus:ring-accent/30"
               aria-label={t("filters.to")}
             />
           </div>

@@ -43,7 +43,7 @@ export function ActiveUploadRow({
   })();
 
   return (
-    <li className="flex flex-col gap-2 rounded-[--radius-md] border border-border bg-bg-elevated p-3">
+    <li className="flex flex-col gap-2 rounded-(--radius-md) border border-border bg-bg-elevated p-3">
       <div className="flex items-center justify-between gap-3">
         <span className="flex items-center gap-2 truncate text-sm">
           {upload.status === "done" ? (
@@ -106,7 +106,7 @@ export function UploadHistoryList({ entries }: { entries: UploadAuditEntry[] }) 
       {entries.map((e) => (
         <li
           key={e.id}
-          className="flex flex-col gap-1 rounded-[--radius-md] border border-border bg-bg-elevated p-3 sm:flex-row sm:items-center sm:gap-4"
+          className="flex flex-col gap-1 rounded-(--radius-md) border border-border bg-bg-elevated p-3 sm:flex-row sm:items-center sm:gap-4"
         >
           <span className="flex items-center gap-2 truncate text-sm">
             <OutcomeIcon outcome={e.outcome} />

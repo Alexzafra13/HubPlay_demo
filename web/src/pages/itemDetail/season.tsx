@@ -100,13 +100,13 @@ function SeasonCard({ season }: SeasonCardProps) {
     <Link
       to={`/items/${season.id}`}
       className={[
-        "group flex flex-col gap-2 text-left outline-none rounded-[--radius-lg] transition-transform",
+        "group flex flex-col gap-2 text-left outline-none rounded-(--radius-lg) transition-transform",
         "focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 focus-visible:ring-offset-bg-card",
       ].join(" ")}
     >
       <div
         className={[
-          "relative aspect-[2/3] overflow-hidden rounded-[--radius-lg] bg-bg-elevated transition-all duration-300",
+          "relative aspect-[2/3] overflow-hidden rounded-(--radius-lg) bg-bg-elevated transition-all duration-300",
           "ring-1 ring-transparent group-hover:ring-border group-hover:shadow-lg",
         ].join(" ")}
       >

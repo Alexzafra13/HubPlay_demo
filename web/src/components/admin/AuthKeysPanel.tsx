@@ -118,7 +118,7 @@ export function AuthKeysPanel() {
       {feedback && (
         <div
           className={[
-            "rounded-[--radius-md] px-4 py-2 text-sm",
+            "rounded-(--radius-md) px-4 py-2 text-sm",
             feedback.type === "success"
               ? "bg-success/10 text-success"
               : "bg-error/10 text-error",

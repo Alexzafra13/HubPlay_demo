@@ -420,7 +420,7 @@ export default function ItemDetail() {
       )}
 
       {playError && (
-        <div className="mx-6 mt-4 rounded-[--radius-md] bg-error/10 px-4 py-3 text-sm text-error sm:mx-10">
+        <div className="mx-6 mt-4 rounded-(--radius-md) bg-error/10 px-4 py-3 text-sm text-error sm:mx-10">
           {playError}
         </div>
       )}

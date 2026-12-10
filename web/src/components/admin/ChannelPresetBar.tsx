@@ -96,7 +96,7 @@ export function ChannelPresetBar({ libraryId, onApplied }: Props) {
   if (presetsQ.isLoading || presets.length === 0) return null;
 
   return (
-    <section className="flex min-w-0 flex-col gap-3 rounded-[--radius-md] border border-border bg-bg-elevated/40 p-3">
+    <section className="flex min-w-0 flex-col gap-3 rounded-(--radius-md) border border-border bg-bg-elevated/40 p-3">
       <div className="min-w-0">
         <h3 className="text-sm font-semibold text-text-primary">
           {t("admin.livetv.channelPreset.title", { defaultValue: "Orden estándar" })}

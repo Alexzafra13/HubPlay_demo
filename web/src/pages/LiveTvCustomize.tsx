@@ -208,7 +208,7 @@ export default function LiveTvCustomize() {
           <select
             value={libraryId}
             onChange={(e) => setSelectedLibrary(e.target.value)}
-            className="mt-1 w-full rounded-[--radius-md] border border-border bg-bg-card px-3 py-2 text-sm"
+            className="mt-1 w-full rounded-(--radius-md) border border-border bg-bg-card px-3 py-2 text-sm"
           >
             {livetvLibs.map((l) => (
               <option key={l.id} value={l.id}>

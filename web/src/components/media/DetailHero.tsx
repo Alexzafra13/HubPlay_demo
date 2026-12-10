@@ -99,7 +99,7 @@ export const DetailHero: FC<DetailHeroProps> = ({
         <img
           src={posterUrl}
           alt={posterAlt}
-          className="hidden w-[200px] shrink-0 rounded-[--radius-lg] object-cover shadow-2xl shadow-black/60 md:block lg:w-[240px]"
+          className="hidden w-[200px] shrink-0 rounded-(--radius-lg) object-cover shadow-2xl shadow-black/60 md:block lg:w-[240px]"
         />
       )}
       <div className="flex w-full max-w-2xl flex-col gap-4">

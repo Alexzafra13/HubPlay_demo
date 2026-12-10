@@ -129,7 +129,7 @@ export default function LibraryNewPage() {
             defaultValue: "Selecciona la carpeta donde están los archivos.",
           })}
         />
-        <div className="rounded-[--radius-lg] border border-border bg-bg-card p-4 sm:p-6">
+        <div className="rounded-(--radius-lg) border border-border bg-bg-card p-4 sm:p-6">
           <FolderBrowserContent
             useAdmin
             onSelect={(picked) => {
@@ -162,7 +162,7 @@ export default function LibraryNewPage() {
         onSubmit={handleSubmit}
         className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_280px]"
       >
-        <div className="flex flex-col gap-5 rounded-[--radius-lg] border border-border bg-bg-card p-5 sm:p-6">
+        <div className="flex flex-col gap-5 rounded-(--radius-lg) border border-border bg-bg-card p-5 sm:p-6">
           <Input
             label={t("admin.libraries.name")}
             placeholder={t("admin.libraries.namePlaceholder")}
@@ -182,7 +182,7 @@ export default function LibraryNewPage() {
               id="content-type"
               value={type}
               onChange={(e) => setType(e.target.value as ContentType)}
-              className="w-full rounded-[--radius-md] bg-bg-card border border-border px-3 py-2 text-sm text-text-primary focus:outline-none focus:border-accent focus:ring-1 focus:ring-accent/30"
+              className="w-full rounded-(--radius-md) bg-bg-card border border-border px-3 py-2 text-sm text-text-primary focus:outline-none focus:border-accent focus:ring-1 focus:ring-accent/30"
             >
               {CONTENT_TYPES.map((ct) => (
                 <option key={ct.value} value={ct.value}>
@@ -218,7 +218,7 @@ export default function LibraryNewPage() {
           {validationError && (
             <div
               role="alert"
-              className="rounded-[--radius-md] border border-error/40 bg-error-soft px-3 py-2 text-xs text-error"
+              className="rounded-(--radius-md) border border-error/40 bg-error-soft px-3 py-2 text-xs text-error"
             >
               {validationError}
             </div>
@@ -242,7 +242,7 @@ export default function LibraryNewPage() {
             make so they can pick without context-switching. Plex /
             Jellyfin both have this in their wizard; we put it
             inline so it doesn't gate progress. */}
-        <aside className="hidden lg:flex flex-col gap-3 rounded-[--radius-lg] border border-border bg-bg-base/40 p-4">
+        <aside className="hidden lg:flex flex-col gap-3 rounded-(--radius-lg) border border-border bg-bg-base/40 p-4">
           <p className="text-[11px] font-semibold uppercase tracking-wider text-text-muted">
             {t("admin.libraries.helpHeader", { defaultValue: "Sobre este formulario" })}
           </p>
@@ -293,7 +293,7 @@ function PageHeader({
       <button
         type="button"
         onClick={onBack}
-        className="mt-0.5 -ml-1 p-1.5 rounded-[--radius-sm] text-text-muted hover:text-text-primary hover:bg-bg-elevated transition-colors"
+        className="mt-0.5 -ml-1 p-1.5 rounded-(--radius-sm) text-text-muted hover:text-text-primary hover:bg-bg-elevated transition-colors"
         aria-label="Back"
       >
         <svg

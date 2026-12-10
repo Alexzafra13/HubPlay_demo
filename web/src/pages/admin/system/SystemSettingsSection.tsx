@@ -72,7 +72,7 @@ export function SystemSettingsSection({
               })}
             </h3>
           )}
-          <ul className="divide-y divide-border rounded-[--radius-md] border border-border bg-bg-card">
+          <ul className="divide-y divide-border rounded-(--radius-md) border border-border bg-bg-card">
             {group.settings.map((s) => (
               <li key={s.key}>
                 <SettingRow setting={s} />

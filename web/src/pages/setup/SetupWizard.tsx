@@ -250,7 +250,7 @@ export default function SetupWizard({ initialStep }: SetupWizardProps) {
       </div>
 
       {/* Step Content Card */}
-      <div className="w-full max-w-2xl rounded-[--radius-lg] border border-border bg-bg-card p-6 sm:p-8 shadow-lg">
+      <div className="w-full max-w-2xl rounded-(--radius-lg) border border-border bg-bg-card p-6 sm:p-8 shadow-lg">
         {stepContent}
       </div>
     </div>

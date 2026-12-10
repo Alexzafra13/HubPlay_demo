@@ -139,7 +139,7 @@ export function LivetvAdminPanel({
         withoutEPG={withoutEPGCount}
       />
 
-      <div className="min-w-0 rounded-[--radius-lg] border border-border bg-bg-card">
+      <div className="min-w-0 rounded-(--radius-lg) border border-border bg-bg-card">
       <TabBar
         libraryId={libraryId}
         active={tab}
@@ -360,7 +360,7 @@ function StatusBanner({ health }: { health: HealthReport }) {
   return (
     <div
       role="status"
-      className={`flex items-start gap-3 rounded-[--radius-lg] border px-4 py-3 ${tone}`}
+      className={`flex items-start gap-3 rounded-(--radius-lg) border px-4 py-3 ${tone}`}
     >
       <StatusDot status={health.status} />
       <div className="min-w-0">
@@ -432,7 +432,7 @@ function StatTile({
   const valueColor =
     tone === "warning" ? "text-warning" : muted ? "text-text-muted" : "text-text-primary";
   return (
-    <div className="min-w-0 rounded-[--radius-md] border border-border bg-bg-card px-3 py-2.5">
+    <div className="min-w-0 rounded-(--radius-md) border border-border bg-bg-card px-3 py-2.5">
       <dt className="truncate text-[11px] font-medium uppercase tracking-wide text-text-muted">
         {label}
       </dt>

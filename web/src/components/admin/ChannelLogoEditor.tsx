@@ -113,7 +113,7 @@ export function ChannelLogoEditor({
     >
       <div className="flex flex-col gap-4">
         {/* Preview + identidad del canal. */}
-        <div className="flex items-center gap-3 rounded-[--radius-md] border border-border bg-bg-card p-3">
+        <div className="flex items-center gap-3 rounded-(--radius-md) border border-border bg-bg-card p-3">
           <span
             className="flex size-16 shrink-0 items-center justify-center overflow-hidden rounded-full text-base font-semibold"
             style={{ backgroundColor: initialsBg, color: initialsFg }}
@@ -163,7 +163,7 @@ export function ChannelLogoEditor({
               value={urlInput}
               onChange={(e) => setUrlInput(e.target.value)}
               placeholder="https://example.com/logo.png"
-              className="flex-1 rounded-[--radius-md] border border-border bg-bg-card px-3 py-2 text-sm text-text placeholder:text-text-muted focus:border-accent focus:outline-none focus:ring-1 focus:ring-accent/30"
+              className="flex-1 rounded-(--radius-md) border border-border bg-bg-card px-3 py-2 text-sm text-text placeholder:text-text-muted focus:border-accent focus:outline-none focus:ring-1 focus:ring-accent/30"
             />
             <Button
               type="submit"
@@ -221,7 +221,7 @@ export function ChannelLogoEditor({
         </div>
 
         {anyError && (
-          <div className="flex items-start gap-2 rounded-[--radius-md] border border-danger/30 bg-danger/10 px-3 py-2 text-sm text-danger">
+          <div className="flex items-start gap-2 rounded-(--radius-md) border border-danger/30 bg-danger/10 px-3 py-2 text-sm text-danger">
             <AlertCircle className="size-4 shrink-0" />
             <span>
               {t("channelLogo.errorGeneric", {

@@ -21,7 +21,7 @@ export default function JoinInvite() {
   return (
     <main className="flex min-h-dvh flex-col items-center justify-center gap-8 bg-bg-base px-4 py-10">
       <BrandWordmark />
-      <section className="w-full max-w-md rounded-[--radius-lg] border border-border bg-bg-card p-6">
+      <section className="w-full max-w-md rounded-(--radius-lg) border border-border bg-bg-card p-6">
         <h1 className="text-xl font-semibold text-text-primary">
           {t("join.title", { defaultValue: "Te han invitado a conectar vuestros HubPlay" })}
         </h1>

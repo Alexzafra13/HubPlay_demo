@@ -25,7 +25,7 @@ export function CastChip({ person }: { person: Person }) {
   return (
     <Link
       to={`/people/${person.id}`}
-      className="group flex w-[120px] shrink-0 flex-col items-center gap-2 text-center outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 focus-visible:ring-offset-bg-card rounded-[--radius-lg]"
+      className="group flex w-[120px] shrink-0 flex-col items-center gap-2 text-center outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 focus-visible:ring-offset-bg-card rounded-(--radius-lg)"
     >
       <div className="flex size-24 shrink-0 items-center justify-center overflow-hidden rounded-full bg-bg-elevated text-xl font-bold text-text-muted ring-1 ring-border/40 transition-transform duration-200 group-hover:scale-[1.05] sm:h-28 sm:w-28">
         {showImage ? (

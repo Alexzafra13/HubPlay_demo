@@ -39,7 +39,7 @@ export function PlaybackSettings() {
   }));
 
   return (
-    <div className="rounded-[--radius-lg] border border-border bg-bg-card divide-y divide-border">
+    <div className="rounded-(--radius-lg) border border-border bg-bg-card divide-y divide-border">
       <ToggleRow
         title={t("settings.playback.trailersTitle")}
         description={t("settings.playback.trailersDescription")}

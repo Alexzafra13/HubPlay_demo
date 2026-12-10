@@ -28,7 +28,7 @@ export function OneClickCard({
       disabled={disabled || active}
       aria-pressed={active}
       className={[
-        "flex flex-col items-start gap-1 rounded-[--radius-md] border p-4 text-left transition-colors",
+        "flex flex-col items-start gap-1 rounded-(--radius-md) border p-4 text-left transition-colors",
         active
           ? "border-accent bg-accent/5"
           : "border-border bg-bg-card hover:border-accent/50 disabled:opacity-50",

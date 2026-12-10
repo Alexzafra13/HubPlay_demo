@@ -60,7 +60,7 @@ export function AdminCard({
   return (
     <section
       id={id}
-      className="min-w-0 overflow-hidden rounded-[--radius-md] border border-border bg-bg-card"
+      className="min-w-0 overflow-hidden rounded-(--radius-md) border border-border bg-bg-card"
     >
       <div className="px-4 py-4 sm:px-5">
         <div className="flex items-start justify-between gap-4">
@@ -106,7 +106,7 @@ export function DangerZone({
   return (
     <details
       open={defaultOpen}
-      className="group min-w-0 rounded-[--radius-md] border border-error/30 bg-error/[0.03]"
+      className="group min-w-0 rounded-(--radius-md) border border-error/30 bg-error/[0.03]"
     >
       <summary className="flex cursor-pointer list-none items-center justify-between gap-3 px-4 py-3 sm:px-5 [&::-webkit-details-marker]:hidden">
         <span className="min-w-0">

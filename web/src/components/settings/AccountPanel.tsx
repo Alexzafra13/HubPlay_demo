@@ -58,7 +58,7 @@ export function AccountPanel() {
 
   if (isLoading || !me) {
     return (
-      <div className="rounded-[--radius-lg] border border-border bg-bg-card p-6 text-sm text-text-muted">
+      <div className="rounded-(--radius-lg) border border-border bg-bg-card p-6 text-sm text-text-muted">
         {t("common.loading", { defaultValue: "Cargando…" })}
       </div>
     );
@@ -178,7 +178,7 @@ export function AccountPanel() {
   return (
     <form
       onSubmit={handleSubmit}
-      className="rounded-[--radius-lg] border border-border bg-bg-card p-6 flex flex-col gap-6"
+      className="rounded-(--radius-lg) border border-border bg-bg-card p-6 flex flex-col gap-6"
     >
       {/* Cabecera del panel: avatar grande (con preview en vivo si
           hay fichero pendiente) + nombre + rol como badge. */}

@@ -71,7 +71,7 @@ export function KpiTile({
   const pct = ratio !== undefined ? Math.max(0, Math.min(100, ratio * 100)) : 0;
 
   return (
-    <div className="flex h-full flex-col gap-2 rounded-[--radius-lg] border border-border bg-bg-card p-4">
+    <div className="flex h-full flex-col gap-2 rounded-(--radius-lg) border border-border bg-bg-card p-4">
       <div className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-1.5 text-text-muted">
           <Icon className="size-3.5" aria-hidden />

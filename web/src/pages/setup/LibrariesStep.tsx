@@ -199,14 +199,14 @@ export default function LibrariesStep({
           {libraries.map((entry, index) => (
             <div
               key={entry.localId}
-              className="relative rounded-[--radius-md] border border-border bg-bg-surface p-4"
+              className="relative rounded-(--radius-md) border border-border bg-bg-surface p-4"
             >
               {/* Remove button */}
               {libraries.length > 1 && (
                 <button
                   type="button"
                   onClick={() => removeEntry(index)}
-                  className="absolute top-3 right-3 p-1 rounded-[--radius-sm] text-text-muted hover:text-error hover:bg-error/10 transition-colors cursor-pointer"
+                  className="absolute top-3 right-3 p-1 rounded-(--radius-sm) text-text-muted hover:text-error hover:bg-error/10 transition-colors cursor-pointer"
                   aria-label={t("setup.libraries.removeLibrary", { index: index + 1 })}
                 >
                   <svg
@@ -247,7 +247,7 @@ export default function LibrariesStep({
                         updateEntry(index, "contentType", e.target.value)
                       }
                       className={[
-                        "w-full rounded-[--radius-md] bg-bg-card border border-border px-3 py-2 text-sm",
+                        "w-full rounded-(--radius-md) bg-bg-card border border-border px-3 py-2 text-sm",
                         "text-text-primary",
                         "transition-colors duration-150",
                         "focus:outline-none focus:border-accent focus:ring-1 focus:ring-accent/30",
@@ -303,7 +303,7 @@ export default function LibrariesStep({
         <button
           type="button"
           onClick={addEntry}
-          className="flex items-center justify-center gap-2 rounded-[--radius-md] border border-dashed border-border py-3 text-sm text-text-secondary hover:border-accent hover:text-accent transition-colors cursor-pointer"
+          className="flex items-center justify-center gap-2 rounded-(--radius-md) border border-dashed border-border py-3 text-sm text-text-secondary hover:border-accent hover:text-accent transition-colors cursor-pointer"
         >
           <svg className="size-4" viewBox="0 0 20 20" fill="currentColor">
             <path d="M10.75 4.75a.75.75 0 00-1.5 0v4.5h-4.5a.75.75 0 000 1.5h4.5v4.5a.75.75 0 001.5 0v-4.5h4.5a.75.75 0 000-1.5h-4.5v-4.5z" />
@@ -312,7 +312,7 @@ export default function LibrariesStep({
         </button>
 
         {serverError && (
-          <p className="rounded-[--radius-sm] bg-error/10 px-3 py-2 text-sm text-error">
+          <p className="rounded-(--radius-sm) bg-error/10 px-3 py-2 text-sm text-error">
             {serverError}
           </p>
         )}

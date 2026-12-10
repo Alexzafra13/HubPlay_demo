@@ -82,11 +82,11 @@ const EpisodeRow: FC<EpisodeRowProps> = ({ item, onPlay }) => {
     <button
       type="button"
       onClick={() => onPlay(item.id)}
-      className="group flex w-full flex-col gap-3 rounded-[--radius-lg] p-2 text-left outline-none transition-colors hover:bg-bg-elevated/60 focus-visible:bg-bg-elevated/60 focus-visible:ring-2 focus-visible:ring-accent sm:flex-row sm:items-start sm:gap-4 cursor-pointer"
+      className="group flex w-full flex-col gap-3 rounded-(--radius-lg) p-2 text-left outline-none transition-colors hover:bg-bg-elevated/60 focus-visible:bg-bg-elevated/60 focus-visible:ring-2 focus-visible:ring-accent sm:flex-row sm:items-start sm:gap-4 cursor-pointer"
     >
       {/* Still — fixed aspect on every viewport so a row of episodes
           with mixed-quality artwork keeps the same baseline. */}
-      <div className="relative aspect-video w-full shrink-0 overflow-hidden rounded-[--radius-md] bg-bg-elevated sm:w-[260px] lg:w-[320px]">
+      <div className="relative aspect-video w-full shrink-0 overflow-hidden rounded-(--radius-md) bg-bg-elevated sm:w-[260px] lg:w-[320px]">
         {stillUrl ? (
           <img
             src={thumb(stillUrl, ROW_THUMB_WIDTH) ?? stillUrl}
@@ -125,7 +125,7 @@ const EpisodeRow: FC<EpisodeRowProps> = ({ item, onPlay }) => {
       <div className="flex min-w-0 flex-1 flex-col gap-1.5">
         <div className="flex items-baseline gap-2">
           {code && (
-            <span className="shrink-0 rounded-[--radius-sm] bg-bg-elevated px-1.5 py-0.5 text-xs font-semibold text-text-secondary">
+            <span className="shrink-0 rounded-(--radius-sm) bg-bg-elevated px-1.5 py-0.5 text-xs font-semibold text-text-secondary">
               {code}
             </span>
           )}

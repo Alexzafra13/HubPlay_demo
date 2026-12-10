@@ -55,7 +55,7 @@ function RecommendationCard({ rec }: { rec: Recommendation }) {
 
   const inner = (
     <div className="group flex w-[140px] shrink-0 flex-col gap-2">
-      <div className="relative aspect-[2/3] overflow-hidden rounded-[--radius-md] bg-bg-elevated ring-1 ring-border/40 transition-transform duration-200 group-hover:scale-[1.04]">
+      <div className="relative aspect-[2/3] overflow-hidden rounded-(--radius-md) bg-bg-elevated ring-1 ring-border/40 transition-transform duration-200 group-hover:scale-[1.04]">
         {rec.poster_url ? (
           <img
             src={rec.poster_url}
@@ -97,7 +97,7 @@ function RecommendationCard({ rec }: { rec: Recommendation }) {
     return (
       <Link
         to={localHref}
-        className="outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 focus-visible:ring-offset-bg-card rounded-[--radius-md]"
+        className="outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 focus-visible:ring-offset-bg-card rounded-(--radius-md)"
       >
         {inner}
       </Link>
@@ -108,7 +108,7 @@ function RecommendationCard({ rec }: { rec: Recommendation }) {
       href={tmdbHref}
       target="_blank"
       rel="noopener noreferrer"
-      className="outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 focus-visible:ring-offset-bg-card rounded-[--radius-md]"
+      className="outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 focus-visible:ring-offset-bg-card rounded-(--radius-md)"
       aria-label={t("itemDetail.openOnTmdb")}
     >
       {inner}

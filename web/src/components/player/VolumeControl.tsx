@@ -23,7 +23,7 @@ export const VolumeControl: FC<{
       <button
         type="button"
         onClick={onToggleMute}
-        className="p-2 sm:p-1.5 rounded-[--radius-sm] text-white/80 hover:text-white hover:bg-white/10 transition-colors cursor-pointer"
+        className="p-2 sm:p-1.5 rounded-(--radius-sm) text-white/80 hover:text-white hover:bg-white/10 transition-colors cursor-pointer"
         aria-label={isMuted ? t("playerControls.unmute") : t("playerControls.mute")}
       >
         <VIcon />
