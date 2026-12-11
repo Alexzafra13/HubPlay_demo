@@ -1,13 +1,14 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render, screen, waitFor, fireEvent } from "@testing-library/react";
-import { MemoryRouter, Routes, Route } from "react-router";
+import { MemoryRouter, Routes, Route, useLocation } from "react-router";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import userEvent from "@testing-library/user-event";
 import "@/i18n";
 
 // Hoisted mock so the api module is replaced before MediaBrowse imports it.
 const apiMock = vi.hoisted(() => ({
   getItems: vi.fn(),
-  getGenres: vi.fn(),
+  getCollections: vi.fn(),
 }));
 
 vi.mock("@/api/client", () => ({
@@ -35,6 +36,11 @@ vi.mock("@/components/media", async () => {
 
 import MediaBrowse from "./MediaBrowse";
 
+function LocationProbe() {
+  const { search } = useLocation();
+  return <output data-testid="location">{search}</output>;
+}
+
 function makeWrapper(initialURL: string) {
   return function Wrapper({ children }: { children: React.ReactNode }) {
     const client = new QueryClient({
@@ -46,6 +52,7 @@ function makeWrapper(initialURL: string) {
           <Routes>
             <Route path="/movies" element={children} />
           </Routes>
+          <LocationProbe />
         </MemoryRouter>
       </QueryClientProvider>
     );
@@ -54,13 +61,13 @@ function makeWrapper(initialURL: string) {
 
 beforeEach(() => {
   apiMock.getItems.mockReset();
-  apiMock.getGenres.mockReset();
+  apiMock.getCollections.mockReset();
   apiMock.getItems.mockResolvedValue({ items: [], total: 0 });
-  apiMock.getGenres.mockResolvedValue([]);
+  apiMock.getCollections.mockResolvedValue({ collections: [] });
 });
 
-describe("MediaBrowse — server-driven filters", () => {
-  it("forwards URL query params to /items as genre / year / rating / q", async () => {
+describe("MediaBrowse — búsqueda en la sección", () => {
+  it("manda la búsqueda y la biblioteca de la URL a /items, por título", async () => {
     apiMock.getItems.mockResolvedValueOnce({
       items: [
         {
@@ -76,7 +83,7 @@ describe("MediaBrowse — server-driven filters", () => {
     });
 
     const Wrapper = makeWrapper(
-      "/movies?q=batman&genre=Action&year_from=2010&year_to=2020&min_rating=7",
+      "/movies?q=batman&library_id=lib1",
     );
     render(
       <Wrapper>
@@ -91,10 +98,7 @@ describe("MediaBrowse — server-driven filters", () => {
     expect(call).toMatchObject({
       type: "movie",
       q: "batman",
-      genre: "Action",
-      year_from: 2010,
-      year_to: 2020,
-      min_rating: 7,
+      library_id: "lib1",
     });
     // Default sort still maps to the alphabetical wire pair.
     expect(call.sort_by).toBe("sort_title");
@@ -140,26 +144,64 @@ describe("MediaBrowse — server-driven filters", () => {
     expect(items).toHaveLength(2);
   });
 
-  it("writes filter changes back to the URL query string", async () => {
-    apiMock.getGenres.mockResolvedValueOnce([
-      { name: "Drama", count: 5 },
-      { name: "Action", count: 3 },
-    ]);
-
-    const Wrapper = makeWrapper("/movies?filters_open=1");
+  it("la lupa abre una caja aquí mismo y lo escrito busca en la sección", async () => {
+    const Wrapper = makeWrapper("/movies");
     render(
       <Wrapper>
         <MediaBrowse type="movie" />
       </Wrapper>,
     );
 
-    // Wait for the genre chips to render (driven by /items/genres).
-    const dramaChip = await screen.findByRole("button", { name: /Drama/ });
-    fireEvent.click(dramaChip);
+    fireEvent.click(screen.getByRole("button", { name: /buscar películas|search movies/i }));
+    // Tecla a tecla: con la caja atada a la URL se perdían letras.
+    await userEvent.type(screen.getByRole("searchbox"), "dune");
 
+    expect(screen.getByRole("searchbox")).toHaveValue("dune");
+    expect(screen.getByTestId("location")).toHaveTextContent("q=dune");
     await waitFor(() => {
       const calls = apiMock.getItems.mock.calls.map((c) => c[0]);
-      expect(calls.some((p) => p.genre === "Drama")).toBe(true);
+      expect(calls.some((p) => p.q === "dune")).toBe(true);
     });
+
+    // Cerrar borra la búsqueda.
+    fireEvent.click(screen.getByRole("button", { name: /cerrar búsqueda|close search/i }));
+    expect(screen.getByTestId("location")).not.toHaveTextContent("q=");
+  });
+});
+
+describe("MediaBrowse — vista Colecciones", () => {
+  it("el selector cambia a Colecciones y la búsqueda filtra por nombre sin tildes", async () => {
+    apiMock.getCollections.mockResolvedValue({
+      collections: [
+        { id: "c1", name: "Los Vengadores - Colección", item_count: 4 },
+        { id: "c2", name: "Kingsman - Colección", item_count: 3 },
+      ],
+    });
+    const Wrapper = makeWrapper("/movies");
+    render(
+      <Wrapper>
+        <MediaBrowse type="movie" />
+      </Wrapper>,
+    );
+
+    fireEvent.click(screen.getByRole("radio", { name: /colecciones|collections/i }));
+    expect(screen.getByTestId("location")).toHaveTextContent("view=collections");
+    expect(await screen.findByText("Kingsman - Colección")).toBeInTheDocument();
+    expect(screen.queryByTestId("media-grid")).toBeNull();
+
+    fireEvent.click(screen.getByRole("button", { name: /buscar colecciones|search collections/i }));
+    fireEvent.change(screen.getByRole("searchbox"), { target: { value: "vengadores - coleccion" } });
+    await waitFor(() => expect(screen.queryByText("Kingsman - Colección")).toBeNull());
+    expect(screen.getByText("Los Vengadores - Colección")).toBeInTheDocument();
+  });
+
+  it("Series no tiene selector de vista", () => {
+    const Wrapper = makeWrapper("/movies");
+    render(
+      <Wrapper>
+        <MediaBrowse type="series" />
+      </Wrapper>,
+    );
+    expect(screen.queryByRole("radiogroup")).toBeNull();
   });
 });

@@ -3,7 +3,7 @@
 // Surfaces the TMDb sagas the scanner matched in the user's movie
 // libraries (Star Wars, MCU, El Señor de los Anillos…). Each tile
 // drills into /collections/:id; the rail header links to the full
-// /collections index ("Ver todo"). Mismo vocabulario de tarjeta que la
+// list ("Ver todo": vista Colecciones de Películas). Mismo vocabulario de tarjeta que la
 // página /collections (póster 2/3 + badge con el nº de títulos) para que
 // se lea como la misma feature, sólo que como rail de descubrimiento.
 //
@@ -30,7 +30,7 @@ export function CollectionsRail() {
 
   if (isLoading) {
     return (
-      <HomeRail title={title} linkTo="/collections">
+      <HomeRail title={title} linkTo="/movies?view=collections">
         {Array.from({ length: 6 }, (_, i) => (
           <div key={`collections-skeleton-${i}`} className={RAIL_ITEM}>
             <Skeleton
@@ -48,7 +48,7 @@ export function CollectionsRail() {
   if (entries.length === 0) return null;
 
   return (
-    <HomeRail title={title} linkTo="/collections">
+    <HomeRail title={title} linkTo="/movies?view=collections">
       {entries.map((entry) => (
         <div key={entry.id} className={RAIL_ITEM}>
           <CollectionTile entry={entry} />

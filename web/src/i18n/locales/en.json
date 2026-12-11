@@ -337,29 +337,6 @@
     "favoriteRemove": "Remove from favorites",
     "timeModeToggle": "Toggle total duration / remaining time"
   },
-  "sort": {
-    "by": "Sort by",
-    "title": "Title",
-    "year": "Year",
-    "added": "Recently Added",
-    "rating": "Rating"
-  },
-  "filters": {
-    "title": "Filters",
-    "genre": "Genre",
-    "year": "Year",
-    "rating": "Min rating",
-    "from": "From",
-    "to": "To",
-    "any": "Any",
-    "clear": "Clear",
-    "clearAll": "Clear all filters",
-    "noGenres": "No genres available yet — finish a scan to populate.",
-    "genreCount": "{{count}} items",
-    "allGenres": "All",
-    "allLibraries": "All",
-    "library": "Library"
-  },
   "series": {
     "title": "Series",
     "searchPlaceholder": "Search series...",
@@ -389,7 +366,9 @@
   "collections": {
     "title": "Collections",
     "emptyTitle": "No collections yet",
-    "emptyDescription": "When you scan movies with TMDb metadata, sagas (Star Wars, MCU, ...) will appear here automatically."
+    "emptyDescription": "When you scan movies with TMDb metadata, sagas (Star Wars, MCU, ...) will appear here automatically.",
+    "searchPlaceholder": "Search collections...",
+    "noResults": "No collections found"
   },
   "studioDetail": {
     "notFoundTitle": "Studio not found",
@@ -1988,5 +1967,9 @@
     "copied": "Copied!",
     "noServer": "No HubPlay? Ask whoever invited you to create a user for you on their server.",
     "invalid": "This link is incomplete. Ask your friend to send it again."
+  },
+  "browse": {
+    "view": "View",
+    "closeSearch": "Close search"
   }
 }

@@ -203,6 +203,10 @@ export function SearchBar() {
 
   const panelOpen = dropdownActive || suggestionsActive;
 
+  // Películas y Series llevan su propia lupa en la cabecera (busca en la
+  // sección y en Colecciones); aquí sería una segunda.
+  if (pathname === "/movies" || pathname === "/series") return null;
+
   return (
     <>
       {/* Reserved 36×36 slot in the topbar flex flow — the expanded

@@ -70,7 +70,8 @@ Camino a 1.0: `docs/ROADMAP.md` → "Versión 1.0".
    renombra al idioma (ya no se duplican al llegar un episodio nuevo; las
    duplicadas de antes hay que borrarlas a mano), cuánto tarda la indexación de keyframes tras escanear una biblioteca
    grande (lee cada fichero entero, de uno en uno), el login desde iPhone
-   con autorrelleno, el botón "Género" de Películas con géneros reales y
+   con autorrelleno, Películas con el selector Películas | Colecciones y la
+   lupa (búsqueda en la sección) con sagas reales, y
    `docker exec -it hubplay hubplay reset-password <usuario>` (la imagen
    fija `HUBPLAY_CONFIG`; no probado dentro de Docker).
 

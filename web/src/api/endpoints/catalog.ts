@@ -112,7 +112,6 @@ export function catalogApi(h: Http) {
     searchItems: (q: string, type?: string, limit?: number) =>
       h.get<MediaItem[]>("/items/search", { q, type, limit }),
 
-    getGenres: (type?: string) => h.get<{ name: string; count: number }[]>("/items/genres", { type }),
 
     getLatestItems: (libraryId?: string, limit?: number, type?: "movie" | "series" | "season" | "episode") =>
       items<MediaItem>("/items/latest", { library_id: libraryId, limit, type }),

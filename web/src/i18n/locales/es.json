@@ -337,29 +337,6 @@
     "favoriteRemove": "Quitar de favoritos",
     "timeModeToggle": "Alternar duración total / tiempo restante"
   },
-  "sort": {
-    "by": "Ordenar por",
-    "title": "Título",
-    "year": "Año",
-    "added": "Añadidos recientemente",
-    "rating": "Valoración"
-  },
-  "filters": {
-    "title": "Filtros",
-    "genre": "Género",
-    "year": "Año",
-    "rating": "Valoración mínima",
-    "from": "Desde",
-    "to": "Hasta",
-    "any": "Cualquiera",
-    "clear": "Limpiar",
-    "clearAll": "Limpiar todos los filtros",
-    "noGenres": "Aún no hay géneros — termina un escaneo para llenarlos.",
-    "genreCount": "{{count}} elementos",
-    "allGenres": "Todos",
-    "allLibraries": "Todas",
-    "library": "Biblioteca"
-  },
   "series": {
     "title": "Series",
     "searchPlaceholder": "Buscar series...",
@@ -389,7 +366,9 @@
   "collections": {
     "title": "Colecciones",
     "emptyTitle": "No hay colecciones",
-    "emptyDescription": "Cuando escanees pelis con metadatos de TMDb, las sagas (Star Wars, MCU, ...) aparecerán aquí automáticamente."
+    "emptyDescription": "Cuando escanees pelis con metadatos de TMDb, las sagas (Star Wars, MCU, ...) aparecerán aquí automáticamente.",
+    "searchPlaceholder": "Buscar colecciones...",
+    "noResults": "No se encontraron colecciones"
   },
   "studioDetail": {
     "notFoundTitle": "Estudio no encontrado",
@@ -1988,5 +1967,9 @@
     "copied": "¡Copiado!",
     "noServer": "¿No tienes HubPlay? Pídele a quien te invitó que te cree un usuario en su servidor.",
     "invalid": "Este enlace está incompleto. Pide a tu amigo que te lo vuelva a enviar."
+  },
+  "browse": {
+    "view": "Vista",
+    "closeSearch": "Cerrar búsqueda"
   }
 }

@@ -145,7 +145,10 @@ qué.
 - Formularios: leer los campos del `<form>` al enviar si el navegador
   puede autorrellenarlos (el autorrelleno de iOS no lanza `input`).
 - Preferencias del usuario: sin toasts; sin megamenús ni filas de
-  etiquetas en la navegación (gusta el estilo Netflix/Apple TV).
+  etiquetas en la navegación (gusta el estilo Netflix/Apple TV); en
+  Películas/Series nada de género, orden ni filtros, solo lupa y vista.
+- Cajas de texto atadas a la URL: texto en estado propio. El router
+  actualiza la URL en una transición y, leyendo de ella, se pierden letras.
 
 ## Entorno
 

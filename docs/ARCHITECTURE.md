@@ -110,7 +110,7 @@ con Vitest; `knip` bloquea código muerto; smokes Playwright en `web/e2e`
   comparte un contexto WebGL2 y no pinta lo que está fuera de pantalla.
 - Piezas propias en `components/common/`:
   - `GlassMenu`: todos los menús (avatar, "más opciones", `KebabMenu`,
-    audio/subtítulos, Género/Biblioteca). En PC brota como una gota; es
+    audio/subtítulos). En PC brota como una gota; es
     `fixed` y se cierra al desplazar.
   - `GlassPanel`: cajas (admin, desplegable de servidores).
   - `GlassCheckbox` / `GlassSwitch`: casillas e interruptores; pintan al
@@ -128,9 +128,13 @@ con Vitest; `knip` bloquea código muerto; smokes Playwright en `web/e2e`
 - En pantalla táctil (`useCoarsePointer`) `GlassMenu` y `GlassPanel` usan
   cristal CSS (`backdrop-blur`): el WebGL iba a tirones en iPhone y bajaba
   el scroll de ~10 a ~4 fps con GPU emulada.
-- Navegación: la barra solo tiene enlaces (`navConfig.ts`); géneros y
-  bibliotecas van en la página (`BrowsePickers`) y las colecciones en un
-  carril sobre la rejilla de Películas. En móvil, `MobileTabBar` abajo y
+- Navegación: la barra solo tiene enlaces (`navConfig.ts`). Películas y
+  Series (`MediaBrowse`) llevan título, una lupa que busca en la propia
+  sección (`BrowseHeader`; la de la barra de arriba no sale ahí) y, en
+  Películas, el selector de cristal Películas | Colecciones
+  (`BrowseViewSwitch`, con `GlassLens`; `?view=collections`, y
+  `/collections` lleva ahí). Sin género, orden ni filtros: rejilla por
+  título. En móvil, `MobileTabBar` abajo y
   `/admin` es una lista estilo Ajustes del iPhone.
 
 ## Despliegue

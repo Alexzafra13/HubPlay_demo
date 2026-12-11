@@ -5,11 +5,9 @@ import { useCollections } from "@/api/hooks";
 import { Spinner, EmptyState } from "@/components/common";
 import type { CollectionListEntry } from "@/api/types";
 
-// /collections — index page that lists every TMDb saga the scanner
-// has matched in the user's movie libraries. Reached either from the
-// "View all collections" link in the topbar Movies dropdown or a
-// direct URL share. Rendered as a poster grid (Plex-saga style); each
-// tile drills into the existing /collections/:id detail page.
+// Rejilla de sagas de TMDb (vista "Colecciones" de Películas). Cada póster
+// lleva a /collections/:id. La búsqueda filtra aquí mismo por nombre: son
+// pocas y vienen todas en una petición.
 
 function CollectionTile({ entry }: { entry: CollectionListEntry }) {
   const [imageFailed, setImageFailed] = useState(false);
@@ -47,48 +45,46 @@ function CollectionTile({ entry }: { entry: CollectionListEntry }) {
   );
 }
 
-export default function Collections() {
+// Sin tildes ni mayúsculas: "vengadores" encuentra "Los Vengadores".
+function fold(s: string) {
+  return s.normalize("NFD").replace(/\p{Diacritic}/gu, "").toLowerCase();
+}
+
+export function CollectionsGrid({ query }: { query: string }) {
   const { t } = useTranslation();
   const { data, isLoading, isError } = useCollections();
 
   if (isLoading) {
     return (
-      <div className="flex min-h-[60vh] items-center justify-center">
+      <div className="flex min-h-[40vh] items-center justify-center">
         <Spinner size="lg" />
       </div>
     );
   }
 
-  const entries = data?.collections ?? [];
-
-  if (isError || entries.length === 0) {
+  const all = data?.collections ?? [];
+  if (isError || all.length === 0) {
     return (
-      <div className="flex min-h-[60vh] items-center justify-center px-6">
+      <div className="flex min-h-[40vh] items-center justify-center px-6">
         <EmptyState
-          title={t("collections.emptyTitle", { defaultValue: "No hay colecciones" })}
-          description={t("collections.emptyDescription", {
-            defaultValue:
-              "Cuando escanees pelis con metadatos de TMDb, las sagas (Star Wars, MCU, ...) apareceran aqui automaticamente.",
-          })}
+          title={t("collections.emptyTitle")}
+          description={t("collections.emptyDescription")}
         />
       </div>
     );
   }
 
-  return (
-    <div className="flex flex-col gap-6 px-6 py-8 sm:px-10">
-      <header className="flex items-baseline gap-3">
-        <h1 className="text-3xl font-semibold text-text-primary">
-          {t("collections.title", { defaultValue: "Colecciones" })}
-        </h1>
-        <span className="text-sm text-text-muted">{entries.length}</span>
-      </header>
+  const q = fold(query.trim());
+  const entries = q ? all.filter((e) => fold(e.name).includes(q)) : all;
+  if (entries.length === 0) {
+    return <p className="py-10 text-center text-sm text-text-muted">{t("collections.noResults")}</p>;
+  }
 
-      <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6">
-        {entries.map((entry) => (
-          <CollectionTile key={entry.id} entry={entry} />
-        ))}
-      </div>
+  return (
+    <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6">
+      {entries.map((entry) => (
+        <CollectionTile key={entry.id} entry={entry} />
+      ))}
     </div>
   );
 }
