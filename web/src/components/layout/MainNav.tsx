@@ -7,7 +7,8 @@ import { ChevronDown } from "lucide-react";
 import { useAuthStore } from "@/store/auth";
 import { useAllPeerLibraries } from "@/api/hooks/federation";
 import { MAIN_NAV, PEERS_NAV, type NavItem, type NavGroup } from "./navConfig";
-import { SectionExtra } from "./MainNavExtras";
+import { MegaMenuBody } from "./MainNavExtras";
+import { GlassPanel } from "@/components/common/GlassPanel";
 import { PeersNavItem } from "./PeersNavItem";
 
 // MainNav — desktop center bar. Renders MAIN_NAV in order; each
@@ -272,7 +273,7 @@ function MainNavItem({
   );
 }
 
-// ─── Dropdown panel (shared between Movies / Series / TV en vivo) ───
+// ─── Desplegable (Películas / Series / TV en vivo) ──────────────────
 
 function DropdownPanel({
   sectionId,
@@ -285,66 +286,21 @@ function DropdownPanel({
   triggerLabel: string;
   onItemClick: () => void;
 }) {
-  const { t } = useTranslation();
-
-  // Sections that get a third dynamic column (libraries, collections,
-  // peers, favorite channels). The component renders its own empty
-  // state, so we always reserve the column slot for these sections.
-  const hasExtra =
-    sectionId === "movies" || sectionId === "series" || sectionId === "live-tv";
-  const totalCols = groups.length + (hasExtra ? 1 : 0);
-
+  // Solo opacidad y un desplazamiento corto: el cristal mide su caja y
+  // con escala se vería desajustado durante la animación.
   return (
     <m.div
-      initial={{ opacity: 0, y: -6, scale: 0.985 }}
-      animate={{ opacity: 1, y: 0, scale: 1 }}
-      exit={{ opacity: 0, y: -6, scale: 0.985 }}
+      initial={{ opacity: 0, y: -4 }}
+      animate={{ opacity: 1, y: 0 }}
+      exit={{ opacity: 0, y: -4 }}
       transition={{ duration: 0.14, ease: [0.32, 0.72, 0, 1] }}
       role="menu"
       aria-label={triggerLabel}
-      className="absolute left-1/2 -translate-x-1/2 top-full mt-2 z-50 origin-top"
+      className="absolute left-1/2 top-full z-50 mt-3 -translate-x-1/2"
     >
-      {/* Connector arrow — small visual anchor between trigger and panel. */}
-      <span
-        aria-hidden
-        className="absolute left-1/2 -top-1.5 size-3 -translate-x-1/2 rotate-45 rounded-sm bg-bg-overlay border-l border-t border-border"
-      />
-      <div
-        className="relative rounded-2xl border border-border bg-bg-overlay/95 backdrop-blur-2xl shadow-2xl shadow-black/50 overflow-hidden"
-        style={{ minWidth: totalCols >= 3 ? 720 : 460 }}
-      >
-        <div
-          className="grid gap-x-8 gap-y-2 p-5"
-          style={{
-            gridTemplateColumns: `repeat(${Math.min(totalCols, 3)}, minmax(0, 1fr))`,
-          }}
-        >
-          {groups.map((g) => (
-            <div key={g.labelKey} className="min-w-[180px]">
-              <p className="px-2 mb-2 text-[10px] font-semibold uppercase tracking-[0.14em] text-text-muted">
-                {t(g.labelKey)}
-              </p>
-              <ul className="flex flex-col">
-                {g.links.map((link) => (
-                  <li key={link.to}>
-                    <NavLink
-                      to={link.to}
-                      onClick={onItemClick}
-                      role="menuitem"
-                      className="block px-2 py-1.5 rounded-md text-[13px] text-text-secondary hover:text-text-primary hover:bg-bg-hover transition-colors"
-                    >
-                      {t(link.labelKey)}
-                    </NavLink>
-                  </li>
-                ))}
-              </ul>
-            </div>
-          ))}
-          {hasExtra && (
-            <SectionExtra sectionId={sectionId} onItemClick={onItemClick} />
-          )}
-        </div>
-      </div>
+      <GlassPanel className="w-[720px] p-5 shadow-2xl shadow-black/40">
+        <MegaMenuBody sectionId={sectionId} groups={groups} onItemClick={onItemClick} />
+      </GlassPanel>
     </m.div>
   );
 }

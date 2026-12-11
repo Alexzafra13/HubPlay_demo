@@ -4,6 +4,7 @@ import { m, AnimatePresence } from "framer-motion";
 import { ChevronDown } from "lucide-react";
 import type { FederationUnifiedLibrary } from "@/api/types";
 import { PEERS_NAV } from "./navConfig";
+import { GlassPanel } from "@/components/common/GlassPanel";
 
 export function PeersNavItem({
   active,
@@ -67,40 +68,33 @@ export function PeersNavItem({
       <AnimatePresence>
         {isOpen && (
           <m.div
-            initial={{ opacity: 0, y: -6, scale: 0.985 }}
-            animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={{ opacity: 0, y: -6, scale: 0.985 }}
+            initial={{ opacity: 0, y: -4 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -4 }}
             transition={{ duration: 0.14, ease: [0.32, 0.72, 0, 1] }}
             role="menu"
             aria-label={label}
-            className="absolute left-1/2 -translate-x-1/2 top-full mt-2 z-50 origin-top"
+            className="absolute left-1/2 top-full z-50 mt-3 -translate-x-1/2"
           >
-            <span
-              aria-hidden
-              className="absolute left-1/2 -top-1.5 size-3 -translate-x-1/2 rotate-45 rounded-sm bg-bg-overlay border-l border-t border-border"
-            />
-            <div
-              className="relative rounded-2xl border border-border bg-bg-overlay/95 backdrop-blur-2xl shadow-2xl shadow-black/50 overflow-hidden"
-              style={{ minWidth: 320, maxWidth: 380 }}
-            >
-              <div className="p-4 space-y-3 max-h-[60vh] overflow-y-auto">
+            <GlassPanel className="w-[340px] shadow-2xl shadow-black/40">
+              <div className="max-h-[60vh] space-y-3 overflow-y-auto p-4">
                 {Array.from(grouped.entries()).map(
                   ([peerId, { name, libs }]) => (
                     <div key={peerId}>
                       <p
-                        className="px-2 mb-1.5 text-[10px] font-semibold uppercase tracking-[0.14em] text-text-muted truncate"
+                        className="mb-1.5 truncate px-2.5 text-[11px] font-semibold uppercase tracking-[0.12em] text-white/45"
                         title={name}
                       >
                         {name}
                       </p>
-                      <ul className="flex flex-col">
+                      <ul className="flex flex-col gap-0.5">
                         {libs.map((lib) => (
                           <li key={lib.library_id}>
                             <NavLink
                               to={`/peers/${peerId}/libraries/${lib.library_id}`}
                               onClick={onCloseImmediate}
                               role="menuitem"
-                              className="block px-2 py-1.5 rounded-md text-[13px] text-text-secondary hover:text-text-primary hover:bg-bg-hover transition-colors truncate"
+                              className="block truncate rounded-xl px-2.5 py-2 text-[13.5px] text-white/85 transition-colors hover:bg-white/10 hover:text-white"
                             >
                               {lib.library_name}
                             </NavLink>
@@ -115,14 +109,14 @@ export function PeersNavItem({
                 to={PEERS_NAV.to}
                 onClick={onCloseImmediate}
                 role="menuitem"
-                className="flex items-center justify-between px-5 py-3 text-[12.5px] font-semibold text-accent border-t border-border-subtle hover:bg-bg-hover transition-colors"
+                className="flex items-center justify-between border-t border-white/10 px-5 py-3 text-[12.5px] font-semibold text-accent transition-colors hover:text-accent-light"
               >
                 <span>
                   {t("navMenu.peers.viewAll", { defaultValue: "Ver todos" })}
                 </span>
                 <span aria-hidden>→</span>
               </NavLink>
-            </div>
+            </GlassPanel>
           </m.div>
         )}
       </AnimatePresence>

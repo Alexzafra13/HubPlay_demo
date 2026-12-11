@@ -77,28 +77,19 @@
     "views": "Vistas",
     "libraries": "Bibliotecas",
     "collections": "Colecciones",
-    "shared": "Compartidas contigo",
     "favorites": "Canales favoritos",
     "seeAll": {
-      "collections": "Ver todas las colecciones",
-      "favorites": "Ver todos los favoritos"
-    },
-    "empty": {
-      "movies": "Aún no hay bibliotecas ni colecciones.",
-      "series": "Aún no hay bibliotecas.",
-      "favorites": "Marca un canal como favorito para verlo aquí."
+      "more": "Ver más"
     },
     "movies": {
       "all": "Todas las películas",
-      "recentlyAdded": "Agregadas recientemente",
-      "byYear": "Por año",
-      "byTitle": "Por título"
+      "recentlyAdded": "Recién añadidas",
+      "byYear": "Por año"
     },
     "series": {
       "all": "Todas las series",
-      "recentlyAdded": "Agregadas recientemente",
-      "byYear": "Por año",
-      "byTitle": "Por título"
+      "recentlyAdded": "Recién añadidas",
+      "byYear": "Por año"
     },
     "live": {
       "inicio": "Inicio",
@@ -116,22 +107,10 @@
       "documentaries": "Documentales",
       "international": "Internacional"
     },
-    "genre": {
-      "action": "Acción",
-      "adventure": "Aventura",
-      "animation": "Animación",
-      "comedy": "Comedia",
-      "drama": "Drama",
-      "scifi": "Ciencia ficción",
-      "horror": "Terror",
-      "thriller": "Thriller",
-      "documentary": "Documental",
-      "kids": "Infantil",
-      "crime": "Crimen"
-    },
     "peers": {
       "viewAll": "Ver todos los servidores"
-    }
+    },
+    "recent": "Recién añadidas"
   },
   "whoIsWatching": {
     "title": "¿Quién está viendo?",

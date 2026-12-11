@@ -77,28 +77,19 @@
     "views": "Views",
     "libraries": "Libraries",
     "collections": "Collections",
-    "shared": "Shared with you",
     "favorites": "Favorite channels",
     "seeAll": {
-      "collections": "View all collections",
-      "favorites": "View all favorites"
-    },
-    "empty": {
-      "movies": "No libraries or collections yet.",
-      "series": "No libraries yet.",
-      "favorites": "Mark a channel as favorite to see it here."
+      "more": "See more"
     },
     "movies": {
       "all": "All movies",
       "recentlyAdded": "Recently added",
-      "byYear": "By year",
-      "byTitle": "By title"
+      "byYear": "By year"
     },
     "series": {
       "all": "All series",
       "recentlyAdded": "Recently added",
-      "byYear": "By year",
-      "byTitle": "By title"
+      "byYear": "By year"
     },
     "live": {
       "inicio": "Home",
@@ -116,22 +107,10 @@
       "documentaries": "Documentaries",
       "international": "International"
     },
-    "genre": {
-      "action": "Action",
-      "adventure": "Adventure",
-      "animation": "Animation",
-      "comedy": "Comedy",
-      "drama": "Drama",
-      "scifi": "Sci-Fi",
-      "horror": "Horror",
-      "thriller": "Thriller",
-      "documentary": "Documentary",
-      "kids": "Kids",
-      "crime": "Crime"
-    },
     "peers": {
       "viewAll": "View all servers"
-    }
+    },
+    "recent": "Recently added"
   },
   "whoIsWatching": {
     "title": "Who's watching?",

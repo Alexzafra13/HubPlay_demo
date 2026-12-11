@@ -5,6 +5,11 @@ import {
   Radio,
   Library as LibraryIcon,
   Users,
+  LayoutGrid,
+  Sparkles,
+  CalendarDays,
+  Compass,
+  Star,
   type LucideIcon,
 } from "lucide-react";
 
@@ -25,6 +30,8 @@ type NavLink = {
   labelKey: string;
   /** Absolute path or full search-string-bearing path. */
   to: string;
+  /** Icono de la fila en la columna principal del desplegable. */
+  icon?: LucideIcon;
 };
 
 export type NavItem =
@@ -45,30 +52,9 @@ export type NavItem =
       groups: NavGroup[];
     };
 
-// Genre presets for movies — labels are HubPlay-style Spanish names,
-// `to` uses the canonical English genre token the backend stores
-// (matches what TMDb provides). Order is rough popularity / breadth.
-const MOVIE_GENRES: NavLink[] = [
-  { labelKey: "navMenu.genre.action", to: "/movies?genre=Action" },
-  { labelKey: "navMenu.genre.adventure", to: "/movies?genre=Adventure" },
-  { labelKey: "navMenu.genre.animation", to: "/movies?genre=Animation" },
-  { labelKey: "navMenu.genre.comedy", to: "/movies?genre=Comedy" },
-  { labelKey: "navMenu.genre.drama", to: "/movies?genre=Drama" },
-  { labelKey: "navMenu.genre.scifi", to: "/movies?genre=Science Fiction" },
-  { labelKey: "navMenu.genre.horror", to: "/movies?genre=Horror" },
-  { labelKey: "navMenu.genre.thriller", to: "/movies?genre=Thriller" },
-];
-
-const SERIES_GENRES: NavLink[] = [
-  { labelKey: "navMenu.genre.action", to: "/series?genre=Action" },
-  { labelKey: "navMenu.genre.animation", to: "/series?genre=Animation" },
-  { labelKey: "navMenu.genre.comedy", to: "/series?genre=Comedy" },
-  { labelKey: "navMenu.genre.drama", to: "/series?genre=Drama" },
-  { labelKey: "navMenu.genre.scifi", to: "/series?genre=Science Fiction" },
-  { labelKey: "navMenu.genre.documentary", to: "/series?genre=Documentary" },
-  { labelKey: "navMenu.genre.kids", to: "/series?genre=Kids" },
-  { labelKey: "navMenu.genre.crime", to: "/series?genre=Crime" },
-];
+// Los géneros no van aquí: el desplegable usa los del catálogo
+// (`/items/genres`), en el idioma de los metadatos. Una lista fija en
+// inglés ("Action") no filtraba nada con metadatos en español.
 
 // LiveTV categories use the same `cat=` token the page already
 // understands (see CategoryFilter in LiveTV.tsx). Keep this list in
@@ -107,15 +93,10 @@ export const MAIN_NAV: NavItem[] = [
       {
         labelKey: "navMenu.explore",
         links: [
-          { labelKey: "navMenu.movies.all", to: "/movies" },
-          { labelKey: "navMenu.movies.recentlyAdded", to: "/movies?sort=added" },
-          { labelKey: "navMenu.movies.byYear", to: "/movies?sort=year" },
-          { labelKey: "navMenu.movies.byTitle", to: "/movies?sort=title" },
+          { labelKey: "navMenu.movies.all", to: "/movies", icon: LayoutGrid },
+          { labelKey: "navMenu.movies.recentlyAdded", to: "/movies?sort=added", icon: Sparkles },
+          { labelKey: "navMenu.movies.byYear", to: "/movies?sort=year", icon: CalendarDays },
         ],
-      },
-      {
-        labelKey: "navMenu.genres",
-        links: MOVIE_GENRES,
       },
     ],
   },
@@ -129,15 +110,10 @@ export const MAIN_NAV: NavItem[] = [
       {
         labelKey: "navMenu.explore",
         links: [
-          { labelKey: "navMenu.series.all", to: "/series" },
-          { labelKey: "navMenu.series.recentlyAdded", to: "/series?sort=added" },
-          { labelKey: "navMenu.series.byYear", to: "/series?sort=year" },
-          { labelKey: "navMenu.series.byTitle", to: "/series?sort=title" },
+          { labelKey: "navMenu.series.all", to: "/series", icon: LayoutGrid },
+          { labelKey: "navMenu.series.recentlyAdded", to: "/series?sort=added", icon: Sparkles },
+          { labelKey: "navMenu.series.byYear", to: "/series?sort=year", icon: CalendarDays },
         ],
-      },
-      {
-        labelKey: "navMenu.genres",
-        links: SERIES_GENRES,
       },
     ],
   },
@@ -151,9 +127,9 @@ export const MAIN_NAV: NavItem[] = [
       {
         labelKey: "navMenu.views",
         links: [
-          { labelKey: "navMenu.live.inicio", to: "/live-tv" },
-          { labelKey: "navMenu.live.explorar", to: "/live-tv?tab=explorar" },
-          { labelKey: "navMenu.live.favorites", to: "/live-tv?tab=explorar&fav=1" },
+          { labelKey: "navMenu.live.inicio", to: "/live-tv", icon: HomeIcon },
+          { labelKey: "navMenu.live.explorar", to: "/live-tv?tab=explorar", icon: Compass },
+          { labelKey: "navMenu.live.favorites", to: "/live-tv?tab=explorar&fav=1", icon: Star },
         ],
       },
       {
