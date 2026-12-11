@@ -34,6 +34,9 @@ const Settings = lazyWithRetry(() => import("@/pages/Settings"));
 const NotFound = lazyWithRetry(() => import("@/pages/NotFound"));
 const SetupWizard = lazyWithRetry(() => import("@/pages/setup/SetupWizard"));
 const AdminLayout = lazyWithRetry(() => import("@/pages/admin/AdminLayout"));
+const AdminIndex = lazyWithRetry(() =>
+  import("@/pages/admin/AdminLayout").then((m) => ({ default: m.AdminIndex })),
+);
 const DashboardAdmin = lazyWithRetry(() => import("@/pages/admin/DashboardAdmin"));
 const LibrariesAdmin = lazyWithRetry(() => import("@/pages/admin/LibrariesAdmin"));
 const LibraryNewPage = lazyWithRetry(() => import("@/pages/admin/librariesAdmin/LibraryNewPage"));
@@ -204,7 +207,7 @@ export function App() {
             <Route path="settings" element={<Settings />} />
 
             {/* Admin routes.
-                /admin              → Dashboard (landing).
+                /admin              → Dashboard en PC; en móvil, lista de secciones.
                 /admin/libraries    → existing per-domain pages.
                 /admin/system/*     → nested sub-tabs (status / activity /
                                       advanced) under one outlet so the
@@ -215,7 +218,7 @@ export function App() {
               element={<ProtectedRoute adminOnly />}
             >
               <Route element={<AdminLayout />}>
-                <Route index element={<Navigate to="dashboard" replace />} />
+                <Route index element={<AdminIndex />} />
                 <Route path="dashboard" element={<DashboardAdmin />} />
                 <Route path="libraries" element={<LibrariesAdmin />} />
                 <Route path="libraries/new" element={<LibraryNewPage />} />

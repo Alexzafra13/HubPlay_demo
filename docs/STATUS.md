@@ -58,7 +58,9 @@ Camino a 1.0: `docs/ROADMAP.md` → "Versión 1.0".
    en PC y móvil; el cajón lateral se quitó) y los selectores de audio y
    subtítulos. `Button` es píldora y el principal cristal teñido del
    acento, como "Reproducir". `Modal` es cristal oscuro (`GlassCard`); `Sheet` (solo
-   admin) sigue sólido. Barra de progreso del reproductor con el dibujo
+   admin) sigue sólido. En móvil `/admin` es una lista de secciones estilo
+   Ajustes del iPhone (tarjetas de cristal por grupo) y cada sección enlaza
+   de vuelta; en PC sigue la barra lateral y `/admin` va al panel. Barra de progreso del reproductor con el dibujo
    del `RangeSlider` de la librería (`SeekGlass`, motor en
    `controls/glass/` copiado tal cual): píldora blanca en reposo, lente al
    arrastrar; el `<input type=range>` sigue debajo para arrastre y teclado. Tráiler del hero: "Saltar avance" arriba en móvil
