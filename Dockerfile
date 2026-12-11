@@ -126,6 +126,7 @@ COPY --from=backend /hubplay /usr/local/bin/hubplay
 RUN mkdir -p /config /cache && chown hubplay:hubplay /config /cache
 
 ENV HUBPLAY_STREAMING_CACHE_DIR=/cache
+ENV HUBPLAY_CONFIG=/config/hubplay.yaml
 
 USER hubplay
 EXPOSE 8096
@@ -161,6 +162,7 @@ COPY --from=backend /hubplay /usr/local/bin/hubplay
 RUN mkdir -p /config /cache && chown hubplay:hubplay /config /cache
 
 ENV HUBPLAY_STREAMING_CACHE_DIR=/cache
+ENV HUBPLAY_CONFIG=/config/hubplay.yaml
 
 USER hubplay
 EXPOSE 8096

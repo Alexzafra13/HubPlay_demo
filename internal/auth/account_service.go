@@ -29,6 +29,18 @@ type AccountService struct {
 	logger   *slog.Logger
 }
 
+// NewAccountService es para el comando `hubplay reset-password`, que no
+// levanta el servicio de auth entero (claves, rate-limiter, limpiezas).
+func NewAccountService(
+	users *db.UserRepository,
+	sessions *db.SessionRepository,
+	cfg config.AuthConfig,
+	clk clock.Clock,
+	logger *slog.Logger,
+) *AccountService {
+	return newAccountService(users, sessions, cfg, clk, logger)
+}
+
 func newAccountService(
 	users *db.UserRepository,
 	sessions *db.SessionRepository,

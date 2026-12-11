@@ -1,8 +1,8 @@
 # Panel de administración: qué hay en cada sección
 
 **Administración** (menú de tu avatar) se organiza en cuatro grupos. En el
-ordenador aparecen en un menú lateral; en el móvil, en un desplegable con la
-sección actual.
+ordenador aparecen en un menú lateral; en el móvil, `/admin` es una lista de
+secciones y cada sección tiene un enlace para volver a ella.
 
 | Grupo | Sección | Para qué |
 |---|---|---|
@@ -18,6 +18,25 @@ sección actual.
 | | **Base de datos** | Copia de seguridad (descargar / restaurar) y motor actual. Cambiar de motor o migrar está en la **zona de peligro**, plegada. |
 | | **Seguridad** | Registro de actividad (inicios de sesión, permisos, cambios) y claves de sesión. |
 | | **Registros** | Log del servidor en directo, con filtros por nivel y búsqueda. |
+
+## Contraseña olvidada
+
+Si otro administrador puede entrar: **Usuarios** → menú de tres puntos del
+usuario → **Reiniciar contraseña**.
+
+Si nadie puede entrar, desde el servidor:
+
+```bash
+docker exec -it hubplay hubplay reset-password admin
+```
+
+(Sin Docker: `hubplay reset-password --config /ruta/hubplay.yaml admin`,
+como el mismo usuario que ejecuta el servidor.)
+
+Imprime una contraseña temporal una sola vez, obliga a cambiarla al entrar,
+cierra las sesiones abiertas de esa cuenta y lo apunta en el registro de
+actividad. Funciona con el servidor en marcha y con SQLite o Postgres. Solo
+se puede usar con acceso al servidor; desde la web no hay recuperación.
 
 ## Convenciones de la interfaz
 

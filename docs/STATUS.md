@@ -200,6 +200,10 @@ en GitHub (lo cita `SECURITY.md`).
 - Actualizar un servidor (opcional, cuando se quiera probar): en la
   carpeta del `docker-compose.yml`, `docker compose pull && docker compose
   up -d`. Migra la BD sola (copia previa). Guías en `docs/operations/`.
+- Contraseña de admin olvidada: `docker exec -it hubplay hubplay
+  reset-password <usuario>` (detalle en `docs/operations/panel-admin.md`).
+  En el servidor del usuario hubo un `/mnt/hubplay/copia-clave/` con la BD
+  previa al reinicio manual del 2026-12-11: borrarlo si sigue ahí.
 - Logs anteriores al 2026-11-30 pueden tener claves de TMDb/Fanart y de
   listas Xtream: no compartirlos; rotarlas si se compartieron.
 - Claves incluidas de TMDb y fanart.tv: crearlas (TMDb → Ajustes → API;

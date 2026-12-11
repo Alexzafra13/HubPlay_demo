@@ -52,9 +52,19 @@ var (
 )
 
 func main() {
-	configPath := flag.String("config", "hubplay.yaml", "path to config file")
+	// HUBPLAY_CONFIG lo fija la imagen Docker: así `docker exec hubplay
+	// hubplay reset-password admin` encuentra /config sin --config.
+	defaultConfig := "hubplay.yaml"
+	if v := os.Getenv("HUBPLAY_CONFIG"); v != "" {
+		defaultConfig = v
+	}
+	configPath := flag.String("config", defaultConfig, "path to config file")
 	showVersion := flag.Bool("version", false, "print version and exit")
 	flag.Parse()
+
+	if flag.Arg(0) == "reset-password" {
+		os.Exit(runResetPassword(flag.Args()[1:], *configPath, os.Stdout, os.Stderr))
+	}
 
 	if *showVersion {
 		// Output one-line — scripts (install.sh, monitoring, etc.) parsean

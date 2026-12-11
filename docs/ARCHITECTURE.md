@@ -19,7 +19,10 @@ foundation (config, logger, clock) → DB (abrir + migrar, copia previa) →
 infra (event bus, keystore, métricas) → servicios y módulos → HTTP.
 Apagado en tres fases: workers → drenar HTTP → servicios en orden LIFO.
 Los `build_*.go` agrupan el cableado por área (BD, federación, streaming,
-subidas).
+subidas). `hubplay reset-password <usuario>` (`reset_password.go`) es el único
+subcomando: abre config y BD sin levantar el servidor y nunca crea una BD
+nueva. La imagen fija `HUBPLAY_CONFIG=/config/hubplay.yaml` para que sirva
+sin `--config` dentro del contenedor.
 
 ## Capas
 
