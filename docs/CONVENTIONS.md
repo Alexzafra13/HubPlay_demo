@@ -130,6 +130,19 @@ qué.
   **wire**, no del tipo TS.
 - Cambios visuales: comprobarlos en navegador real (jsdom no ve layout).
 - `knip` en 0: nada de código muerto.
+- Cristal: cajas con `GlassPanel`, menús con `GlassMenu`, casillas e
+  interruptores con `GlassCheckbox`/`GlassSwitch`; nada de bordes en los
+  menús. Nunca `live` en el cristal (hilo principal al 100 %). Todo
+  cristal nuevo se mide (pintadas de WebGL con `drawImage` y CPU con CDP,
+  Chromium con swiftshader) en PC y en móvil; si pesa en táctil, CSS.
+- Altura de pantalla con `min-h-viewport` (`100dvh`), no `min-h-screen`:
+  en iPhone `100vh` cuenta las barras y hace scroll (un test lo vigila).
+- Mutaciones que arrancan al montar una página lazy: `mutateAsync`; los
+  `onSuccess` pasados a `mutate` se pierden dentro de Suspense.
+- Formularios: leer los campos del `<form>` al enviar si el navegador
+  puede autorrellenarlos (el autorrelleno de iOS no lanza `input`).
+- Preferencias del usuario: sin toasts; sin megamenús ni filas de
+  etiquetas en la navegación (gusta el estilo Netflix/Apple TV).
 
 ## Entorno
 

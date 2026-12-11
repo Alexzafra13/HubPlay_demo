@@ -3,7 +3,7 @@
 > Leer al empezar; actualizar al cerrar. Solo lo vivo (lo hecho está en
 > el git log). Una línea por punto, máximo ~150 líneas.
 
-Última actualización: **2026-12-10**.
+Última actualización: **2026-12-11**.
 
 ## Cómo retomar
 
@@ -39,66 +39,26 @@ Camino a 1.0: `docs/ROADMAP.md` → "Versión 1.0".
    Para trabajar en la app: pedir al empezar que añada ese repo (con
    permiso de escritura) y leer su `docs/memory/project-status.md`. En la
    nube hay que instalar SDK y Gradle (su §2; probado el 2026-12-10).
-2. Elegir de "Pendientes abiertos" (los marcados "Decidir" primero).
-   Cristal líquido estilo iOS: en `main` desde 2026-12-10 para probarlo
-   desde la imagen Docker; decidir si se queda tras verlo. Librería Liquid Glass
-   (MIT, WebGL2) copiada tal cual en `web/src/components/liquid-glass/`,
-   sin `@ui-sdk`. Puesto en: menú y buscador de arriba, botones redondos
-   de la ficha, barra de pestañas abajo en móvil (`MobileTabBar`, sustituye
-   al drawer; "Servidores conectados" pasa al menú del avatar), tarjeta
-   del login, etiqueta del hero (cristal teñido), chips de categorías de
-   TV en directo con lente, botón de volver de cristal en móvil fuera de
-   las pestañas, y "Reproducir" de la ficha como cristal teñido (la
-   barra flotante con Reproducir se quitó: no gustó), menú "más opciones" de
-   la ficha y todos los menús (`GlassMenu` común: el menú brota del botón
-   como una gota, `GlassPopup` "stretch" a ritmo "quick", con el contrato
-   de @ui-sdk cumplido a mano; es `fixed` y se cierra al desplazar de
-   verdad, porque su lienzo sobresale y ensanchaba la página). Lo usan el
-   "más opciones" de la ficha, los `KebabMenu` de admin, el avatar (igual
-   en PC y móvil; el cajón lateral se quitó) y los selectores de audio y
-   subtítulos. En pantallas táctiles el menú es cristal esmerilado de CSS
-   con fundido (la gota de WebGL iba a tirones en iPhone); en PC, la gota. `Button` es píldora y el principal cristal teñido del
-   acento, como "Reproducir". `Modal` es cristal oscuro (`GlassCard`); `Sheet` (solo
-   admin) sigue sólido. En móvil `/admin` es una lista de secciones estilo
-   Ajustes del iPhone (tarjetas de cristal por grupo) y cada sección enlaza
-   de vuelta; en PC sigue la barra lateral y `/admin` va al panel. Las
-   cajas de admin (`AdminCard`, panel, bibliotecas, sistema, etc.) son
-   `GlassPanel`: cristal WebGL con ratón y CSS esmerilado en táctil (el
-   WebGL bajaba el scroll en móvil de ~10 a ~4 fps con GPU emulada).
-   Casillas e interruptores con el dibujo de la librería (`GlassCheckbox`,
-   `GlassSwitch`: pintan una vez al montar y al cambiar, 0 en reposo). El
-   login ya no hace scroll en iPhone (`min-h-viewport` = `100dvh`; un test
-   prohíbe `min-h-screen`). `/pair` vuelve a mostrar código y QR (los
-   callbacks de `mutate` se perdían dentro de lazy/Suspense; ahora
-   `mutateAsync`). En táctil el login no enlaza a "Vincula este
-   dispositivo" (es para la TV); "Vincular una TV" está en el avatar. La
-   barra de arriba solo tiene enlaces (sin desplegables, como Netflix):
-   en Películas/Series hay un botón "Género ▾" (y "Biblioteca ▾" si hay
-   varias) junto al título, con los géneros reales del catálogo (la lista
-   fija en inglés de antes no filtraba con metadatos en español), y en
-   Películas el carril de colecciones sobre la rejilla. Al usuario no le
-   gustaron ni el megamenú ni una fila de etiquetas. Barra de progreso del reproductor con el dibujo
-   del `RangeSlider` de la librería (`SeekGlass`, motor en
-   `controls/glass/` copiado tal cual): píldora blanca en reposo, lente al
-   arrastrar; el `<input type=range>` sigue debajo para arrastre y teclado. Tráiler del hero: "Saltar avance" arriba en móvil
-   y el vídeo recortado por abajo para que sus subtítulos no tapen el título. Portada de las fichas
-   rehecha sobre `DetailHero` (pelis y series iguales): en móvil franja
-   de fondo arriba y todo el texto debajo, centrado; en PC póster al lado
-   de la info. La info del medio (resolución, códecs, audio, subtítulos)
-   va en la portada, no al final. Como en Jellyfin, la portada deja
-   elegir audio y subtítulos antes de reproducir (`useTrackChoice`; el
-   subtítulo de texto preferido sale marcado, los de imagen solo a mano
-   porque obligan a transcodificar) y dice a qué hora termina. Reparto y relacionadas con scroll
-   lateral. En la ficha móvil la barra lleva solo volver, y el
-   título de la peli aparece en ella al pasar el del hero
-   (`useTitleInBar`). No hay toasts en la app y el usuario prefiere no
-   añadirlos. Pendiente: probar en móvil/tele reales (el perfil sin GPU
-   apunta a `drawImage`, no a la librería), cargar el motor en diferido,
-   ver si la barra de progreso de cristal pesa en la tele (pinta en cada
-   `timeupdate` aunque los controles estén ocultos), y ajustes/admin de
-   cristal (quedan los `<select>` nativos, ~22). Al marcar un permiso en
-   admin se repintan ~3 s los botones de cristal de la página (venía de
-   antes; mirar). No usar `live`: hilo principal al 100 %.
+2. Seguir con el cristal líquido (en `main`; cómo está hecho en
+   `ARCHITECTURE.md` → "Cristal líquido", reglas en `CONVENTIONS.md` →
+   Frontend). Lo que queda con el aspecto viejo, por orden de cuánto se ve:
+   1. Controles del reproductor (play, volumen, pistas, pantalla completa):
+      grupo de botones de cristal a juego con `SeekGlass`. Medir en la tele.
+   2. Ajustes de usuario (cuenta, contraseña, dispositivos, reproducción):
+      pasar sus cajas a `GlassPanel`.
+   3. `Sheet` de admin (editar biblioteca…): sigue sólido, el `Modal` no.
+   4. `<select>` nativos (16 ficheros; p. ej. el orden de Películas):
+      `GlassMenu` en PC; en móvil la rueda de iOS ya encaja.
+   5. Tablas y cajas internas de admin (usuarios, registros, EPG, canales
+      sin guía, logos) con `bg-bg-card`.
+   6. Diálogos de metadatos (identificar, editar, imágenes) y Archivo.
+   7. Asistente de instalación y cambio de contraseña.
+   8. `Input` (cajas planas), pestañas de TV en vivo y de la ficha, guía EPG.
+   Rendimiento pendiente: probar en móvil y tele reales; cargar el motor
+   en diferido; la barra de progreso pinta en cada `timeupdate` aunque los
+   controles estén ocultos; al marcar un permiso en admin se repintan ~3 s
+   los botones de cristal de la página (venía de antes).
+   Después, elegir de "Pendientes abiertos" (los "Decidir" primero).
 3. Cuando se pruebe la imagen nueva en un servidor real: orden de canales
    tras "Actualizar canales", admin en el móvil, invitar a un amigo, QR
    de emparejado, saltos y pausas largas, series de amigos, y
@@ -107,8 +67,11 @@ Camino a 1.0: `docs/ROADMAP.md` → "Versión 1.0".
    "Dune Part Two", y no el del fichero; las ya escaneadas se limpian en
    el siguiente escaneo), carpetas con `[tmdbid-N]`, series que TMDb
    renombra al idioma (ya no se duplican al llegar un episodio nuevo; las
-   duplicadas de antes hay que borrarlas a mano), y cuánto tarda la indexación de keyframes tras escanear una biblioteca
-   grande (lee cada fichero entero, de uno en uno).
+   duplicadas de antes hay que borrarlas a mano), cuánto tarda la indexación de keyframes tras escanear una biblioteca
+   grande (lee cada fichero entero, de uno en uno), el login desde iPhone
+   con autorrelleno, el botón "Género" de Películas con géneros reales y
+   `docker exec -it hubplay hubplay reset-password <usuario>` (la imagen
+   fija `HUBPLAY_CONFIG`; no probado dentro de Docker).
 
 ## Revisión del proyecto
 

@@ -95,12 +95,38 @@ y `EnforcePasswordChange`.
 ## Frontend (`web/`)
 
 React 19 + Vite + TS estricto, Tailwind v4, Zustand, TanStack Query,
-react-router v7 (rutas lazy), hls.js, i18next (`es`/`en`). Se compila a
+react-router v8 (rutas lazy), hls.js, i18next (`es`/`en`). Se compila a
 `web/dist` y se embebe en el binario. `web/src/api/client.ts` es el único
 cliente HTTP (núcleo en `api/http.ts`, un fichero por área en
 `api/endpoints/`); `pages/admin/adminNav.ts` define el menú del admin. Tests
 con Vitest; `knip` bloquea código muerto; smokes Playwright en `web/e2e`
 (necesitan Chrome real por H.264).
+
+### Cristal líquido (estilo iOS)
+
+- Librería Liquid Glass (MIT, WebGL2) copiada tal cual en
+  `web/src/components/liquid-glass/`, sin `@ui-sdk` (su contrato de popup
+  se cumple a mano en `GlassMenu`). El motor de controles (`controls/glass/`)
+  comparte un contexto WebGL2 y no pinta lo que está fuera de pantalla.
+- Piezas propias en `components/common/`:
+  - `GlassMenu`: todos los menús (avatar, "más opciones", `KebabMenu`,
+    audio/subtítulos, Género/Biblioteca). En PC brota como una gota; es
+    `fixed` y se cierra al desplazar.
+  - `GlassPanel`: cajas (admin, desplegable de servidores).
+  - `GlassCheckbox` / `GlassSwitch`: casillas e interruptores; pintan al
+    montar y al cambiar, nada en reposo.
+  - `Modal` es `GlassCard`; `Button` principal y "Reproducir" son cristal
+    teñido del acento; `SeekGlass` es la barra de progreso del reproductor
+    (el `<input type=range>` sigue debajo para arrastre y teclado).
+  - `HubGlass` (barra de arriba, pestañas del móvil) repinta con un
+    `scroll` sintético al cargar imágenes o acabar transiciones.
+- En pantalla táctil (`useCoarsePointer`) `GlassMenu` y `GlassPanel` usan
+  cristal CSS (`backdrop-blur`): el WebGL iba a tirones en iPhone y bajaba
+  el scroll de ~10 a ~4 fps con GPU emulada.
+- Navegación: la barra solo tiene enlaces (`navConfig.ts`); géneros y
+  bibliotecas van en la página (`BrowsePickers`) y las colecciones en un
+  carril sobre la rejilla de Películas. En móvil, `MobileTabBar` abajo y
+  `/admin` es una lista estilo Ajustes del iPhone.
 
 ## Despliegue
 
