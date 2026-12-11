@@ -148,8 +148,9 @@ con Vitest; `knip` bloquea código muerto; smokes Playwright en `web/e2e`
   señalado, vídeo del canal fijado a los 800 ms) + `EPGGrid`. En el
   móvil tocar una celda abre `ProgramDetailModal`; en PC la fija y un
   segundo toque al programa en directo lo reproduce. Por debajo de
-  1024 px, selector Ahora | Guía (`localStorage`): `NowList` (tarjeta por
-  canal, tocar = ver; la "i" abre la ficha) o la parrilla, que en el móvil
+  1024 px, selector Canales | Guía (`localStorage`): `NowList` (tarjeta por
+  canal, tocar = ver; la "i" abre la ficha; los `health_status: dead`
+  plegados al final) o la parrilla, que en el móvil
   acaba sobre la barra de pestañas y lleva "Ahora" flotante.
 - Tamaños en `epgLayout.ts` (PC y compacto < 640 px). Eventos delegados en
   el contenedor (`data-row`/`data-cell`/`data-s`/`data-e`): pasar el ratón

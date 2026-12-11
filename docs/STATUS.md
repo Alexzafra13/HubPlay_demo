@@ -48,9 +48,11 @@ Camino a 1.0: `docs/ROADMAP.md` → "Versión 1.0".
    previa del programa en PC (sin hero), barra con días, categoría y "Ahora",
    títulos que se pegan al borde, flechas por la parrilla, acento turquesa;
    scroll a 60 fps en PC y móvil (~15 % de CPU con GPU emulada; la vieja,
-   ~10 %). En móvil y tablet, selector Ahora | Guía (se recuerda): "Ahora"
-   es una tarjeta por canal teñida con su color (lo que echa, lo que queda,
-   lo siguiente); la guía, con "Ahora" flotante. Falta verla en un móvil
+   ~10 %). En móvil y tablet, selector Canales | Guía (se recuerda):
+   "Canales" es una tarjeta por canal teñida con su color (con guía: lo que
+   echa, lo que queda, lo siguiente; sin guía: grupo y calidad), los
+   inestables marcados y los caídos plegados al final; la guía, con "Ahora"
+   flotante. Falta verla en un móvil
    real y con listas de cientos de canales. Ideas: imágenes de programa
    (`icon_url`; el CSP solo deja `'self'`, hace falta un proxy en el
    servidor); "Explorar" (`?tab=explorar`) ya no tiene entrada en la UI
@@ -68,7 +70,20 @@ Camino a 1.0: `docs/ROADMAP.md` → "Versión 1.0".
    también); cargar el motor en diferido; al marcar un permiso en admin se repintan ~3 s
    los botones de cristal de la página (venía de antes).
    Después, elegir de "Pendientes abiertos" (los "Decidir" primero).
-3. Cuando se pruebe la imagen nueva en un servidor real: orden de canales
+3. Fuentes de TV para España (medido el 2026-12-11 desde fuera de España,
+   así que los geobloqueados cuentan como caídos):
+   - iptv-org `es.m3u` (la del importador público): 315 canales, 214
+     responden; con guía (davidmuma) el 24 %. Sus `tvg-id` (`X.es@SD`) no
+     casan con davidmuma: solo empareja por nombre.
+   - TDTChannels (`tdtchannels.com/lists/tv.m3u8`, solo emisiones
+     oficiales): 457 canales (muchos autonómicos y locales), 328 responden;
+     trae su guía (`/epg/TV.xml.gz`, mismos ids) y con ella + davidmuma
+     tiene guía el 30 %.
+   - Free-TV: 44 canales, 19 responden. Ninguna trae Antena 3, Telecinco,
+     laSexta ni Cuatro (solo en sus apps).
+   Propuesta pendiente de decidir: TDTChannels como opción para España en
+   el importador y su guía en el catálogo de EPG.
+4. Cuando se pruebe la imagen nueva en un servidor real: orden de canales
    tras "Actualizar canales", admin en el móvil, invitar a un amigo, QR
    de emparejado, saltos y pausas largas, series de amigos, y
    transcode/IPTV con ffmpeg 8.1 (Alpine 3.24, sin probar con vídeo real),

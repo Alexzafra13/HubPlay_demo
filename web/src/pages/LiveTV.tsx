@@ -268,7 +268,7 @@ export default function LiveTV() {
   // completa. En móvil no hay ficha: sale la hoja de detalle.
   const wideGuide = !useIsMobile(1024);
   const pinGuide = useGuideFocus((s) => s.pin);
-  // Móvil y tablet: lista "Ahora" o parrilla; se recuerda la elegida.
+  // Móvil y tablet: lista de canales o parrilla; se recuerda la elegida.
   const [phoneView, setPhoneViewState] = useState<PhoneView>(readPhoneView);
   const setPhoneView = (v: PhoneView) => {
     setPhoneViewState(v);
@@ -512,7 +512,7 @@ export default function LiveTV() {
                   value={phoneView}
                   onChange={setPhoneView}
                   options={[
-                    { value: "now", label: t("liveTV.now", { defaultValue: "Ahora" }) },
+                    { value: "now", label: t("liveTV.channelsTab", { defaultValue: "Canales" }) },
                     { value: "guide", label: t("liveTV.tab.guide", { defaultValue: "Guía" }) },
                   ]}
                 />

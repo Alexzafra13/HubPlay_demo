@@ -554,7 +554,11 @@
     "watchChannel": "Watch channel",
     "aired": "Already aired",
     "startsInMin": "Starts in {{min}} min",
-    "startsInHours": "Starts in {{h}} h"
+    "startsInHours": "Starts in {{h}} h",
+    "channelsTab": "Channels",
+    "noSignalGroup": "No signal · {{count}}",
+    "noGuideShort": "No programme guide",
+    "unstable": "Unstable"
   },
   "notFound": {
     "title": "404",
