@@ -451,4 +451,37 @@ describe("EPGGrid", () => {
     // overflow-clip y no hidden: hidden anularía el sticky.
     expect(label.parentElement).toHaveClass("overflow-clip");
   });
+
+  it("en el móvil \"Ahora\" flota solo si la hora actual no se ve, y vuelve a ella", () => {
+    const realMM = window.matchMedia;
+    // Pantalla de móvil: el layout compacto.
+    window.matchMedia = ((q: string) => ({
+      matches: q.includes("639px"),
+      media: q,
+      onchange: null,
+      addEventListener: () => {},
+      removeEventListener: () => {},
+      addListener: () => {},
+      removeListener: () => {},
+      dispatchEvent: () => false,
+    })) as typeof window.matchMedia;
+    try {
+      const { container } = render(
+        <EPGGrid channels={[channel("c1")]} scheduleByChannel={{ c1: [program("p1", -30, 60)] }} onSelectChannel={vi.fn()} autoScrollToNow={false} />,
+      );
+      const scroller = container.querySelector<HTMLElement>("[role=grid] .overflow-auto")!;
+      Object.defineProperty(scroller, "clientWidth", { configurable: true, value: 390 });
+      const pill = () => screen.queryByRole("button", { name: /^Ahora · 12:00$/ });
+      // A las 00:00 del día: las 12:00 quedan fuera.
+      scroller.scrollLeft = 0;
+      fireEvent.scroll(scroller);
+      expect(pill()).toBeInTheDocument();
+      // Con las 12:00 a la vista, desaparece.
+      scroller.scrollLeft = 12 * 220 - 100;
+      fireEvent.scroll(scroller);
+      expect(pill()).not.toBeInTheDocument();
+    } finally {
+      window.matchMedia = realMM;
+    }
+  });
 });

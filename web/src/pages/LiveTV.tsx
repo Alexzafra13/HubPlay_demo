@@ -12,6 +12,9 @@ import type { Channel, ChannelCategory, EPGProgram } from "@/api/types";
 import { useLiveTvData } from "./liveTv/useLiveTvData";
 import { GuidePreview } from "@/components/livetv/GuidePreview";
 import { useGuideFocus } from "@/components/livetv/guideFocus";
+import { NowList } from "@/components/livetv/NowList";
+import { CategorySelect } from "@/components/livetv/CategorySelect";
+import { BrowseViewSwitch } from "@/components/media/BrowseViewSwitch";
 import {
   type CategoryFilter,
   CountrySelector,
@@ -265,6 +268,16 @@ export default function LiveTV() {
   // completa. En móvil no hay ficha: sale la hoja de detalle.
   const wideGuide = !useIsMobile(1024);
   const pinGuide = useGuideFocus((s) => s.pin);
+  // Móvil y tablet: lista "Ahora" o parrilla; se recuerda la elegida.
+  const [phoneView, setPhoneViewState] = useState<PhoneView>(readPhoneView);
+  const setPhoneView = (v: PhoneView) => {
+    setPhoneViewState(v);
+    try {
+      localStorage.setItem(PHONE_VIEW_KEY, v);
+    } catch {
+      // Sin almacenamiento (modo privado): vale solo para esta visita.
+    }
+  };
   const hoverGuide = useGuideFocus((s) => s.hover);
   useEffect(
     () => () => {
@@ -487,14 +500,43 @@ export default function LiveTV() {
               onToggleFavorite={toggleFavorite}
             />
           )}
+          {!wideGuide && (
+            // Una sola fila: la guía tiene que acabar por encima de la barra
+            // de pestañas (bajo su cristal el scroll iba a 25 fps). El título
+            // sobra: la barra ya dice "TV en vivo".
+            <div className="flex items-center gap-2.5">
+              <h1 className="sr-only">{t("liveTV.title")}</h1>
+              <div className="min-w-0 flex-1 sm:mr-auto sm:flex-none">
+                <BrowseViewSwitch<PhoneView>
+                  label={t("liveTV.viewMode", { defaultValue: "Modo de vista" })}
+                  value={phoneView}
+                  onChange={setPhoneView}
+                  options={[
+                    { value: "now", label: t("liveTV.now", { defaultValue: "Ahora" }) },
+                    { value: "guide", label: t("liveTV.tab.guide", { defaultValue: "Guía" }) },
+                  ]}
+                />
+              </div>
+              <CategorySelect value={category} counts={counts} onChange={setCategory} className="h-11 w-36 shrink-0 rounded-full px-4" />
+            </div>
+          )}
+          {!wideGuide && phoneView === "now" ? (
+            <NowList
+              channels={filteredChannels}
+              scheduleByChannel={scheduleByChannel}
+              activeChannelId={playingChannel?.id}
+              onPlay={(ch) => openPlayer(ch, filteredChannels)}
+              onInfo={openProgramDetail}
+            />
+          ) : (
           <EPGGrid
             channels={filteredChannels}
             scheduleByChannel={scheduleByChannel}
             activeChannelId={inicioActiveChannel?.id}
-            header={heroHeaderOverlay}
-            category={category}
-            counts={counts}
-            onCategoryChange={setCategory}
+            header={wideGuide ? heroHeaderOverlay : undefined}
+            category={wideGuide ? category : undefined}
+            counts={wideGuide ? counts : undefined}
+            onCategoryChange={wideGuide ? setCategory : undefined}
             customizeHref="/live-tv/customize"
             onSelectChannel={(ch) =>
               wideGuide
@@ -512,6 +554,7 @@ export default function LiveTV() {
               }
             }}
           />
+          )}
         </div>
       )}
 
@@ -585,4 +628,15 @@ export default function LiveTV() {
       />
     </section>
   );
+}
+
+type PhoneView = "now" | "guide";
+const PHONE_VIEW_KEY = "hubplay.liveTv.phoneView";
+
+function readPhoneView(): PhoneView {
+  try {
+    return localStorage.getItem(PHONE_VIEW_KEY) === "guide" ? "guide" : "now";
+  } catch {
+    return "now";
+  }
 }

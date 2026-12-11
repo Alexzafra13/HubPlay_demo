@@ -225,6 +225,42 @@ describe("LiveTV page", () => {
     expect(screen.queryByTestId("discover")).not.toBeInTheDocument();
   });
 
+  it("en el móvil abre en la lista Ahora y recuerda si se elige la guía", () => {
+    const realMM = window.matchMedia;
+    window.matchMedia = ((q: string) => ({
+      matches: q.includes("max-width"),
+      media: q,
+      onchange: null,
+      addEventListener: () => {},
+      removeEventListener: () => {},
+      addListener: () => {},
+      removeListener: () => {},
+      dispatchEvent: () => false,
+    })) as typeof window.matchMedia;
+    localStorage.removeItem("hubplay.liveTv.phoneView");
+    try {
+      const { unmount } = render(
+        <Wrapper initialURL="/live-tv">
+          <LiveTV />
+        </Wrapper>,
+      );
+      expect(screen.queryByTestId("epg")).not.toBeInTheDocument();
+      expect(screen.getByRole("button", { name: /Canal 1/ })).toBeInTheDocument();
+      fireEvent.click(screen.getByRole("radio", { name: /Guía|Guide/ }));
+      expect(screen.getByTestId("epg")).toBeInTheDocument();
+      unmount();
+      render(
+        <Wrapper initialURL="/live-tv">
+          <LiveTV />
+        </Wrapper>,
+      );
+      expect(screen.getByTestId("epg")).toBeInTheDocument();
+    } finally {
+      window.matchMedia = realMM;
+      localStorage.removeItem("hubplay.liveTv.phoneView");
+    }
+  });
+
   it("tab=explorar renderiza DiscoverView, NO EPG", () => {
     render(
       <Wrapper initialURL="/live-tv?tab=explorar">

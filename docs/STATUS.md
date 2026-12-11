@@ -48,7 +48,13 @@ Camino a 1.0: `docs/ROADMAP.md` → "Versión 1.0".
    previa del programa en PC (sin hero), barra con días, categoría y "Ahora",
    títulos que se pegan al borde, flechas por la parrilla, acento turquesa;
    scroll a 60 fps en PC y móvil (~15 % de CPU con GPU emulada; la vieja,
-   ~10 %). Falta verla en un móvil real y con listas de cientos de canales.
+   ~10 %). En móvil y tablet, selector Ahora | Guía (se recuerda): "Ahora"
+   es una tarjeta por canal teñida con su color (lo que echa, lo que queda,
+   lo siguiente); la guía, con "Ahora" flotante. Falta verla en un móvil
+   real y con listas de cientos de canales. Ideas: imágenes de programa
+   (`icon_url`; el CSP solo deja `'self'`, hace falta un proxy en el
+   servidor); "Explorar" (`?tab=explorar`) ya no tiene entrada en la UI
+   (`LiveTvTopBar` solo lo usa su test): quitarlo o darle sitio.
    También: `Sheet` de admin de cristal CSS (flotante en PC);
    todos los desplegables con `GlassSelect`; el lienzo de cada `GlassMenu`
    se monta al acercar el ratón (tabla de usuarios en PC de 30 a 36 fps;

@@ -22,14 +22,12 @@ import { Sliders } from "lucide-react";
 import type { Channel, EPGProgram } from "@/api/types";
 import { useNowTick } from "@/hooks/useNowTick";
 import { GlassLens } from "@/components/liquid-glass/glass-lens";
-import { GlassSelect } from "@/components/common/GlassSelect";
 import { dayWindowStart, fmtTime, getNowPlaying, hourTicks } from "./epgHelpers";
 import { HOURS_IN_WINDOW, VIRTUALIZE_THRESHOLD, useGuideLayout } from "./epgLayout";
 import { ChannelRow, NowLine, VirtualizedRows } from "./EPGRows";
 import { useGuideFocus } from "./guideFocus";
 import type { CategoryFilter } from "./CategoryChips";
-import { CATEGORY_FILTER_ORDER } from "./categoryOrder";
-import { categoryLabel } from "./categoryLabels";
+import { CategorySelect } from "./CategorySelect";
 
 interface EPGGridProps {
   channels: Channel[];
@@ -81,6 +79,10 @@ export function EPGGrid({
   // Deja a la vista un poco de lo ya emitido antes de "ahora".
   const leadIn = layout.pxPerHour / 3;
 
+  // En el móvil "Ahora" flota sobre la rejilla y solo sale si la hora
+  // actual no está a la vista (como el "Ir al directo" de YouTube TV).
+  const [nowAway, setNowAway] = useState(false);
+
   const hasScrolledRef = useRef(false);
   useEffect(() => {
     if (!autoScrollToNow || hasScrolledRef.current) return;
@@ -112,6 +114,8 @@ export function EPGGrid({
       for (const cell of stuck) if (!next.has(cell)) cell.removeAttribute("data-stick");
       for (const cell of next) if (!stuck.has(cell)) cell.setAttribute("data-stick", "");
       stuck = next;
+      const nowX = (Date.now() - windowStart) * layout.pxPerMs;
+      setNowAway(nowX < el.scrollLeft || nowX > el.scrollLeft + el.clientWidth - layout.channelCol);
     };
     mark();
     el.addEventListener("scroll", mark, { passive: true });
@@ -121,7 +125,7 @@ export function EPGGrid({
       el.removeEventListener("scroll", mark);
       mo.disconnect();
     };
-  }, [windowStart, layout.pxPerMs, layout.rowHeight]);
+  }, [windowStart, layout.pxPerMs, layout.rowHeight, layout.channelCol]);
 
   const goToDay = useCallback(
     (offset: number) => {
@@ -296,14 +300,6 @@ export function EPGGrid({
     windowStart,
   );
 
-  const categoryOptions =
-    counts && onCategoryChange
-      ? CATEGORY_FILTER_ORDER.filter((c) => c === "all" || (counts[c] ?? 0) > 0 || c === category).map((c) => ({
-          value: c,
-          label: `${categoryLabel(c, t)} · ${counts[c] ?? 0}`,
-        }))
-      : null;
-
   const rowProps = { windowStart, windowEnd, now, layout, noEpgLabel, liveLabel };
 
   const nowButton = (
@@ -321,11 +317,8 @@ export function EPGGrid({
     <div className="flex flex-col gap-3">
       {/* ── Barra ────────────────────────────────────────────────────── */}
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-        {/* En el móvil título y "Ahora" van en su propia fila (w-full). */}
-        <div className={`flex min-w-0 items-center gap-3 ${layout.compact ? "w-full" : "mr-auto"}`}>
-          {header && <div className="mr-auto min-w-0">{header}</div>}
-          {layout.compact && nowButton}
-        </div>
+        {/* En el móvil el título va en su propia fila (w-full). */}
+        {header && <div className={`min-w-0 ${layout.compact ? "w-full" : "mr-auto"}`}>{header}</div>}
         <div
           role="radiogroup"
           aria-label={t("liveTV.daySelectorLabel", { defaultValue: "Seleccionar día" })}
@@ -360,14 +353,8 @@ export function EPGGrid({
             );
           })}
         </div>
-        {categoryOptions && category && onCategoryChange && (
-          <GlassSelect
-            label={t("liveTV.categoriesAria", { defaultValue: "Categorías" })}
-            value={category}
-            onChange={(v) => onCategoryChange(v as CategoryFilter)}
-            options={categoryOptions}
-            className="h-10 w-32 rounded-full px-4 sm:w-52"
-          />
+        {counts && category && onCategoryChange && (
+          <CategorySelect value={category} counts={counts} onChange={onCategoryChange} />
         )}
         {!layout.compact && nowButton}
         {customizeHref && !layout.compact && (
@@ -387,6 +374,15 @@ export function EPGGrid({
         role="grid"
         aria-label={t("liveTV.epgGridLabel", { defaultValue: "Guía de programación" })}
       >
+        {layout.compact && nowAway && (
+          <button
+            type="button"
+            onClick={() => goToDay(0)}
+            className="absolute right-3 bottom-3 z-40 inline-flex h-10 items-center gap-2 rounded-full bg-tv-live px-4 text-[13px] font-semibold text-white shadow-lg shadow-black/50 transition active:scale-95"
+          >
+            {t("liveTV.now", { defaultValue: "Ahora" })} · {nowLabel}
+          </button>
+        )}
         {zapBuffer && (
           <div
             aria-hidden="true"
