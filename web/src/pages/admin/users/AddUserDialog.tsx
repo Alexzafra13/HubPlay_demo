@@ -4,6 +4,7 @@ import { useCreateUser, useLibraries } from "@/api/hooks";
 import { Button, Input, Modal } from "@/components/common";
 import { LibraryAccessCheckboxes } from "../LibraryAccessCheckboxes";
 import type { UserDialog } from "./UserDialogs";
+import { GlassCheckbox } from "@/components/common/GlassToggle";
 
 interface Props {
   onClose: () => void;
@@ -66,8 +67,7 @@ export function AddUserDialog({ onClose, onPassword }: Props) {
         />
 
         <label className="flex cursor-pointer select-none items-start gap-2 text-sm text-text-secondary">
-          <input
-            type="checkbox"
+          <GlassCheckbox
             className="mt-0.5"
             checked={autoGenerate}
             onChange={(e) => setAutoGenerate(e.target.checked)}

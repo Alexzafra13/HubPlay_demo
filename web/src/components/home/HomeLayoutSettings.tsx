@@ -27,6 +27,7 @@ import {
 } from "@/api/hooks";
 import type { HomeLayout, HomeSection } from "@/api/types";
 import { Button, Spinner } from "@/components/common";
+import { GlassSwitch } from "@/components/common/GlassToggle";
 
 export function HomeLayoutSettings() {
   const { t } = useTranslation();
@@ -193,7 +194,7 @@ function SectionRow({
         </p>
       </div>
 
-      <Toggle checked={section.visible} onChange={onToggle} disabled={disabled} />
+      <GlassSwitch checked={section.visible} onChange={onToggle} disabled={disabled} aria-label={label} />
     </li>
   );
 }
@@ -264,32 +265,3 @@ function sectionLabel(t: ReturnType<typeof useTranslation>["t"], section: HomeSe
   return sectionTypeLabel(t, section.type);
 }
 
-interface ToggleProps {
-  checked: boolean;
-  onChange: () => void;
-  disabled?: boolean;
-}
-
-function Toggle({ checked, onChange, disabled }: ToggleProps) {
-  return (
-    <button
-      type="button"
-      role="switch"
-      aria-checked={checked}
-      disabled={disabled}
-      onClick={onChange}
-      className={[
-        "relative inline-flex h-6 w-11 items-center rounded-full transition-colors flex-shrink-0",
-        checked ? "bg-accent" : "bg-bg-elevated",
-        disabled ? "opacity-50 cursor-not-allowed" : "cursor-pointer",
-      ].join(" ")}
-    >
-      <span
-        className={[
-          "inline-block size-4 rounded-full bg-white shadow-sm transition-transform",
-          checked ? "translate-x-6" : "translate-x-1",
-        ].join(" ")}
-      />
-    </button>
-  );
-}

@@ -10,6 +10,7 @@ import {
   GripVertical,
 } from "lucide-react";
 import type { DraftChannel } from "./ChannelOrderEditor";
+import { GlassCheckbox } from "@/components/common/GlassToggle";
 
 interface SortableRowProps {
   channel: DraftChannel;
@@ -72,15 +73,13 @@ export function SortableRow({
       ].join(" ")}
       data-testid="customize-row"
     >
-      <input
-        type="checkbox"
+      <GlassCheckbox
         checked={selected}
         onChange={onToggleSelect}
         aria-label={t("livetv.customize.selectRow", {
           defaultValue: "Seleccionar {{name}}",
           name: channel.name,
         })}
-        className="size-3.5 cursor-pointer"
       />
 
       <button

@@ -5,6 +5,7 @@ import { Button } from "@/components/common/Button";
 import { useTranslation } from 'react-i18next';
 import { AdminPageHeader } from "./AdminPageHeader";
 import { AdminCard } from "@/components/admin/AdminCard";
+import { GlassSwitch } from "@/components/common/GlassToggle";
 import { Eye, EyeOff } from "lucide-react";
 
 const LANGUAGES = [
@@ -112,25 +113,12 @@ function ProviderCard({ provider }: { provider: ProviderData }) {
       title={info.label}
       description={description}
       aside={
-        <button
-          type="button"
-          onClick={handleToggleStatus}
+        <GlassSwitch
+          checked={isActive}
+          onChange={handleToggleStatus}
           disabled={updateProvider.isPending}
           aria-label={info.label}
-          className={[
-            "relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none focus:ring-2 focus:ring-accent focus:ring-offset-2 focus:ring-offset-bg-base",
-            isActive ? "bg-accent" : "bg-bg-elevated",
-          ].join(" ")}
-          role="switch"
-          aria-checked={isActive}
-        >
-          <span
-            className={[
-              "pointer-events-none inline-block size-5 rounded-full bg-white shadow ring-0 transition duration-200 ease-in-out",
-              isActive ? "translate-x-5" : "translate-x-0",
-            ].join(" ")}
-          />
-        </button>
+        />
       }
       footerHint={
         saved ? (

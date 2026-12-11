@@ -4,6 +4,7 @@ import { useTranslation } from "react-i18next";
 import { useSetupComplete } from "@/api/hooks";
 import { Button, CopyTextButton } from "@/components/common";
 import type { SetupData } from "./SetupWizard";
+import { GlassCheckbox } from "@/components/common/GlassToggle";
 
 // ─── Types ───────────────────────────────────────────────────────────────────
 
@@ -248,11 +249,9 @@ export default function CompleteStep({ setupData }: CompleteStepProps) {
       {/* Scan checkbox */}
       {libraries.length > 0 && (
         <label className="mb-6 flex items-center gap-3 rounded-(--radius-md) border border-border bg-bg-surface px-4 py-3 cursor-pointer hover:bg-bg-elevated transition-colors">
-          <input
-            type="checkbox"
+          <GlassCheckbox
             checked={scanLibraries}
             onChange={(e) => setScanLibraries(e.target.checked)}
-            className="size-4 rounded text-accent focus:ring-accent border-border"
           />
           <div>
             <p className="text-sm font-medium text-text-primary">

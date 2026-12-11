@@ -6,6 +6,7 @@ import { CheckCircle2, XCircle, Trash2, Plus, Loader2, ExternalLink } from "luci
 import { api } from "@/api/client";
 import { ApiError, type IndexerInput, type IndexerStatus } from "@/api/types";
 import { Button, Input, Spinner, EmptyState } from "@/components/common";
+import { GlassCheckbox } from "@/components/common/GlassToggle";
 
 // prowlarrWebUrl derives a browser-reachable Prowlarr UI URL from the
 // indexer's configured address. The bundled turnkey indexer points at the
@@ -150,8 +151,7 @@ export function IndexersPanel() {
                     {t("indexersAdmin.open", { defaultValue: "Abrir" })}
                   </a>
                   <label className="flex items-center gap-1.5 text-[11px] text-text-muted">
-                    <input
-                      type="checkbox"
+                    <GlassCheckbox
                       checked={ix.enabled}
                       onChange={() => toggle.mutate(ix)}
                       disabled={toggle.isPending}

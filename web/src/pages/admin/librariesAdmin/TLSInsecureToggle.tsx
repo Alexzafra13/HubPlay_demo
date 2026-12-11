@@ -1,4 +1,5 @@
 import { useTranslation } from "react-i18next";
+import { GlassCheckbox } from "@/components/common/GlassToggle";
 
 interface Props {
   value: boolean;
@@ -26,8 +27,7 @@ export function TLSInsecureToggle({ value, onChange }: Props) {
       }`}
     >
       <label className="flex items-start gap-2 cursor-pointer text-xs">
-        <input
-          type="checkbox"
+        <GlassCheckbox
           checked={value}
           onChange={(e) => onChange(e.target.checked)}
           className="mt-0.5"

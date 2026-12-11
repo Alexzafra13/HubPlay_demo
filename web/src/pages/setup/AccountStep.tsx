@@ -6,6 +6,7 @@ import { useAuthStore } from "@/store/auth";
 import { Button, Input } from "@/components/common";
 import { ApiError } from "@/api/types";
 import { api } from "@/api/client";
+import { GlassCheckbox } from "@/components/common/GlassToggle";
 
 // ─── Types ───────────────────────────────────────────────────────────────────
 
@@ -179,8 +180,7 @@ export default function AccountStep({ onNext, initialData }: AccountStepProps) {
         />
 
         <label className="flex cursor-pointer select-none items-start gap-2 rounded-(--radius-md) border border-border bg-bg-elevated/40 px-3 py-2.5 text-sm text-text-secondary">
-          <input
-            type="checkbox"
+          <GlassCheckbox
             checked={autoGenerate}
             onChange={(e) => setAutoGenerate(e.target.checked)}
             className="mt-0.5"

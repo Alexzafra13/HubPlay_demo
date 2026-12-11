@@ -8,6 +8,7 @@ import {
 import type { IPTVScheduledJob, IPTVScheduledJobKind } from "@/api/types";
 import { Button, Spinner } from "@/components/common";
 import type { TFunction } from "i18next";
+import { GlassCheckbox } from "@/components/common/GlassToggle";
 
 /**
  * ScheduledJobsPanel — admin surface for automated IPTV refreshes.
@@ -135,8 +136,7 @@ function ScheduledJobRow({
 
       <div className="flex items-center gap-2 flex-wrap">
         <label className="flex items-center gap-2 text-sm text-text-secondary">
-          <input
-            type="checkbox"
+          <GlassCheckbox
             checked={job.enabled}
             disabled={upsert.isPending}
             onChange={(e) =>
@@ -145,7 +145,6 @@ function ScheduledJobRow({
                 enabled: e.target.checked,
               })
             }
-            className="size-4 rounded border-border text-accent focus:ring-accent"
             aria-label={t("admin.schedule.toggle", {
               defaultValue: "Activar {{kind}}",
               kind: kindLabel,

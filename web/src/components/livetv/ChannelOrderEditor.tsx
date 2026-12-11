@@ -48,6 +48,7 @@ import {
 import { Eye, EyeOff, RotateCcw, Save, Search, X } from "lucide-react";
 import { Button, EmptyState, ShowMore, Spinner } from "@/components/common";
 import { SortableRow } from "./ChannelOrderRow";
+import { GlassCheckbox } from "@/components/common/GlassToggle";
 
 export interface DraftChannel {
   id: string;
@@ -320,8 +321,7 @@ export function ChannelOrderEditor({
       {/* Sticky list header — checkbox to select all visible + column
           labels. The "#" column doubles as the position-jump trigger. */}
       <div className="mb-1 flex items-center gap-2 px-3 py-1.5 text-[11px] uppercase tracking-wide text-text-muted">
-        <input
-          type="checkbox"
+        <GlassCheckbox
           checked={allVisibleSelected}
           onChange={() =>
             allVisibleSelected ? clearSelection() : selectAllVisible()
@@ -329,7 +329,6 @@ export function ChannelOrderEditor({
           aria-label={t("livetv.customize.selectAll", {
             defaultValue: "Seleccionar todo lo visible",
           })}
-          className="size-3.5 cursor-pointer"
         />
         <span className="w-4" aria-hidden="true" />
         <span className="w-8 text-right sm:w-12">#</span>

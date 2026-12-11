@@ -14,6 +14,7 @@
 
 import { useTranslation } from "react-i18next";
 import type { Library } from "@/api/types";
+import { GlassCheckbox } from "@/components/common/GlassToggle";
 
 interface Props {
   libraries: Library[];
@@ -77,12 +78,10 @@ export function LibraryAccessCheckboxes({
               disabled ? "cursor-not-allowed opacity-60" : "cursor-pointer"
             }`}
           >
-            <input
-              type="checkbox"
+            <GlassCheckbox
               checked={isChecked}
               disabled={disabled}
               onChange={() => toggle(lib.id)}
-              className="accent-accent"
             />
             <span className="text-text-primary">{lib.name}</span>
             <span className="text-xs text-text-muted">

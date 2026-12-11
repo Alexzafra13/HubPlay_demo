@@ -21,6 +21,7 @@ import type {
   Library,
 } from "@/api/types";
 import { ErrorBanner } from "./_shared";
+import { GlassCheckbox } from "@/components/common/GlassToggle";
 
 // PeersTable lists every paired (and revoked) peer with status,
 // fingerprint, base URL, and per-peer actions: expand to manage
@@ -415,16 +416,14 @@ export function SharesPanel({ peer }: { peer: FederationPeer }) {
                     </div>
                   </td>
                   <td className="px-3 py-2">
-                    <input
-                      type="checkbox"
+                    <GlassCheckbox
                       checked={isShared}
                       onChange={() => handleShareToggle(lib)}
                       disabled={create.isPending || remove.isPending}
                     />
                   </td>
                   <td className="px-3 py-2">
-                    <input
-                      type="checkbox"
+                    <GlassCheckbox
                       checked={share?.can_play ?? false}
                       onChange={() =>
                         share && handleScopeToggle(share, "can_play")
@@ -433,8 +432,7 @@ export function SharesPanel({ peer }: { peer: FederationPeer }) {
                     />
                   </td>
                   <td className="px-3 py-2">
-                    <input
-                      type="checkbox"
+                    <GlassCheckbox
                       checked={share?.can_download ?? false}
                       onChange={() =>
                         share && handleScopeToggle(share, "can_download")
@@ -443,8 +441,7 @@ export function SharesPanel({ peer }: { peer: FederationPeer }) {
                     />
                   </td>
                   <td className="px-3 py-2">
-                    <input
-                      type="checkbox"
+                    <GlassCheckbox
                       checked={share?.can_livetv ?? false}
                       onChange={() =>
                         share && handleScopeToggle(share, "can_livetv")

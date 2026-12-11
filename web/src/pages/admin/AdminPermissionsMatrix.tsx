@@ -5,6 +5,7 @@ import { ShieldCheck, Info } from "lucide-react";
 import type { User, UserPermissions } from "@/api/types";
 import { useSetUserPermissions } from "@/api/hooks";
 import { UserAvatar } from "@/components/common";
+import { GlassCheckbox } from "@/components/common/GlassToggle";
 
 // AdminPermissionsMatrix pinta la matriz user × permission para los
 // admins de la instalación. Filas: cada admin (role=admin, parent_user_id
@@ -273,9 +274,7 @@ export function AdminPermissionsMatrix({
                                 : undefined
                           }
                         >
-                          <input
-                            type="checkbox"
-                            className="size-4 accent-amber-500"
+                          <GlassCheckbox
                             checked={checked}
                             disabled={!editable}
                             onChange={(e) =>
