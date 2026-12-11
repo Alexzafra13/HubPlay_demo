@@ -28,6 +28,7 @@ import {
 import type { HomeLayout, HomeSection } from "@/api/types";
 import { Button, Spinner } from "@/components/common";
 import { GlassSwitch } from "@/components/common/GlassToggle";
+import { GlassPanel } from "@/components/common/GlassPanel";
 
 export function HomeLayoutSettings() {
   const { t } = useTranslation();
@@ -86,25 +87,27 @@ export function HomeLayoutSettings() {
         />
       </p>
 
-      <ol
-        className="rounded-(--radius-lg) border border-border bg-bg-card divide-y divide-border"
-        aria-label={t("settings.homeLayout.listLabel", {
-          defaultValue: "Secciones del inicio",
-        })}
-      >
-        {layout.sections.map((section, idx) => (
-          <SectionRow
-            key={section.id}
-            section={section}
-            index={idx}
-            total={layout.sections.length}
-            onMoveUp={() => move(idx, -1)}
-            onMoveDown={() => move(idx, +1)}
-            onToggle={() => toggleVisible(section.id)}
-            disabled={putLayout.isPending}
-          />
-        ))}
-      </ol>
+      <GlassPanel flat>
+        <ol
+          className="divide-y divide-white/10"
+          aria-label={t("settings.homeLayout.listLabel", {
+            defaultValue: "Secciones del inicio",
+          })}
+        >
+          {layout.sections.map((section, idx) => (
+            <SectionRow
+              key={section.id}
+              section={section}
+              index={idx}
+              total={layout.sections.length}
+              onMoveUp={() => move(idx, -1)}
+              onMoveDown={() => move(idx, +1)}
+              onToggle={() => toggleVisible(section.id)}
+              disabled={putLayout.isPending}
+            />
+          ))}
+        </ol>
+      </GlassPanel>
 
       <div className="flex items-center justify-between">
         <p className="text-xs text-text-muted">

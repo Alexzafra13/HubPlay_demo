@@ -134,7 +134,8 @@ qué.
   interruptores con `GlassCheckbox`/`GlassSwitch`; nada de bordes en los
   menús. Nunca `live` en el cristal (hilo principal al 100 %). Todo
   cristal nuevo se mide (pintadas de WebGL con `drawImage` y CPU con CDP,
-  Chromium con swiftshader) en PC y en móvil; si pesa en táctil, CSS.
+  Chromium con swiftshader) en PC y en móvil; si pesa en táctil, CSS; si
+  la caja es alta y el fondo liso, `GlassPanel flat` (sin desenfoque).
 - `backdrop-filter` en un contenedor ancla a él los hijos `fixed` y deja
   sin vídeo el desenfoque de los de dentro: si lleva menús dentro, el
   cristal va en una capa hermana detrás (`absolute -z-10`, con `isolate`).

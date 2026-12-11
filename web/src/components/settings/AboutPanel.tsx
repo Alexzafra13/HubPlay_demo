@@ -1,11 +1,12 @@
 import { useTranslation } from "react-i18next";
+import { GlassPanel } from "@/components/common/GlassPanel";
 
 // Créditos de las fuentes de metadatos. TMDb exige este aviso en la app
 // para usar su API (sus términos de uso de la API).
 export function AboutPanel() {
   const { t } = useTranslation();
   return (
-    <div className="flex flex-col gap-3 rounded-(--radius-lg) border border-border bg-bg-card p-5 text-sm text-text-secondary">
+    <GlassPanel flat className="flex flex-col gap-3 p-5 text-sm text-text-secondary">
       <p>
         {t("settings.about.tmdbNotice")}{" "}
         <a
@@ -28,6 +29,6 @@ export function AboutPanel() {
           fanart.tv
         </a>
       </p>
-    </div>
+    </GlassPanel>
   );
 }

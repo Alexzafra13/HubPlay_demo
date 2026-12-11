@@ -3,6 +3,7 @@ import { Tv } from "lucide-react";
 import type { MySession } from "@/api/types";
 import { useRevokeMySession } from "@/api/hooks";
 import { DeviceRow } from "./DeviceRow";
+import { GlassPanel } from "@/components/common/GlassPanel";
 
 // LinkedDevicesList — narrowed roster shown on the /link page below
 // the user_code form. Filters MySession to the rows the device-code
@@ -47,18 +48,20 @@ export function LinkedDevicesList({ sessions }: { sessions: MySession[] }) {
             "Aparatos que ya autorizaste desde aquí. Cierra la sesión de uno si lo prestaste o si ya no lo usas.",
         })}
       </p>
-      <ul className="flex flex-col divide-y divide-border-subtle rounded-(--radius-lg) border border-border bg-bg-card">
-        {linked.map((s) => (
-          <DeviceRow
-            key={s.id}
-            session={s}
-            onRevoke={() => handleRevoke(s)}
-            // The /link list is already filtered, so an "auth method"
-            // badge would be redundant here — hide it.
-            showAuthMethodBadge={false}
-          />
-        ))}
-      </ul>
+      <GlassPanel flat>
+        <ul className="flex flex-col divide-y divide-white/10">
+          {linked.map((s) => (
+            <DeviceRow
+              key={s.id}
+              session={s}
+              onRevoke={() => handleRevoke(s)}
+              // The /link list is already filtered, so an "auth method"
+              // badge would be redundant here — hide it.
+              showAuthMethodBadge={false}
+            />
+          ))}
+        </ul>
+      </GlassPanel>
     </section>
   );
 }

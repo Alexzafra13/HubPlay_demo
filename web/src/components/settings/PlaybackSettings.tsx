@@ -12,6 +12,7 @@
 import { useTranslation } from "react-i18next";
 import { GlassSwitch } from "@/components/common/GlassToggle";
 import { useUserPreference } from "@/api/hooks";
+import { GlassPanel } from "@/components/common/GlassPanel";
 import {
   PLAYBACK_LANGUAGES,
   PREFERRED_AUDIO_LANG_PREF_KEY,
@@ -40,7 +41,7 @@ export function PlaybackSettings() {
   }));
 
   return (
-    <div className="rounded-(--radius-lg) border border-border bg-bg-card divide-y divide-border">
+    <GlassPanel flat className="divide-y divide-white/10">
       <ToggleRow
         title={t("settings.playback.trailersTitle")}
         description={t("settings.playback.trailersDescription")}
@@ -77,7 +78,7 @@ export function PlaybackSettings() {
           defaultValue: "Sin subtítulos",
         })}
       />
-    </div>
+    </GlassPanel>
   );
 }
 

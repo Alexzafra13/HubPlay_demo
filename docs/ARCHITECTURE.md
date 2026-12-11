@@ -112,7 +112,8 @@ con Vitest; `knip` bloquea código muerto; smokes Playwright en `web/e2e`
   - `GlassMenu`: todos los menús (avatar, "más opciones", `KebabMenu`,
     audio/subtítulos). En PC brota como una gota; es
     `fixed` y se cierra al desplazar.
-  - `GlassPanel`: cajas (admin, desplegable de servidores).
+  - `GlassPanel`: cajas (admin, desplegable de servidores, Ajustes).
+    `flat` = mismo tono sin desenfoque, para cajas altas sobre fondo liso.
   - `GlassCheckbox` / `GlassSwitch`: casillas e interruptores; pintan al
     montar y al cambiar, nada en reposo.
   - `Modal` es `GlassCard`; `Button` principal y "Reproducir" son cristal

@@ -3,6 +3,7 @@ import { useMySessions, useRevokeMySession } from "@/api/hooks";
 import type { MySession } from "@/api/types";
 import { Spinner } from "@/components/common";
 import { DeviceRow } from "./DeviceRow";
+import { GlassPanel } from "@/components/common/GlassPanel";
 
 // DevicesPanel — the Settings → "Tus dispositivos" panel. Lists
 // every active auth session under the calling user (one row per
@@ -81,10 +82,12 @@ export function DevicesPanel() {
   };
 
   return (
-    <ul className="flex flex-col divide-y divide-border-subtle rounded-(--radius-lg) border border-border bg-bg-card">
-      {sorted.map((s) => (
-        <DeviceRow key={s.id} session={s} onRevoke={() => handleRevoke(s)} />
-      ))}
-    </ul>
+    <GlassPanel flat>
+      <ul className="flex flex-col divide-y divide-white/10">
+        {sorted.map((s) => (
+          <DeviceRow key={s.id} session={s} onRevoke={() => handleRevoke(s)} />
+        ))}
+      </ul>
+    </GlassPanel>
   );
 }

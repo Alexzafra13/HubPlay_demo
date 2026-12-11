@@ -29,4 +29,16 @@ describe("GlassPanel", () => {
       window.matchMedia = mm;
     }
   });
+
+  it("flat: mismo tono sin desenfoque ni WebGL (cajas altas de Ajustes)", () => {
+    render(
+      <GlassPanel flat data-testid="p">
+        hola
+      </GlassPanel>,
+    );
+    const p = screen.getByTestId("p");
+    expect(p).toHaveAttribute("data-glass-panel", "flat");
+    expect(p).not.toHaveAttribute("data-glass-host");
+    expect(p.className).not.toContain("backdrop-blur");
+  });
 });
