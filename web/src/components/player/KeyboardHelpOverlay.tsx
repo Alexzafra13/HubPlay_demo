@@ -1,5 +1,6 @@
 import { useEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
+import { PLAYER_GLASS_SURFACE } from "./playerGlass";
 
 // KeyboardHelpOverlay — floats over the player when the user hits `?`,
 // listing every shortcut the player binds. Pure documentation surface
@@ -127,7 +128,7 @@ export function KeyboardHelpOverlay({ onClose }: KeyboardHelpOverlayProps) {
     <div
       role="dialog"
       aria-modal="true"
-      className="absolute inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-sm"
+      className="absolute inset-0 z-50 flex items-center justify-center bg-black/50"
       onClick={(e) => {
         e.stopPropagation();
         onClose();
@@ -135,12 +136,12 @@ export function KeyboardHelpOverlay({ onClose }: KeyboardHelpOverlayProps) {
     >
       <div
         role="presentation"
-        className="max-h-[80vh] w-full max-w-lg overflow-y-auto rounded-xl border border-white/10 bg-bg-card/95 p-6 shadow-2xl"
+        className={`${PLAYER_GLASS_SURFACE} max-h-[80vh] w-full max-w-lg overflow-y-auto rounded-[28px] p-6`}
         onClick={(e) => e.stopPropagation()}
         onKeyDown={(e) => e.stopPropagation()}
       >
         <div className="mb-4 flex items-center justify-between">
-          <h2 className="text-lg font-semibold text-text-primary">
+          <h2 className="text-lg font-semibold text-white">
             {t("player.shortcuts.title", {
               defaultValue: "Atajos de teclado",
             })}
@@ -148,7 +149,7 @@ export function KeyboardHelpOverlay({ onClose }: KeyboardHelpOverlayProps) {
           <button
             type="button"
             onClick={onClose}
-            className="rounded-md px-2 py-1 text-xs text-text-muted transition-colors hover:bg-bg-hover hover:text-text-primary"
+            className="rounded-full px-2.5 py-1 text-xs text-white/55 transition-colors hover:bg-white/10 hover:text-white"
             aria-label={t("common.close", { defaultValue: "Cerrar" })}
           >
             ✕
@@ -158,7 +159,7 @@ export function KeyboardHelpOverlay({ onClose }: KeyboardHelpOverlayProps) {
         <div className="flex flex-col gap-5">
           {groups.map((g) => (
             <div key={g.title}>
-              <h3 className="mb-2 text-xs font-semibold uppercase tracking-wider text-text-muted">
+              <h3 className="mb-2 text-xs font-semibold uppercase tracking-wider text-white/55">
                 {g.title}
               </h3>
               <ul className="flex flex-col gap-1.5">
@@ -167,7 +168,7 @@ export function KeyboardHelpOverlay({ onClose }: KeyboardHelpOverlayProps) {
                     key={row.label}
                     className="flex items-center justify-between gap-3 text-sm"
                   >
-                    <span className="text-text-secondary">{row.label}</span>
+                    <span className="text-white/75">{row.label}</span>
                     <span className="flex flex-wrap items-center gap-1">
                       {row.keys.map((k) => (
                         // label de la fila + tecla = único en la práctica
@@ -176,8 +177,8 @@ export function KeyboardHelpOverlay({ onClose }: KeyboardHelpOverlayProps) {
                           key={`${row.label}-${k}`}
                           className={
                             k === "…"
-                              ? "text-text-muted"
-                              : "min-w-[24px] rounded-md border border-border bg-bg-elevated px-2 py-0.5 text-center font-mono text-xs text-text-primary shadow-sm"
+                              ? "text-white/55"
+                              : "min-w-[24px] rounded-md bg-white/10 px-2 py-0.5 text-center font-mono text-xs text-white"
                           }
                         >
                           {k}
@@ -191,7 +192,7 @@ export function KeyboardHelpOverlay({ onClose }: KeyboardHelpOverlayProps) {
           ))}
         </div>
 
-        <p className="mt-5 text-center text-[11px] text-text-muted">
+        <p className="mt-5 text-center text-[11px] text-white/55">
           {t("player.shortcuts.dismissHint", {
             defaultValue: "Pulsa ? otra vez o haz clic fuera para cerrar.",
           })}

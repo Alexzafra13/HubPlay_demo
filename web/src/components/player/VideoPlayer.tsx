@@ -475,6 +475,7 @@ const VideoPlayer: FC<VideoPlayerProps> = ({
         onKeyDown={(e) => e.stopPropagation()}
       >
         <PlayerControls
+          visible={controlsVisible}
           isPlaying={isPlaying}
           currentTime={currentTime}
           duration={duration}

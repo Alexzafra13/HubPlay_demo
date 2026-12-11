@@ -12,25 +12,11 @@
 // (every variant pays a re-render cost; for two scales it isn't worth
 // the prop wiring).
 
-export function PlayIcon() {
-  return (
-    <svg className="size-5" viewBox="0 0 24 24" fill="currentColor">
-      <path d="M8 5.14v14l11-7-11-7z" />
-    </svg>
-  );
-}
-
-export function PauseIcon() {
-  return (
-    <svg className="size-5" viewBox="0 0 24 24" fill="currentColor">
-      <path d="M6 4h4v16H6V4zm8 0h4v16h-4V4z" />
-    </svg>
-  );
-}
-
+// El triángulo va 1 px a la derecha: centrado de verdad en el círculo
+// parece desplazado a la izquierda.
 export function LargePlayIcon() {
   return (
-    <svg className="size-16" viewBox="0 0 24 24" fill="currentColor">
+    <svg className="size-8 sm:size-9 translate-x-px" viewBox="0 0 24 24" fill="currentColor">
       <path d="M8 5.14v14l11-7-11-7z" />
     </svg>
   );
@@ -38,7 +24,7 @@ export function LargePlayIcon() {
 
 export function LargePauseIcon() {
   return (
-    <svg className="size-16" viewBox="0 0 24 24" fill="currentColor">
+    <svg className="size-8 sm:size-9" viewBox="0 0 24 24" fill="currentColor">
       <path d="M6 4h4v16H6V4zm8 0h4v16h-4V4z" />
     </svg>
   );
@@ -126,7 +112,7 @@ export function SettingsIcon() {
 // wrapper en PlayerControls.
 export function SkipBackIcon() {
   return (
-    <svg className="size-5" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+    <svg className="size-6 sm:size-7" viewBox="0 0 24 24" fill="none" aria-hidden="true">
       <path
         d="M7.75 4.64 A8.5 8.5 0 1 0 16.25 4.64"
         stroke="currentColor"
@@ -156,7 +142,7 @@ export function SkipBackIcon() {
 
 export function SkipForwardIcon() {
   return (
-    <svg className="size-5" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+    <svg className="size-6 sm:size-7" viewBox="0 0 24 24" fill="none" aria-hidden="true">
       <path
         d="M16.25 4.64 A8.5 8.5 0 1 1 7.75 4.64"
         stroke="currentColor"

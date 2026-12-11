@@ -1,6 +1,7 @@
 import { useEffect, useRef } from "react";
 import type { FC, ReactNode } from "react";
 import { useTranslation } from "react-i18next";
+import { PLAYER_GLASS_SURFACE } from "./playerGlass";
 
 interface BottomSheetProps {
   open: boolean;
@@ -88,7 +89,7 @@ const BottomSheet: FC<BottomSheetProps> = ({ open, title, onClose, children }) =
     >
       {/* Backdrop — slightly translucent so the player chrome behind
           stays visible but darkens enough to focus attention. */}
-      <div className="absolute inset-0 bg-black/60 backdrop-blur-sm" aria-hidden="true" />
+      <div className="absolute inset-0 bg-black/40" aria-hidden="true" />
 
       {/* Sheet body. max-w-md so on tablet/landscape it doesn't
           stretch the full width and look like a heavy modal. */}
@@ -98,7 +99,7 @@ const BottomSheet: FC<BottomSheetProps> = ({ open, title, onClose, children }) =
         // handlers sólo evitan que clicks/teclas dentro del sheet
         // burbujeen al backdrop y lo cierren accidentalmente.
         role="presentation"
-        className="relative w-full max-w-md mx-auto rounded-t-2xl border-t border-x border-border bg-bg-card/95 backdrop-blur-md shadow-2xl text-text-primary max-h-[75vh] flex flex-col animate-[sheet-up_180ms_ease-out]"
+        className={`${PLAYER_GLASS_SURFACE} relative w-full max-w-md mx-auto rounded-t-[28px] max-h-[75vh] flex flex-col animate-[sheet-up_180ms_ease-out]`}
         onClick={(e) => e.stopPropagation()}
         onKeyDown={(e) => e.stopPropagation()}
       >
@@ -115,14 +116,14 @@ const BottomSheet: FC<BottomSheetProps> = ({ open, title, onClose, children }) =
         </button>
 
         <div className="flex items-center justify-between px-4 pb-2">
-          <h3 className="text-sm font-semibold uppercase tracking-wider text-text-muted">
+          <h3 className="text-sm font-semibold uppercase tracking-wider text-white/55">
             {title}
           </h3>
           <button
             type="button"
             onClick={onClose}
             aria-label={t("playerControls.sheet.close")}
-            className="p-2 -mr-2 rounded-(--radius-sm) text-text-muted hover:text-text-primary hover:bg-white/10 transition-colors cursor-pointer"
+            className="p-2 -mr-2 rounded-full text-white/55 hover:text-white hover:bg-white/10 transition-colors cursor-pointer"
           >
             <svg className="size-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2}>
               <path d="M6 6l12 12M18 6L6 18" strokeLinecap="round" />
@@ -156,22 +157,20 @@ const SheetRow: FC<SheetRowProps> = ({ selected, label, sublabel, onClick, leadi
     type="button"
     onClick={onClick}
     className={[
-      "w-full flex items-center gap-3 p-3 rounded-(--radius-md) text-left transition-colors cursor-pointer",
-      selected
-        ? "bg-accent/15 text-accent"
-        : "text-text-primary hover:bg-white/5",
+      "w-full flex items-center gap-3 px-3.5 py-2.5 rounded-2xl text-left text-white transition-colors cursor-pointer",
+      selected ? "bg-white/10" : "hover:bg-white/10",
     ].join(" ")}
     aria-pressed={selected}
   >
-    {leading && <span className="shrink-0 text-text-muted">{leading}</span>}
+    {leading && <span className="shrink-0 text-white/55">{leading}</span>}
     <span className="flex-1 min-w-0">
       <span className="block text-sm font-medium truncate">{label}</span>
       {sublabel && (
-        <span className="block text-xs text-text-muted truncate">{sublabel}</span>
+        <span className="block text-xs text-white/55 truncate">{sublabel}</span>
       )}
     </span>
     {selected && (
-      <svg className="size-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.5}>
+      <svg className="size-4 shrink-0 text-accent-light" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.5}>
         <path d="M5 12l5 5L20 7" strokeLinecap="round" strokeLinejoin="round" />
       </svg>
     )}
@@ -186,7 +185,7 @@ interface SheetSectionProps {
 const SheetSection: FC<SheetSectionProps> = ({ title, children }) => (
   <section className="py-1">
     {title && (
-      <div className="px-3 pt-2 pb-1 text-[11px] font-semibold uppercase tracking-wider text-text-muted">
+      <div className="px-3.5 pt-2 pb-1 text-[11px] font-semibold uppercase tracking-wider text-white/55">
         {title}
       </div>
     )}

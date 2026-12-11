@@ -135,6 +135,9 @@ qué.
   menús. Nunca `live` en el cristal (hilo principal al 100 %). Todo
   cristal nuevo se mide (pintadas de WebGL con `drawImage` y CPU con CDP,
   Chromium con swiftshader) en PC y en móvil; si pesa en táctil, CSS.
+- `backdrop-filter` en un contenedor ancla a él los hijos `fixed` y deja
+  sin vídeo el desenfoque de los de dentro: si lleva menús dentro, el
+  cristal va en una capa hermana detrás (`absolute -z-10`, con `isolate`).
 - Altura de pantalla con `min-h-viewport` (`100dvh`), no `min-h-screen`:
   en iPhone `100vh` cuenta las barras y hace scroll (un test lo vigila).
 - Mutaciones que arrancan al montar una página lazy: `mutateAsync`; los

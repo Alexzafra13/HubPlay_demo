@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { FC } from "react";
 import { useTranslation } from "react-i18next";
+import { PLAYER_GLASS_SURFACE } from "./playerGlass";
 
 export interface UpNextInfo {
   title: string;
@@ -111,12 +112,12 @@ const UpNextOverlay: FC<UpNextOverlayProps> = ({
       data-testid="upnext-overlay"
       aria-live="polite"
       aria-label={t("upNext.title")}
-      className="flex w-full max-w-md gap-4 rounded-(--radius-lg) border border-border bg-bg-card/95 p-4 shadow-2xl shadow-black/50 backdrop-blur-md"
+      className={`${PLAYER_GLASS_SURFACE} flex w-full max-w-md gap-4 rounded-[28px] p-4`}
     >
       {/* Thumb. Falls back to a tinted block when no art available so
           the layout doesn't collapse and the overlay still reads as a
           discrete card. */}
-      <div className="relative h-24 w-40 shrink-0 overflow-hidden rounded-(--radius-md) bg-bg-elevated">
+      <div className="relative h-24 w-40 shrink-0 overflow-hidden rounded-2xl bg-white/10">
         {nextUp.backdropUrl || nextUp.posterUrl ? (
           <img
             src={nextUp.backdropUrl ?? nextUp.posterUrl ?? ""}
@@ -124,11 +125,11 @@ const UpNextOverlay: FC<UpNextOverlayProps> = ({
             className="size-full object-cover"
           />
         ) : (
-          <div className="absolute inset-0 bg-gradient-to-br from-bg-elevated to-bg-card" />
+          <div className="absolute inset-0 bg-gradient-to-br from-white/15 to-white/5" />
         )}
         <div className="absolute inset-0 bg-gradient-to-t from-black/60 to-transparent" />
         {code && (
-          <span className="absolute bottom-1 left-1.5 rounded-(--radius-sm) bg-black/70 px-1.5 py-0.5 text-[10px] font-semibold text-white">
+          <span className="absolute bottom-1 left-1.5 rounded-md bg-black/70 px-1.5 py-0.5 text-[10px] font-semibold text-white">
             {code}
           </span>
         )}
@@ -136,10 +137,10 @@ const UpNextOverlay: FC<UpNextOverlayProps> = ({
 
       <div className="flex min-w-0 flex-1 flex-col justify-between gap-2">
         <div className="min-w-0">
-          <p className="text-xs font-medium uppercase tracking-wide text-text-muted">
+          <p className="text-xs font-medium uppercase tracking-wide text-white/55">
             {t("upNext.label")}
           </p>
-          <p className="truncate text-sm font-semibold text-text-primary" title={nextUp.title}>
+          <p className="truncate text-sm font-semibold text-white" title={nextUp.title}>
             {nextUp.title}
           </p>
         </div>
@@ -152,7 +153,7 @@ const UpNextOverlay: FC<UpNextOverlayProps> = ({
             // ahora" sin tocar el ratón. Test cubre este orden.
             autoFocus
             onClick={onPlayNow}
-            className="flex flex-1 items-center justify-center gap-2 rounded-(--radius-md) bg-accent px-3 py-1.5 text-sm font-semibold text-white transition-colors hover:bg-accent/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 focus-visible:ring-offset-bg-card cursor-pointer"
+            className="flex flex-1 items-center justify-center gap-2 rounded-full bg-accent px-3 py-1.5 text-sm font-semibold text-white transition-colors hover:bg-accent/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 focus-visible:ring-offset-neutral-900 cursor-pointer"
           >
             <svg className="size-3.5" viewBox="0 0 24 24" fill="currentColor">
               <path d="M8 5v14l11-7z" />
@@ -163,7 +164,7 @@ const UpNextOverlay: FC<UpNextOverlayProps> = ({
           <button
             type="button"
             onClick={onCancel}
-            className="flex size-8 items-center justify-center rounded-full border border-border text-text-secondary transition-colors hover:bg-bg-elevated hover:text-text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent cursor-pointer"
+            className="flex size-8 items-center justify-center rounded-full bg-white/10 text-white/80 transition-colors hover:bg-white/20 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent cursor-pointer"
             aria-label={t("upNext.cancel")}
             title={t("upNext.cancel")}
           >
@@ -176,7 +177,7 @@ const UpNextOverlay: FC<UpNextOverlayProps> = ({
         {/* Slim progress bar at the bottom of the card mirrors the
             countdown so the user can tell "how soon" at a glance. */}
         <div
-          className="h-1 overflow-hidden rounded-full bg-bg-elevated"
+          className="h-1 overflow-hidden rounded-full bg-white/15"
           role="progressbar"
           aria-valuenow={Math.round(progress * 100)}
           aria-valuemin={0}

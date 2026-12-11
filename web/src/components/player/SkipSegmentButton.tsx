@@ -2,6 +2,7 @@ import { useEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import type { EpisodeSegment } from "@/api/types";
 import { pickActiveSegment } from "./segmentLogic";
+import { PLAYER_GLASS } from "./playerGlass";
 
 interface SkipSegmentButtonProps {
   segments: EpisodeSegment[] | undefined;
@@ -89,10 +90,10 @@ export function SkipSegmentButton({
       className={[
         "skip-segment-btn",
         "absolute bottom-24 right-6 z-30",
-        "rounded-full border-2 border-white/40 bg-black/75 px-5 py-2.5",
-        "text-sm font-semibold text-white shadow-lg backdrop-blur-sm",
+        PLAYER_GLASS,
+        "rounded-full px-5 py-2.5 text-sm font-semibold text-white",
         "transition-all duration-150",
-        "hover:bg-white hover:text-black hover:border-white",
+        "hover:bg-white hover:text-black",
         "hover:scale-105",
         "focus-visible:outline-2 focus-visible:outline-accent",
       ].join(" ")}
@@ -101,7 +102,7 @@ export function SkipSegmentButton({
     >
       <span className="inline-flex items-center gap-2">
         {label}
-        <kbd className="hidden sm:inline-flex h-5 min-w-5 items-center justify-center rounded border border-white/30 bg-white/10 px-1 text-[10px] font-mono">
+        <kbd className="hidden sm:inline-flex h-5 min-w-5 items-center justify-center rounded-md bg-white/15 px-1 text-[10px] font-mono">
           S
         </kbd>
       </span>

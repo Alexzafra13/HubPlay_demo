@@ -12,6 +12,8 @@ export const SeekBar: FC<{
   chapters?: ChapterMarker[];
   trickplay?: TrickplayProps;
   onSeek: (time: number) => void;
+  /** Ocultos los controles, no se repinta (ver `sameWhileHidden`). */
+  visible?: boolean;
 }> = memo(({ currentTime, duration, buffered, chapters, trickplay, onSeek }) => {
   const { t } = useTranslation();
 
@@ -158,9 +160,19 @@ export const SeekBar: FC<{
       </div>
     </div>
   );
-});
+}, sameWhileHidden);
 
 SeekBar.displayName = "SeekBar";
+
+// Con los controles ocultos (opacidad 0) la barra no se vuelve a pintar en
+// cada `timeupdate`: el cristal costaba CPU sin que nadie lo viera. Al
+// volver a verse se pinta con el tiempo actual.
+// Visibles, la comparación de siempre de `memo`.
+function sameWhileHidden<P extends { visible?: boolean }>(prev: P, next: P) {
+  if (prev.visible === false && next.visible === false) return true;
+  const keys = Object.keys(next) as (keyof P)[];
+  return keys.length === Object.keys(prev).length && keys.every((k) => Object.is(prev[k], next[k]));
+}
 
 // ─── Trickplay tooltip ─────────────────────────────────────────────────────
 

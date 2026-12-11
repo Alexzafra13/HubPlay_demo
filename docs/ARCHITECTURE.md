@@ -120,6 +120,11 @@ con Vitest; `knip` bloquea código muerto; smokes Playwright en `web/e2e`
     (el `<input type=range>` sigue debajo para arrastre y teclado).
   - `HubGlass` (barra de arriba, pestañas del móvil) repinta con un
     `scroll` sintético al cargar imágenes o acabar transiciones.
+- Reproductor (`components/player/playerGlass.ts`): todo cristal CSS,
+  porque el WebGL copia el DOM y no ve los fotogramas del vídeo. Play y
+  ±10 s en círculos en el centro; el resto en una cápsula abajo a la
+  derecha; menús, hojas, "siguiente episodio" y ayuda de teclado con la
+  misma superficie. Con los controles ocultos `SeekBar` no se repinta.
 - En pantalla táctil (`useCoarsePointer`) `GlassMenu` y `GlassPanel` usan
   cristal CSS (`backdrop-blur`): el WebGL iba a tirones en iPhone y bajaba
   el scroll de ~10 a ~4 fps con GPU emulada.

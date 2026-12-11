@@ -10,9 +10,7 @@ import {
   HeartIcon,
   LargePauseIcon,
   LargePlayIcon,
-  PauseIcon,
   PiPIcon,
-  PlayIcon,
   SkipBackIcon,
   SkipForwardIcon,
   SubtitleIcon,
@@ -22,6 +20,7 @@ import type { SubtitleTrack, QualityLevel, ChapterMarker, TrickplayProps } from 
 import { SeekBar } from "./SeekBar";
 import { type TrackOption, TrackButton, SettingsButton } from "./TrackMenus";
 import { VolumeControl } from "./VolumeControl";
+import { PLAYER_GLASS, PLAYER_GLASS_BTN } from "./playerGlass";
 
 // Default vacío para `qualityLevels`. Constante de módulo en lugar de
 // `= []` inline para que la identidad se mantenga estable entre renders
@@ -29,6 +28,8 @@ import { VolumeControl } from "./VolumeControl";
 const NO_QUALITY_LEVELS: QualityLevel[] = [];
 
 interface PlayerControlsProps {
+  /** Controles a la vista. Ocultos, la barra de progreso no se repinta. */
+  visible?: boolean;
   isPlaying: boolean;
   currentTime: number;
   duration: number;
@@ -117,9 +118,8 @@ interface PlayerControlsProps {
 // `./audioTracks.ts`. Kept out of this file so it stays a pure
 // presentation component (composition + props mapping).
 
-// ─── Click-away helper ──────────────────────────────────────────────────────
-
 const PlayerControls: FC<PlayerControlsProps> = ({
+  visible = true,
   isPlaying,
   currentTime,
   duration,
@@ -213,21 +213,65 @@ const PlayerControls: FC<PlayerControlsProps> = ({
       : undefined,
   }));
 
+  const skipBack = (
+    <button
+      type="button"
+      onClick={() => {
+        onSkip(-10);
+        setSkipPulse((p) => ({ ...p, back: p.back + 1 }));
+      }}
+      className={`${PLAYER_GLASS} inline-flex size-12 sm:size-14 items-center justify-center rounded-full text-white/90 transition-colors hover:bg-white/15 hover:text-white cursor-pointer`}
+      aria-label={t("playerControls.skipBack")}
+    >
+      <span
+        key={skipPulse.back}
+        className={
+          skipPulse.back > 0
+            ? "inline-flex animate-[hp-skip-nudge-back_280ms_ease-out]"
+            : "inline-flex"
+        }
+      >
+        <SkipBackIcon />
+      </span>
+    </button>
+  );
+
+  const skipForward = (
+    <button
+      type="button"
+      onClick={() => {
+        onSkip(10);
+        setSkipPulse((p) => ({ ...p, fwd: p.fwd + 1 }));
+      }}
+      className={`${PLAYER_GLASS} inline-flex size-12 sm:size-14 items-center justify-center rounded-full text-white/90 transition-colors hover:bg-white/15 hover:text-white cursor-pointer`}
+      aria-label={t("playerControls.skipForward")}
+    >
+      <span
+        key={skipPulse.fwd}
+        className={
+          skipPulse.fwd > 0
+            ? "inline-flex animate-[hp-skip-nudge-fwd_280ms_ease-out]"
+            : "inline-flex"
+        }
+      >
+        <SkipForwardIcon />
+      </span>
+    </button>
+  );
+
   return (
     <div className="absolute inset-0 flex flex-col justify-between z-10">
-      {/* Gradient overlays for readability */}
-      <div className="absolute inset-x-0 top-0 h-32 bg-gradient-to-b from-black/70 to-transparent pointer-events-none" />
-      <div className="absolute inset-x-0 bottom-0 h-40 bg-gradient-to-t from-black/80 to-transparent pointer-events-none" />
+      {/* Degradados: el texto suelto (título, tiempo) se lee sobre
+          cualquier vídeo. Los botones ya llevan su cristal. */}
+      <div className="absolute inset-x-0 top-0 h-32 bg-gradient-to-b from-black/60 to-transparent pointer-events-none" />
+      <div className="absolute inset-x-0 bottom-0 h-40 bg-gradient-to-t from-black/70 to-transparent pointer-events-none" />
 
-      {/* Top bar — back button + brand mark / title.
-          Method pill removed in 2026-05-12 redesign: the same info now
-          lives on the Ajustes button (gear) below as a colour tint +
-          label, removing the redundant chrome up here. */}
+      {/* Arriba: volver + logo o título. */}
       <div className="relative flex items-center gap-3 px-4 pt-4">
         <button
           type="button"
           onClick={onClose}
-          className="p-2 rounded-full text-white/80 hover:text-white hover:bg-white/10 transition-colors cursor-pointer"
+          className={`${PLAYER_GLASS} ${PLAYER_GLASS_BTN}`}
           aria-label={t("playerControls.back")}
         >
           <BackIcon />
@@ -247,19 +291,25 @@ const PlayerControls: FC<PlayerControlsProps> = ({
         ) : null}
       </div>
 
-      {/* Center play/pause — bigger hit target on mobile. */}
-      <div className="relative flex items-center justify-center">
+      {/* Centro, como en iOS: saltos de ±10 s a los lados del play. En
+          táctil eran imprescindibles (sin teclado solo quedaba arrastrar
+          la barra). El arco del icono gira hacia el salto al pulsar. */}
+      <div className="relative flex items-center justify-center gap-6 sm:gap-10">
+        {skipBack}
         <button
           type="button"
           onClick={onPlayPause}
-          className="p-4 rounded-full text-white/90 hover:text-white bg-black/30 hover:bg-black/50 backdrop-blur-sm transition-all duration-200 cursor-pointer"
+          className={`${PLAYER_GLASS} inline-flex size-16 sm:size-20 items-center justify-center rounded-full text-white transition-colors hover:bg-white/15 cursor-pointer`}
           aria-label={isPlaying ? t("playerControls.pause") : t("playerControls.play")}
         >
           {isPlaying ? <LargePauseIcon /> : <LargePlayIcon />}
         </button>
+        {skipForward}
       </div>
 
-      {/* Bottom bar */}
+      {/* Abajo: barra de progreso; debajo, el tiempo y una cápsula de
+          cristal con el resto (favorito, pistas, ajustes, volumen, PiP,
+          pantalla completa). */}
       <div className="relative flex flex-col gap-2 px-4 pb-4">
         <SeekBar
           currentTime={currentTime}
@@ -268,168 +318,116 @@ const PlayerControls: FC<PlayerControlsProps> = ({
           chapters={chapters}
           trickplay={trickplay}
           onSeek={onSeek}
+          visible={visible}
         />
 
-        {/* Controls row. Layout (left → right):
-            Play · Time · ··· · Audio · Subs · Ajustes (with method
-            tint) · Volume · Fullscreen.
-            Search-online-subs moved INSIDE the subs picker (no longer
-            a top-level button) — same pattern as Plex. */}
-        <div className="flex items-center gap-1 sm:gap-2">
-          {/* Saltos ±10s. En touch eran imprescindibles (sin teclado,
-              la única forma de saltar era arrastrar la barra). El arco
-              del icono gira en la dirección del salto al pulsar —
-              remount por key con el contador de pulso. */}
-          <button
-            type="button"
-            onClick={() => {
-              onSkip(-10);
-              setSkipPulse((p) => ({ ...p, back: p.back + 1 }));
-            }}
-            className="p-2 sm:p-1.5 rounded-(--radius-sm) text-white/80 hover:text-white hover:bg-white/10 transition-colors cursor-pointer"
-            aria-label={t("playerControls.skipBack")}
-          >
-            <span
-              key={skipPulse.back}
-              className={
-                skipPulse.back > 0
-                  ? "inline-flex animate-[hp-skip-nudge-back_280ms_ease-out]"
-                  : "inline-flex"
-              }
-            >
-              <SkipBackIcon />
-            </span>
-          </button>
-
-          <button
-            type="button"
-            onClick={onPlayPause}
-            className="p-2 sm:p-1.5 rounded-(--radius-sm) text-white/80 hover:text-white hover:bg-white/10 transition-colors cursor-pointer"
-            aria-label={isPlaying ? t("playerControls.pause") : t("playerControls.play")}
-          >
-            {isPlaying ? <PauseIcon /> : <PlayIcon />}
-          </button>
-
-          <button
-            type="button"
-            onClick={() => {
-              onSkip(10);
-              setSkipPulse((p) => ({ ...p, fwd: p.fwd + 1 }));
-            }}
-            className="p-2 sm:p-1.5 rounded-(--radius-sm) text-white/80 hover:text-white hover:bg-white/10 transition-colors cursor-pointer"
-            aria-label={t("playerControls.skipForward")}
-          >
-            <span
-              key={skipPulse.fwd}
-              className={
-                skipPulse.fwd > 0
-                  ? "inline-flex animate-[hp-skip-nudge-fwd_280ms_ease-out]"
-                  : "inline-flex"
-              }
-            >
-              <SkipForwardIcon />
-            </span>
-          </button>
-
+        <div className="flex items-center gap-2">
           <TimeDisplay currentTime={currentTime} duration={duration} />
 
           <div className="flex-1" />
 
-          {onToggleFavorite && (
-            <button
-              type="button"
-              onClick={() => {
-                setFavPulse((n) => n + 1);
-                onToggleFavorite();
-              }}
-              className="relative p-2 sm:p-1.5 rounded-(--radius-sm) text-white/80 hover:text-white hover:bg-white/10 transition-colors cursor-pointer"
-              style={isFavorite ? { color: "var(--color-accent-light)" } : undefined}
-              aria-label={
-                isFavorite
-                  ? t("playerControls.favoriteRemove")
-                  : t("playerControls.favoriteAdd")
-              }
-              aria-pressed={!!isFavorite}
-            >
-              {favPulse > 0 && (
-                <span
-                  key={`ring-${favPulse}`}
-                  aria-hidden="true"
-                  className="pointer-events-none absolute inset-1 rounded-full animate-[hp-fav-ring_520ms_ease-out_forwards]"
-                  style={{ boxShadow: "0 0 0 1.5px var(--color-accent), 0 0 14px var(--color-accent-glow)" }}
-                />
-              )}
-              <span
-                key={`heart-${favPulse}`}
-                className={
-                  favPulse > 0
-                    ? "inline-flex animate-[hp-fav-burst_450ms_ease-out]"
-                    : "inline-flex"
+          {/* El cristal va en una capa hermana y no en el contenedor: un
+              `backdrop-filter` ancla a la cápsula los menús `fixed` de
+              dentro (la hoja de ajustes salía estrecha en el móvil) y deja
+              su propio desenfoque sin ver el vídeo. */}
+          <div className="relative isolate flex items-center rounded-full p-0.5 sm:p-1">
+            <span aria-hidden="true" className={`${PLAYER_GLASS} pointer-events-none absolute inset-0 -z-10 rounded-full`} />
+            {onToggleFavorite && (
+              <button
+                type="button"
+                onClick={() => {
+                  setFavPulse((n) => n + 1);
+                  onToggleFavorite();
+                }}
+                className={`relative ${PLAYER_GLASS_BTN}`}
+                style={isFavorite ? { color: "var(--color-accent-light)" } : undefined}
+                aria-label={
+                  isFavorite
+                    ? t("playerControls.favoriteRemove")
+                    : t("playerControls.favoriteAdd")
                 }
+                aria-pressed={!!isFavorite}
               >
-                <HeartIcon filled={!!isFavorite} />
-              </span>
-            </button>
-          )}
+                {favPulse > 0 && (
+                  <span
+                    key={`ring-${favPulse}`}
+                    aria-hidden="true"
+                    className="pointer-events-none absolute inset-1 rounded-full animate-[hp-fav-ring_520ms_ease-out_forwards]"
+                    style={{ boxShadow: "0 0 0 1.5px var(--color-accent), 0 0 14px var(--color-accent-glow)" }}
+                  />
+                )}
+                <span
+                  key={`heart-${favPulse}`}
+                  className={
+                    favPulse > 0
+                      ? "inline-flex animate-[hp-fav-burst_450ms_ease-out]"
+                      : "inline-flex"
+                  }
+                >
+                  <HeartIcon filled={!!isFavorite} />
+                </span>
+              </button>
+            )}
 
-          {audioOptions.length > 0 && (
+            {audioOptions.length > 0 && (
+              <TrackButton
+                label={t("playerControls.audio")}
+                icon={AudioIcon}
+                options={audioOptions}
+                currentId={currentAudioTrack}
+                onSelect={onAudioTrackChange}
+                onOpenChange={reportMenu("audio")}
+              />
+            )}
+
             <TrackButton
-              label={t("playerControls.audio")}
-              icon={AudioIcon}
-              options={audioOptions}
-              currentId={currentAudioTrack}
-              onSelect={onAudioTrackChange}
-              onOpenChange={reportMenu("audio")}
+              label={t("playerControls.subtitles")}
+              icon={SubtitleIcon}
+              options={subtitleOptions}
+              currentId={currentSubtitleTrack}
+              offLabel={t("playerControls.subtitlesOff")}
+              onSelect={onSubtitleTrackChange}
+              onOpenChange={reportMenu("subs")}
             />
-          )}
 
-          <TrackButton
-            label={t("playerControls.subtitles")}
-            icon={SubtitleIcon}
-            options={subtitleOptions}
-            currentId={currentSubtitleTrack}
-            offLabel={t("playerControls.subtitlesOff")}
-            onSelect={onSubtitleTrackChange}
-            onOpenChange={reportMenu("subs")}
-          />
+            <SettingsButton
+              qualityLevels={qualityLevels}
+              currentQuality={currentQuality}
+              onQualityChange={onQualityChange}
+              playbackRate={playbackRate}
+              onPlaybackRateChange={onPlaybackRateChange}
+              playbackMethod={playbackMethod}
+              transcodeProfileLabel={transcodeProfileLabel}
+              onOpenChange={reportMenu("settings")}
+            />
 
-          <SettingsButton
-            qualityLevels={qualityLevels}
-            currentQuality={currentQuality}
-            onQualityChange={onQualityChange}
-            playbackRate={playbackRate}
-            onPlaybackRateChange={onPlaybackRateChange}
-            playbackMethod={playbackMethod}
-            transcodeProfileLabel={transcodeProfileLabel}
-            onOpenChange={reportMenu("settings")}
-          />
+            <VolumeControl
+              volume={volume}
+              isMuted={isMuted}
+              onVolumeChange={onVolumeChange}
+              onToggleMute={onToggleMute}
+            />
 
-          <VolumeControl
-            volume={volume}
-            isMuted={isMuted}
-            onVolumeChange={onVolumeChange}
-            onToggleMute={onToggleMute}
-          />
+            {onTogglePiP && (
+              <button
+                type="button"
+                onClick={onTogglePiP}
+                className={PLAYER_GLASS_BTN}
+                aria-label={t("playerControls.pip")}
+              >
+                <PiPIcon />
+              </button>
+            )}
 
-          {onTogglePiP && (
             <button
               type="button"
-              onClick={onTogglePiP}
-              className="p-2 sm:p-1.5 rounded-(--radius-sm) text-white/80 hover:text-white hover:bg-white/10 transition-colors cursor-pointer"
-              aria-label={t("playerControls.pip")}
+              onClick={onToggleFullscreen}
+              className={PLAYER_GLASS_BTN}
+              aria-label={isFullscreen ? t("playerControls.exitFullscreen") : t("playerControls.fullscreen")}
             >
-              <PiPIcon />
+              {isFullscreen ? <ExitFullscreenIcon /> : <FullscreenIcon />}
             </button>
-          )}
-
-          <button
-            type="button"
-            onClick={onToggleFullscreen}
-            className="p-2 sm:p-1.5 rounded-(--radius-sm) text-white/80 hover:text-white hover:bg-white/10 transition-colors cursor-pointer"
-            aria-label={isFullscreen ? t("playerControls.exitFullscreen") : t("playerControls.fullscreen")}
-          >
-            {isFullscreen ? <ExitFullscreenIcon /> : <FullscreenIcon />}
-          </button>
+          </div>
         </div>
       </div>
     </div>

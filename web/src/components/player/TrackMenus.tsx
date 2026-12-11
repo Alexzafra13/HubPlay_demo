@@ -5,6 +5,7 @@ import { useIsMobile } from "@/hooks/useIsMobile";
 import { BottomSheet, SheetRow, SheetSection } from "./BottomSheet";
 import { SettingsIcon } from "./icons";
 import type { QualityLevel } from "./playerControlsTypes";
+import { PLAYER_GLASS_MENU } from "./playerGlass";
 
 // Playback-rate ladder. Hard-coded ladder (matches Plex / YouTube)
 // because three-quarter / one-and-a-third increments confuse more
@@ -107,11 +108,9 @@ export const TrackButton: FC<TrackButtonProps> = ({
   useClickAway(wrapperRef, () => setOpen(false), open && !isMobile);
 
   const tintClass = (() => {
-    if (!tint) return "text-white/80 hover:text-white hover:bg-white/10";
-    if (tint === "success") {
-      return "text-success hover:text-success hover:bg-success/15 ring-1 ring-success/40";
-    }
-    return "text-warning hover:text-warning hover:bg-warning/15 ring-1 ring-warning/40";
+    if (!tint) return "text-white/85 hover:text-white hover:bg-white/15";
+    if (tint === "success") return "text-success hover:bg-white/15";
+    return "text-warning hover:bg-white/15";
   })();
 
   const handleSelect = (id: number) => {
@@ -132,7 +131,7 @@ export const TrackButton: FC<TrackButtonProps> = ({
         // doesn't feel like a desktop-port. Desktop keeps the compact
         // 28-px footprint to leave room for the volume slider next to
         // it on hover.
-        "inline-flex items-center gap-1.5 rounded-(--radius-sm) p-2 sm:p-1.5 transition-colors cursor-pointer",
+        "inline-flex h-9 min-w-9 sm:h-10 sm:min-w-10 shrink-0 items-center justify-center gap-1.5 rounded-full px-2 transition-colors cursor-pointer",
         disabled ? "opacity-40 cursor-not-allowed" : tintClass,
       ].join(" ")}
       aria-label={label}
@@ -185,8 +184,8 @@ export const TrackButton: FC<TrackButtonProps> = ({
       {Btn}
       {open && (
         <div className="absolute bottom-full right-0 mb-2 z-30 min-w-[200px] max-w-[calc(100vw-1.5rem)]">
-          <div className="bg-bg-card/95 backdrop-blur-md border border-border rounded-(--radius-md) shadow-xl py-1">
-            <div className="px-3 py-1.5 text-xs font-medium text-text-muted uppercase tracking-wide">
+          <div className={PLAYER_GLASS_MENU}>
+            <div className="px-3.5 pt-1.5 pb-1 text-[11px] font-semibold uppercase tracking-wider text-white/55">
               {label}
             </div>
             {offLabel && (
@@ -194,10 +193,8 @@ export const TrackButton: FC<TrackButtonProps> = ({
                 type="button"
                 onClick={() => handleSelect(-1)}
                 className={[
-                  "w-full text-left px-3 py-1.5 text-sm transition-colors cursor-pointer",
-                  currentId === -1
-                    ? "text-accent bg-accent/10"
-                    : "text-text-primary hover:bg-bg-elevated",
+                  "w-full rounded-2xl px-3.5 py-2 text-left text-sm font-medium text-white transition-colors cursor-pointer",
+                  currentId === -1 ? "bg-white/10" : "hover:bg-white/10",
                 ].join(" ")}
               >
                 {offLabel}
@@ -209,19 +206,17 @@ export const TrackButton: FC<TrackButtonProps> = ({
                 type="button"
                 onClick={() => handleSelect(opt.id)}
                 className={[
-                  "w-full text-left px-3 py-1.5 text-sm transition-colors cursor-pointer",
-                  currentId === opt.id
-                    ? "text-accent bg-accent/10"
-                    : "text-text-primary hover:bg-bg-elevated",
+                  "w-full rounded-2xl px-3.5 py-2 text-left text-sm font-medium text-white transition-colors cursor-pointer",
+                  currentId === opt.id ? "bg-white/10" : "hover:bg-white/10",
                 ].join(" ")}
               >
                 <div className="truncate">{opt.label}</div>
                 {opt.sublabel && (
-                  <div className="text-xs text-text-muted truncate">{opt.sublabel}</div>
+                  <div className="text-xs font-normal text-white/55 truncate">{opt.sublabel}</div>
                 )}
               </button>
             ))}
-            {extra && <div className="border-t border-border/60 mt-1">{extra}</div>}
+            {extra && <div className="mt-1 border-t border-white/10 pt-1">{extra}</div>}
           </div>
         </div>
       )}
@@ -276,11 +271,9 @@ export const SettingsButton: FC<SettingsButtonProps> = ({
   })();
 
   const tintClass = (() => {
-    if (!tint) return "text-white/80 hover:text-white hover:bg-white/10";
-    if (tint === "success") {
-      return "text-success hover:text-success hover:bg-success/15 ring-1 ring-success/40";
-    }
-    return "text-warning hover:text-warning hover:bg-warning/15 ring-1 ring-warning/40";
+    if (!tint) return "text-white/85 hover:text-white hover:bg-white/15";
+    if (tint === "success") return "text-success hover:bg-white/15";
+    return "text-warning hover:bg-white/15";
   })();
 
   // Desktop label next to the gear — gives the user a "Plex Convert·1080p"
@@ -309,7 +302,7 @@ export const SettingsButton: FC<SettingsButtonProps> = ({
         setOpen((v) => !v);
       }}
       className={[
-        "inline-flex items-center gap-1.5 rounded-(--radius-sm) p-2 sm:p-1.5 transition-colors cursor-pointer",
+        "inline-flex h-9 min-w-9 sm:h-10 sm:min-w-10 shrink-0 items-center justify-center gap-1.5 rounded-full px-2 sm:px-3 transition-colors cursor-pointer",
         tintClass,
       ].join(" ")}
       aria-label={t("playerControls.settings")}
@@ -350,7 +343,7 @@ export const SettingsButton: FC<SettingsButtonProps> = ({
           ))}
         </>
       ) : (
-        <div className="px-3 py-2 text-xs text-text-muted">
+        <div className="px-3.5 py-2 text-xs text-white/55">
           {playbackMethod === "transcode"
             ? t("playerControls.qualitySingleRung")
             : t("playerControls.qualityNotApplicable")}
@@ -387,10 +380,8 @@ export const SettingsButton: FC<SettingsButtonProps> = ({
           {methodLabel && (
             <div
               className={[
-                "mx-3 my-2 rounded-(--radius-md) border px-3 py-2 text-xs font-medium",
-                tint === "warning"
-                  ? "border-warning/40 bg-warning/10 text-warning"
-                  : "border-success/40 bg-success/10 text-success",
+                "mx-3 my-2 rounded-2xl px-3 py-2 text-xs font-medium",
+                tint === "warning" ? "bg-warning/15 text-warning" : "bg-success/15 text-success",
               ].join(" ")}
             >
               {methodLabel}
@@ -408,14 +399,12 @@ export const SettingsButton: FC<SettingsButtonProps> = ({
       {Btn}
       {open && (
         <div className="absolute bottom-full right-0 mb-2 z-30 min-w-[240px] max-w-[calc(100vw-1.5rem)]">
-          <div className="bg-bg-card/95 backdrop-blur-md border border-border rounded-(--radius-md) shadow-xl py-2 px-1">
+          <div className={PLAYER_GLASS_MENU}>
             {methodLabel && (
               <div
                 className={[
-                  "mx-2 mb-2 rounded-(--radius-sm) border px-2.5 py-1.5 text-[11px] font-semibold uppercase tracking-wider",
-                  tint === "warning"
-                    ? "border-warning/40 bg-warning/10 text-warning"
-                    : "border-success/40 bg-success/10 text-success",
+                  "m-1 mb-1.5 rounded-2xl px-3 py-2 text-[11px] font-semibold uppercase tracking-wider",
+                  tint === "warning" ? "bg-warning/15 text-warning" : "bg-success/15 text-success",
                 ].join(" ")}
               >
                 {methodLabel}

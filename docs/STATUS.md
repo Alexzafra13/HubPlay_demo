@@ -42,21 +42,22 @@ Camino a 1.0: `docs/ROADMAP.md` → "Versión 1.0".
 2. Seguir con el cristal líquido (en `main`; cómo está hecho en
    `ARCHITECTURE.md` → "Cristal líquido", reglas en `CONVENTIONS.md` →
    Frontend). Lo que queda con el aspecto viejo, por orden de cuánto se ve:
-   1. Controles del reproductor (play, volumen, pistas, pantalla completa):
-      grupo de botones de cristal a juego con `SeekGlass`. Medir en la tele.
-   2. Ajustes de usuario (cuenta, contraseña, dispositivos, reproducción):
+   1. Ajustes de usuario (cuenta, contraseña, dispositivos, reproducción):
       pasar sus cajas a `GlassPanel`.
-   3. `Sheet` de admin (editar biblioteca…): sigue sólido, el `Modal` no.
-   4. `<select>` nativos (16 ficheros; p. ej. el orden de Películas):
+   2. `Sheet` de admin (editar biblioteca…): sigue sólido, el `Modal` no.
+   3. `<select>` nativos (16 ficheros; p. ej. el orden de Películas):
       `GlassMenu` en PC; en móvil la rueda de iOS ya encaja.
-   5. Tablas y cajas internas de admin (usuarios, registros, EPG, canales
+   4. Tablas y cajas internas de admin (usuarios, registros, EPG, canales
       sin guía, logos) con `bg-bg-card`.
-   6. Diálogos de metadatos (identificar, editar, imágenes) y Archivo.
-   7. Asistente de instalación y cambio de contraseña.
-   8. `Input` (cajas planas), pestañas de TV en vivo y de la ficha, guía EPG.
-   Rendimiento pendiente: probar en móvil y tele reales; cargar el motor
-   en diferido; la barra de progreso pinta en cada `timeupdate` aunque los
-   controles estén ocultos; al marcar un permiso en admin se repintan ~3 s
+   5. Diálogos de metadatos (identificar, editar, imágenes) y Archivo.
+   6. Asistente de instalación y cambio de contraseña.
+   7. `Input` (cajas planas), pestañas de TV en vivo y de la ficha, guía EPG.
+   Hecho el 2026-12-11: el reproductor entero (controles, menús, hojas,
+   "siguiente episodio", ayuda de teclado) con cristal CSS; medido con
+   GPU emulada, sin diferencia fuera del ruido (26-40 % de CPU de
+   Chromium antes y después).
+   Rendimiento pendiente: probar en móvil y tele reales (el reproductor
+   también); cargar el motor en diferido; al marcar un permiso en admin se repintan ~3 s
    los botones de cristal de la página (venía de antes).
    Después, elegir de "Pendientes abiertos" (los "Decidir" primero).
 3. Cuando se pruebe la imagen nueva en un servidor real: orden de canales

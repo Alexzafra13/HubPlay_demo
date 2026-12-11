@@ -288,3 +288,18 @@ describe("PlayerControls — saltos ±10s, PiP y favorito", () => {
     ).toHaveAttribute("aria-pressed", "true");
   });
 });
+
+describe("PlayerControls — cristal", () => {
+  it("ningún botón con menú queda dentro de un elemento con desenfoque", () => {
+    // Un backdrop-filter en un antepasado ancla a él la hoja `fixed` de
+    // ajustes y pistas: en el móvil salía estrecha y descolocada.
+    render(<PlayerControls {...baseProps} />);
+    for (const name of [/settings|ajustes/i, /subtitles|subtítulos/i]) {
+      let el: HTMLElement | null = screen.getByRole("button", { name }).parentElement;
+      while (el) {
+        expect(el.className).not.toMatch(/backdrop-blur/);
+        el = el.parentElement;
+      }
+    }
+  });
+});
