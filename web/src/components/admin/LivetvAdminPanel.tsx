@@ -15,6 +15,7 @@ import { ScheduledJobsPanel } from "./ScheduledJobsPanel";
 import { UnhealthyChannelsPanel } from "./UnhealthyChannelsPanel";
 import { AdminChannelOrderPanel } from "./AdminChannelOrderPanel";
 import type { TFunction } from "i18next";
+import { GlassPanel } from "@/components/common/GlassPanel";
 
 type HealthStatus = "ok" | "warning" | "critical" | "pending";
 type TabKey = "sources" | "without-epg" | "unhealthy" | "schedule" | "channel-order";
@@ -139,7 +140,7 @@ export function LivetvAdminPanel({
         withoutEPG={withoutEPGCount}
       />
 
-      <div className="min-w-0 rounded-(--radius-lg) border border-border bg-bg-card">
+      <GlassPanel className="min-w-0">
       <TabBar
         libraryId={libraryId}
         active={tab}
@@ -180,7 +181,7 @@ export function LivetvAdminPanel({
           <AdminChannelOrderPanel libraryId={libraryId} />
         ) : null}
       </div>
-      </div>
+      </GlassPanel>
     </div>
   );
 }

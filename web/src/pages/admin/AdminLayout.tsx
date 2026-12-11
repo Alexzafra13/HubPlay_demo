@@ -2,7 +2,7 @@ import { Link, Navigate, Outlet, useLocation } from "react-router";
 import { useTranslation } from "react-i18next";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 
-import { GlassCard } from "@/components/liquid-glass/glass-card";
+import { GlassPanel } from "@/components/common/GlassPanel";
 import { useIsMobile } from "@/hooks/useIsMobile";
 
 import { ADMIN_NAV, type AdminSection } from "./adminNav";
@@ -103,7 +103,7 @@ function AdminMenuList() {
           <h2 className="mb-2 px-4 text-xs font-medium uppercase tracking-wide text-text-muted">
             {t(group.labelKey, { defaultValue: group.label })}
           </h2>
-          <GlassCard tint={0.7} className="rounded-[22px] text-white">
+          <GlassPanel>
             <ul className="relative divide-y divide-white/10">
               {group.items.map((item) => {
                 const Icon = item.icon;
@@ -130,7 +130,7 @@ function AdminMenuList() {
                 );
               })}
             </ul>
-          </GlassCard>
+          </GlassPanel>
         </section>
       ))}
     </nav>

@@ -6,6 +6,7 @@ import { KpiTile } from "@/components/admin/dashboard/KpiTile";
 import { useTranslation } from "react-i18next";
 import { formatBytes } from "@/utils/formatBytes";
 import { type MetricsSample } from "./useMetricsHistory";
+import { GlassPanel } from "@/components/common/GlassPanel";
 
 export function HostChartsRow({ history }: { history: MetricsSample[] }) {
   const { t } = useTranslation();
@@ -141,7 +142,7 @@ function InfraCard({
   children: React.ReactNode;
 }) {
   return (
-    <div className="flex h-full min-w-0 flex-col gap-3 rounded-(--radius-lg) border border-border bg-bg-card p-4">
+    <GlassPanel className="flex h-full min-w-0 flex-col gap-3 p-4">
       <header className="flex items-baseline justify-between gap-3">
         <div className="flex items-center gap-2 text-text-muted">
           <Icon className="size-3.5" />
@@ -156,7 +157,7 @@ function InfraCard({
         )}
       </header>
       {children}
-    </div>
+    </GlassPanel>
   );
 }
 

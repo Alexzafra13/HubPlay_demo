@@ -18,6 +18,7 @@ import {
 } from "./librariesAdmin/LibraryCard";
 import { LibraryEditModal } from "./librariesAdmin/LibraryEditModal";
 import { AdminPageHeader } from "./AdminPageHeader";
+import { GlassPanel } from "@/components/common/GlassPanel";
 
 export default function LibrariesAdmin() {
   const { t } = useTranslation();
@@ -93,10 +94,8 @@ export default function LibrariesAdmin() {
             <Skeleton variant="text" width={180} height={18} />
             <ul className="flex flex-col gap-2">
               {Array.from({ length: 2 }, (_, i) => (
-                <li
-                  key={`${section.type}-skeleton-${i}`}
-                  className="rounded-(--radius-lg) border border-border bg-bg-card overflow-hidden"
-                >
+                <li key={`${section.type}-skeleton-${i}`}>
+                  <GlassPanel>
                   <div className="flex flex-col gap-2 px-4 py-3 sm:flex-row sm:items-center sm:gap-4">
                     <div className="flex flex-1 flex-col gap-2">
                       <Skeleton variant="text" width="40%" />
@@ -107,6 +106,7 @@ export default function LibrariesAdmin() {
                       <Skeleton variant="rectangular" width={64} height={28} />
                     </div>
                   </div>
+                  </GlassPanel>
                 </li>
               ))}
             </ul>

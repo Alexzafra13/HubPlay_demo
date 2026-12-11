@@ -61,7 +61,17 @@ Camino a 1.0: `docs/ROADMAP.md` → "Versión 1.0".
    acento, como "Reproducir". `Modal` es cristal oscuro (`GlassCard`); `Sheet` (solo
    admin) sigue sólido. En móvil `/admin` es una lista de secciones estilo
    Ajustes del iPhone (tarjetas de cristal por grupo) y cada sección enlaza
-   de vuelta; en PC sigue la barra lateral y `/admin` va al panel. Barra de progreso del reproductor con el dibujo
+   de vuelta; en PC sigue la barra lateral y `/admin` va al panel. Las
+   cajas de admin (`AdminCard`, panel, bibliotecas, sistema, etc.) son
+   `GlassPanel`: cristal WebGL con ratón y CSS esmerilado en táctil (el
+   WebGL bajaba el scroll en móvil de ~10 a ~4 fps con GPU emulada).
+   Casillas e interruptores con el dibujo de la librería (`GlassCheckbox`,
+   `GlassSwitch`: pintan una vez al montar y al cambiar, 0 en reposo). El
+   login ya no hace scroll en iPhone (`min-h-viewport` = `100dvh`; un test
+   prohíbe `min-h-screen`). `/pair` vuelve a mostrar código y QR (los
+   callbacks de `mutate` se perdían dentro de lazy/Suspense; ahora
+   `mutateAsync`). En táctil el login no enlaza a "Vincula este
+   dispositivo" (es para la TV); "Vincular una TV" está en el avatar. Barra de progreso del reproductor con el dibujo
    del `RangeSlider` de la librería (`SeekGlass`, motor en
    `controls/glass/` copiado tal cual): píldora blanca en reposo, lente al
    arrastrar; el `<input type=range>` sigue debajo para arrastre y teclado. Tráiler del hero: "Saltar avance" arriba en móvil
@@ -80,7 +90,9 @@ Camino a 1.0: `docs/ROADMAP.md` → "Versión 1.0".
    apunta a `drawImage`, no a la librería), cargar el motor en diferido,
    ver si la barra de progreso de cristal pesa en la tele (pinta en cada
    `timeupdate` aunque los controles estén ocultos), y ajustes/admin de
-   cristal. No usar `live`: hilo principal al 100 %.
+   cristal (quedan los `<select>` nativos, ~22). Al marcar un permiso en
+   admin se repintan ~3 s los botones de cristal de la página (venía de
+   antes; mirar). No usar `live`: hilo principal al 100 %.
 3. Cuando se pruebe la imagen nueva en un servidor real: orden de canales
    tras "Actualizar canales", admin en el móvil, invitar a un amigo, QR
    de emparejado, saltos y pausas largas, series de amigos, y

@@ -16,6 +16,7 @@
 
 import type { ComponentType, ReactNode } from "react";
 import { Sparkline } from "@/components/admin/Sparkline";
+import { GlassPanel } from "@/components/common/GlassPanel";
 
 interface KpiTileProps {
   /** Etiqueta corta arriba (ej "CPU", "RAM"). */
@@ -71,7 +72,7 @@ export function KpiTile({
   const pct = ratio !== undefined ? Math.max(0, Math.min(100, ratio * 100)) : 0;
 
   return (
-    <div className="flex h-full flex-col gap-2 rounded-(--radius-lg) border border-border bg-bg-card p-4">
+    <GlassPanel className="flex h-full flex-col gap-2 p-4">
       <div className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-1.5 text-text-muted">
           <Icon className="size-3.5" aria-hidden />
@@ -110,6 +111,6 @@ export function KpiTile({
       {hint && (
         <p className="text-[11px] leading-tight text-text-muted">{hint}</p>
       )}
-    </div>
+    </GlassPanel>
   );
 }

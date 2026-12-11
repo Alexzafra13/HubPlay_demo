@@ -39,6 +39,7 @@ import type {
 } from "@/api/types";
 import { OneClickCard } from "./DatabaseOneClick";
 import { type MigrationState, applyMigrateEvent } from "./databaseMigration";
+import { GlassPanel } from "@/components/common/GlassPanel";
 
 interface FormState {
   driver: DatabaseDriver;
@@ -362,7 +363,7 @@ export function DatabasePanel() {
 
         {/* ── Custom DSN form (collapsible) ───────────────────────────── */}
         {customOpen && (
-          <div className="rounded-(--radius-md) border border-border bg-bg-card p-4">
+          <GlassPanel className="p-4">
             <p className="mb-3 text-xs text-text-muted">
               {t("admin.database.customDSNHint")}
             </p>
@@ -465,7 +466,7 @@ export function DatabasePanel() {
                 )}
               </div>
             )}
-          </div>
+          </GlassPanel>
         )}
 
         {/* ── Data migration (only when live driver is sqlite) ────────── */}

@@ -9,6 +9,7 @@ import {
 import type { SystemSetting } from "@/api/types";
 import { Button, Input, Spinner } from "@/components/common";
 import type { TFunction } from "i18next";
+import { GlassPanel } from "@/components/common/GlassPanel";
 
 // SystemSettingsSection renders the runtime-editable subset of the
 // server config (server.base_url, hardware_acceleration.*) the admin
@@ -72,13 +73,15 @@ export function SystemSettingsSection({
               })}
             </h3>
           )}
-          <ul className="divide-y divide-border rounded-(--radius-md) border border-border bg-bg-card">
+          <GlassPanel>
+            <ul className="divide-y divide-white/10">
             {group.settings.map((s) => (
               <li key={s.key}>
                 <SettingRow setting={s} />
               </li>
             ))}
-          </ul>
+            </ul>
+          </GlassPanel>
         </div>
       ))}
     </div>

@@ -35,6 +35,7 @@ import {
   formFieldsKey,
 } from "./liveTvFormState";
 import { CONTENT_TYPES } from "./constants";
+import { GlassPanel } from "@/components/common/GlassPanel";
 
 export default function LibraryNewPage() {
   const { t } = useTranslation();
@@ -129,7 +130,7 @@ export default function LibraryNewPage() {
             defaultValue: "Selecciona la carpeta donde están los archivos.",
           })}
         />
-        <div className="rounded-(--radius-lg) border border-border bg-bg-card p-4 sm:p-6">
+        <GlassPanel className="p-4 sm:p-6">
           <FolderBrowserContent
             useAdmin
             onSelect={(picked) => {
@@ -142,7 +143,7 @@ export default function LibraryNewPage() {
             }}
             onCancel={() => setView("form")}
           />
-        </div>
+        </GlassPanel>
       </div>
     );
   }
@@ -162,7 +163,7 @@ export default function LibraryNewPage() {
         onSubmit={handleSubmit}
         className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_280px]"
       >
-        <div className="flex flex-col gap-5 rounded-(--radius-lg) border border-border bg-bg-card p-5 sm:p-6">
+        <GlassPanel className="flex flex-col gap-5 p-5 sm:p-6">
           <Input
             label={t("admin.libraries.name")}
             placeholder={t("admin.libraries.namePlaceholder")}
@@ -236,7 +237,7 @@ export default function LibraryNewPage() {
               {t("common.create")}
             </Button>
           </div>
-        </div>
+        </GlassPanel>
 
         {/* Side help — explains the choices the user is about to
             make so they can pick without context-switching. Plex /

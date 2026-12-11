@@ -13,9 +13,12 @@ let timer = 0;
 function installRefresh() {
   if (installed || typeof window === "undefined") return;
   installed = true;
+  // Se guarda `window`: en los tests el temporizador puede saltar después de
+  // que el entorno lo haya quitado del ámbito global.
+  const w = window;
   const poke = () => {
-    window.clearTimeout(timer);
-    timer = window.setTimeout(() => window.dispatchEvent(new Event("scroll")), 60);
+    w.clearTimeout(timer);
+    timer = w.setTimeout(() => w.dispatchEvent(new Event("scroll")), 60);
   };
   // `load` no burbujea: hace falta capture.
   document.addEventListener("load", poke, true);

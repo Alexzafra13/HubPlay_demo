@@ -7,6 +7,7 @@ import { AdminPageHeader } from "./AdminPageHeader";
 import { AdminCard } from "@/components/admin/AdminCard";
 import { GlassSwitch } from "@/components/common/GlassToggle";
 import { Eye, EyeOff } from "lucide-react";
+import { GlassPanel } from "@/components/common/GlassPanel";
 
 const LANGUAGES = [
   { code: "es-ES", label: "Español" },
@@ -227,16 +228,13 @@ export default function ProvidersAdmin() {
       <div className="flex flex-col gap-4">
         <Skeleton variant="text" width={200} height={20} />
         {Array.from({ length: 2 }, (_, i) => (
-          <div
-            key={`provider-skeleton-${i}`}
-            className="rounded-(--radius-lg) border border-border bg-bg-card p-4"
-          >
+          <GlassPanel key={`provider-skeleton-${i}`} className="p-4">
             <div className="mb-3 flex flex-col gap-2">
               <Skeleton variant="text" width="35%" height={16} />
               <Skeleton variant="text" width="70%" height={12} />
             </div>
             <Skeleton variant="rectangular" height={40} />
-          </div>
+          </GlassPanel>
         ))}
       </div>
     );

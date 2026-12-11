@@ -8,6 +8,7 @@
 // son piezas hermanas; los uso solo en el panel admin /system.
 
 import type { ComponentType, ReactNode } from "react";
+import { GlassPanel } from "@/components/common/GlassPanel";
 
 interface ChartCardProps {
   /** Icono Lucide opcional. */
@@ -41,7 +42,7 @@ export function ChartCard({
   height = 200,
 }: ChartCardProps) {
   return (
-    <div className="flex h-full min-w-0 flex-col gap-3 rounded-(--radius-lg) border border-border bg-bg-card p-4">
+    <GlassPanel className="flex h-full min-w-0 flex-col gap-3 p-4">
       <header className="flex items-start justify-between gap-3">
         <div className="flex items-start gap-2 min-w-0">
 {/* icon intentionally not drawn: the title says what it is */}
@@ -74,6 +75,6 @@ export function ChartCard({
           children
         )}
       </div>
-    </div>
+    </GlassPanel>
   );
 }

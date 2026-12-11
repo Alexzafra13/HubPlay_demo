@@ -24,6 +24,7 @@ import type { Library } from "@/api/types";
 import { originLabel, originTitle, scanStatusVariant } from "./helpers";
 import { formatBytes } from "@/utils/formatBytes";
 import type { TFunction } from "i18next";
+import { GlassPanel } from "@/components/common/GlassPanel";
 
 export interface RefreshMessage {
   type: "success" | "error";
@@ -158,7 +159,8 @@ export function LibraryCard({
     );
 
   return (
-    <li className="rounded-(--radius-lg) border border-border bg-bg-card">
+    <li>
+      <GlassPanel>
       <div className="flex flex-col gap-3 px-4 py-3 sm:flex-row sm:items-start sm:gap-4">
         <div className="min-w-0 flex-1">
           <h3 className="font-medium text-text-primary truncate">{lib.name}</h3>
@@ -259,6 +261,7 @@ export function LibraryCard({
           diferenciarse de la cabecera (no compite con el nombre +
           acciones de arriba). */}
       {diskInfo && <DiskUsageRow info={diskInfo} t={t} />}
+      </GlassPanel>
     </li>
   );
 }

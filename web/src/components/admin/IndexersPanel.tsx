@@ -7,6 +7,7 @@ import { api } from "@/api/client";
 import { ApiError, type IndexerInput, type IndexerStatus } from "@/api/types";
 import { Button, Input, Spinner, EmptyState } from "@/components/common";
 import { GlassCheckbox } from "@/components/common/GlassToggle";
+import { GlassPanel } from "@/components/common/GlassPanel";
 
 // prowlarrWebUrl derives a browser-reachable Prowlarr UI URL from the
 // indexer's configured address. The bundled turnkey indexer points at the
@@ -74,7 +75,7 @@ export function IndexersPanel() {
   const indexers = list.data ?? [];
 
   return (
-    <section className="flex flex-col gap-4 rounded-xl border border-border bg-bg-card p-5">
+    <GlassPanel className="flex flex-col gap-4 p-5">
       <div>
         <h2 className="text-lg font-semibold text-text-primary">
           {t("indexersAdmin.title", { defaultValue: "Indexadores (Torznab / Prowlarr)" })}
@@ -175,7 +176,7 @@ export function IndexersPanel() {
           <AddIndexerForm onAdded={invalidate} />
         </>
       )}
-    </section>
+    </GlassPanel>
   );
 }
 

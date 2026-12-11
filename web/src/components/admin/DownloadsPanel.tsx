@@ -4,6 +4,7 @@ import { X } from "lucide-react";
 import { api } from "@/api/client";
 import { useEventStream } from "@/hooks/useEventStream";
 import type { DownloadJob } from "@/api/types";
+import { GlassPanel } from "@/components/common/GlassPanel";
 
 const QK = ["torrent-downloads"];
 
@@ -80,7 +81,7 @@ export function DownloadsPanel() {
       : t("downloads.cancel", { defaultValue: "Cancelar descarga" });
 
   return (
-    <section className="flex flex-col gap-3 rounded-xl border border-border bg-bg-card p-5">
+    <GlassPanel className="flex flex-col gap-3 p-5">
       <h2 className="text-lg font-semibold text-text-primary">
         {t("downloads.title", { defaultValue: "Descargas" })}
       </h2>
@@ -119,6 +120,6 @@ export function DownloadsPanel() {
           </li>
         ))}
       </ul>
-    </section>
+    </GlassPanel>
   );
 }

@@ -7,6 +7,7 @@ import { Button, EmptyState, Input, Pager, Spinner } from "@/components/common";
 import { useListSize } from "@/hooks/useListSize";
 import { EventIcon, RowDetail, ActorCell, TargetCell } from "./AuditLogCells";
 import { eventLabel } from "./auditLogLabels";
+import { GlassPanel } from "@/components/common/GlassPanel";
 
 // AuditLogPanel — owner-OR-can_view_audit panel para consultar el
 // audit log unificado (PR5).
@@ -285,7 +286,7 @@ export function AuditLogPanel() {
       )}
 
       {data && data.rows.length > 0 && (
-        <div className="overflow-hidden rounded-(--radius-md) border border-border bg-bg-card">
+        <GlassPanel>
           {/* Desktop: table. */}
           <table className="hidden w-full text-sm md:table">
             <thead>
@@ -381,7 +382,7 @@ export function AuditLogPanel() {
               }
             />
           </div>
-        </div>
+        </GlassPanel>
       )}
 
       {/* Drawer del row */}

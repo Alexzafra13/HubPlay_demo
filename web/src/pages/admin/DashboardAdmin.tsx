@@ -43,6 +43,7 @@ import { NowPlayingPanel } from "./dashboard/NowPlayingPanel";
 import { AdminPageHeader } from "./AdminPageHeader";
 import { formatBytes } from "@/utils/formatBytes";
 import type { TFunction } from "i18next";
+import { GlassPanel } from "@/components/common/GlassPanel";
 
 // formatUptime — Plex-style "12d 3h 7m". Reused in SystemStatus too;
 // inlined here because lifting one helper to web/src/utils for two
@@ -238,7 +239,7 @@ function ActivityPanel({ activity, t }: ActivityPanelProps) {
   }));
 
   return (
-    <div className="flex flex-col gap-3 rounded-(--radius-lg) border border-border bg-bg-card p-5">
+    <GlassPanel className="flex flex-col gap-3 p-5">
       <div className="flex items-baseline justify-between gap-3">
         <span className="text-xs font-medium uppercase tracking-wider text-text-muted">
           {t("admin.summary.watchTime")}
@@ -276,7 +277,7 @@ function ActivityPanel({ activity, t }: ActivityPanelProps) {
           formatY={(n) => `${n} min`}
         />
       </div>
-    </div>
+    </GlassPanel>
   );
 }
 
@@ -291,7 +292,7 @@ function TopItemsPanel({ items, t }: TopItemsPanelProps) {
   // el doble que este otro" de un vistazo sin tener que leer numeros.
   const max = items.reduce((m, x) => Math.max(m, x.play_count), 1);
   return (
-    <div className="flex flex-col gap-3 rounded-(--radius-lg) border border-border bg-bg-card p-5">
+    <GlassPanel className="flex flex-col gap-3 p-5">
       <div className="flex items-baseline justify-between gap-3">
         <span className="text-xs font-medium uppercase tracking-wider text-text-muted">
           {t("admin.summary.mostWatched")}
@@ -337,7 +338,7 @@ function TopItemsPanel({ items, t }: TopItemsPanelProps) {
           })}
         </ol>
       )}
-    </div>
+    </GlassPanel>
   );
 }
 
@@ -463,10 +464,11 @@ function ContentTypeCard({
   const Icon = meta.icon;
   const pct = max > 0 ? (items / max) * 100 : 0;
   return (
-    <Link
-      to="/admin/libraries"
-      className="group flex flex-col gap-2.5 rounded-(--radius-lg) border border-border bg-bg-card p-4 transition-colors hover:border-border-strong"
-    >
+    <GlassPanel>
+      <Link
+        to="/admin/libraries"
+        className="group flex flex-col gap-2.5 p-4"
+      >
       <div className="flex items-center gap-2">
         <div className="rounded-md bg-bg-elevated p-1.5 text-text-secondary group-hover:text-accent transition-colors">
           <Icon className="size-3.5" />
@@ -484,7 +486,8 @@ function ContentTypeCard({
           style={{ width: `${pct}%` }}
         />
       </div>
-    </Link>
+      </Link>
+    </GlassPanel>
   );
 }
 
