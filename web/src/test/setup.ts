@@ -1,6 +1,7 @@
 import "@testing-library/jest-dom/vitest";
 import { cleanup } from "@testing-library/react";
 import { afterEach, vi } from "vitest";
+import { cancelGlassRefresh } from "@/components/liquid-glass/glassRefresh";
 
 // jsdom does not implement window.matchMedia. Components that read it
 // (e.g. usePrefersReducedMotion, useIsMobile) crash without this stub,
@@ -67,6 +68,7 @@ if (typeof globalThis !== "undefined" && typeof (globalThis as { ResizeObserver?
 
 afterEach(() => {
   cleanup();
+  cancelGlassRefresh();
   localStorage.clear();
 });
 
