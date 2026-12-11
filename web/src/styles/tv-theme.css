@@ -57,10 +57,11 @@
   --tv-ink-violet: #1a0c33;
   --tv-ink-amber: #3b1d00;
 
-  --tv-accent: var(--tv-lime);
-  --tv-accent-ink: var(--tv-ink-lime);
-  --tv-accent-soft: rgba(182, 242, 60, 0.12);
-  --tv-accent-strong: rgba(182, 242, 60, 0.22);
+  /* El acento de la app (verde azulado): el lima desentonaba con el resto. */
+  --tv-accent: #14b8a6;
+  --tv-accent-ink: #032420;
+  --tv-accent-soft: rgba(20, 184, 166, 0.12);
+  --tv-accent-strong: rgba(20, 184, 166, 0.22);
 
   /* Live indicator red — shared across dots, badges, REC pills. */
   --tv-live: #ff3b4d;
@@ -131,8 +132,8 @@
   --color-tv-line-strong: rgba(255, 255, 255, 0.12);
   --color-tv-live: #ff3b4d;
   --color-tv-live-soft: #ff6b78;
-  --color-tv-accent: var(--tv-accent, #b6f23c);
-  --color-tv-accent-ink: var(--tv-accent-ink, #0c1005);
+  --color-tv-accent: var(--tv-accent, #14b8a6);
+  --color-tv-accent-ink: var(--tv-accent-ink, #032420);
 
   --radius-tv-xs: 6px;
   --radius-tv-sm: 10px;

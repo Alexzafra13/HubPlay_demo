@@ -1,9 +1,7 @@
-export { CategoryChips } from "./CategoryChips";
 export type { CategoryFilter } from "./CategoryChips";
 export { CountrySelector } from "./CountrySelector";
 export { DiscoverView } from "./DiscoverView";
 export { EPGGrid } from "./EPGGrid";
-export { HeroSpotlight } from "./HeroSpotlight";
 export { LiveTvSkeleton } from "./LiveTvSkeleton";
 export type { ViewTab } from "./LiveTvTopBar";
 export { PlayerOverlay } from "./PlayerOverlay";

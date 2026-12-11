@@ -140,6 +140,13 @@ qué.
 - `backdrop-filter` en un contenedor ancla a él los hijos `fixed` y deja
   sin vídeo el desenfoque de los de dentro: si lleva menús dentro, el
   cristal va en una capa hermana detrás (`absolute -z-10`, con `isolate`).
+- Una caja con scroll no pasa bajo cristal WebGL (p. ej. `MobileTabBar`):
+  el cristal se redibuja en cada frame del scroll (en la parrilla de TV, de
+  60 a 25 fps en móvil).
+- `sticky` dentro de algo recortado: `overflow-clip`, no `hidden` (crea
+  caja de scroll y anula el sticky). Cada `sticky` es una capa: en
+  listas largas solo en los elementos que lo necesitan en ese momento (la
+  parrilla de TV con uno por celda pasaba del 10 al 50 % de CPU).
 - Altura de pantalla con `min-h-viewport` (`100dvh`), no `min-h-screen`:
   en iPhone `100vh` cuenta las barras y hace scroll (un test lo vigila).
 - Mutaciones que arrancan al montar una página lazy: `mutateAsync`; los

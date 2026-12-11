@@ -1,355 +1,283 @@
+import { memo } from "react";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { ChannelLogo } from "./ChannelLogo";
-import {
-  PX_PER_HOUR,
-  CHANNEL_COL_WIDTH,
-  ROW_HEIGHT,
-  TIMELINE_WIDTH,
-  TOTAL_WIDTH,
-  PX_PER_MS,
-} from "./epgLayout";
+import type { GuideLayout } from "./epgLayout";
+import { fmtTime } from "./epgHelpers";
 import type { Channel, EPGProgram } from "@/api/types";
 
-// VirtualizedRows — wraps useVirtualizer, only mounts when the grid
-// has enough rows to justify it. Below VIRTUALIZE_THRESHOLD the
-// parent renders rows directly (and never instantiates this
-// component / its hook), keeping the simpler render path
-// available for tests and small catalogues.
-interface VirtualizedRowsProps {
-  channels: Channel[];
-  scheduleByChannel: Record<string, EPGProgram[]>;
-  windowStart: number;
-  windowEnd: number;
-  now: number;
-  activeChannelId?: string;
-  onSelectChannel: (ch: Channel) => void;
-  onSelectProgram?: (channel: Channel, program: EPGProgram) => void;
-  scrollRef: React.RefObject<HTMLDivElement | null>;
-  noEpgLabel: string;
-  children?: React.ReactNode;
-}
+// Filas de la guía. Los eventos (ratón, clic, teclado) los recoge la
+// rejilla por delegación con los data-* de cada celda: así una fila no
+// lleva un manejador por programa y pasar el ratón no repinta nada aquí.
 
-interface ChannelRowProps {
+interface RowProps {
   channel: Channel;
+  index: number;
   programs: EPGProgram[];
   windowStart: number;
   windowEnd: number;
   now: number;
   isActive: boolean;
-  onSelect: (ch: Channel) => void;
-  onSelectProgram?: (channel: Channel, program: EPGProgram) => void;
+  layout: GuideLayout;
   noEpgLabel: string;
+  liveLabel: (minutesLeft: number) => string;
 }
 
-interface ProgramBlockProps {
-  program: EPGProgram;
-  windowStart: number;
-  windowEnd: number;
-  now: number;
-  onSelect: () => void;
-  channelName: string;
-}
-
-// NowLine — the absolute-positioned vertical bar marking "right now"
-// across all rows. Extracted so both the virtualised and non-
-// virtualised branches share the exact same DOM (same z-index, same
-// shadow) without copy-pasting.
-export function NowLine({ offset, label }: { offset: number; label: string }) {
+// Línea de "ahora"; la hora va en la regla. Va antes de las filas y sin
+// z-index: pasa por debajo de las celdas y no tacha los títulos.
+export function NowLine({ offset, layout }: { offset: number; layout: GuideLayout }) {
   return (
     <div
-      className="pointer-events-none absolute top-0 bottom-0 z-[6]"
-      style={{ left: CHANNEL_COL_WIDTH + offset, width: 2 }}
       aria-hidden="true"
-    >
-      <div className="h-full w-0.5 bg-tv-live shadow-[0_0_10px_var(--tv-live),0_0_22px_rgba(255,59,77,0.35)]" />
-      {/* time bubble pinned to the top of the line */}
-      <div className="absolute top-0 left-1/2 -translate-x-1/2 rounded-full bg-tv-live px-1.5 py-0.5 font-mono text-[9px] font-bold tabular-nums text-white shadow-[0_0_10px_var(--tv-live)]">
-        {label}
-      </div>
-    </div>
+      className="pointer-events-none absolute top-0 bottom-0 w-0.5 -translate-x-1/2 bg-tv-live shadow-[0_0_10px_rgba(255,59,77,0.7)]"
+      style={{ left: layout.channelCol + offset }}
+    />
   );
 }
 
 export function VirtualizedRows({
   channels,
   scheduleByChannel,
-  windowStart,
-  windowEnd,
-  now,
-  activeChannelId,
-  onSelectChannel,
-  onSelectProgram,
   scrollRef,
-  noEpgLabel,
+  layout,
   children,
-}: VirtualizedRowsProps) {
-  const rowVirtualizer = useVirtualizer({
+  ...row
+}: Omit<RowProps, "channel" | "index" | "programs" | "isActive"> & {
+  channels: Channel[];
+  scheduleByChannel: Record<string, EPGProgram[]>;
+  activeChannelId?: string;
+  scrollRef: React.RefObject<HTMLDivElement | null>;
+  children?: React.ReactNode;
+}) {
+  const rows = useVirtualizer({
     count: channels.length,
     getScrollElement: () => scrollRef.current,
-    estimateSize: () => ROW_HEIGHT,
-    overscan: 4,
+    estimateSize: () => layout.rowHeight,
+    overscan: 6,
   });
-
+  const { activeChannelId, ...rest } = row;
   return (
-    <div
-      className="relative"
-      style={{ height: rowVirtualizer.getTotalSize(), width: TOTAL_WIDTH }}
-    >
-      {rowVirtualizer.getVirtualItems().map((virtualRow) => {
-        const channel = channels[virtualRow.index];
+    <div className="relative" style={{ height: rows.getTotalSize(), width: layout.totalWidth }}>
+      {children}
+      {rows.getVirtualItems().map((v) => {
+        const channel = channels[v.index];
         return (
           <div
             key={channel.id}
-            className="absolute top-0 left-0 w-full"
-            style={{ transform: `translateY(${virtualRow.start}px)` }}
+            className="absolute top-0 left-0"
+            style={{ transform: `translateY(${v.start}px)` }}
           >
             <ChannelRow
+              {...rest}
+              layout={layout}
               channel={channel}
+              index={v.index}
               programs={scheduleByChannel[channel.id] ?? []}
-              windowStart={windowStart}
-              windowEnd={windowEnd}
-              now={now}
               isActive={channel.id === activeChannelId}
-              onSelect={onSelectChannel}
-              onSelectProgram={onSelectProgram}
-              noEpgLabel={noEpgLabel}
             />
           </div>
         );
       })}
-      {children}
     </div>
   );
 }
 
-// ───────────────────────────────────────────────────────────────────
-// Row
-// ───────────────────────────────────────────────────────────────────
-
-export function ChannelRow({
+export const ChannelRow = memo(function ChannelRow({
   channel,
+  index,
   programs,
   windowStart,
   windowEnd,
   now,
   isActive,
-  onSelect,
-  onSelectProgram,
+  layout,
   noEpgLabel,
-}: ChannelRowProps) {
-  // Is the channel airing something right now? Drives the live dot in the
-  // sticky column so a viewer scanning the channel list can see which
-  // channels are "on air" without reading the timeline.
-  const liveNow = programs.some((p) => {
-    const s = new Date(p.start_time).getTime();
-    const e = new Date(p.end_time).getTime();
-    return s <= now && e > now;
-  });
+  liveLabel,
+}: RowProps) {
+  const { compact, rowHeight, channelCol, timelineWidth, pxPerMs } = layout;
   return (
-    <div
-      className={[
-        "flex border-b border-tv-line transition-colors",
-        isActive ? "bg-tv-accent/[0.06]" : "hover:bg-tv-bg-2/50",
-      ].join(" ")}
-      style={{ height: ROW_HEIGHT }}
-      role="row"
-    >
-      {/* Sticky channel cell — Plex-style: bigger logo tile, name only,
-          channel number as a subtle right-aligned badge. The category
-          chip on the channel column was double-counting (the chip bar
-          above already filters by category) and made the column feel
-          like a data table; we drop it. */}
+    <div className="flex" style={{ height: rowHeight, width: layout.totalWidth }} role="row" data-row={index}>
+      {/* Columna del canal: opaca, para que los títulos no se vean detrás. */}
       <button
         type="button"
-        onClick={() => onSelect(channel)}
+        data-channel=""
+        tabIndex={-1}
         aria-pressed={isActive}
-        className={[
-          "sticky left-0 z-10 flex shrink-0 items-center gap-3 border-r border-tv-line px-3 text-left transition-colors",
-          isActive ? "bg-tv-accent/10" : "bg-tv-bg-1/95 hover:bg-tv-bg-2",
-        ].join(" ")}
-        style={{ width: CHANNEL_COL_WIDTH }}
+        aria-label={`${channel.number}. ${channel.name}`}
         role="gridcell"
+        className={[
+          "sticky left-0 z-10 flex shrink-0 items-center text-left outline-none transition-colors",
+          "bg-[#0c1015] shadow-[10px_0_14px_-10px_rgba(0,0,0,0.9)] focus-visible:bg-white/10",
+          compact ? "flex-col justify-center gap-1" : "gap-3 pr-3 pl-2",
+          isActive ? "bg-[#111a1c]" : "hover:bg-[#141a21]",
+        ].join(" ")}
+        style={{ width: channelCol }}
       >
-        {/* active-channel accent spine */}
-        {isActive ? (
-          <span
-            aria-hidden="true"
-            className="absolute inset-y-0 left-0 w-[3px] bg-tv-accent shadow-[0_0_10px_var(--tv-accent)]"
-          />
-        ) : null}
+        {isActive && (
+          <span aria-hidden className="absolute inset-y-2 left-0 w-[3px] rounded-r-full bg-accent" />
+        )}
+        {/* Fundido sobre el principio de la línea de tiempo: esconde el
+            final de los títulos que se van por debajo de la columna. */}
+        <span
+          aria-hidden
+          className="pointer-events-none absolute inset-y-0 -right-5 w-5 bg-gradient-to-r from-[#0c1015] via-[#0c1015]/80 to-transparent"
+        />
+        {!compact && (
+          <span className="w-7 shrink-0 text-right font-mono text-[12px] tabular-nums text-white/40">
+            {channel.number}
+          </span>
+        )}
         <ChannelLogo
           logoUrl={channel.logo_url}
           initials={channel.logo_initials}
           bg={channel.logo_bg}
           fg={channel.logo_fg}
           name={channel.name}
-          className="size-12 rounded-tv-sm shadow-sm ring-1 ring-black/30"
-          textClassName="text-[12px] font-bold"
+          className={`${compact ? "size-9" : "size-10"} shrink-0 rounded-[10px] ring-1 ring-white/10`}
+          textClassName="text-[11px] font-bold"
         />
-        <div className="min-w-0 flex-1">
-          <div className="flex items-center gap-1.5">
-            {liveNow ? (
-              <span
-                aria-hidden="true"
-                className="size-1.5 flex-none rounded-full bg-tv-live shadow-[0_0_6px_var(--tv-live)]"
-              />
-            ) : null}
-            <span
-              className={[
-                "truncate text-[13px] font-semibold leading-tight",
-                isActive ? "text-tv-accent" : "text-tv-fg-0",
-              ].join(" ")}
-            >
-              {channel.name}
-            </span>
-          </div>
-          <div className="mt-0.5 flex items-center gap-2">
-            <span className="truncate font-mono text-[10px] uppercase tracking-widest text-tv-fg-3">
-              CH {channel.number}
-            </span>
-            {channel.quality ? (
-              <span className="flex-none rounded-tv-xs border border-tv-accent/40 px-1 font-mono text-[9px] font-bold text-tv-accent">
-                {channel.quality}
-              </span>
-            ) : null}
-          </div>
-        </div>
+        {compact ? (
+          <span className="font-mono text-[10px] leading-none tabular-nums text-white/45">
+            {channel.number}
+          </span>
+        ) : (
+          <span
+            className={`min-w-0 flex-1 truncate text-[13.5px] font-semibold ${isActive ? "text-accent-light" : "text-white/90"}`}
+          >
+            {channel.name}
+          </span>
+        )}
       </button>
 
-      {/* Programmes track */}
-      <div
-        className="relative shrink-0"
-        style={{
-          width: TIMELINE_WIDTH,
-          height: ROW_HEIGHT,
-          // Decorative hour (stronger) + half-hour (fainter) gridlines so
-          // the timeline reads like a broadcast guide grid.
-          backgroundImage: `repeating-linear-gradient(to right, rgba(255,255,255,0.05) 0, rgba(255,255,255,0.05) 1px, transparent 1px, transparent ${PX_PER_HOUR}px), repeating-linear-gradient(to right, rgba(255,255,255,0.022) 0, rgba(255,255,255,0.022) 1px, transparent 1px, transparent ${PX_PER_HOUR / 2}px)`,
-        }}
-        role="gridcell"
-      >
+      <div className="relative shrink-0" style={{ width: timelineWidth, height: rowHeight }} role="gridcell">
         {programs.length === 0 ? (
-          <div className="absolute inset-y-2 left-3 right-3 flex items-center px-2 text-[11px] italic text-tv-fg-3">
-            {noEpgLabel}
+          <div
+            className="absolute inset-y-1 right-1 left-1 flex items-center rounded-xl bg-white/[0.02] text-[12px] text-white/35"
+            style={{ paddingLeft: 12 }}
+          >
+            <span className="sticky" style={{ left: channelCol + 12 }}>
+              {noEpgLabel}
+            </span>
           </div>
         ) : (
-          programs.map((p) => (
-            <ProgramBlock
-              key={p.id || `${channel.id}-${p.start_time}`}
-              program={p}
-              windowStart={windowStart}
-              windowEnd={windowEnd}
-              now={now}
-              // Programme-block clicks open the detail modal when a
-              // handler is provided; without one we fall back to the
-              // legacy "click anywhere → play channel" behaviour so
-              // existing tests + the channel-only-mode still work.
-              onSelect={
-                onSelectProgram
-                  ? () => onSelectProgram(channel, p)
-                  : () => onSelect(channel)
-              }
-              channelName={channel.name}
-            />
-          ))
+          programs.map((p, i) => {
+            const start = new Date(p.start_time).getTime();
+            const end = new Date(p.end_time).getTime();
+            if (end <= windowStart || start >= windowEnd) return null;
+            const s = Math.max(start, windowStart);
+            const e = Math.min(end, windowEnd);
+            return (
+              <ProgramCell
+                key={p.id || p.start_time}
+                program={p}
+                index={i}
+                start={start}
+                end={end}
+                left={(s - windowStart) * pxPerMs}
+                width={(e - s) * pxPerMs}
+                now={now}
+                // Un poco más allá del fundido de la columna.
+                stickyLeft={channelCol + 10}
+                channelName={channel.name}
+                liveLabel={liveLabel}
+              />
+            );
+          })
         )}
       </div>
     </div>
   );
-}
+});
 
-// ───────────────────────────────────────────────────────────────────
-// Program
-// ───────────────────────────────────────────────────────────────────
-
-function ProgramBlock({
+function ProgramCell({
   program,
-  windowStart,
-  windowEnd,
+  index,
+  start,
+  end,
+  left,
+  width,
   now,
-  onSelect,
+  stickyLeft,
   channelName,
-}: ProgramBlockProps) {
-  const start = new Date(program.start_time).getTime();
-  const end = new Date(program.end_time).getTime();
-
-  // Skip programmes entirely outside the current 24 h window.
-  if (end <= windowStart || start >= windowEnd) return null;
-
-  const clampedStart = Math.max(start, windowStart);
-  const clampedEnd = Math.min(end, windowEnd);
-  const left = (clampedStart - windowStart) * PX_PER_MS;
-  // Subtract 4 px so adjacent blocks have a hairline gap instead of touching.
-  const width = Math.max((clampedEnd - clampedStart) * PX_PER_MS - 4, 36);
-
-  const isLive = start <= now && end > now;
-  const isPast = end <= now;
-  const progress = isLive ? (now - start) / (end - start) : 0;
-
-  // Compact "Queda Xmin" copy for the live programme reads better than
-  // "00:00 – 02:00" while watching. Past + future blocks keep the
-  // start–end range so the user can scan ahead.
-  const timeLabel = isLive
-    ? `Queda ${Math.max(1, Math.round((end - now) / 60_000))} min`
-    : `${fmtTime(start)} – ${fmtTime(end)}`;
+  liveLabel,
+}: {
+  program: EPGProgram;
+  index: number;
+  start: number;
+  end: number;
+  left: number;
+  width: number;
+  now: number;
+  stickyLeft: number;
+  channelName: string;
+  liveLabel: (minutesLeft: number) => string;
+}) {
+  const live = start <= now && end > now;
+  const past = end <= now;
+  const range = `${fmtTime(start)} – ${fmtTime(end)}`;
+  // Lo ya emitido del programa en directo va relleno: el avance se lee
+  // de un vistazo sin una barra más.
+  const elapsed = live ? ((now - start) / (end - start)) * 100 : 0;
+  // 3 px de hueco entre celdas.
+  const w = Math.max(width - 3, 6);
+  const tiny = w < 44;
 
   return (
     <button
       type="button"
-      onClick={onSelect}
-      title={`${program.title}\n${fmtTime(start)} – ${fmtTime(end)}`}
-      aria-label={`${program.title} en ${channelName}, ${fmtTime(start)} – ${fmtTime(end)}`}
+      data-cell=""
+      data-p={index}
+      data-s={start}
+      data-e={end}
+      tabIndex={-1}
+      aria-label={`${program.title} en ${channelName}, ${range}`}
       className={[
-        // Plex-style cells: titles in white semibold over a subtle
-        // accent-tinted background. Live blocks get a slightly stronger
-        // tint + ring so they jump on a busy schedule; past blocks fade
-        // their text but keep the chrome so the row stays readable.
-        "absolute top-1.5 bottom-1.5 flex flex-col justify-center overflow-hidden rounded-tv-xs px-3 py-1.5 text-left transition",
-        isLive
-          ? "bg-tv-accent/[0.22] ring-1 ring-tv-accent/70 shadow-[0_0_20px_-6px_var(--tv-accent)] hover:bg-tv-accent/[0.30]"
-          : isPast
-            ? "bg-tv-bg-2/40 hover:bg-tv-bg-2/70"
-            : "border-l border-tv-line bg-tv-accent/[0.06] hover:bg-tv-accent/[0.12]",
+        // overflow-clip y no hidden: hidden crearía una caja de scroll y
+        // el título dejaría de pegarse al borde visible.
+        "absolute top-1 bottom-1 overflow-clip rounded-xl text-left outline-none transition-colors duration-150",
+        "focus-visible:ring-2 focus-visible:ring-white/80 focus-visible:ring-inset data-[pinned]:ring-2 data-[pinned]:ring-accent data-[pinned]:ring-inset",
+        live
+          ? "bg-white/[0.075] hover:bg-white/[0.12]"
+          : past
+            ? "bg-white/[0.025] hover:bg-white/[0.06]"
+            : "bg-white/[0.05] hover:bg-white/[0.1]",
       ].join(" ")}
-      style={{ left, width }}
+      style={{
+        left,
+        width: w,
+        backgroundImage: live
+          ? `linear-gradient(90deg, rgba(20,184,166,0.26) ${elapsed}%, transparent ${elapsed}%)`
+          : undefined,
+      }}
     >
-      <div className="flex items-center gap-1.5">
-        {isLive ? (
-          <span
-            aria-hidden="true"
-            className="size-1.5 flex-none rounded-full bg-tv-live shadow-[0_0_6px_var(--tv-live)]"
-          />
-        ) : null}
+      {!tiny && (
         <span
-          className={[
-            "truncate text-[13px] font-semibold leading-tight",
-            isPast ? "text-tv-fg-3" : "text-tv-fg-0",
-          ].join(" ")}
+          className="flex h-full w-fit max-w-full min-w-0 flex-col justify-center px-3 [[data-stick]>&]:sticky"
+          // Ancho del contenido (w-fit): si ocupara toda la celda no
+          // tendría hueco para desplazarse y el título se quedaría fuera.
+          // Sticky solo en la celda que cruza el borde (data-stick, lo pone
+          // EPGGrid): cada sticky es una capa y con todas el scroll iba a
+          // la mitad de fps en el móvil.
+          style={{ left: stickyLeft }}
         >
-          {program.title}
+          <span
+            className={`truncate text-[13.5px] leading-tight font-semibold ${past ? "text-white/40" : "text-white"}`}
+          >
+            {program.title}
+          </span>
+          <span className="mt-1 flex items-center gap-1.5 truncate text-[11.5px] tabular-nums">
+            {live ? (
+              <>
+                <span aria-hidden className="size-1.5 shrink-0 rounded-full bg-tv-live" />
+                <span className="truncate text-white/70">
+                  {liveLabel(Math.max(1, Math.round((end - now) / 60_000)))}
+                </span>
+              </>
+            ) : (
+              <span className={past ? "text-white/30" : "text-white/50"}>{range}</span>
+            )}
+          </span>
         </span>
-      </div>
-      <div className="mt-0.5 truncate text-[10.5px] tabular-nums text-tv-fg-2">
-        {timeLabel}
-      </div>
-      {isLive && (
-        <div
-          className="absolute inset-x-0 bottom-0 h-0.5 bg-tv-accent/20"
-          aria-hidden="true"
-        >
-          <div
-            className="h-full bg-tv-accent"
-            style={{ width: `${progress * 100}%` }}
-          />
-        </div>
       )}
     </button>
   );
-}
-
-function fmtTime(ms: number): string {
-  const d = new Date(ms);
-  return `${String(d.getHours()).padStart(2, "0")}:${String(
-    d.getMinutes(),
-  ).padStart(2, "0")}`;
 }

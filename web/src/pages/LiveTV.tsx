@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Link, useSearchParams } from "react-router";
+import { useSearchParams } from "react-router";
 import { useTranslation } from "react-i18next";
-import { Sliders } from "lucide-react";
+import { useIsMobile } from "@/hooks/useIsMobile";
 import { useLiveTvPlayer } from "@/store/liveTvPlayer";
 import {
   useAddChannelFavorite,
@@ -10,13 +10,13 @@ import {
 } from "@/api/hooks";
 import type { Channel, ChannelCategory, EPGProgram } from "@/api/types";
 import { useLiveTvData } from "./liveTv/useLiveTvData";
+import { GuidePreview } from "@/components/livetv/GuidePreview";
+import { useGuideFocus } from "@/components/livetv/guideFocus";
 import {
-  CategoryChips,
   type CategoryFilter,
   CountrySelector,
   DiscoverView,
   EPGGrid,
-  HeroSpotlight,
   LiveTvSkeleton,
   type ViewTab,
   PlayerOverlay,
@@ -45,8 +45,8 @@ function normalizeViewTab(raw: string | null): ViewTab {
 /**
  * LiveTV — Plex-style 2-surface design: Inicio + Explorar.
  *
- * Inicio: hero spotlight + Plex-style EPG schedule grid (filterable
- *   by category). Answers the user's "what's on right now?" question.
+ * Inicio: vista previa del programa (PC) y parrilla EPG filtrable por
+ *   categoría. Responde a "¿qué echan ahora?".
  * Explorar: full channel lineup with category sections and an inline
  *   "Solo favoritos" filter for browsing.
  *
@@ -259,6 +259,21 @@ export default function LiveTV() {
   );
   const closeProgramDetail = useCallback(() => setDetail(null), []);
 
+  // ── Guía: en PC la ficha de arriba hace de detalle ───────────────
+  // Clic en un programa lo fija en la ficha (y su canal en el vídeo);
+  // otro clic en el mismo, si está en directo, lo abre a pantalla
+  // completa. En móvil no hay ficha: sale la hoja de detalle.
+  const wideGuide = !useIsMobile(1024);
+  const pinGuide = useGuideFocus((s) => s.pin);
+  const hoverGuide = useGuideFocus((s) => s.hover);
+  useEffect(
+    () => () => {
+      pinGuide(null);
+      hoverGuide(null);
+    },
+    [pinGuide, hoverGuide],
+  );
+
   // ── Favorites ────────────────────────────────────────────────────
   // The IDs query powers the ♥ state on every ChannelCard; we keep it
   // as a Set for O(1) lookups inside render.
@@ -454,48 +469,48 @@ export default function LiveTV() {
             chips), not as a bar across the top. */}
 
       {tab === "inicio" && (
-        <div className="flex flex-col gap-6">
-          {heroMode !== "off" && heroItems.length > 0 ? (
-            <HeroSpotlight
-              items={heroItems}
-              label={heroLabel}
-              onOpen={openPlayer}
-              isFavorite={
-                heroItems[0] ? favoriteSet.has(heroItems[0].channel.id) : false
+        <div className="flex flex-col gap-4">
+          {wideGuide && (
+            <GuidePreview
+              fallback={
+                inicioActiveChannel
+                  ? {
+                      channel: inicioActiveChannel,
+                      program: getNowPlaying(scheduleByChannel[inicioActiveChannel.id]),
+                    }
+                  : null
               }
+              // Si el canal ya suena en el mini reproductor no se decodifica dos veces.
+              allowVideo={!playingChannel}
+              onPlay={(ch) => openPlayer(ch, filteredChannels)}
+              isFavorite={(id) => favoriteSet.has(id)}
               onToggleFavorite={toggleFavorite}
-              headerOverlay={heroHeaderOverlay}
-              // When a channel is selected it's already streaming in the
-              // corner mini-player; don't also decode it as a muted hero
-              // preview. Auto-curated mode (no active channel) keeps the
-              // live preview.
-              livePreview={!playingChannel}
             />
-          ) : null}
-          <div className="flex items-center justify-between gap-3">
-            <CategoryChips
-              counts={counts}
-              active={category}
-              onChange={setCategory}
-            />
-            <Link
-              to="/live-tv/customize"
-              className="inline-flex items-center gap-1 whitespace-nowrap text-sm text-text-muted hover:text-text"
-              aria-label={t("livetv.customize.linkAria")}
-            >
-              <Sliders className="size-4" />
-              <span className="hidden sm:inline">{t("livetv.customize.link")}</span>
-            </Link>
-          </div>
+          )}
           <EPGGrid
             channels={filteredChannels}
             scheduleByChannel={scheduleByChannel}
             activeChannelId={inicioActiveChannel?.id}
-            // Plex-style: clicking a channel row swaps the hero
-            // (preview) instead of opening fullscreen. The hero's
-            // play button stays the explicit "go fullscreen" action.
-            onSelectChannel={selectPreview}
-            onSelectProgram={openProgramDetail}
+            header={heroHeaderOverlay}
+            category={category}
+            counts={counts}
+            onCategoryChange={setCategory}
+            customizeHref="/live-tv/customize"
+            onSelectChannel={(ch) =>
+              wideGuide
+                ? pinGuide({ channel: ch, program: getNowPlaying(scheduleByChannel[ch.id]) })
+                : openPlayer(ch, filteredChannels)
+            }
+            onSelectProgram={(ch, p) => {
+              if (!wideGuide) return openProgramDetail(ch, p);
+              const current = useGuideFocus.getState().pinned;
+              const live = getNowPlaying([p]) !== null;
+              if (live && current?.channel.id === ch.id && current.program?.start_time === p.start_time) {
+                openPlayer(ch, filteredChannels);
+              } else {
+                pinGuide({ channel: ch, program: p });
+              }
+            }}
           />
         </div>
       )}

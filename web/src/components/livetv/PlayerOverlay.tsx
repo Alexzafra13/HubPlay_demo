@@ -93,7 +93,6 @@ export function PlayerOverlay({
       aria-label={`${channel.name} — ${t("liveTV.live", { defaultValue: "EN VIVO" })}`}
       className="fixed inset-0 z-50 flex flex-col bg-black/95 backdrop-blur"
       data-theme="tv"
-      data-accent="lime"
     >
       <OverlayHeader
         channel={channel}

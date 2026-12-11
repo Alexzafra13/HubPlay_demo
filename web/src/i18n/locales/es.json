@@ -547,7 +547,14 @@
     "noDescription": "Sin sinopsis disponible.",
     "upNext": "A continuación",
     "programEnded": "Ya terminó",
-    "watchChannelNow": "Ver canal ahora"
+    "watchChannelNow": "Ver canal ahora",
+    "guidePreview": "Programa seleccionado",
+    "liveBadge": "En directo",
+    "watchNow": "Ver ahora",
+    "watchChannel": "Ver el canal",
+    "aired": "Ya emitido",
+    "startsInMin": "Empieza en {{min}} min",
+    "startsInHours": "Empieza en {{h}} h"
   },
   "notFound": {
     "title": "404",

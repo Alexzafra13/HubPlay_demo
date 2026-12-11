@@ -2,6 +2,7 @@ import { useTranslation } from "react-i18next";
 import { GlassLens } from "@/components/liquid-glass/glass-lens";
 import type { ChannelCategory } from "@/api/types";
 import { CATEGORY_FILTER_ORDER } from "./categoryOrder";
+import { categoryLabel } from "./categoryLabels";
 
 /**
  * "all" is a virtual filter that keeps every channel. "no-signal" is
@@ -104,9 +105,7 @@ export function CategoryChips({
                 aria-hidden="true"
               />
               <span className="relative z-20">
-                {t(`liveTV.category.${cat}`, {
-                  defaultValue: defaultLabel(cat),
-                })}
+                {categoryLabel(cat, t)}
               </span>
               <span className="relative z-20 font-mono text-[10px] tabular-nums opacity-60">
                 {count}
@@ -117,44 +116,4 @@ export function CategoryChips({
       </div>
     </div>
   );
-}
-
-/**
- * defaultLabel provides Spanish fallbacks that match the diseño/ prototype
- * when i18n keys are missing. The app's real i18n files should supersede
- * these.
- */
-function defaultLabel(cat: CategoryFilter): string {
-  switch (cat) {
-    case "all":
-      return "Todos";
-    case "no-signal":
-      return "Sin señal";
-    case "general":
-      return "General";
-    case "news":
-      return "Informativos";
-    case "sports":
-      return "Deportes";
-    case "movies":
-      return "Películas";
-    case "music":
-      return "Música";
-    case "entertainment":
-      return "Entretenimiento";
-    case "kids":
-      return "Infantiles";
-    case "culture":
-      return "Cultura";
-    case "documentaries":
-      return "Documentales";
-    case "international":
-      return "Internacional";
-    case "travel":
-      return "Viajes";
-    case "religion":
-      return "Religión";
-    case "adult":
-      return "Adultos";
-  }
 }

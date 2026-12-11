@@ -1,6 +1,8 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { fireEvent, render, screen } from "@testing-library/react";
 import { EPGGrid } from "./EPGGrid";
+import { useGuideFocus } from "./guideFocus";
+import { DESKTOP_LAYOUT } from "./epgLayout";
 import type { Channel, EPGProgram } from "@/api/types";
 
 // ─── Fixtures ───────────────────────────────────────────────────────────────
@@ -355,5 +357,98 @@ describe("EPGGrid", () => {
     } finally {
       HTMLElement.prototype.scrollTo = original;
     }
+  });
+
+  it("pasar el ratón por un programa lo lleva a la ficha sin avisar al padre", () => {
+    useGuideFocus.setState({ hovered: null, pinned: null });
+    const onSelectChannel = vi.fn();
+    const ch = channel("c1");
+    const live = program("p1", -5, 60, { title: "Telediario" });
+    render(
+      <EPGGrid channels={[ch]} scheduleByChannel={{ c1: [live] }} onSelectChannel={onSelectChannel} autoScrollToNow={false} />,
+    );
+    fireEvent.pointerOver(screen.getByRole("button", { name: /Telediario en C1/ }), { pointerType: "mouse" });
+    expect(useGuideFocus.getState().hovered).toEqual({ channel: ch, program: live });
+    expect(onSelectChannel).not.toHaveBeenCalled();
+  });
+
+  it("las flechas mueven el foco entre programas y vuelven al canal", () => {
+    const ch = channel("c1");
+    const a = program("pa", -5, 30, { title: "Uno" });
+    const b = program("pb", 25, 30, { title: "Dos" });
+    render(<EPGGrid channels={[ch]} scheduleByChannel={{ c1: [a, b] }} onSelectChannel={vi.fn()} autoScrollToNow={false} />);
+    const first = screen.getByRole("button", { name: /Uno en C1/ });
+    first.focus();
+    fireEvent.keyDown(first, { key: "ArrowRight" });
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: /Dos en C1/ }));
+    fireEvent.keyDown(document.activeElement!, { key: "ArrowLeft" });
+    fireEvent.keyDown(document.activeElement!, { key: "ArrowLeft" });
+    expect(document.activeElement).toHaveAttribute("data-channel");
+  });
+
+  it("la flecha abajo va al programa del canal siguiente a esa hora", () => {
+    const c1 = channel("c1");
+    const c2 = channel("c2", { number: 2 });
+    const p1 = program("p1", -5, 60, { title: "Arriba" });
+    const early = program("p2a", -60, 50, { title: "Antes", channel_id: "c2" });
+    const p2 = program("p2", -10, 30, { title: "Abajo", channel_id: "c2" });
+    render(
+      <EPGGrid
+        channels={[c1, c2]}
+        scheduleByChannel={{ c1: [p1], c2: [early, p2] }}
+        onSelectChannel={vi.fn()}
+        autoScrollToNow={false}
+      />,
+    );
+    const top = screen.getByRole("button", { name: /Arriba en C1/ });
+    top.focus();
+    fireEvent.keyDown(top, { key: "ArrowDown" });
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: /Abajo en C2/ }));
+  });
+
+  it("el filtro de categoría está en la barra y avisa al cambiar", () => {
+    const onCategoryChange = vi.fn();
+    const counts = { all: 3, sports: 2, news: 1 } as Record<string, number>;
+    render(
+      <EPGGrid
+        channels={[channel("c1")]}
+        scheduleByChannel={{}}
+        onSelectChannel={vi.fn()}
+        autoScrollToNow={false}
+        category="all"
+        counts={counts as never}
+        onCategoryChange={onCategoryChange}
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: /categorías|categories/i }));
+    fireEvent.click(screen.getByRole("menuitemradio", { name: /Deportes|Sports/ }));
+    expect(onCategoryChange).toHaveBeenCalledWith("sports");
+  });
+
+  it("el título se pega al borde visible solo en la celda que lo cruza", () => {
+    const ch = channel("c1");
+    const { container } = render(
+      <EPGGrid
+        channels={[ch]}
+        scheduleByChannel={{ c1: [program("p1", -90, 120), program("p2", 30, 60)] }}
+        onSelectChannel={vi.fn()}
+        autoScrollToNow={false}
+      />,
+    );
+    const scroller = container.querySelector<HTMLElement>("[role=grid] .overflow-auto")!;
+    const cellOf = (title: string) => screen.getByText(title).closest<HTMLElement>("[data-cell]")!;
+    // Borde izquierdo a las 11:30: p1 (10:30-12:30) lo cruza, p2 no.
+    scroller.scrollLeft = 11.5 * DESKTOP_LAYOUT.pxPerHour;
+    fireEvent.scroll(scroller);
+    expect(cellOf("Program p1")).toHaveAttribute("data-stick");
+    expect(cellOf("Program p2")).not.toHaveAttribute("data-stick");
+    const label = screen.getByText("Program p1").parentElement!;
+    // Sticky condicionado a data-stick y con el ancho del texto.
+    expect(label.className).toContain("[[data-stick]>&]:sticky");
+    expect(label).toHaveClass("w-fit");
+    expect(label.className.split(" ")).not.toContain("sticky");
+    expect(parseFloat(label.style.left)).toBeGreaterThan(0);
+    // overflow-clip y no hidden: hidden anularía el sticky.
+    expect(label.parentElement).toHaveClass("overflow-clip");
   });
 });

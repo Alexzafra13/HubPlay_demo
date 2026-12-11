@@ -49,7 +49,6 @@ export function LiveTvSkeleton() {
   return (
     <section
       data-theme="tv"
-      data-accent="lime"
       aria-busy="true"
       aria-live="polite"
       className="-mx-4 flex flex-col gap-6 px-4 pb-10 pt-3 md:-mx-6 md:px-6 motion-reduce:[&_.animate-shimmer]:animate-none"

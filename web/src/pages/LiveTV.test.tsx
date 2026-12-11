@@ -213,14 +213,15 @@ describe("LiveTV page", () => {
     );
   });
 
-  it("tab inicio (default) renderiza EPG + chips, NO DiscoverView", () => {
+  it("tab inicio (default) renderiza la guía, sin fila de categorías ni DiscoverView", () => {
     render(
       <Wrapper initialURL="/live-tv">
         <LiveTV />
       </Wrapper>,
     );
     expect(screen.getByTestId("epg")).toHaveTextContent("2 ch");
-    expect(screen.getByTestId("chips")).toBeInTheDocument();
+    // La categoría va en un desplegable de la barra de la guía.
+    expect(screen.queryByTestId("chips")).not.toBeInTheDocument();
     expect(screen.queryByTestId("discover")).not.toBeInTheDocument();
   });
 

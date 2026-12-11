@@ -43,8 +43,13 @@ Camino a 1.0: `docs/ROADMAP.md` → "Versión 1.0".
    2. Diálogos de metadatos (identificar, editar, imágenes) y Descubrir
       (`/archive`).
    3. Asistente de instalación y cambio de contraseña.
-   4. `Input` (cajas planas), pestañas de TV en vivo y de la ficha, guía EPG.
-   Hecho el 2026-12-11: `Sheet` de admin de cristal CSS (flotante en PC);
+   4. `Input` (cajas planas), pestañas de TV en vivo y de la ficha.
+   Hecho el 2026-12-11: parrilla de TV nueva (Inicio de TV en vivo): vista
+   previa del programa en PC (sin hero), barra con días, categoría y "Ahora",
+   títulos que se pegan al borde, flechas por la parrilla, acento turquesa;
+   scroll a 60 fps en PC y móvil (~15 % de CPU con GPU emulada; la vieja,
+   ~10 %). Falta verla en un móvil real y con listas de cientos de canales.
+   También: `Sheet` de admin de cristal CSS (flotante en PC);
    todos los desplegables con `GlassSelect`; el lienzo de cada `GlassMenu`
    se monta al acercar el ratón (tabla de usuarios en PC de 30 a 36 fps;
    Reproducción de admin, de 23 a 26; móvil igual, ~10); Ajustes con `GlassPanel flat` (sin desenfoque: con

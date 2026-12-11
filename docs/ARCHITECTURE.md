@@ -142,6 +142,21 @@ con Vitest; `knip` bloquea código muerto; smokes Playwright en `web/e2e`
   título. En móvil, `MobileTabBar` abajo y
   `/admin` es una lista estilo Ajustes del iPhone.
 
+### Parrilla de TV (`components/livetv/`)
+
+- Inicio de TV en vivo = `GuidePreview` (solo PC, ≥ 1024 px: programa
+  señalado, vídeo del canal fijado a los 800 ms) + `EPGGrid`. En el
+  móvil tocar una celda abre `ProgramDetailModal`; en PC la fija y un
+  segundo toque al programa en directo lo reproduce.
+- Tamaños en `epgLayout.ts` (PC y compacto < 640 px). Eventos delegados en
+  el contenedor (`data-row`/`data-cell`/`data-s`/`data-e`): pasar el ratón
+  solo escribe en el store `guideFocus` y repinta la vista previa, no las
+  filas. Flechas por celdas según la hora; más de 50 canales, filas
+  virtualizadas.
+- El título de la celda que cruza el borde izquierdo se pega a él:
+  `EPGGrid` le pone `data-stick` al hacer scroll y solo esa lleva
+  `sticky` (ver `CONVENTIONS.md`).
+
 ## Despliegue
 
 Dockerfile multi-stage (target `hwaccel` para VAAPI/NVENC, amd64),

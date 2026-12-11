@@ -35,7 +35,6 @@ export function MiniPlayer() {
   return (
     <aside
       data-theme="tv"
-      data-accent="lime"
       className="fixed bottom-24 right-4 z-50 md:bottom-4 flex w-[360px] max-w-[calc(100vw-2rem)] flex-col overflow-hidden rounded-tv-lg border border-tv-line bg-tv-bg-0 shadow-tv-lg motion-safe:animate-fade-in"
       aria-label={t("liveTV.miniPlayer", { defaultValue: "Reproductor flotante" })}
     >
