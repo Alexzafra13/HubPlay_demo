@@ -13,6 +13,10 @@
 //
 // Mobile behaviour: on screens < sm the sheet expands to fullscreen
 // (no half-overlay weirdness, no thumb-reachability problems).
+//
+// Cristal: en PC flota separado del borde, con esquinas de iOS. Es CSS
+// (`backdrop-blur`) y no WebGL: es una caja alta y el WebGL repinta toda
+// su superficie (ver GlassPanel).
 
 import { useEffect, useId, useRef } from "react";
 import { createPortal } from "react-dom";
@@ -183,9 +187,11 @@ const Sheet: FC<SheetProps> = ({
         tabIndex={-1}
         className={[
           // Mobile: full screen. Desktop: anchored right with width cap.
-          "absolute inset-0 sm:left-auto sm:right-0 sm:h-full sm:w-full",
-          "flex flex-col outline-none",
-          "bg-bg-card sm:border-l border-border shadow-[0_0_40px_rgba(0,0,0,0.5)]",
+          "absolute inset-0 sm:inset-y-3 sm:left-auto sm:right-3 sm:w-full sm:rounded-[28px]",
+          "flex flex-col overflow-hidden outline-none text-white",
+          // Móvil a pantalla completa: sin pisar la muesca ni la barra de inicio.
+          "pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] sm:pt-0 sm:pb-0",
+          "bg-neutral-900/80 shadow-2xl backdrop-blur-xl backdrop-saturate-150",
           "animate-slide-in-right",
           sizeStyles[size],
         ].join(" ")}
@@ -195,11 +201,11 @@ const Sheet: FC<SheetProps> = ({
             side-anchored panel; the user is moving away from this
             sheet, not closing a centred dialog. */}
         {(title || description) && (
-          <header className="flex items-start gap-3 px-5 py-4 border-b border-border">
+          <header className="flex items-start gap-3 px-5 py-4 border-b border-white/10">
             <button
               type="button"
               onClick={onClose}
-              className="mt-0.5 -ml-1.5 p-1.5 rounded-(--radius-sm) text-text-muted hover:text-text-primary hover:bg-bg-elevated transition-colors"
+              className="mt-0.5 -ml-1.5 p-1.5 rounded-full text-white/55 hover:text-white hover:bg-white/10 transition-colors"
               aria-label="Close"
             >
               <svg
@@ -218,12 +224,12 @@ const Sheet: FC<SheetProps> = ({
             </button>
             <div className="min-w-0 flex-1">
               {title && (
-                <h2 className="text-[15px] font-semibold tracking-tight text-text-primary leading-tight truncate">
+                <h2 className="text-[15px] font-semibold tracking-tight text-white leading-tight truncate">
                   {title}
                 </h2>
               )}
               {description && (
-                <p className="mt-0.5 text-[12px] text-text-muted">
+                <p className="mt-0.5 text-[12px] text-white/55">
                   {description}
                 </p>
               )}
@@ -236,7 +242,7 @@ const Sheet: FC<SheetProps> = ({
 
         {/* Footer — sticky strip with primary actions. */}
         {footer && (
-          <footer className="flex items-center justify-end gap-2 px-5 py-3 border-t border-border bg-bg-surface/60">
+          <footer className="flex items-center justify-end gap-2 px-5 py-3 border-t border-white/10">
             {footer}
           </footer>
         )}
