@@ -127,8 +127,8 @@ describe("ScheduledJobsPanel mutations", () => {
 
     await screen.findByText(/refrescar m3u|refresh m3u/i);
     // m3u row is enabled with interval=6; bump to 12.
-    const selects = screen.getAllByRole("combobox");
-    fireEvent.change(selects[0], { target: { value: "12" } });
+    fireEvent.click(screen.getAllByRole("button", { name: /intervalo|interval/i })[0]);
+    fireEvent.click(screen.getByRole("menuitemradio", { name: /12 h/ }));
 
     await waitFor(() => {
       expect(apiMock.upsertScheduledJob).toHaveBeenCalledWith(

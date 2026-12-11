@@ -120,4 +120,11 @@ describe("GlassMenu", () => {
     expect(trigger.querySelector("canvas")).not.toBeNull();
     expect(screen.getByRole("menu").parentElement).toHaveAttribute("data-glass-popup");
   });
+
+  it("el lienzo del botón no se monta hasta acercarse (tablas llenas de selectores)", () => {
+    const { trigger } = setup();
+    expect(trigger.querySelector("canvas")).toBeNull();
+    fireEvent.pointerEnter(trigger);
+    expect(trigger.querySelector("canvas")).not.toBeNull();
+  });
 });

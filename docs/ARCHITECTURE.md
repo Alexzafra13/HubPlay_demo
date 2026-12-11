@@ -111,12 +111,16 @@ con Vitest; `knip` bloquea código muerto; smokes Playwright en `web/e2e`
 - Piezas propias en `components/common/`:
   - `GlassMenu`: todos los menús (avatar, "más opciones", `KebabMenu`,
     audio/subtítulos). En PC brota como una gota; es
-    `fixed` y se cierra al desplazar.
+    `fixed` y se cierra al desplazar. Su lienzo se monta al acercarse
+    (ratón, foco o dedo): uno por botón pesaba en tablas.
+  - `GlassSelect`: todos los desplegables. `GlassMenu` con la opción
+    marcada; `<select>` nativo en táctil, si es `required` o con más de
+    12 opciones.
   - `GlassPanel`: cajas (admin, desplegable de servidores, Ajustes).
     `flat` = mismo tono sin desenfoque, para cajas altas sobre fondo liso.
   - `GlassCheckbox` / `GlassSwitch`: casillas e interruptores; pintan al
     montar y al cambiar, nada en reposo.
-  - `Modal` es `GlassCard`; `Button` principal y "Reproducir" son cristal
+  - `Modal` es `GlassCard`; `Sheet` (admin) es cristal CSS, flotante en PC; `Button` principal y "Reproducir" son cristal
     teñido del acento; `SeekGlass` es la barra de progreso del reproductor
     (el `<input type=range>` sigue debajo para arrastre y teclado).
   - `HubGlass` (barra de arriba, pestañas del móvil) repinta con un

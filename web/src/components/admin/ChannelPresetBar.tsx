@@ -17,6 +17,7 @@ import {
 } from "@/api/hooks";
 import { Button, Spinner } from "@/components/common";
 import type { ChannelPresetResult } from "@/api/types";
+import { GlassSelect } from "@/components/common/GlassSelect";
 
 interface Props {
   libraryId: string;
@@ -109,20 +110,18 @@ export function ChannelPresetBar({ libraryId, onApplied }: Props) {
         </p>
       </div>
       <div className="mt-auto flex min-w-0 flex-col gap-2 sm:flex-row sm:items-center">
-        <select
-          aria-label={t("admin.livetv.channelPreset.select", {
+        <GlassSelect
+          label={t("admin.livetv.channelPreset.select", {
             defaultValue: "País del orden estándar",
           })}
-          className="min-w-0 flex-1 rounded-md border border-border bg-bg-card px-2 py-1.5 text-sm"
+          className="min-w-0 flex-1"
           value={code}
-          onChange={(e) => setSelected(e.target.value)}
-        >
-          {presets.map((p) => (
-            <option key={p.code} value={p.code}>
-              {p.name} · {p.matched.length}/{p.slots}
-            </option>
-          ))}
-        </select>
+          onChange={setSelected}
+          options={presets.map((p) => ({
+            value: p.code,
+            label: `${p.name} · ${p.matched.length}/${p.slots}`,
+          }))}
+        />
         <Button
           variant="secondary"
           size="sm"

@@ -55,8 +55,8 @@ describe("ChannelPresetBar", () => {
     });
     const onApplied = renderBar();
 
-    const select = (await screen.findByRole("combobox")) as HTMLSelectElement;
-    expect(select.value).toBe("es");
+    const select = await screen.findByRole("button", { name: /país del orden|standard order/i });
+    expect(select).toHaveTextContent("España (TDT)");
 
     fireEvent.click(screen.getByRole("button", { name: /aplicar|apply/i }));
 
@@ -75,8 +75,8 @@ describe("ChannelPresetBar", () => {
     });
     const onApplied = renderBar();
 
-    const select = await screen.findByRole("combobox");
-    fireEvent.change(select, { target: { value: "pt" } });
+    fireEvent.click(await screen.findByRole("button", { name: /país del orden|standard order/i }));
+    fireEvent.click(screen.getByRole("menuitemradio", { name: /Portugal/ }));
     fireEvent.click(screen.getByRole("button", { name: /aplicar|apply/i }));
 
     await waitFor(() => {
@@ -89,7 +89,7 @@ describe("ChannelPresetBar", () => {
   it("does nothing when the admin cancels the confirmation", async () => {
     vi.spyOn(window, "confirm").mockReturnValue(false);
     renderBar();
-    await screen.findByRole("combobox");
+    await screen.findByRole("button", { name: /país del orden|standard order/i });
     fireEvent.click(screen.getByRole("button", { name: /aplicar|apply/i }));
     expect(apiMock.applyChannelOrderPreset).not.toHaveBeenCalled();
   });

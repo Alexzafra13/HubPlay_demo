@@ -36,6 +36,7 @@ import {
 } from "./liveTvFormState";
 import { CONTENT_TYPES } from "./constants";
 import { GlassPanel } from "@/components/common/GlassPanel";
+import { GlassSelect } from "@/components/common/GlassSelect";
 
 export default function LibraryNewPage() {
   const { t } = useTranslation();
@@ -179,18 +180,14 @@ export default function LibraryNewPage() {
             >
               {t("admin.libraries.contentType")}
             </label>
-            <select
+            <GlassSelect
               id="content-type"
               value={type}
-              onChange={(e) => setType(e.target.value as ContentType)}
-              className="w-full rounded-(--radius-md) bg-bg-card border border-border px-3 py-2 text-sm text-text-primary focus:outline-none focus:border-accent focus:ring-1 focus:ring-accent/30"
-            >
-              {CONTENT_TYPES.map((ct) => (
-                <option key={ct.value} value={ct.value}>
-                  {t(ct.key)}
-                </option>
-              ))}
-            </select>
+              onChange={(v) => setType(v as ContentType)}
+              label={t("admin.libraries.contentType")}
+              className="w-full"
+              options={CONTENT_TYPES.map((ct) => ({ value: ct.value, label: t(ct.key) }))}
+            />
           </div>
 
           {type === "livetv" ? (

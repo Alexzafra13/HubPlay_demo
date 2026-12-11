@@ -6,6 +6,7 @@ import { usePagedItems } from "@/hooks/usePagedItems";
 import { CategoryChips, type CategoryFilter } from "./CategoryChips";
 import { ChannelCard } from "./ChannelCard";
 import { getNowPlaying, getUpNext } from "./epgHelpers";
+import { GlassSelect } from "@/components/common/GlassSelect";
 
 /**
  * Sort strategies for the "Ahora" mosaic. "ending" is the senior
@@ -174,27 +175,20 @@ export function LiveNowView({
             <span className="hidden md:inline">
               {t("liveTV.sortLabel", { defaultValue: "Ordenar" })}
             </span>
-            <select
+            <GlassSelect
               value={sort}
-              onChange={(e) => onSortChange(e.target.value as LiveNowSort)}
-              className="rounded-full border border-tv-line bg-tv-bg-1 px-3 py-1 text-xs font-medium text-tv-fg-1 hover:border-tv-line-strong focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/40"
-              aria-label={t("liveTV.sortAria", {
+              onChange={(v) => onSortChange(v as LiveNowSort)}
+              className="rounded-full py-1 text-xs font-medium"
+              label={t("liveTV.sortAria", {
                 defaultValue: "Ordenar canales",
               })}
-            >
-              <option value="favorites">
-                {t("liveTV.sort.favorites", { defaultValue: "Favoritos" })}
-              </option>
-              <option value="ending">
-                {t("liveTV.sort.ending", { defaultValue: "Termina pronto" })}
-              </option>
-              <option value="starting">
-                {t("liveTV.sort.starting", { defaultValue: "Empieza pronto" })}
-              </option>
-              <option value="name">
-                {t("liveTV.sort.name", { defaultValue: "Nombre A-Z" })}
-              </option>
-            </select>
+              options={[
+                { value: "favorites", label: t("liveTV.sort.favorites", { defaultValue: "Favoritos" }) },
+                { value: "ending", label: t("liveTV.sort.ending", { defaultValue: "Termina pronto" }) },
+                { value: "starting", label: t("liveTV.sort.starting", { defaultValue: "Empieza pronto" }) },
+                { value: "name", label: t("liveTV.sort.name", { defaultValue: "Nombre A-Z" }) },
+              ]}
+            />
           </label>
         </div>
       </div>

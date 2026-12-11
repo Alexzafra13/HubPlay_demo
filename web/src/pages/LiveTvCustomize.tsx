@@ -34,6 +34,7 @@ import {
 import { arrayMove } from "@dnd-kit/sortable";
 import { EmptyState } from "@/components/common";
 import { ChannelOrderEditor } from "@/components/livetv/ChannelOrderEditor";
+import { GlassSelect } from "@/components/common/GlassSelect";
 
 // Working copy of one channel as the user reorders / toggles. Local
 // to the page — once "Guardar" persists, we refetch the canonical
@@ -205,17 +206,13 @@ export default function LiveTvCustomize() {
           <label className="block text-xs font-medium text-text-muted">
             {t("livetv.customize.library")}
           </label>
-          <select
+          <GlassSelect
             value={libraryId}
-            onChange={(e) => setSelectedLibrary(e.target.value)}
-            className="mt-1 w-full rounded-(--radius-md) border border-border bg-bg-card px-3 py-2 text-sm"
-          >
-            {livetvLibs.map((l) => (
-              <option key={l.id} value={l.id}>
-                {l.name}
-              </option>
-            ))}
-          </select>
+            onChange={setSelectedLibrary}
+            label={t("livetv.customize.library")}
+            className="mt-1 w-full"
+            options={livetvLibs.map((l) => ({ value: l.id, label: l.name }))}
+          />
         </div>
       )}
 

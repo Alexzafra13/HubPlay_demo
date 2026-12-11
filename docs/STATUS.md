@@ -38,17 +38,16 @@ Camino a 1.0: `docs/ROADMAP.md` → "Versión 1.0".
 2. Seguir con el cristal líquido (en `main`; cómo está hecho en
    `ARCHITECTURE.md` → "Cristal líquido", reglas en `CONVENTIONS.md` →
    Frontend). Lo que queda con el aspecto viejo, por orden de cuánto se ve:
-   1. `Sheet` de admin (editar biblioteca…): sigue sólido, el `Modal` no.
-   2. `<select>` nativos (15 ficheros, casi todos de admin; en Ajustes, el
-      de reproducción):
-      `GlassMenu` en PC; en móvil la rueda de iOS ya encaja.
-   3. Tablas y cajas internas de admin (usuarios, registros, EPG, canales
+   1. Tablas y cajas internas de admin (usuarios, registros, EPG, canales
       sin guía, logos) con `bg-bg-card`.
-   4. Diálogos de metadatos (identificar, editar, imágenes) y Descubrir
+   2. Diálogos de metadatos (identificar, editar, imágenes) y Descubrir
       (`/archive`).
-   5. Asistente de instalación y cambio de contraseña.
-   6. `Input` (cajas planas), pestañas de TV en vivo y de la ficha, guía EPG.
-   Hecho el 2026-12-11: Ajustes con `GlassPanel flat` (sin desenfoque: con
+   3. Asistente de instalación y cambio de contraseña.
+   4. `Input` (cajas planas), pestañas de TV en vivo y de la ficha, guía EPG.
+   Hecho el 2026-12-11: `Sheet` de admin de cristal CSS (flotante en PC);
+   todos los desplegables con `GlassSelect`; el lienzo de cada `GlassMenu`
+   se monta al acercar el ratón (tabla de usuarios en PC de 30 a 36 fps;
+   Reproducción de admin, de 23 a 26; móvil igual, ~10); Ajustes con `GlassPanel flat` (sin desenfoque: con
    WebGL el scroll en PC bajaba de 35 a 5 fps; así queda igual que antes);
    el reproductor entero (controles, menús, hojas,
    "siguiente episodio", ayuda de teclado) con cristal CSS; medido con

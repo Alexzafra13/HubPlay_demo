@@ -113,8 +113,8 @@ describe("EPGSourcesPanel add flows", () => {
     await screen.findByText(/aún no hay fuentes epg|no epg sources/i);
 
     // Default mode is "catalog" — pick the first available item.
-    const select = screen.getByRole("combobox");
-    fireEvent.change(select, { target: { value: "davidmuma" } });
+    fireEvent.click(screen.getByRole("button", { name: /catálogo de fuentes|epg source catalog/i }));
+    fireEvent.click(screen.getByRole("menuitemradio", { name: /Davidmuma/ }));
     fireEvent.click(
       screen.getByRole("button", { name: /añadir|add/i }),
     );

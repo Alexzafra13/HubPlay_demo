@@ -8,6 +8,7 @@ import { useListSize } from "@/hooks/useListSize";
 import { EventIcon, RowDetail, ActorCell, TargetCell } from "./AuditLogCells";
 import { eventLabel } from "./auditLogLabels";
 import { GlassPanel } from "@/components/common/GlassPanel";
+import { GlassSelect } from "@/components/common/GlassSelect";
 
 // AuditLogPanel — owner-OR-can_view_audit panel para consultar el
 // audit log unificado (PR5).
@@ -154,37 +155,22 @@ export function AuditLogPanel() {
             })}
             className="text-sm sm:flex-1"
           />
-          <select
+          <GlassSelect
             value={draftType}
-            onChange={(e) => setDraftType(e.target.value)}
-            aria-label={t("admin.audit.filterType", {
+            onChange={setDraftType}
+            label={t("admin.audit.filterType", {
               defaultValue: "Tipo de evento",
             })}
-            className="rounded-md border border-border bg-bg-card px-2 py-2 text-sm sm:w-56"
-          >
-            <option value="">
-              {t("admin.audit.filterTypeAll", {
-                defaultValue: "Todos los eventos",
-              })}
-            </option>
-            <option value="auth.">
-              {t("admin.audit.cat.auth", { defaultValue: "Sesiones" })}
-            </option>
-            <option value="permission.">
-              {t("admin.audit.cat.permission", { defaultValue: "Permisos" })}
-            </option>
-            <option value="upload.">
-              {t("admin.audit.cat.upload", { defaultValue: "Subidas" })}
-            </option>
-            <option value="system.">
-              {t("admin.audit.cat.system", { defaultValue: "Sistema" })}
-            </option>
-            {(types ?? []).map((tp) => (
-              <option key={tp} value={tp}>
-                {eventLabel(tp, t)}
-              </option>
-            ))}
-          </select>
+            className="sm:w-56"
+            options={[
+              { value: "", label: t("admin.audit.filterTypeAll", { defaultValue: "Todos los eventos" }) },
+              { value: "auth.", label: t("admin.audit.cat.auth", { defaultValue: "Sesiones" }) },
+              { value: "permission.", label: t("admin.audit.cat.permission", { defaultValue: "Permisos" }) },
+              { value: "upload.", label: t("admin.audit.cat.upload", { defaultValue: "Subidas" }) },
+              { value: "system.", label: t("admin.audit.cat.system", { defaultValue: "Sistema" }) },
+              ...(types ?? []).map((tp) => ({ value: tp, label: eventLabel(tp, t) })),
+            ]}
+          />
         </div>
 
         {showMoreFilters && (

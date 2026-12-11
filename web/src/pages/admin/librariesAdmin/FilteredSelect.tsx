@@ -1,10 +1,10 @@
+import { GlassSelect } from "@/components/common/GlassSelect";
+
 // FilteredSelect — a native <select> whose option list is narrowed by a
 // text filter provided from outside.
 //
-// Native <select> rather than a custom combobox because:
-//   - keyboard-accessible out of the box,
-//   - mobile picker integration is automatic,
-//   - matches the rest of the admin's visual language.
+// GlassSelect con `required`: siempre nativo (lista larga, se busca
+// tecleando y valida el formulario).
 //
 // The filter input lives in the parent so every kind (country /
 // category / language / region) can share one search box and the user
@@ -48,22 +48,16 @@ export function FilteredSelect({
           </span>
         )}
       </label>
-      <select
+      <GlassSelect
         id={id}
         value={value}
-        onChange={(e) => onChange(e.target.value)}
+        onChange={onChange}
         required
-        className="w-full rounded-(--radius-md) bg-bg-card border border-border px-3 py-2 text-sm text-text-primary focus:outline-none focus:border-accent focus:ring-1 focus:ring-accent/30"
-      >
-        <option value="" disabled>
-          {loading ? "Cargando…" : "Elige una opción…"}
-        </option>
-        {filtered.map((o) => (
-          <option key={o.code} value={o.code}>
-            {o.name} ({o.code})
-          </option>
-        ))}
-      </select>
+        label={label}
+        className="w-full"
+        placeholder={loading ? "Cargando…" : "Elige una opción…"}
+        options={filtered.map((o) => ({ value: o.code, label: `${o.name} (${o.code})` }))}
+      />
     </div>
   );
 }

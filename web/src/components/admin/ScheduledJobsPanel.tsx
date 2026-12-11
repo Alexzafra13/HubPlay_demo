@@ -9,6 +9,7 @@ import type { IPTVScheduledJob, IPTVScheduledJobKind } from "@/api/types";
 import { Button, Spinner } from "@/components/common";
 import type { TFunction } from "i18next";
 import { GlassCheckbox } from "@/components/common/GlassToggle";
+import { GlassSelect } from "@/components/common/GlassSelect";
 
 /**
  * ScheduledJobsPanel — admin surface for automated IPTV refreshes.
@@ -157,25 +158,22 @@ function ScheduledJobRow({
           </span>
         </label>
 
-        <select
-          value={job.interval_hours}
+        <GlassSelect
+          value={String(job.interval_hours)}
           disabled={upsert.isPending || !job.enabled}
-          onChange={(e) => {
-            const next = Number(e.target.value);
-            void save({ interval_hours: next, enabled: job.enabled });
+          onChange={(v) => {
+            void save({ interval_hours: Number(v), enabled: job.enabled });
           }}
-          className="rounded border border-border bg-bg-elevated px-2 py-1 text-sm text-text-primary focus:border-accent focus:outline-none disabled:opacity-60"
-          aria-label={t("admin.schedule.intervalLabel", {
+          className="py-1"
+          label={t("admin.schedule.intervalLabel", {
             defaultValue: "Intervalo de {{kind}}",
             kind: kindLabel,
           })}
-        >
-          {INTERVAL_OPTIONS.map((opt) => (
-            <option key={opt.value} value={opt.value}>
-              {t(opt.labelKey, { defaultValue: opt.fallback })}
-            </option>
-          ))}
-        </select>
+          options={INTERVAL_OPTIONS.map((opt) => ({
+            value: String(opt.value),
+            label: t(opt.labelKey, { defaultValue: opt.fallback }),
+          }))}
+        />
 
         <Button
           variant="secondary"

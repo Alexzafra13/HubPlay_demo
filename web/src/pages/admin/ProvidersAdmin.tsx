@@ -8,6 +8,7 @@ import { AdminCard } from "@/components/admin/AdminCard";
 import { GlassSwitch } from "@/components/common/GlassToggle";
 import { Eye, EyeOff } from "lucide-react";
 import { GlassPanel } from "@/components/common/GlassPanel";
+import { GlassSelect } from "@/components/common/GlassSelect";
 
 const LANGUAGES = [
   { code: "es-ES", label: "Español" },
@@ -197,17 +198,13 @@ function ProviderCard({ provider }: { provider: ProviderData }) {
             <span className="text-sm text-text-secondary">
               {t('admin.providers.preferredLanguageLabel', { defaultValue: 'Idioma' })}
             </span>
-            <select
+            <GlassSelect
               value={currentLang}
-              onChange={(e) => handleLanguageChange(e.target.value)}
-              className="w-full max-w-xs rounded-(--radius-md) border border-border bg-bg-base px-3 py-2 text-sm text-text-primary focus:border-accent focus:outline-none focus:ring-1 focus:ring-accent/30"
-            >
-              {LANGUAGES.map((lang) => (
-                <option key={lang.code} value={lang.code}>
-                  {lang.label}
-                </option>
-              ))}
-            </select>
+              onChange={handleLanguageChange}
+              label={t('admin.providers.preferredLanguageLabel', { defaultValue: 'Idioma' })}
+              className="w-full max-w-xs"
+              options={LANGUAGES.map((lang) => ({ value: lang.code, label: lang.label }))}
+            />
             <span className="text-xs text-text-muted">{t('admin.providers.languageHint')}</span>
           </label>
         )}

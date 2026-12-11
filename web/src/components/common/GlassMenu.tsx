@@ -44,6 +44,9 @@ interface GlassMenuProps {
   prefer?: "top" | "bottom";
   /** El menú al menos tan ancho como el botón (selectores). */
   matchWidth?: boolean;
+  /** Id del botón, para un `<label htmlFor>`. */
+  id?: string;
+  disabled?: boolean;
 }
 
 type Phase = "closed" | "open" | "closing";
@@ -97,6 +100,8 @@ export function GlassMenu({
   header,
   prefer = "top",
   matchWidth = false,
+  id,
+  disabled,
 }: GlassMenuProps) {
   // "stretch": el menú brota del botón y el botón se queda con su icono
   // ("grow" se lo tragaba). "quick": 250 ms abrir, 200 cerrar.
@@ -105,6 +110,11 @@ export function GlassMenu({
   const [phase, setPhase] = useState<Phase>("closed");
   const [placement, setPlacement] = useState<Placement | null>(null);
   const [starting, setStarting] = useState(false);
+  // El lienzo del botón se monta al acercarse (ratón, foco o dedo): cada
+  // uno se apunta al motor del cristal y, con una tabla llena de
+  // selectores, el desplazamiento iba más lento.
+  const [armed, setArmed] = useState(false);
+  const arm = () => setArmed(true);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const contentRef = useRef<HTMLDivElement>(null);
 
@@ -221,15 +231,24 @@ export function GlassMenu({
     <>
       <button
         ref={triggerRef}
+        id={id}
+        disabled={disabled}
         type="button"
         data-glass-host={light ? undefined : ""}
-        onClick={() => (phase === "open" ? close() : open())}
+        onPointerEnter={arm}
+        onPointerDown={arm}
+        onFocus={arm}
+        onClick={() => {
+          arm();
+          if (phase === "open") close();
+          else open();
+        }}
         className={triggerClassName}
         aria-label={label}
         aria-haspopup="menu"
         aria-expanded={phase === "open"}
       >
-        {!light && <GlassPopupAnchor popup={popup} />}
+        {!light && armed && <GlassPopupAnchor popup={popup} />}
         {trigger}
       </button>
 

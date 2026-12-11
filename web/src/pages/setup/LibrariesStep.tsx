@@ -4,6 +4,7 @@ import { useTranslation } from "react-i18next";
 import { useSetupCreateLibraries } from "@/api/hooks";
 import { Button, Input } from "@/components/common";
 import { FolderBrowser } from "@/components/setup/FolderBrowser";
+import { GlassSelect } from "@/components/common/GlassSelect";
 
 // ─── Types ───────────────────────────────────────────────────────────────────
 
@@ -240,26 +241,17 @@ export default function LibrariesStep({
                     >
                       {t("setup.libraries.contentType")}
                     </label>
-                    <select
+                    <GlassSelect
                       id={`content-type-${index}`}
                       value={entry.contentType}
-                      onChange={(e) =>
-                        updateEntry(index, "contentType", e.target.value)
-                      }
-                      className={[
-                        "w-full rounded-(--radius-md) bg-bg-card border border-border px-3 py-2 text-sm",
-                        "text-text-primary",
-                        "transition-colors duration-150",
-                        "focus:outline-none focus:border-accent focus:ring-1 focus:ring-accent/30",
-                        "cursor-pointer",
-                      ].join(" ")}
-                    >
-                      {CONTENT_TYPE_KEYS.map((ct) => (
-                        <option key={ct.value} value={ct.value}>
-                          {t(`setup.libraries.${ct.key}`)}
-                        </option>
-                      ))}
-                    </select>
+                      onChange={(v) => updateEntry(index, "contentType", v)}
+                      label={t("setup.libraries.contentType")}
+                      className="w-full"
+                      options={CONTENT_TYPE_KEYS.map((ct) => ({
+                        value: ct.value,
+                        label: t(`setup.libraries.${ct.key}`),
+                      }))}
+                    />
                   </div>
                 </div>
 

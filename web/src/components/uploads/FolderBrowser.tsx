@@ -21,6 +21,7 @@ import type { Library } from "@/api/types";
 import { Button, Input } from "@/components/common";
 import { formatBytes } from "@/utils/formatBytes";
 import { RowActions, RenameRow } from "./FolderRowActions";
+import { GlassSelect } from "@/components/common/GlassSelect";
 
 // FolderBrowser — explorador de carpetas de una biblioteca destino:
 // selector de biblioteca, migas de pan, lista de carpetas y "Nueva
@@ -253,17 +254,13 @@ export function FolderBrowser({
         <span className="text-xs text-text-muted">
           {t("uploads.folder.libraryLabel", { defaultValue: "Biblioteca" })}
         </span>
-        <select
+        <GlassSelect
           value={libraryID}
-          onChange={(e) => onChange(e.target.value, "")}
-          className="flex-1 rounded-md border border-border bg-bg-elevated px-2 py-1 text-sm"
-        >
-          {libraries.map((lib) => (
-            <option key={lib.id} value={lib.id}>
-              {lib.name}
-            </option>
-          ))}
-        </select>
+          onChange={(v) => onChange(v, "")}
+          label={t("uploads.folder.libraryLabel", { defaultValue: "Biblioteca" })}
+          className="flex-1 py-1"
+          options={libraries.map((lib) => ({ value: lib.id, label: lib.name }))}
+        />
       </header>
 
       {/* Breadcrumb + back. Cada segmento es ADEMÁS drop target del

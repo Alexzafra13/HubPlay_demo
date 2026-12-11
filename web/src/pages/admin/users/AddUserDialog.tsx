@@ -5,6 +5,7 @@ import { Button, Input, Modal } from "@/components/common";
 import { LibraryAccessCheckboxes } from "../LibraryAccessCheckboxes";
 import type { UserDialog } from "./UserDialogs";
 import { GlassCheckbox } from "@/components/common/GlassToggle";
+import { GlassSelect } from "@/components/common/GlassSelect";
 
 interface Props {
   onClose: () => void;
@@ -108,15 +109,17 @@ export function AddUserDialog({ onClose, onPassword }: Props) {
           <label htmlFor="user-role" className="text-sm font-medium text-text-secondary">
             {t("admin.users.role")}
           </label>
-          <select
+          <GlassSelect
             id="user-role"
             value={role}
-            onChange={(e) => setRole(e.target.value)}
-            className="w-full rounded-(--radius-md) border border-border bg-bg-card px-3 py-2 text-sm text-text-primary focus:border-accent focus:outline-none focus:ring-1 focus:ring-accent/30"
-          >
-            <option value="user">{t("admin.users.roleUser")}</option>
-            <option value="admin">{t("admin.users.roleAdmin")}</option>
-          </select>
+            onChange={setRole}
+            label={t("admin.users.role")}
+            className="w-full"
+            options={[
+              { value: "user", label: t("admin.users.roleUser") },
+              { value: "admin", label: t("admin.users.roleAdmin") },
+            ]}
+          />
         </div>
 
         <div className="flex flex-col gap-1.5">

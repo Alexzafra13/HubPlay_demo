@@ -19,6 +19,7 @@ import {
   PREFERRED_SUBTITLE_LANG_PREF_KEY,
   TRAILERS_ENABLED_PREF_KEY,
 } from "@/utils/playbackPrefs";
+import { GlassSelect } from "@/components/common/GlassSelect";
 
 export function PlaybackSettings() {
   const { t, i18n } = useTranslation();
@@ -91,9 +92,6 @@ interface SelectRowProps {
   emptyLabel: string;
 }
 
-// Native <select> (not a Radix combo) because the option list is
-// short (~12 items) and a native dropdown plays nicely with mobile
-// pickers + screen readers without us having to wire focus state.
 function SelectRow({ title, description, value, onChange, options, emptyLabel }: SelectRowProps) {
   return (
     <div className="flex items-start justify-between gap-4 px-4 py-3">
@@ -101,20 +99,13 @@ function SelectRow({ title, description, value, onChange, options, emptyLabel }:
         <span className="text-sm font-medium text-text-primary">{title}</span>
         <span className="text-xs text-text-muted">{description}</span>
       </div>
-      <select
+      <GlassSelect
         value={value}
-        onChange={(e) => onChange(e.target.value)}
-        className={[
-          "rounded-md border border-border bg-bg-elevated px-2 py-1.5",
-          "text-sm text-text-primary cursor-pointer min-w-[10rem]",
-          "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent",
-        ].join(" ")}
-      >
-        <option value="">{emptyLabel}</option>
-        {options.map((o) => (
-          <option key={o.value} value={o.value}>{o.label}</option>
-        ))}
-      </select>
+        onChange={onChange}
+        label={title}
+        className="min-w-[10rem]"
+        options={[{ value: "", label: emptyLabel }, ...options]}
+      />
     </div>
   );
 }

@@ -130,7 +130,8 @@ qué.
   **wire**, no del tipo TS.
 - Cambios visuales: comprobarlos en navegador real (jsdom no ve layout).
 - `knip` en 0: nada de código muerto.
-- Cristal: cajas con `GlassPanel`, menús con `GlassMenu`, casillas e
+- Cristal: cajas con `GlassPanel`, menús con `GlassMenu`, desplegables
+  con `GlassSelect` (nunca `<select>` suelto), casillas e
   interruptores con `GlassCheckbox`/`GlassSwitch`; nada de bordes en los
   menús. Nunca `live` en el cristal (hilo principal al 100 %). Todo
   cristal nuevo se mide (pintadas de WebGL con `drawImage` y CPU con CDP,

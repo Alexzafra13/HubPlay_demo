@@ -9,6 +9,7 @@ import {
 } from "@/api/hooks";
 import type { LibraryEPGSource } from "@/api/types";
 import { Button, Spinner } from "@/components/common";
+import { GlassSelect } from "@/components/common/GlassSelect";
 
 /**
  * EPGSourcesPanel — multi-provider EPG management for a livetv library.
@@ -177,25 +178,21 @@ export function EPGSourcesPanel({ libraryId }: { libraryId: string }) {
 
         {mode === "catalog" ? (
           <div className="flex min-w-0 flex-col gap-2 sm:flex-row">
-            <select
+            <GlassSelect
               value={catalogID}
-              onChange={(e) => setCatalogID(e.target.value)}
-              className="min-w-0 flex-1 px-3 py-2 text-sm bg-bg-card border border-border rounded"
-              aria-label={t("admin.epg.catalogLabel", {
+              onChange={setCatalogID}
+              className="min-w-0 flex-1"
+              label={t("admin.epg.catalogLabel", {
                 defaultValue: "Catálogo de fuentes EPG",
               })}
-            >
-              <option value="">
-                {t("admin.epg.pickCatalogPlaceholder", {
-                  defaultValue: "— Selecciona una fuente —",
-                })}
-              </option>
-              {availableCatalog.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.name} ({c.language})
-                </option>
-              ))}
-            </select>
+              placeholder={t("admin.epg.pickCatalogPlaceholder", {
+                defaultValue: "— Selecciona una fuente —",
+              })}
+              options={availableCatalog.map((c) => ({
+                value: c.id,
+                label: `${c.name} (${c.language})`,
+              }))}
+            />
             <Button
               size="sm"
               onClick={handleAdd}

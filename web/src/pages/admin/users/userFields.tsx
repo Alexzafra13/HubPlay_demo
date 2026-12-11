@@ -8,6 +8,7 @@ import {
   useSetUserContentRating,
   useSetUserRole,
 } from "@/api/hooks";
+import { GlassSelect } from "@/components/common/GlassSelect";
 
 // El servidor compara por nivel, así que cada opción MPAA cubre también
 // su equivalente de TV (TV-Y7 = PG…).
@@ -41,8 +42,7 @@ const ACCESS_OPTIONS = [
   { value: 365, key: "admin.users.access1y", label: "1 año" },
 ];
 
-const selectClass =
-  "rounded-(--radius-sm) border border-border bg-bg-elevated px-2 py-1 text-xs text-text-primary focus:border-accent focus:outline-none focus:ring-1 focus:ring-accent/30 disabled:cursor-not-allowed disabled:opacity-60";
+const selectClass = "px-2 py-1 text-xs rounded-lg";
 
 const Dash = () => <span className="text-xs text-text-muted">—</span>;
 
@@ -78,16 +78,17 @@ export function RoleSelect({ user, isSelf, className = "" }: FieldProps) {
   }
 
   return (
-    <select
+    <GlassSelect
       value={user.role}
-      onChange={(e) => change(e.target.value as "user" | "admin")}
+      onChange={(v) => change(v as "user" | "admin")}
       disabled={isSelf || user.is_primary}
       className={`${selectClass} ${className}`}
-      aria-label={t("admin.users.role")}
-    >
-      <option value="user">{t("admin.users.roleUser")}</option>
-      <option value="admin">{t("admin.users.roleAdmin")}</option>
-    </select>
+      label={t("admin.users.role")}
+      options={[
+        { value: "user", label: t("admin.users.roleUser") },
+        { value: "admin", label: t("admin.users.roleAdmin") },
+      ]}
+    />
   );
 }
 
@@ -99,21 +100,16 @@ export function RatingSelect({ user, className = "" }: FieldProps) {
 
   const current = user.max_content_rating ?? "";
   return (
-    <select
+    <GlassSelect
       value={TV_TO_MPAA[current] ?? current}
-      onChange={(e) => setRating.mutate({ userId: user.id, rating: e.target.value })}
+      onChange={(v) => setRating.mutate({ userId: user.id, rating: v })}
       className={`${selectClass} ${className}`}
-      aria-label={t("admin.users.rating", { defaultValue: "Edad máxima" })}
-      title={t("admin.users.ratingHint", {
-        defaultValue: "Cubre los códigos MPAA (G/PG/PG-13/R/NC-17) y de TV (TV-Y/Y7/G/PG/14/MA) del mismo nivel.",
-      })}
-    >
-      {RATING_OPTIONS.map((o) => (
-        <option key={o.value} value={o.value}>
-          {t(o.key, { defaultValue: o.label })}
-        </option>
-      ))}
-    </select>
+      label={t("admin.users.rating", { defaultValue: "Edad máxima" })}
+      options={RATING_OPTIONS.map((o) => ({
+        value: o.value,
+        label: t(o.key, { defaultValue: o.label }),
+      }))}
+    />
   );
 }
 
@@ -125,24 +121,23 @@ export function AccessSelect({ user, className = "" }: FieldProps) {
 
   const current = describeAccess(user, t);
   return (
-    <select
+    <GlassSelect
       // -1 es el estado actual; elegirlo otra vez no hace nada.
-      value={user.access_expires_at ? -1 : 0}
-      onChange={(e) => {
-        const days = Number(e.target.value);
+      value={user.access_expires_at ? "-1" : "0"}
+      onChange={(v) => {
+        const days = Number(v);
         if (days >= 0) setAccess.mutate({ userId: user.id, durationDays: days });
       }}
       className={`${selectClass} ${className}`}
-      aria-label={t("admin.users.access", { defaultValue: "Acceso" })}
-      title={current}
-    >
-      {user.access_expires_at && <option value={-1}>{current}</option>}
-      {ACCESS_OPTIONS.map((o) => (
-        <option key={o.value} value={o.value}>
-          {t(o.key, { defaultValue: o.label })}
-        </option>
-      ))}
-    </select>
+      label={t("admin.users.access", { defaultValue: "Acceso" })}
+      options={[
+        ...(user.access_expires_at ? [{ value: "-1", label: current }] : []),
+        ...ACCESS_OPTIONS.map((o) => ({
+          value: String(o.value),
+          label: t(o.key, { defaultValue: o.label }),
+        })),
+      ]}
+    />
   );
 }
 

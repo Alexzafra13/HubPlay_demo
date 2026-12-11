@@ -10,6 +10,7 @@ import type { SystemSetting } from "@/api/types";
 import { Button, Input, Spinner } from "@/components/common";
 import type { TFunction } from "i18next";
 import { GlassPanel } from "@/components/common/GlassPanel";
+import { GlassSelect } from "@/components/common/GlassSelect";
 
 // SystemSettingsSection renders the runtime-editable subset of the
 // server config (server.base_url, hardware_acceleration.*) the admin
@@ -149,7 +150,7 @@ interface SettingRowProps {
 }
 
 // SettingRow is the per-key form. Renders an <input> for free-text
-// settings and a <select> for enum-shaped ones. When the enum
+// settings and a selector for enum-shaped ones. When the enum
 // collapses to a single allowed value, the select would be a
 // pointless one-item dropdown — we show it as plain readonly text
 // instead so the row doesn't read as broken.
@@ -271,19 +272,14 @@ function SettingRow({ setting }: SettingRowProps) {
       {/* Right: the control, and Save / Reset only when relevant. */}
       <div className="flex min-w-0 flex-col gap-2 sm:items-stretch">
         {isMultiEnum ? (
-          <select
+          <GlassSelect
             value={draft}
-            onChange={(e) => setDraft(e.target.value)}
-            aria-label={labelText}
-            className="w-full rounded-md border border-border bg-bg-base px-3 py-2 text-sm text-text-primary focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/30"
+            onChange={setDraft}
+            label={labelText}
+            className="w-full"
             disabled={isSaving || isResetting}
-          >
-            {setting.allowed_values!.map((v) => (
-              <option key={v} value={v}>
-                {prettyValue(v, t)}
-              </option>
-            ))}
-          </select>
+            options={setting.allowed_values!.map((v) => ({ value: v, label: prettyValue(v, t) }))}
+          />
         ) : isLockedEnum ? (
           <p
             className="py-2 text-sm text-text-secondary"

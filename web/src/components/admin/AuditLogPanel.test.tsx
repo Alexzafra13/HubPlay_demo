@@ -99,10 +99,8 @@ describe("AuditLogPanel — filtros", () => {
     render(wrap(<AuditLogPanel />));
     await waitFor(() => expect(api.queryAuditLog).toHaveBeenCalled());
 
-    const select = screen.getByRole("combobox", {
-      name: /tipo de evento|event type/i,
-    });
-    await user.selectOptions(select, "auth.");
+    await user.click(screen.getByRole("button", { name: /tipo de evento|event type/i }));
+    await user.click(screen.getByRole("menuitemradio", { name: /sesiones|sessions/i }));
 
     const apply = screen.getByRole("button", { name: /aplicar|apply/i });
     await user.click(apply);

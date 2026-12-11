@@ -101,9 +101,8 @@ describe("LibrariesStep", () => {
     fireEvent.change(screen.getByLabelText(/Library Name/i), {
       target: { value: "My Movies" },
     });
-    fireEvent.change(screen.getByLabelText(/Content Type/i), {
-      target: { value: "shows" },
-    });
+    fireEvent.click(screen.getByRole("button", { name: /Content Type/i }));
+    fireEvent.click(screen.getByRole("menuitemradio", { name: "TV Shows" }));
     fireEvent.change(screen.getByLabelText(/Media Path/i), {
       target: { value: "/mnt/shows" },
     });
@@ -165,7 +164,7 @@ describe("LibrariesStep", () => {
     );
 
     const countRows = () =>
-      container.querySelectorAll('select[id^="content-type-"]').length;
+      container.querySelectorAll('[id^="content-type-"]').length;
 
     expect(countRows()).toBe(1);
     fireEvent.click(screen.getByText(/Add another library/i));
@@ -235,12 +234,10 @@ describe("LibrariesStep", () => {
     );
     // Two rows with duplicate Input ids — identify them by unique select ids
     // and read the sibling name input from each row.
-    const selects = container.querySelectorAll<HTMLSelectElement>(
-      'select[id^="content-type-"]',
-    );
+    const selects = container.querySelectorAll('[id^="content-type-"]');
     expect(selects).toHaveLength(2);
-    expect(selects[0].value).toBe("movies");
-    expect(selects[1].value).toBe("livetv");
+    expect(selects[0]).toHaveTextContent("Movies");
+    expect(selects[1]).toHaveTextContent("Live TV");
 
     const nameInputs = container.querySelectorAll<HTMLInputElement>(
       'input[placeholder^="e.g. Movies"]',
