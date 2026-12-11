@@ -160,14 +160,14 @@ test.describe("smoke: zapping Live TV", () => {
     await loginViaUI(page, server);
     await page.goto(`${server.baseURL}/live-tv`);
 
-    // El hero spotlight elige un canal y su botón abre el fullscreen.
-    const heroButton = page
-      .getByRole("button", { name: /^Canal (Uno|Dos|Tres)/ })
+    // La vista previa de la guía (PC) enseña un canal y su play abre el fullscreen.
+    const playButton = page
+      .getByRole("button", { name: /^Reproducir Canal (Uno|Dos|Tres)/ })
       .first();
-    await expect(heroButton).toBeVisible({ timeout: 20_000 });
-    const heroLabel = (await heroButton.getAttribute("aria-label")) ?? "";
-    const first = CHANNELS.find((c) => heroLabel.startsWith(c)) ?? CHANNELS[0];
-    await heroButton.click();
+    await expect(playButton).toBeVisible({ timeout: 20_000 });
+    const playLabel = (await playButton.getAttribute("aria-label")) ?? "";
+    const first = CHANNELS.find((c) => playLabel.endsWith(c)) ?? CHANNELS[0];
+    await playButton.click();
 
     // Fullscreen: el primer canal reproduce (transmux cold-start).
     const overlay = page.getByRole("dialog", { name: /EN VIVO/ });
