@@ -238,7 +238,7 @@ export default function SetupWizard({ initialStep }: SetupWizardProps) {
   }
 
   return (
-    <div className="flex min-h-screen flex-col items-center bg-bg-base px-4 py-8 sm:py-12">
+    <div className="flex min-h-viewport flex-col items-center bg-bg-base px-4 py-8 sm:py-12">
       {/* Logo */}
       <div className="mb-8">
         <HubPlayLogo />

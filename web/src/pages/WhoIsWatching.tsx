@@ -109,7 +109,7 @@ export default function WhoIsWatching() {
 
   if (isLoading) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-bg-base">
+      <div className="flex min-h-viewport items-center justify-center bg-bg-base">
         <Spinner size="lg" />
       </div>
     );
@@ -118,7 +118,7 @@ export default function WhoIsWatching() {
   const profilesMissing = !profiles || profiles.length === 0;
   if (error || profilesMissing) {
     return (
-      <div className="relative flex min-h-screen flex-col items-center justify-center overflow-hidden bg-bg-base px-6 py-12">
+      <div className="relative flex min-h-viewport flex-col items-center justify-center overflow-hidden bg-bg-base px-6 py-12">
         <CinematicBackdrop hoveredHex={null} hasWall={false} />
         <div className="relative z-10 flex max-w-md flex-col items-center gap-5 text-center">
           <BrandWordmark height={48} className="opacity-90" />
@@ -210,7 +210,7 @@ export default function WhoIsWatching() {
 
   return (
     <div
-      className="relative flex min-h-screen flex-col items-center overflow-hidden bg-bg-base px-6 py-10 sm:py-14"
+      className="relative flex min-h-viewport flex-col items-center overflow-hidden bg-bg-base px-6 py-10 sm:py-14"
       onMouseLeave={() => setHoveredProfileId(null)}
     >
       <CinematicBackdrop hoveredHex={hoveredHex} hasWall={showWall} />

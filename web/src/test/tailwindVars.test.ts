@@ -17,4 +17,11 @@ describe("clases de Tailwind con variables CSS", () => {
     );
     expect(bad).toEqual([]);
   });
+
+  // min-h-screen es 100vh: en el móvil sobra la barra del navegador y el
+  // login se desplazaba sin tener nada debajo. Va min-h-viewport.
+  it("no usan min-h-screen", () => {
+    const bad = Object.keys(sources).filter((file) => /\bmin-h-screen\b/.test(sources[file]));
+    expect(bad).toEqual([]);
+  });
 });

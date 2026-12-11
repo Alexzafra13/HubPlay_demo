@@ -72,6 +72,15 @@
  * Tailwind v4 theme mapping
  * ============================================ */
 
+/* Alto de la pantalla visible. En el móvil 100vh incluye la barra del
+   navegador y las pantallas a pantalla completa (login) se podían
+   desplazar sin motivo; dvh es lo visible, y 100vh queda para
+   navegadores de tele que no lo conocen. */
+@utility min-h-viewport {
+  min-height: 100vh;
+  min-height: 100dvh;
+}
+
 @theme {
   --color-bg-base: var(--color-bg-base);
   --color-bg-surface: var(--color-bg-surface);

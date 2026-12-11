@@ -116,7 +116,7 @@ export default function Login() {
   }
 
   return (
-    <div className="relative flex min-h-screen items-center justify-center overflow-hidden bg-bg-base px-4 py-12">
+    <div className="relative flex min-h-viewport items-center justify-center overflow-hidden bg-bg-base px-4 py-12">
       {/* Layer 1 — aurora. Three stacked radial gradients for the
           warm/cool wash the picker also uses, so the auth shell
           reads as a single visual family. */}

@@ -282,7 +282,7 @@ export default function ItemDetail() {
   // invisible behind the propagated canvas colour. Painting on the
   // wrapper sidesteps the z-index war entirely: the wrapper IS the
   // surface every section sits on, so its background paints under
-  // them by definition. min-h-screen guarantees the colour fills
+  // them by definition. min-h-viewport guarantees the colour fills
   // the viewport even when the page content is shorter than the
   // window (small movies with no cast / extras).
   const wrapperStyle = auroraBackground
@@ -305,7 +305,7 @@ export default function ItemDetail() {
     // The hero already lives at the wrapper's edges; body content
     // re-adds horizontal padding via px-* on its own section.
     <div
-      className="flex flex-col min-h-screen -mx-4 md:-mx-6 -mb-4 md:-mb-6"
+      className="flex flex-col min-h-viewport -mx-4 md:-mx-6 -mb-4 md:-mb-6"
       style={wrapperStyle}
     >
       {/* No separate aurora canvas — the wrapper carries the colour

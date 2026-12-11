@@ -5,7 +5,7 @@ import { Button } from "@/components/common";
 export default function NotFound() {
   const { t } = useTranslation();
   return (
-    <div className="flex min-h-screen flex-col items-center justify-center gap-4 px-4 text-center">
+    <div className="flex min-h-viewport flex-col items-center justify-center gap-4 px-4 text-center">
       <h1 className="text-7xl font-semibold text-text-muted">{t('notFound.title')}</h1>
       <p className="text-xl text-text-secondary">{t('notFound.subtitle')}</p>
       <p className="max-w-sm text-sm text-text-muted">

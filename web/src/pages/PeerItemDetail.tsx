@@ -331,7 +331,7 @@ export default function PeerItemDetail() {
 
   return (
     <div
-      className="flex flex-col min-h-screen -mx-4 md:-mx-6 -mb-4 md:-mb-6"
+      className="flex flex-col min-h-viewport -mx-4 md:-mx-6 -mb-4 md:-mb-6"
       style={wrapperStyle}
     >
       {/* No separate aurora canvas — the wrapper carries the colour

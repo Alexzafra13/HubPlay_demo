@@ -1,3 +1,4 @@
+import { StrictMode, Suspense, lazy } from "react";
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { act, render, screen, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
@@ -5,6 +6,9 @@ import { MemoryRouter, Route, Routes } from "react-router";
 import "@/i18n";
 import { api } from "@/api/client";
 import PairThisDevice from "./PairThisDevice";
+
+// Como en App: la página llega con lazy() dentro de Suspense.
+const LazyPair = lazy(async () => ({ default: PairThisDevice }));
 
 // Como el servidor: al conectar con el código ya aprobado, el stream
 // manda un evento sintético "approved".
@@ -82,5 +86,28 @@ describe("PairThisDevice", () => {
     expect(await screen.findByText("home")).toBeTruthy();
     expect(poll).toHaveBeenCalledOnce();
     expect(FakeEventSource.instances).toHaveLength(1);
+  });
+
+  // Se pedía el código durante el render: la respuesta llegaba (201) pero
+  // su onSuccess se perdía y la página se quedaba sin código ni QR.
+  it("muestra el código en cuanto el servidor lo da", async () => {
+    const resp = await api.startDeviceCode("x");
+    vi.mocked(api.startDeviceCode).mockClear();
+    vi.mocked(api.startDeviceCode).mockImplementation(
+      () => new Promise((r) => setTimeout(() => r(resp), 20)) as never,
+    );
+    render(
+      <StrictMode>
+        <QueryClientProvider client={new QueryClient()}>
+          <MemoryRouter initialEntries={["/pair"]}>
+            <Suspense>
+              <LazyPair />
+            </Suspense>
+          </MemoryRouter>
+        </QueryClientProvider>
+      </StrictMode>,
+    );
+    expect(await screen.findByText("ABCD-EFGH")).toBeInTheDocument();
+    expect(api.startDeviceCode).toHaveBeenCalledOnce();
   });
 });

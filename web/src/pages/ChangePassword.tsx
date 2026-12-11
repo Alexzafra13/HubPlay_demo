@@ -73,7 +73,7 @@ export default function ChangePassword() {
   }
 
   return (
-    <div className="min-h-screen flex items-center justify-center px-4 bg-bg-base">
+    <div className="min-h-viewport flex items-center justify-center px-4 bg-bg-base">
       <div className="w-full max-w-sm flex flex-col gap-6">
         <div className="flex flex-col items-center gap-4">
           <BrandWordmark height={32} />

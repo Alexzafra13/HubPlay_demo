@@ -148,7 +148,7 @@ export default function Home() {
   const sections = layout.data?.sections ?? [];
 
   return (
-    <div className="flex flex-col gap-10 bg-bg-base min-h-screen -mx-4 -mb-4 md:-mx-6 md:-mb-6">
+    <div className="flex flex-col gap-10 bg-bg-base min-h-viewport -mx-4 -mb-4 md:-mx-6 md:-mb-6">
       <div className="mx-4 md:mx-6">
         {heroLoading ? (
           <div

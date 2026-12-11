@@ -31,7 +31,7 @@ export function AppLayout() {
      * paints in z=auto over the negative-z siblings. Keeping the
      * layout transparent lets per-route backgrounds show through.
      */
-    <div className="min-h-screen font-sans">
+    <div className="min-h-viewport font-sans">
       {/* TopBar — full-width fixed at the top (z-40). Owns brand,
           center MainNav (desktop), search, avatar dropdown. */}
       <TopBar />

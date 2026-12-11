@@ -50,11 +50,13 @@ export default function PairThisDevice() {
   // lanzaba un segundo poll con el código ya consumido.
   const pollMutate = poll.mutate;
 
-  const beginFlow = useCallback(() => {
-    setErrorMsg(null);
-    setStatus("idle");
-    start.mutate(deviceName, {
-      onSuccess: (data) => {
+  // Con la promesa de mutateAsync y no con los callbacks de mutate: pedido
+  // durante el montaje, el onSuccess de mutate no llegaba nunca y la página
+  // se quedaba sin código ni QR aunque el servidor respondía.
+  const startAsync = start.mutateAsync;
+  const requestCode = useCallback(() => {
+    startAsync(deviceName).then(
+      (data) => {
         setPair({
           deviceCode: data.device_code,
           userCode: data.user_code,
@@ -64,23 +66,26 @@ export default function PairThisDevice() {
         });
         setStatus("waiting");
       },
-      onError: (err) => {
+      (err: Error) => {
         setStatus("error");
         setErrorMsg(err.message);
       },
-    });
-  }, [start, deviceName]);
+    );
+  }, [startAsync, deviceName]);
 
-  // Kick off the flow once on mount. Tracked via useState so React 19's
-  // ref-access-during-render rule stays satisfied; the guarded setState
-  // pattern is the canonical replacement for an empty-deps useEffect
-  // mount initialiser. StrictMode double-invokes still trip a single
-  // beginFlow because the second invocation finds started === true.
-  const [started, setStarted] = useState(false);
-  if (!started) {
-    setStarted(true);
-    beginFlow();
-  }
+  const beginFlow = () => {
+    setErrorMsg(null);
+    setStatus("idle");
+    requestCode();
+  };
+
+  // Un solo código al montar (StrictMode monta dos veces en desarrollo).
+  const requested = useRef(false);
+  useEffect(() => {
+    if (requested.current) return;
+    requested.current = true;
+    requestCode();
+  }, [requestCode]);
 
   // Reset the QR immediately when `pair` changes — render-time guarded
   // so the stale svg doesn't flash while the new one renders. The
@@ -165,7 +170,7 @@ export default function PairThisDevice() {
   }, [pair, pollMutate, navigate]);
 
   return (
-    <main className="mx-auto flex min-h-screen max-w-2xl flex-col items-center gap-6 p-6 sm:p-10">
+    <main className="mx-auto flex min-h-viewport max-w-2xl flex-col items-center gap-6 p-6 sm:p-10">
       <BrandWordmark />
       <header className="text-center">
         <h1 className="text-2xl font-semibold text-text-primary sm:text-3xl">
