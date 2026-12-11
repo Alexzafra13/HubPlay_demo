@@ -30,14 +30,16 @@ import {
 // gets a consistent experience between the dropdown and the page.
 //
 // Behavior modes:
-//   · /movies, /series, /search, /live-tv  → "filter mode": value
+//   · /search, /live-tv  → "filter mode": value
 //     mirrored to URL `?q=`, no dropdown (the page is the result
 //     surface). On /live-tv the query filters channels + programmes
 //     in place.
 //   · everywhere else             → "search mode": local query,
 //     full-width dropdown, Enter goes to /search?q=…
 
-const FILTER_ROUTES = ["/movies", "/series", "/search", "/live-tv"];
+// Películas y Series tienen su propia lupa; en sus fichas (/movies/:id)
+// la de aquí busca en todo el catálogo (antes filtraba y no hacía nada).
+const FILTER_ROUTES = ["/search", "/live-tv"];
 
 function isFilterRoute(pathname: string): boolean {
   return FILTER_ROUTES.some(
@@ -180,26 +182,9 @@ export function SearchBar() {
   }
 
   // Page-aware placeholder.
-  const placeholder = useMemo(() => {
-    if (filterMode) {
-      if (pathname.startsWith("/search")) {
-        return t("topbar.searchPlaceholder");
-      }
-      if (pathname.startsWith("/live-tv")) {
-        return t("liveTV.searchPlaceholder", {
-          defaultValue: "Busca canales o programas…",
-        });
-      }
-      const section = pathname.startsWith("/series")
-        ? t("nav.series")
-        : t("nav.movies");
-      return t("topbar.filterPlaceholder", {
-        defaultValue: `Filtrar en ${section}…`,
-        section,
-      });
-    }
-    return t("topbar.searchPlaceholder");
-  }, [filterMode, pathname, t]);
+  const placeholder = pathname.startsWith("/live-tv")
+    ? t("liveTV.searchPlaceholder", { defaultValue: "Busca canales o programas…" })
+    : t("topbar.searchPlaceholder");
 
   const panelOpen = dropdownActive || suggestionsActive;
 

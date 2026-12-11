@@ -49,7 +49,8 @@ Camino a 1.0: `docs/ROADMAP.md` → "Versión 1.0".
       `GlassMenu` en PC; en móvil la rueda de iOS ya encaja.
    4. Tablas y cajas internas de admin (usuarios, registros, EPG, canales
       sin guía, logos) con `bg-bg-card`.
-   5. Diálogos de metadatos (identificar, editar, imágenes) y Archivo.
+   5. Diálogos de metadatos (identificar, editar, imágenes) y Descubrir
+      (`/archive`).
    6. Asistente de instalación y cambio de contraseña.
    7. `Input` (cajas planas), pestañas de TV en vivo y de la ficha, guía EPG.
    Hecho el 2026-12-11: el reproductor entero (controles, menús, hojas,
@@ -103,7 +104,6 @@ Los heredados de audits antiguos están sin verificar.
 - `ManagedSession.Session`: escrito bajo lock, leído sin él (teórico).
 - Descarga de imágenes: resuelve y luego conecta (DNS rebinding); con
   `HTTP(S)_PROXY` el dialer vería la IP del proxy. Decidir.
-- Con la ayuda de atajos abierta, espacio/flechas siguen mandando.
 - Upstream IPTV finito que ffmpeg procesa entero → 502.
 - IPTV con QSV no fija `-b:v`: desde ffmpeg 7 eso es CQP, no VBR.
 - Tests que faltan: ffmpeg real en transcode; seek/429/restart con

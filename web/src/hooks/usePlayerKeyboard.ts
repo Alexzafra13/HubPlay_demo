@@ -17,6 +17,10 @@ interface UsePlayerKeyboardOptions {
   /** Optional. Toggle the help overlay (`?`). Same backward-compat
    *  rationale as onTogglePiP. */
   onToggleHelp?: () => void;
+  /** Ayuda de atajos abierta: solo vale "?" para cerrarla (Escape lo
+   *  coge el propio overlay). Si no, espacio y flechas mandaban al
+   *  vídeo de detrás. */
+  helpOpen?: boolean;
 }
 
 export function usePlayerKeyboard({
@@ -29,6 +33,7 @@ export function usePlayerKeyboard({
   onActivity,
   onTogglePiP,
   onToggleHelp,
+  helpOpen = false,
 }: UsePlayerKeyboardOptions): void {
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -37,6 +42,14 @@ export function usePlayerKeyboard({
         e.target instanceof HTMLTextAreaElement ||
         e.target instanceof HTMLSelectElement
       ) {
+        return;
+      }
+
+      if (helpOpen) {
+        if (e.key === "?" && onToggleHelp) {
+          e.preventDefault();
+          onToggleHelp();
+        }
         return;
       }
 
@@ -134,5 +147,6 @@ export function usePlayerKeyboard({
     onActivity,
     onTogglePiP,
     onToggleHelp,
+    helpOpen,
   ]);
 }

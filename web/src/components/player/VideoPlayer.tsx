@@ -287,6 +287,7 @@ const VideoPlayer: FC<VideoPlayerProps> = ({
     onActivity: showControls,
     onTogglePiP: () => void handleTogglePiP(),
     onToggleHelp: toggleHelp,
+    helpOpen: showHelp,
   });
 
   // Aplica el offset inicial al primer `canplay`; un cambio de

@@ -157,4 +157,17 @@ describe("usePlayerKeyboard", () => {
 
     expect(handlers.onTogglePlay).not.toHaveBeenCalled();
   });
+
+  it("con la ayuda abierta solo responde a ? (el vídeo de detrás no se entera)", () => {
+    const onToggleHelp = vi.fn();
+    renderHook(() => usePlayerKeyboard({ videoRef, ...handlers, onToggleHelp, helpOpen: true }));
+    fireKey(" ");
+    fireKey("ArrowLeft");
+    fireKey("m");
+    expect(handlers.onTogglePlay).not.toHaveBeenCalled();
+    expect(handlers.onToggleMute).not.toHaveBeenCalled();
+    expect(mockVideo.currentTime).toBe(50);
+    fireKey("?");
+    expect(onToggleHelp).toHaveBeenCalledTimes(1);
+  });
 });

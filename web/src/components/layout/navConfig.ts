@@ -3,7 +3,7 @@ import {
   Film,
   Tv,
   Radio,
-  Library as LibraryIcon,
+  Compass,
   Users,
   type LucideIcon,
 } from "lucide-react";
@@ -26,7 +26,7 @@ export const MAIN_NAV: NavItem[] = [
   { id: "movies", to: "/movies", labelKey: "nav.movies", icon: Film },
   { id: "series", to: "/series", labelKey: "nav.series", icon: Tv },
   { id: "live-tv", to: "/live-tv", labelKey: "nav.liveTV", icon: Radio },
-  { id: "archive", to: "/archive", labelKey: "nav.archive", icon: LibraryIcon },
+  { id: "archive", to: "/archive", labelKey: "nav.archive", icon: Compass },
 ];
 
 // Servidores amigos: solo admin y con alguno emparejado (MainNav y el

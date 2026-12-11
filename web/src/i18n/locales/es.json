@@ -41,7 +41,7 @@
     "movies": "Películas",
     "series": "Series",
     "liveTV": "TV en vivo",
-    "archive": "Buscar",
+    "archive": "Descubrir",
     "search": "Buscar",
     "account": "Cuenta",
     "settings": "Ajustes",
@@ -1971,5 +1971,8 @@
   "browse": {
     "view": "Vista",
     "closeSearch": "Cerrar búsqueda"
+  },
+  "archive": {
+    "title": "Descubrir"
   }
 }

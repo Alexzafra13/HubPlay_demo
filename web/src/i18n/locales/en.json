@@ -41,7 +41,7 @@
     "movies": "Movies",
     "series": "Series",
     "liveTV": "Live TV",
-    "archive": "Search",
+    "archive": "Discover",
     "search": "Search",
     "account": "Account",
     "settings": "Settings",
@@ -1971,5 +1971,8 @@
   "browse": {
     "view": "View",
     "closeSearch": "Close search"
+  },
+  "archive": {
+    "title": "Discover"
   }
 }
