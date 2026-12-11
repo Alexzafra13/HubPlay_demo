@@ -279,3 +279,28 @@ describe("Login return-to", () => {
     });
   });
 });
+
+describe("Login: vincular este dispositivo", () => {
+  const withPointer = (coarse: boolean) => {
+    const mm = window.matchMedia;
+    window.matchMedia = ((q: string) => ({ ...mm(q), matches: coarse && q === "(pointer: coarse)" })) as typeof mm;
+    return () => {
+      window.matchMedia = mm;
+    };
+  };
+
+  it("sale en la tele o el PC", () => {
+    const restore = withPointer(false);
+    render(wrap(<Login />));
+    expect(screen.getByRole("link", { name: /vincula|link this/i })).toHaveAttribute("href", "/pair");
+    restore();
+  });
+
+  // El móvil aprueba escaneando el QR de la tele: vincularse él no tiene sentido.
+  it("no sale en el móvil", () => {
+    const restore = withPointer(true);
+    render(wrap(<Login />));
+    expect(screen.queryByRole("link", { name: /vincula|link this/i })).toBeNull();
+    restore();
+  });
+});

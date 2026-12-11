@@ -11,6 +11,7 @@ import { safeReturnTo } from "@/utils/returnTo";
 import { Button } from "@/components/common";
 import { Input } from "@/components/common";
 import { BrandWordmark } from "@/components/layout/BrandWordmark";
+import { useCoarsePointer } from "@/hooks/useCoarsePointer";
 import type { TFunction } from "i18next";
 
 // loginErrorMessage maps an unauthenticated error to operator-
@@ -76,6 +77,7 @@ export default function Login() {
   const login = useLogin();
   const setAuth = useAuthStore((s) => s.setAuth);
   const reduceMotion = useReducedMotion();
+  const touch = useCoarsePointer();
 
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
@@ -236,18 +238,22 @@ export default function Login() {
 
           {/* Pairing entry. TVs / consoles where typing a password on a
               remote is awful land on /pair instead. The link is small
-              so it does not compete with the primary login flow. */}
-          <p className="mt-5 text-center text-xs text-text-muted">
-            {t("login.pairPrompt", {
-              defaultValue: "¿Estás en una TV o consola? ",
-            })}
-            <a
-              href="/pair"
-              className="font-medium text-accent hover:underline"
-            >
-              {t("login.pairCta", { defaultValue: "Vincula este dispositivo" })}
-            </a>
-          </p>
+              so it does not compete with the primary login flow.
+              En el móvil no sale: el móvil aprueba (escanea el QR de la
+              tele desde "Vincular una TV"), no se vincula. */}
+          {!touch && (
+            <p className="mt-5 text-center text-xs text-text-muted">
+              {t("login.pairPrompt", {
+                defaultValue: "¿Estás en una TV o consola? ",
+              })}
+              <a
+                href="/pair"
+                className="font-medium text-accent hover:underline"
+              >
+                {t("login.pairCta", { defaultValue: "Vincula este dispositivo" })}
+              </a>
+            </p>
+          )}
 
           {/* Language switcher. Surfaced pre-auth because the detected
               locale isn't always right (shared device, kiosk, a guest

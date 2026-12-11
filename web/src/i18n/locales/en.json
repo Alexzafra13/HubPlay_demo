@@ -45,7 +45,7 @@
     "search": "Search",
     "account": "Account",
     "settings": "Settings",
-    "linkDevice": "Link a device",
+    "linkDevice": "Link a TV",
     "uploads": "Upload media",
     "admin": "Admin",
     "libraries": "Libraries",
@@ -198,7 +198,7 @@
   },
   "link": {
     "title": "Link a device",
-    "subtitle": "Type the code shown on your TV, console or other device to authorise it on your account.",
+    "subtitle": "Scan the QR code on your TV or console with your phone camera, or type its code here.",
     "codeLabel": "Device code",
     "codeHint": "Eight letters and numbers, dashes optional. Codes expire 10 minutes after the device requested them.",
     "approve": "Approve device",

@@ -45,7 +45,7 @@
     "search": "Buscar",
     "account": "Cuenta",
     "settings": "Ajustes",
-    "linkDevice": "Vincular dispositivo",
+    "linkDevice": "Vincular una TV",
     "uploads": "Subir media",
     "admin": "Admin",
     "libraries": "Bibliotecas",
@@ -198,7 +198,7 @@
   },
   "link": {
     "title": "Vincular un dispositivo",
-    "subtitle": "Escribe el código que aparece en tu TV, consola u otro dispositivo para autorizarlo en tu cuenta.",
+    "subtitle": "Escanea con la cámara del móvil el QR que sale en la TV o consola, o escribe aquí su código.",
     "codeLabel": "Código del dispositivo",
     "codeHint": "Ocho letras y números, los guiones son opcionales. Los códigos expiran 10 minutos después de que el dispositivo los pida.",
     "approve": "Aprobar dispositivo",
