@@ -33,6 +33,10 @@ jobs:
       security-events: write  # so Trivy can publish SARIF to the Security tab
 
     strategy:
+      # Que un fallo en una variante (buildx, Trivy) no cancele la otra:
+      # en diciembre de 2026 se cancelaba la imagen principal y `latest`
+      # se quedaba sin publicar.
+      fail-fast: false
       matrix:
         include:
           - target: ""
@@ -136,6 +140,10 @@ jobs:
       # an image to scan.
       - name: Scan image with Trivy
         if: success() && (matrix.target == 'hwaccel' || github.event_name != 'pull_request')
+        # Solo informa (exit-code 0), pero un error de Trivy al leer el
+        # registro (BLOB_UNKNOWN de ghcr.io justo tras el push) tumbaba el
+        # job. En tags el gate de abajo sigue siendo bloqueante.
+        continue-on-error: true
         # Pinned to a full commit SHA (v0.36.0) instead of `@master`.
         # We publish `:latest` to GHCR public, so a compromise of
         # trivy-action during a build would land in every user's
