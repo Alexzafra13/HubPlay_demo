@@ -29,13 +29,12 @@ un servidor ya instalado no cambia hasta que se actualiza (ver abajo).
 
 Camino a 1.0: `docs/ROADMAP.md` → "Versión 1.0".
 
-1. Fusionar en `main` la rama `claude/awesome-volta-6g6jws` de los DOS
-   repos (revisión completa del 2026-12-10, todo verde): el servidor manda
-   `year`/`series_year` en "Seguir viendo", `openapi.yaml` vuelve a ser
-   válido para generadores (tenía 11 errores; un test lo vigila) y la app
-   manda `item` al guardar el progreso de un amigo (sus episodios ya salen
-   en "Seguir viendo de tus amigos" con serie y T·E). Fusionar el backend
-   primero.
+1. Fusionar en `main` la rama `claude/awesome-volta-6g6jws` de la app de
+   TV (`Hubplay_Demo_Android`; revisión del 2026-12-10, todo verde): manda
+   `item` al guardar el progreso de un amigo (sus episodios ya salen en
+   "Seguir viendo de tus amigos" con serie y T·E). La parte del servidor
+   ya está en `main` (2026-12-11): `year`/`series_year` en "Seguir viendo"
+   y `openapi.yaml` válido para generadores (un test lo vigila).
    Para trabajar en la app: pedir al empezar que añada ese repo (con
    permiso de escritura) y leer su `docs/memory/project-status.md`. En la
    nube hay que instalar SDK y Gradle (su §2; probado el 2026-12-10).
