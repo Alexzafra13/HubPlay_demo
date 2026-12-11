@@ -93,12 +93,24 @@ export default function Login() {
     setCapsLockOn(e.getModifierState("CapsLock"));
   }
 
-  function handleSubmit(e: FormEvent) {
+  function handleSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     setError(null);
+    // Se lee del formulario y no del estado: el autorrelleno de iOS
+    // escribe en los campos sin lanzar `input` y el estado seguía vacío
+    // ("username and password are required").
+    const fields = e.currentTarget.elements;
+    const read = (name: string, fallback: string) => {
+      const el = fields.namedItem(name);
+      return el instanceof HTMLInputElement ? el.value : fallback;
+    };
+    const user = read("username", username);
+    const pass = read("password", password);
+    setUsername(user);
+    setPassword(pass);
 
     login.mutate(
-      { username, password },
+      { username: user, password: pass },
       {
         onSuccess(data) {
           setAuth(data.user);
@@ -173,6 +185,7 @@ export default function Login() {
             <Input
               label={t("login.username")}
               type="text"
+              name="username"
               value={username}
               onChange={(e) => setUsername(e.target.value)}
               placeholder={t("login.usernamePlaceholder")}
@@ -185,6 +198,7 @@ export default function Login() {
               <Input
                 label={t("login.password")}
                 type={showPassword ? "text" : "password"}
+                name="password"
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 onKeyDown={trackCapsLock}

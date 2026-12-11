@@ -198,6 +198,18 @@ describe("Login redirect logic", () => {
     });
   });
 
+  // El autorrelleno de iOS pone el texto en el campo sin avisar a React:
+  // el formulario se ve lleno pero el estado sigue vacío.
+  it("manda lo que hay en los campos aunque los rellene el navegador sin eventos", async () => {
+    apiMock.login.mockResolvedValue({ user: { id: "u1", username: "admin", role: "admin" } });
+    render(wrap(<Login />));
+    const setValue = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!;
+    setValue.call(screen.getByLabelText(/usuario|username/i), "admin");
+    setValue.call(screen.getByLabelText(/contraseña|password/i, { selector: "input" }), "ClaveTemporal123");
+    fireEvent.click(screen.getByRole("button", { name: /iniciar|sign in/i }));
+    await waitFor(() => expect(apiMock.login).toHaveBeenCalledWith("admin", "ClaveTemporal123"));
+  });
+
   it("routes solo accounts straight to /", async () => {
     apiMock.login.mockResolvedValueOnce({
       access_token: "tok",
