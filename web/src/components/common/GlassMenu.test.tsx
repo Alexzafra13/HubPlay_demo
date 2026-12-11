@@ -98,4 +98,26 @@ describe("GlassMenu", () => {
     fireEvent.click(screen.getByRole("menuitem", { name: "Borrar" }));
     expect(onDel).not.toHaveBeenCalled();
   });
+
+  it("en pantalla táctil no usa el cristal de WebGL", () => {
+    const mm = window.matchMedia;
+    window.matchMedia = ((q: string) => ({ ...mm(q), matches: q === "(pointer: coarse)" })) as typeof mm;
+    try {
+      const { trigger } = setup();
+      fireEvent.click(trigger);
+      expect(trigger.querySelector("canvas")).toBeNull();
+      const panel = screen.getByRole("menu").parentElement!;
+      expect(panel).not.toHaveAttribute("data-glass-popup");
+      expect(panel.querySelector("canvas")).toBeNull();
+    } finally {
+      window.matchMedia = mm;
+    }
+  });
+
+  it("con ratón usa el cristal de WebGL", () => {
+    const { trigger } = setup();
+    fireEvent.click(trigger);
+    expect(trigger.querySelector("canvas")).not.toBeNull();
+    expect(screen.getByRole("menu").parentElement).toHaveAttribute("data-glass-popup");
+  });
 });

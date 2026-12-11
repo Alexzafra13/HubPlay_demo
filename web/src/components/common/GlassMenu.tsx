@@ -6,6 +6,7 @@ import {
   GlassPopupSurface,
   useGlassPopup,
 } from "@/components/liquid-glass/glass-popup";
+import { useCoarsePointer } from "@/hooks/useCoarsePointer";
 
 // Menú de cristal común (ficha, tarjetas de admin, avatar, selectores de
 // pista): el menú sale del botón como una gota y vuelve a él al cerrar
@@ -14,6 +15,10 @@ import {
 // contenido lleva `data-open` abierto, `data-ending-style` cerrando,
 // `data-side`, y sigue montado hasta que acaban sus animaciones (el motor
 // suelta la suya cuando el cristal ha vuelto al botón).
+//
+// En pantallas táctiles el menú es cristal esmerilado de CSS con un fundido:
+// la gota de WebGL copia su lienzo a pantalla en cada fotograma y en el
+// móvil (sobre todo iPhone) la apertura iba a tirones.
 
 export interface GlassMenuItem {
   label: string;
@@ -96,6 +101,7 @@ export function GlassMenu({
   // "stretch": el menú brota del botón y el botón se queda con su icono
   // ("grow" se lo tragaba). "quick": 250 ms abrir, 200 cerrar.
   const popup = useGlassPopup({ opening: "stretch", tempo: "quick" });
+  const light = useCoarsePointer();
   const [phase, setPhase] = useState<Phase>("closed");
   const [placement, setPlacement] = useState<Placement | null>(null);
   const [starting, setStarting] = useState(false);
@@ -216,14 +222,14 @@ export function GlassMenu({
       <button
         ref={triggerRef}
         type="button"
-        data-glass-host=""
+        data-glass-host={light ? undefined : ""}
         onClick={() => (phase === "open" ? close() : open())}
         className={triggerClassName}
         aria-label={label}
         aria-haspopup="menu"
         aria-expanded={phase === "open"}
       >
-        <GlassPopupAnchor popup={popup} />
+        {!light && <GlassPopupAnchor popup={popup} />}
         {trigger}
       </button>
 
@@ -231,14 +237,20 @@ export function GlassMenu({
         createPortal(
           <div
             ref={contentRef}
-            data-glass-popup=""
+            data-glass-popup={light ? undefined : ""}
             data-glass-skip=""
             data-side={placement?.side ?? prefer}
             data-open={phase === "open" ? "" : undefined}
             data-closed={phase === "closing" ? "" : undefined}
             data-ending-style={phase === "closing" ? "" : undefined}
             data-starting-style={starting ? "" : undefined}
-            className="fixed z-50 flex w-max min-w-44 max-w-[calc(100vw-16px)] flex-col rounded-3xl p-1.5 text-[15px] text-white"
+            className={[
+              "fixed z-50 flex w-max min-w-44 max-w-[calc(100vw-16px)] flex-col rounded-3xl p-1.5 text-[15px] text-white",
+              light &&
+                "bg-neutral-900/80 shadow-2xl backdrop-blur-xl backdrop-saturate-150 transition-[opacity,translate] duration-150 ease-out data-ending-style:opacity-0 data-starting-style:opacity-0 data-[side=bottom]:data-starting-style:-translate-y-1 data-[side=top]:data-starting-style:translate-y-1",
+            ]
+              .filter(Boolean)
+              .join(" ")}
             style={
               placement
                 ? {
@@ -251,7 +263,7 @@ export function GlassMenu({
                 : { top: 0, left: 0, visibility: "hidden" }
             }
           >
-            <GlassPopupSurface popup={popup} />
+            {!light && <GlassPopupSurface popup={popup} />}
             {header}
             <div
               role="menu"
@@ -275,7 +287,7 @@ export function GlassMenu({
                     item.onSelect();
                   }}
                   className={[
-                    "relative flex min-h-10 shrink-0 cursor-pointer items-center gap-2.5 rounded-2xl px-3.5 py-2 text-left font-medium outline-none select-none hover:bg-white/10 focus-visible:bg-white/10 disabled:cursor-not-allowed disabled:hover:bg-transparent",
+                    "relative flex min-h-10 shrink-0 cursor-pointer items-center gap-2.5 rounded-2xl px-3.5 py-2 text-left font-medium outline-none select-none hover:bg-white/10 focus-visible:bg-white/10 focus-visible:shadow-none! focus-visible:rounded-2xl! disabled:cursor-not-allowed disabled:hover:bg-transparent",
                     // Color y no opacidad: la animación de entrada del cristal
                     // maneja la opacidad de las filas.
                     item.disabled ? "text-white/40" : item.danger ? "text-red-400" : "text-white",

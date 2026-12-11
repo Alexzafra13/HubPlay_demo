@@ -56,7 +56,8 @@ Camino a 1.0: `docs/ROADMAP.md` → "Versión 1.0".
    verdad, porque su lienzo sobresale y ensanchaba la página). Lo usan el
    "más opciones" de la ficha, los `KebabMenu` de admin, el avatar (igual
    en PC y móvil; el cajón lateral se quitó) y los selectores de audio y
-   subtítulos. `Button` es píldora y el principal cristal teñido del
+   subtítulos. En pantallas táctiles el menú es cristal esmerilado de CSS
+   con fundido (la gota de WebGL iba a tirones en iPhone); en PC, la gota. `Button` es píldora y el principal cristal teñido del
    acento, como "Reproducir". `Modal` es cristal oscuro (`GlassCard`); `Sheet` (solo
    admin) sigue sólido. En móvil `/admin` es una lista de secciones estilo
    Ajustes del iPhone (tarjetas de cristal por grupo) y cada sección enlaza
