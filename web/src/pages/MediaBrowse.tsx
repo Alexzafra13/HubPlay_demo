@@ -4,6 +4,8 @@ import { useSearchParams } from "react-router";
 import { useInfiniteItems } from "@/api/hooks";
 import { Spinner } from "@/components/common";
 import { MediaGrid } from "@/components/media";
+import { BrowsePickers } from "@/components/media/BrowsePickers";
+import { CollectionsRail } from "@/components/home/CollectionsRail";
 import {
   MediaBrowseFilters,
   activeFilterCount,
@@ -79,9 +81,7 @@ export default function MediaBrowse({ type }: MediaBrowseProps) {
   const sort = parseSort(searchParams.get("sort"));
   const filters = useMemo(() => readFiltersFromURL(searchParams), [searchParams]);
   const filtersOpen = searchParams.get("filters_open") === "1";
-  // Optional library scope from the URL — the topbar dropdown links
-  // here as `/movies?library_id=<id>` / `/series?library_id=<id>`
-  // when the user picks a specific library to browse.
+  // Biblioteca elegida en las píldoras de arriba (`?library_id=`).
   const libraryId = searchParams.get("library_id") ?? undefined;
 
   // All filtering is server-side now: the page used to filter on the
@@ -144,6 +144,13 @@ export default function MediaBrowse({ type }: MediaBrowseProps) {
     setSearchParams(writeFiltersToURL(searchParams, next), { replace: true });
   };
 
+  const setLibrary = (id: string | undefined) => {
+    const updated = new URLSearchParams(searchParams);
+    if (id) updated.set("library_id", id);
+    else updated.delete("library_id");
+    setSearchParams(updated, { replace: true });
+  };
+
   const toggleFilters = () => {
     const updated = new URLSearchParams(searchParams);
     if (filtersOpen) updated.delete("filters_open");
@@ -153,23 +160,42 @@ export default function MediaBrowse({ type }: MediaBrowseProps) {
 
   return (
     <div className="flex flex-col gap-6 px-4 py-6 sm:px-10 sm:py-8">
-      <div className="flex items-center justify-between gap-4">
-        <h1 className="text-2xl font-semibold text-text-primary sm:text-3xl">
+      <div className="flex flex-wrap items-center gap-x-2 gap-y-3 sm:gap-x-4">
+        {/* Móvil: título solo y debajo una fila con todo; PC: el género
+            junto al título y orden y filtros a la derecha. */}
+        <h1 className="min-w-0 basis-full truncate text-2xl font-semibold text-text-primary sm:basis-auto sm:text-3xl">
           {t(`${ns}.title`)}
         </h1>
-        <BrowseControls
-          sort={sort}
-          onSortChange={setSort}
-          filterCount={filterCount}
-          filtersOpen={filtersOpen}
-          onToggleFilters={toggleFilters}
-        />
+        <div className="flex items-center gap-2">
+          <BrowsePickers
+            type={type}
+            genre={filters.genre}
+            libraryId={libraryId}
+            onGenre={(genre) => setFilters({ ...filters, genre })}
+            onLibrary={setLibrary}
+          />
+        </div>
+        <div className="sm:ml-auto">
+          <BrowseControls
+            sort={sort}
+            onSortChange={setSort}
+            filterCount={filterCount}
+            filtersOpen={filtersOpen}
+            onToggleFilters={toggleFilters}
+          />
+        </div>
       </div>
 
       {filtersOpen && (
         <div id="media-browse-filters">
           <MediaBrowseFilters itemType={type} state={filters} onChange={setFilters} />
         </div>
+      )}
+
+      {/* Las sagas, solo en la vista general: con un filtro puesto
+          estorban encima de los resultados. */}
+      {type === "movie" && !libraryId && !search && filterCount === 0 && (
+        <CollectionsRail />
       )}
 
       <MediaGrid
@@ -212,7 +238,7 @@ function BrowseControls({
       <select
         value={sort}
         onChange={(e) => onSortChange(e.target.value as SortOption)}
-        className="rounded-lg bg-bg-base border border-border px-2 py-2 sm:py-1.5 text-sm text-text-primary focus:outline-none focus:ring-1 focus:ring-accent focus:border-accent"
+        className="w-32 sm:w-auto rounded-lg bg-bg-base border border-border px-2 py-2 sm:py-1.5 text-sm text-text-primary focus:outline-none focus:ring-1 focus:ring-accent focus:border-accent"
         aria-label={t("sort.by")}
       >
         {SORT_OPTIONS.map((opt) => (

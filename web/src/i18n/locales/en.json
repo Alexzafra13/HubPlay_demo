@@ -70,48 +70,6 @@
     "suggestionTrending": "Trending",
     "suggestionRecommended": "Recommended"
   },
-  "navMenu": {
-    "explore": "Explore",
-    "genres": "Genres",
-    "categories": "Categories",
-    "views": "Views",
-    "libraries": "Libraries",
-    "collections": "Collections",
-    "favorites": "Favorite channels",
-    "seeAll": {
-      "more": "See more"
-    },
-    "movies": {
-      "all": "All movies",
-      "recentlyAdded": "Recently added",
-      "byYear": "By year"
-    },
-    "series": {
-      "all": "All series",
-      "recentlyAdded": "Recently added",
-      "byYear": "By year"
-    },
-    "live": {
-      "inicio": "Home",
-      "explorar": "Explore",
-      "now": "Now",
-      "discover": "Discover",
-      "guide": "Guide",
-      "favorites": "Favorites",
-      "general": "General",
-      "news": "News",
-      "sports": "Sports",
-      "movies": "Movies",
-      "music": "Music",
-      "kids": "Kids",
-      "documentaries": "Documentaries",
-      "international": "International"
-    },
-    "peers": {
-      "viewAll": "View all servers"
-    },
-    "recent": "Recently added"
-  },
   "whoIsWatching": {
     "title": "Who's watching?",
     "pickProfile": "Sign in as {{name}}",
@@ -397,7 +355,10 @@
     "clear": "Clear",
     "clearAll": "Clear all filters",
     "noGenres": "No genres available yet — finish a scan to populate.",
-    "genreCount": "{{count}} items"
+    "genreCount": "{{count}} items",
+    "allGenres": "All",
+    "allLibraries": "All",
+    "library": "Library"
   },
   "series": {
     "title": "Series",

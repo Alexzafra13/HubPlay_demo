@@ -34,7 +34,7 @@ export function MobileTabBar() {
               <NavLink
                 key={item.id}
                 to={item.to}
-                end={item.kind === "link" && item.end}
+                end={item.end}
                 role="tab"
                 aria-selected={selected}
                 className={[
@@ -64,7 +64,7 @@ export function MobileTabBar() {
 
 // "/" solo cuenta en la portada exacta; el resto por prefijo (igual que MainNav).
 function isActive(item: NavItem, pathname: string) {
-  if (item.kind === "link" && item.end) return pathname === item.to;
+  if (item.end) return pathname === item.to;
   const base = item.to.split("?")[0];
   return pathname === base || pathname.startsWith(base + "/");
 }

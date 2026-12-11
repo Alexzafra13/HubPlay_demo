@@ -71,12 +71,13 @@ Camino a 1.0: `docs/ROADMAP.md` → "Versión 1.0".
    prohíbe `min-h-screen`). `/pair` vuelve a mostrar código y QR (los
    callbacks de `mutate` se perdían dentro de lazy/Suspense; ahora
    `mutateAsync`). En táctil el login no enlaza a "Vincula este
-   dispositivo" (es para la TV); "Vincular una TV" está en el avatar. Los
-   desplegables de Películas/Series/TV en vivo (PC) son `GlassPanel`:
-   vistas con icono, géneros reales del catálogo como píldoras con su
-   número (antes una lista fija en inglés que no filtraba con metadatos
-   en español), pósters de colecciones o de lo último añadido, logos de
-   canales favoritos y bibliotecas solo si hay más de una. Barra de progreso del reproductor con el dibujo
+   dispositivo" (es para la TV); "Vincular una TV" está en el avatar. La
+   barra de arriba solo tiene enlaces (sin desplegables, como Netflix):
+   en Películas/Series hay un botón "Género ▾" (y "Biblioteca ▾" si hay
+   varias) junto al título, con los géneros reales del catálogo (la lista
+   fija en inglés de antes no filtraba con metadatos en español), y en
+   Películas el carril de colecciones sobre la rejilla. Al usuario no le
+   gustaron ni el megamenú ni una fila de etiquetas. Barra de progreso del reproductor con el dibujo
    del `RangeSlider` de la librería (`SeekGlass`, motor en
    `controls/glass/` copiado tal cual): píldora blanca en reposo, lente al
    arrastrar; el `<input type=range>` sigue debajo para arrastre y teclado. Tráiler del hero: "Saltar avance" arriba en móvil

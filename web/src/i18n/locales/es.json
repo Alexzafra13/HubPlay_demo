@@ -70,48 +70,6 @@
     "suggestionTrending": "Tendencias",
     "suggestionRecommended": "Recomendados"
   },
-  "navMenu": {
-    "explore": "Explorar",
-    "genres": "Géneros",
-    "categories": "Categorías",
-    "views": "Vistas",
-    "libraries": "Bibliotecas",
-    "collections": "Colecciones",
-    "favorites": "Canales favoritos",
-    "seeAll": {
-      "more": "Ver más"
-    },
-    "movies": {
-      "all": "Todas las películas",
-      "recentlyAdded": "Recién añadidas",
-      "byYear": "Por año"
-    },
-    "series": {
-      "all": "Todas las series",
-      "recentlyAdded": "Recién añadidas",
-      "byYear": "Por año"
-    },
-    "live": {
-      "inicio": "Inicio",
-      "explorar": "Explorar",
-      "now": "Ahora",
-      "discover": "Descubrir",
-      "guide": "Guía",
-      "favorites": "Favoritos",
-      "general": "General",
-      "news": "Noticias",
-      "sports": "Deportes",
-      "movies": "Películas",
-      "music": "Música",
-      "kids": "Infantil",
-      "documentaries": "Documentales",
-      "international": "Internacional"
-    },
-    "peers": {
-      "viewAll": "Ver todos los servidores"
-    },
-    "recent": "Recién añadidas"
-  },
   "whoIsWatching": {
     "title": "¿Quién está viendo?",
     "pickProfile": "Entrar como {{name}}",
@@ -397,7 +355,10 @@
     "clear": "Limpiar",
     "clearAll": "Limpiar todos los filtros",
     "noGenres": "Aún no hay géneros — termina un escaneo para llenarlos.",
-    "genreCount": "{{count}} elementos"
+    "genreCount": "{{count}} elementos",
+    "allGenres": "Todos",
+    "allLibraries": "Todas",
+    "library": "Biblioteca"
   },
   "series": {
     "title": "Series",
