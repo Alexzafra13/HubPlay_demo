@@ -34,7 +34,8 @@ test.describe("smoke: cambio de dub mid-play", () => {
     // Menú de audio: el fixture trae eng (default) + spa, así que el
     // picker DB-driven muestra "English · …" y "Español · …".
     await page.mouse.move(640, 360);
-    await page.getByRole("button", { name: "Audio" }).click();
+    // exact: el selector de audio de la ficha, debajo del reproductor, se llama "Audio: …".
+    await page.getByRole("button", { name: "Audio", exact: true }).click();
 
     // El switch re-emite el master con ?audio=1 — esperar esa request
     // distingue "el switch ocurrió" de "el vídeo viejo sigue sonando".

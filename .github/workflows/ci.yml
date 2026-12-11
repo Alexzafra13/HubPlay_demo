@@ -255,7 +255,7 @@ jobs:
       # que pinear el binario NO congela los findings — sólo el tool.
       # Dependabot no cubre `go install`; bump manual periódico.
       - name: Install govulncheck
-        run: go install golang.org/x/vuln/cmd/govulncheck@v1.3.0
+        run: go install golang.org/x/vuln/cmd/govulncheck@v1.11.0
 
       - name: Run govulncheck
         run: govulncheck ./...
