@@ -38,9 +38,11 @@ Camino a 1.0: `docs/ROADMAP.md` → "Versión 1.0".
    - Probado con HdHub (2026-12-12): 12 enlaces .mkv, 1080p reproduce en
      ~5 s vía remux HLS. PenguPlay da un .mp4 de 3,5 MB (parece aviso, no
      la película). Comet y Sootio piden configurar un debrid. Nuvio y
-     Webstreamr están retirados. Pendiente: enlaces .m3u8 y
-     `behaviorHints.proxyHeaders` (hoy se saltan); saltar a una zona aún
-     sin convertir.
+     Webstreamr están retirados. Enlaces .m3u8 (por ruta o Content-Type)
+     van por el proxy de listas `/addons/m3u8/{key}/…` y se envían las
+     `behaviorHints.proxyHeaders.request`; probado contra un HLS público,
+     falta probarlo con un add-on real que dé .m3u8. Pendiente: saltar a
+     una zona aún sin convertir.
    - "Lo más visto" es "Featured" de Cinemeta: no hay datos de lo más
      visto de verdad. Textos del catálogo en inglés.
    - TorBox, opcional.

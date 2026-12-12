@@ -31,6 +31,9 @@ type Candidate struct {
 
 var ErrNoStream = errors.New("addon stream unknown")
 
+// ErrHLS: la fuente es una lista .m3u8; se sirve con Service.HLS.
+var ErrHLS = errors.New("addon stream is hls")
+
 // Streams pide /stream a todos los add-ons que lo sirven, a la vez, y
 // devuelve las fuentes HTTP en orden: primero por add-on (el orden de
 // Ajustes), luego en el orden que da cada uno. Uno caído no tapa al resto.
@@ -107,12 +110,16 @@ func (s *Service) Source(ctx context.Context, key string) (*HTTPSource, error) {
 	s.mu.Lock()
 	st, ok := s.streams[key]
 	open := s.sources[key]
+	hls := s.hls[key]
 	s.mu.Unlock()
 	if !ok {
 		return nil, ErrNoStream
 	}
 	if open != nil {
 		return open, nil // cada salto de la web no repite la petición de prueba
+	}
+	if hls {
+		return nil, ErrHLS
 	}
 	name := ""
 	if st.BehaviorHints != nil {
@@ -123,7 +130,15 @@ func (s *Service) Source(ctx context.Context, key string) (*HTTPSource, error) {
 			name = path.Base(u.Path)
 		}
 	}
-	src, err := openHTTPSource(ctx, s.httpClient, key, st.URL, name)
+	if u, err := url.Parse(st.URL); err == nil && strings.HasSuffix(strings.ToLower(u.Path), ".m3u8") {
+		return nil, ErrHLS
+	}
+	src, err := openHTTPSource(ctx, s.httpClient, key, st.URL, name, st.requestHeaders())
+	if errors.Is(err, ErrHLS) {
+		s.mu.Lock()
+		s.hls[key] = true
+		s.mu.Unlock()
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -168,24 +183,52 @@ type HTTPSource struct {
 	key, rawURL, name string
 	length            int64
 	client            *http.Client
+	headers           map[string]string
 }
 
-func openHTTPSource(ctx context.Context, client *http.Client, key, rawURL, name string) (*HTTPSource, error) {
+// setHeaders pone las cabeceras del add-on. Range, Host y la compresión
+// son nuestras: pisarlas rompería los saltos o el cuerpo.
+func setHeaders(req *http.Request, h map[string]string) {
+	for k, v := range h {
+		switch http.CanonicalHeaderKey(k) {
+		case "Range", "Host", "Accept-Encoding", "Connection", "Content-Length":
+			continue
+		}
+		req.Header.Set(k, v)
+	}
+}
+
+// hideURL: los errores de red llevan la URL, que puede llevar claves.
+func hideURL(err error) error {
+	var ue *url.Error
+	if errors.As(err, &ue) {
+		return ue.Err
+	}
+	return err
+}
+
+// isPlaylist: el tipo de una lista HLS (con sus variantes de siempre).
+func isPlaylist(contentType string) bool {
+	ct := strings.ToLower(contentType)
+	return strings.Contains(ct, "mpegurl")
+}
+
+func openHTTPSource(ctx context.Context, client *http.Client, key, rawURL, name string, headers map[string]string) (*HTTPSource, error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, rawURL, nil)
 	if err != nil {
 		return nil, err
 	}
+	setHeaders(req, headers)
 	req.Header.Set("Range", "bytes=0-0")
 	resp, err := client.Do(req)
 	if err != nil {
-		var ue *url.Error
-		if errors.As(err, &ue) {
-			err = ue.Err // la URL puede llevar claves
-		}
-		return nil, fmt.Errorf("fuente: %w", err)
+		return nil, fmt.Errorf("fuente: %w", hideURL(err))
 	}
 	_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 1))
 	_ = resp.Body.Close()
+	if resp.StatusCode < 400 && isPlaylist(resp.Header.Get("Content-Type")) {
+		return nil, ErrHLS
+	}
 	if resp.StatusCode != http.StatusPartialContent {
 		// Sin rangos no se puede saltar en la película.
 		return nil, fmt.Errorf("fuente: status %d (sin soporte de rangos)", resp.StatusCode)
@@ -196,7 +239,7 @@ func openHTTPSource(ctx context.Context, client *http.Client, key, rawURL, name 
 	if err != nil || n <= 0 {
 		return nil, fmt.Errorf("fuente: tamaño desconocido (%q)", total)
 	}
-	return &HTTPSource{key: key, rawURL: rawURL, name: name, length: n, client: client}, nil
+	return &HTTPSource{key: key, rawURL: rawURL, name: name, length: n, client: client, headers: headers}, nil
 }
 
 func (h *HTTPSource) InfoHash() string { return h.key }
@@ -225,14 +268,11 @@ func (r *rangeReader) Read(p []byte) (int, error) {
 		if err != nil {
 			return 0, err
 		}
+		setHeaders(req, r.src.headers)
 		req.Header.Set("Range", "bytes="+strconv.FormatInt(r.pos, 10)+"-")
 		resp, err := r.src.client.Do(req)
 		if err != nil {
-			var ue *url.Error
-			if errors.As(err, &ue) {
-				err = ue.Err
-			}
-			return 0, fmt.Errorf("fuente: %w", err)
+			return 0, fmt.Errorf("fuente: %w", hideURL(err))
 		}
 		if resp.StatusCode != http.StatusPartialContent {
 			_ = resp.Body.Close()

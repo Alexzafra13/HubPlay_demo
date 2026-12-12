@@ -172,6 +172,21 @@ type BehaviorHints struct {
 	NotWebReady bool   `json:"notWebReady,omitempty"`
 	BingeGroup  string `json:"bingeGroup,omitempty"`
 	Filename    string `json:"filename,omitempty"`
+	// ProxyHeaders: cabeceras que el origen exige (Referer, User-Agent…);
+	// sin ellas muchas fuentes responden 403.
+	ProxyHeaders *ProxyHeaders `json:"proxyHeaders,omitempty"`
+}
+
+type ProxyHeaders struct {
+	Request map[string]string `json:"request,omitempty"`
+}
+
+// requestHeaders: las cabeceras a enviar al origen de esta fuente.
+func (s Stream) requestHeaders() map[string]string {
+	if s.BehaviorHints == nil || s.BehaviorHints.ProxyHeaders == nil {
+		return nil
+	}
+	return s.BehaviorHints.ProxyHeaders.Request
 }
 
 // Playable dice si la fuente es un enlace HTTP que se puede reproducir.

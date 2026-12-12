@@ -158,4 +158,5 @@ func mountOnline(r chi.Router, deps Dependencies) {
 	r.Get("/addons/stream/{key}", p.Stream)
 	r.Get("/addons/hls/{key}/index.m3u8", p.HLSPlaylist)
 	r.Get("/addons/hls/{key}/{segment}", p.HLSSegment)
+	r.Get("/addons/m3u8/{key}/{ref}", p.HLSProxy)
 }

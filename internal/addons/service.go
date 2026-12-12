@@ -63,7 +63,9 @@ type Service struct {
 
 	streams    map[string]Stream // clave → fuente entregada por Streams
 	sources    map[string]*HTTPSource
-	httpClient *http.Client // para leer las fuentes; los tests lo cambian
+	hls        map[string]bool // claves que resultaron ser listas .m3u8
+	hlsSecret  []byte          // firma las referencias de las listas HLS
+	httpClient *http.Client    // para leer las fuentes; los tests lo cambian
 }
 
 // imageDir: caché en disco de los pósters (ver images.go).
@@ -79,6 +81,8 @@ func NewService(builtin []string, store Store, fetch Fetcher, imageDir string, l
 		images:     map[string]string{},
 		streams:    map[string]Stream{},
 		sources:    map[string]*HTTPSource{},
+		hls:        map[string]bool{},
+		hlsSecret:  newSecret(),
 		httpClient: streamClient(),
 		imageDir:   imageDir,
 	}

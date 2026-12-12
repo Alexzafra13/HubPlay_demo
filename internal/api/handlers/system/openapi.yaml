@@ -587,7 +587,10 @@ paths:
       description: |
         Opens the source (it must support HTTP ranges), probes it and
         either serves it as is (`direct`) or starts an ffmpeg HLS session
-        (`hls`). Any error means: try the next candidate.
+        (`hls`). A source that already is an `.m3u8` playlist (by path or
+        Content-Type) is answered as `hls` through `/addons/m3u8/{key}`.
+        The add-on's `behaviorHints.proxyHeaders.request` are sent to the
+        origin. Any error means: try the next candidate.
       responses:
         "200":
           description: Delivery
@@ -649,6 +652,28 @@ paths:
         "200": { description: Segment, content: { video/mp2t: { schema: { type: string, format: binary } } } }
         "400": { description: Invalid segment name }
         "404": { $ref: "#/components/responses/NotFound" }
+
+  /addons/m3u8/{key}/{ref}:
+    parameters:
+      - { name: key, in: path, required: true, schema: { type: string } }
+      - { name: ref, in: path, required: true, schema: { type: string }, description: "`index.m3u8` for the add-on's playlist, or a signed reference found in a playlist served here" }
+    get:
+      tags: [stream]
+      summary: Add-on HLS playlist or segment through the server
+      description: |
+        Playlists come back with every URI rewritten to a signed,
+        relative reference, so the player stays same-origin. Segments pass
+        through with the client's Range. The add-on's proxy headers are
+        sent on every request to the origin.
+      responses:
+        "200": { description: Playlist or segment, content: { application/vnd.apple.mpegurl: { schema: { type: string } } } }
+        "206": { description: Partial segment }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "502":
+          description: The origin did not answer
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ErrorEnvelope" }
 
   /addons/image/{key}:
     parameters:

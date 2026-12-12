@@ -28,6 +28,16 @@ func (f fakeStreamer) Source(context.Context, string) (*addons.HTTPSource, error
 	}
 	return &addons.HTTPSource{}, nil
 }
+func (f fakeStreamer) HLS(_ context.Context, key, ref, rng string) (*addons.HLSResponse, error) {
+	if f.err != nil {
+		return nil, f.err
+	}
+	h := http.Header{}
+	h.Set("Content-Type", "video/mp2t")
+	h.Set("Content-Range", "bytes 0-3/10")
+	return &addons.HLSResponse{Status: http.StatusPartialContent, Header: h,
+		Body: io.NopCloser(strings.NewReader(key + "|" + ref + "|" + rng))}, nil
+}
 
 type fakeVOD struct{ res torrentstream.PlayResult }
 
@@ -68,6 +78,8 @@ func TestPlay_DecideComoSeReproduceYFallaParaPasarALaSiguiente(t *testing.T) {
 			404, "NO_STREAM"},
 		{"sin ffmpeg va directo", NewPlayer(fakeStreamer{}, nil, fakeUsers{}, log),
 			200, `"mode":"direct"`},
+		{"lista .m3u8 del add-on", NewPlayer(fakeStreamer{err: addons.ErrHLS}, fakeVOD{}, fakeUsers{}, log),
+			200, `{"data":{"mode":"hls","url":"/api/v1/addons/m3u8/k1/index.m3u8"}}`},
 		{"perfil infantil", NewPlayer(fakeStreamer{}, nil, fakeUsers{cap: "PG"}, log),
 			403, "FORBIDDEN"},
 	}
@@ -76,6 +88,37 @@ func TestPlay_DecideComoSeReproduceYFallaParaPasarALaSiguiente(t *testing.T) {
 			rec := play(t, c.p)
 			if rec.Code != c.code || !strings.Contains(rec.Body.String(), c.want) {
 				t.Fatalf("%d %s, quería %d con %s", rec.Code, rec.Body, c.code, c.want)
+			}
+		})
+	}
+}
+
+func TestHLSProxy_PasaElRangoYLaRespuestaDelOrigen(t *testing.T) {
+	log := slog.New(slog.NewTextHandler(io.Discard, nil))
+	cases := []struct {
+		name string
+		st   fakeStreamer
+		code int
+		want string
+	}{
+		{"segmento", fakeStreamer{}, 206, "k1|abc.def|bytes=0-3"},
+		{"referencia falsa", fakeStreamer{err: addons.ErrNoStream}, 404, "NO_STREAM"},
+		{"origen caído", fakeStreamer{err: errors.New("status 403")}, 502, "SOURCE_FAILED"},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			r := chi.NewRouter()
+			r.Get("/addons/m3u8/{key}/{ref}", NewPlayer(c.st, nil, fakeUsers{}, log).HLSProxy)
+			req := httptest.NewRequest(http.MethodGet, "/addons/m3u8/k1/abc.def", nil)
+			req.Header.Set("Range", "bytes=0-3")
+			req = req.WithContext(auth.WithClaims(req.Context(), &auth.Claims{UserID: "u1"}))
+			rec := httptest.NewRecorder()
+			r.ServeHTTP(rec, req)
+			if rec.Code != c.code || !strings.Contains(rec.Body.String(), c.want) {
+				t.Fatalf("%d %s", rec.Code, rec.Body)
+			}
+			if c.code == 206 && rec.Header().Get("Content-Range") != "bytes 0-3/10" {
+				t.Errorf("cabeceras: %v", rec.Header())
 			}
 		})
 	}

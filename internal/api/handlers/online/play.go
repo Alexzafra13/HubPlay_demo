@@ -3,6 +3,7 @@ package online
 import (
 	"context"
 	"errors"
+	"io"
 	"log/slog"
 	"net/http"
 	"time"
@@ -19,6 +20,7 @@ import (
 type Streamer interface {
 	Streams(ctx context.Context, typ, id string) ([]addons.Candidate, error)
 	Source(ctx context.Context, key string) (*addons.HTTPSource, error)
+	HLS(ctx context.Context, key, ref, rng string) (*addons.HLSResponse, error)
 }
 
 // VOD: lo que se usa del transmux (directo / remux / recodificar).
@@ -83,6 +85,11 @@ func (p *Player) Play(w http.ResponseWriter, r *http.Request) {
 	src, err := p.st.Source(r.Context(), key)
 	if errors.Is(err, addons.ErrNoStream) {
 		handlers.RespondError(w, r, http.StatusNotFound, "NO_STREAM", "fuente desconocida")
+		return
+	}
+	if errors.Is(err, addons.ErrHLS) {
+		// Ya es HLS: se sirve por el proxy de listas, sin ffmpeg.
+		handlers.RespondData(w, http.StatusOK, playResponse{Mode: "hls", URL: "/api/v1/addons/m3u8/" + key + "/index.m3u8"})
 		return
 	}
 	if err != nil {
@@ -161,4 +168,29 @@ func (p *Player) HLSSegment(w http.ResponseWriter, r *http.Request) {
 	}
 	w.Header().Set("Content-Type", "video/mp2t")
 	http.ServeFile(w, r, path)
+}
+
+// HLSProxy: GET /addons/m3u8/{key}/{ref} — lista .m3u8 de un add-on (con
+// sus URI reescritas) o un segmento suyo, pedidos con sus cabeceras.
+func (p *Player) HLSProxy(w http.ResponseWriter, r *http.Request) {
+	_ = handlers.DisableWriteDeadline(w)
+	if !p.allowed(w, r) {
+		return
+	}
+	res, err := p.st.HLS(r.Context(), chi.URLParam(r, "key"), chi.URLParam(r, "ref"), r.Header.Get("Range"))
+	if errors.Is(err, addons.ErrNoStream) {
+		handlers.RespondError(w, r, http.StatusNotFound, "NO_STREAM", "fuente desconocida")
+		return
+	}
+	if err != nil {
+		p.logger.Info("lista hls no disponible", "error", err)
+		handlers.RespondError(w, r, http.StatusBadGateway, "SOURCE_FAILED", err.Error())
+		return
+	}
+	defer res.Body.Close() //nolint:errcheck
+	for k, v := range res.Header {
+		w.Header()[k] = v
+	}
+	w.WriteHeader(res.Status)
+	_, _ = io.Copy(w, res.Body)
 }
