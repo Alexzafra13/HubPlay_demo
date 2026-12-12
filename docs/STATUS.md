@@ -74,9 +74,11 @@ Camino a 1.0: `docs/ROADMAP.md` → "Versión 1.0".
    emisiones oficiales; con su guía, sin mezclar) e iptv-org como opción
    aparte; el resto de países, iptv-org. Probado el 2026-12-12 desde fuera
    de España: TDTChannels 515 canales y 125 con guía; iptv-org 291 y 92.
-   Ninguna trae Antena 3, Telecinco, laSexta ni Cuatro. Pendiente: canales
-   distintos con el mismo nombre en la lista (Senado 8, Congreso 5, +tdp 9,
-   37 nombres en total) salen repetidos; propuesta: numerarlos al importar.
+   Ninguna trae Antena 3, Telecinco, laSexta ni Cuatro. Al importar
+   cualquier M3U: si un canal viene en varias calidades solo entra la
+   mejor (HD antes que SD), los distintos con el mismo nombre se numeran
+   (Senado 1–8, +tdp 1–9) y se respeta el orden de la lista (TDTChannels:
+   511 canales, del 1 al 511). Falta subirlo a `main`.
 4. Cuando se pruebe la imagen nueva en un servidor real: orden de canales
    tras "Actualizar canales", admin en el móvil, invitar a un amigo, QR
    de emparejado, saltos y pausas largas, series de amigos, y

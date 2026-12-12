@@ -79,7 +79,7 @@ export interface PublicCountry {
   sources?: PublicSource[];
 }
 
-export interface PublicSource {
+interface PublicSource {
   id: string;
   name: string;
   description: string;

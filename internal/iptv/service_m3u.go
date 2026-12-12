@@ -118,8 +118,7 @@ func (s *Service) fetchAndParseM3U(ctx context.Context, libraryID string, lib *l
 
 	now := time.Now()
 	var (
-		dbChannels      []*iptvmodel.Channel
-		index           int
+		parsed          []M3UChannel
 		vodSkipped      int
 		languageSkipped int
 	)
@@ -133,12 +132,16 @@ func (s *Service) fetchAndParseM3U(ctx context.Context, libraryID string, lib *l
 			languageSkipped++
 			return nil
 		}
-		index++
+		parsed = append(parsed, ch)
+		return nil
+	})
+	dbChannels := make([]*iptvmodel.Channel, 0, len(parsed))
+	for i, ch := range tidyChannels(parsed) {
 		dbChannels = append(dbChannels, &iptvmodel.Channel{
 			ID:        generateID(),
 			LibraryID: libraryID,
 			Name:      ch.Name,
-			Number:    assignNumber(ch.Number, index),
+			Number:    assignNumber(ch.Number, i+1),
 			GroupName: ch.GroupName,
 			LogoURL:   ch.LogoURL,
 			StreamURL: ch.StreamURL,
@@ -148,8 +151,7 @@ func (s *Service) fetchAndParseM3U(ctx context.Context, libraryID string, lib *l
 			IsActive:  true,
 			AddedAt:   now,
 		})
-		return nil
-	})
+	}
 
 	// Tolerar descargas truncadas: si ya hay suficientes canales, commitear.
 	if parseErr != nil {
@@ -177,6 +179,51 @@ func (s *Service) fetchAndParseM3U(ctx context.Context, libraryID string, lib *l
 	}
 
 	return dbChannels, playlistEPGURL, nil
+}
+
+// qualityRank ordena las calidades que detecta SanitizeChannelName; sin
+// marca cuenta como la peor.
+var qualityRank = map[string]int{"SD": 1, "HD": 2, "FHD": 3, "UHD": 4}
+
+// tidyChannels limpia la lista antes de numerarla, en su mismo orden:
+//   - Si un canal viene en varias calidades ("X HD" y "X SD"), solo se
+//     queda la mejor: eran el mismo canal repetido.
+//   - Mismo nombre y mismo stream es una copia y se descarta.
+//   - Los canales distintos con el mismo nombre (salas del Senado, eventos
+//     de Teledeporte en TDTChannels) se numeran para distinguirlos.
+func tidyChannels(chs []M3UChannel) []M3UChannel {
+	best := make(map[string]int, len(chs))
+	rank := make([]int, len(chs))
+	display := make([]string, len(chs))
+	for i, ch := range chs {
+		d, q := SanitizeChannelName(ch.Name)
+		display[i], rank[i] = d, qualityRank[q]
+		if rank[i] > best[d] {
+			best[d] = rank[i]
+		}
+	}
+	type key struct{ name, url string }
+	seen := make(map[key]bool, len(chs))
+	total := make(map[string]int, len(chs))
+	out := make([]M3UChannel, 0, len(chs))
+	for i, ch := range chs {
+		k := key{ch.Name, ch.StreamURL}
+		if rank[i] < best[display[i]] || seen[k] {
+			continue
+		}
+		seen[k] = true
+		total[ch.Name]++
+		out = append(out, ch)
+	}
+	nth := make(map[string]int, len(total))
+	for i := range out {
+		if total[out[i].Name] < 2 {
+			continue
+		}
+		nth[out[i].Name]++
+		out[i].Name = fmt.Sprintf("%s %d", out[i].Name, nth[out[i].Name])
+	}
+	return out
 }
 
 // persistChannels reemplaza los canales de la biblioteca en la DB.
