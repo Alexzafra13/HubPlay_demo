@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Link } from "react-router";
 import Hls from "hls.js";
@@ -34,10 +34,6 @@ export function OnlinePlayer({
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const [candidates, setCandidates] = useState<StreamCandidate[]>([]);
   const [phase, setPhase] = useState<Phase>({ kind: "loading" });
-  const nativeHls = useMemo(
-    () => document.createElement("video").canPlayType("application/vnd.apple.mpegurl") !== "",
-    [],
-  );
 
   // Pasa a la siguiente fuente (o se acaba la lista).
   const next = useCallback(
@@ -85,13 +81,41 @@ export function OnlinePlayer({
     const stall = window.setTimeout(fail, STALL_MS);
     const ok = () => window.clearTimeout(stall);
     video.addEventListener("loadeddata", ok);
-    video.addEventListener("error", fail);
-    if (play.mode === "hls" && !nativeHls && Hls.isSupported()) {
-      hls = new Hls();
-      hls.on(Hls.Events.ERROR, (_e, data) => data.fatal && fail());
-      hls.loadSource(play.url);
-      hls.attachMedia(video);
+    // hls.js antes que el HLS nativo (como useHls): el de Chrome no aguanta
+    // la lista que crece mientras ffmpeg convierte y corta la reproducción.
+    if (play.mode === "hls" && Hls.isSupported()) {
+      const h = new Hls({
+        // La lista es EVENT: sin esto hls.js la trata como directo y
+        // empieza cerca del final de lo convertido, no al principio.
+        startPosition: 0,
+        backBufferLength: 90,
+        // ffmpeg arranca en frío: el primer byte de un segmento tarda.
+        fragLoadPolicy: {
+          default: {
+            maxTimeToFirstByteMs: 30000,
+            maxLoadTimeMs: 120000,
+            timeoutRetry: { maxNumRetry: 4, retryDelayMs: 1000, maxRetryDelayMs: 8000 },
+            errorRetry: { maxNumRetry: 6, retryDelayMs: 1000, maxRetryDelayMs: 8000 },
+          },
+        },
+      });
+      let recovered = false;
+      h.on(Hls.Events.ERROR, (_e, data) => {
+        if (!data.fatal) return;
+        // Un error de medio suele arreglarse reenganchando; una vez.
+        if (data.type === Hls.ErrorTypes.MEDIA_ERROR && !recovered) {
+          recovered = true;
+          h.recoverMediaError();
+          return;
+        }
+        fail();
+      });
+      h.loadSource(play.url);
+      h.attachMedia(video);
+      hls = h;
     } else {
+      // Sin hls.js, el error del <video> es la única señal de fallo.
+      video.addEventListener("error", fail);
       video.src = play.url;
     }
     void video.play().catch(() => {}); // el autoplay puede pedir un toque
@@ -103,7 +127,7 @@ export function OnlinePlayer({
       video.removeAttribute("src");
       video.load();
     };
-  }, [play, idx, nativeHls, next]);
+  }, [play, idx, next]);
 
   const current = idx >= 0 ? candidates[idx] : undefined;
 

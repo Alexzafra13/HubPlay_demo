@@ -35,8 +35,12 @@ Camino a 1.0: `docs/ROADMAP.md` → "Versión 1.0".
    Descubrir busca en los add-ons, Admin → Fuentes. Prowlarr/Torznab
    quitado (migración 063 borra los indexadores guardados, con sus claves);
    `torrentstream` sigue, apagado y sin uso en la web. Queda:
-   - Probar la reproducción con un add-on de streams real (en la demo solo
-     hay Cinemeta, que no da enlaces).
+   - Probado con HdHub (2026-12-12): 12 enlaces .mkv, 1080p reproduce en
+     ~5 s vía remux HLS. PenguPlay da un .mp4 de 3,5 MB (parece aviso, no
+     la película). Comet y Sootio piden configurar un debrid. Nuvio y
+     Webstreamr están retirados. Pendiente: enlaces .m3u8 y
+     `behaviorHints.proxyHeaders` (hoy se saltan); saltar a una zona aún
+     sin convertir.
    - "Lo más visto" es "Featured" de Cinemeta: no hay datos de lo más
      visto de verdad. Textos del catálogo en inglés.
    - TorBox, opcional.
