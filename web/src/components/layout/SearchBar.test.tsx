@@ -1,7 +1,8 @@
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen } from "@testing-library/react";
 import { MemoryRouter, useLocation } from "react-router";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import userEvent from "@testing-library/user-event";
 import "@/i18n";
 
 vi.mock("@/api/client", () => ({
@@ -27,9 +28,19 @@ function renderAt(path: string) {
 }
 
 describe("SearchBar", () => {
-  it("no sale en Películas ni en Series: la página lleva su propia lupa", () => {
-    renderAt("/movies");
-    expect(screen.queryByRole("button")).toBeNull();
+  it("en Películas y Series filtra la página en vez de ir a resultados", async () => {
+    for (const path of ["/movies", "/series"]) {
+      const view = renderAt(path);
+      fireEvent.click(screen.getByRole("button", { name: /Buscar|Search/ }));
+      await userEvent.type(screen.getByRole("textbox"), "dune");
+      expect(screen.getByRole("textbox")).toHaveValue("dune");
+      expect(screen.getByTestId("location")).toHaveTextContent(`${path}?q=dune`);
+      // Sin panel de resultados: la propia rejilla es el resultado.
+      expect(screen.queryByRole("region")).toBeNull();
+      fireEvent.submit(screen.getByRole("textbox").closest("form")!);
+      expect(screen.getByTestId("location")).toHaveTextContent(`${path}?q=dune`);
+      view.unmount();
+    }
   });
 
   it("sale en el resto", () => {
@@ -44,5 +55,49 @@ describe("SearchBar", () => {
     fireEvent.change(input, { target: { value: "dune" } });
     fireEvent.submit(input.closest("form")!);
     expect(screen.getByTestId("location")).toHaveTextContent("/search?q=dune");
+  });
+
+  describe("en el móvil", () => {
+    const original = window.matchMedia;
+    function asPhone() {
+      window.matchMedia = ((q: string) => ({
+        matches: q.includes("max-width"),
+        media: q,
+        addEventListener: () => {},
+        removeEventListener: () => {},
+      })) as unknown as typeof window.matchMedia;
+    }
+    afterEach(() => {
+      window.matchMedia = original;
+      localStorage.clear();
+    });
+
+    it("ocupa la barra con Cancelar y Cancelar la cierra", () => {
+      asPhone();
+      renderAt("/");
+      fireEvent.click(screen.getByRole("button", { name: /Buscar|Search/ }));
+      const input = screen.getByRole("textbox");
+      expect(input).toHaveFocus();
+      // 16 px: con menos, Safari hace zoom al enfocar.
+      expect(input.className).toContain("text-[16px]");
+      fireEvent.click(screen.getByRole("button", { name: /Cancelar|Cancel/ }));
+      expect(screen.queryByRole("textbox")).toBeNull();
+    });
+
+    it("recuerda lo buscado y al abrir lo ofrece", () => {
+      asPhone();
+      const first = renderAt("/");
+      fireEvent.click(screen.getByRole("button", { name: /Buscar|Search/ }));
+      const input = screen.getByRole("textbox");
+      fireEvent.change(input, { target: { value: "dune" } });
+      fireEvent.submit(input.closest("form")!);
+      expect(screen.getByTestId("location")).toHaveTextContent("/search?q=dune");
+      first.unmount();
+
+      renderAt("/");
+      fireEvent.click(screen.getByRole("button", { name: /Buscar|Search/ }));
+      fireEvent.click(screen.getByRole("button", { name: "dune" }));
+      expect(screen.getByRole("textbox")).toHaveValue("dune");
+    });
   });
 });

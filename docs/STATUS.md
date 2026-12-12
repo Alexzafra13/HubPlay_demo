@@ -88,6 +88,11 @@ Camino a 1.0: `docs/ROADMAP.md` → "Versión 1.0".
    zoom al hacer scroll; lo cubre un e2e a 390 px). EnerGeek Retro/Fan:
    TDTChannels los da como de España, sin etiqueta de idioma y con una
    sola pista de audio; no se sabe si el doblaje es latino.
+   Buscador: en el móvil ocupa la barra de arriba con "Cancelar" (antes
+   tapaba el logo); antes de escribir, búsquedas recientes (en este
+   navegador) y lo más visto en filas, en vez de tres carruseles que
+   repetían Inicio. En Películas y Series la lupa es la de arriba y
+   filtra la rejilla de la página (`?q=`).
 4. Cuando se pruebe la imagen nueva en un servidor real: orden de canales
    tras "Actualizar canales", admin en el móvil, invitar a un amigo, QR
    de emparejado, saltos y pausas largas, series de amigos, y

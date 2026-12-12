@@ -4,7 +4,6 @@ import { useSearchParams } from "react-router";
 import { useInfiniteItems } from "@/api/hooks";
 import { Spinner } from "@/components/common";
 import { MediaGrid } from "@/components/media";
-import { BrowseHeader } from "@/components/media/BrowseHeader";
 import { BrowseViewSwitch } from "@/components/media/BrowseViewSwitch";
 import { CollectionsGrid } from "@/components/media/CollectionsGrid";
 import { useDebounce } from "@/hooks/useDebounce";
@@ -21,11 +20,12 @@ const I18N_NS: Record<BrowseType, "movies" | "series"> = {
   series: "series",
 };
 
-// Películas / Series: título, lupa que busca en la propia sección y, en
-// Películas, el selector Películas | Colecciones. Sin género, orden ni
-// filtros (preferencia del usuario: pantalla limpia, estilo Apple TV); la
-// rejilla va siempre por título. Búsqueda y vista viven en la URL (`?q=`,
-// `?view=collections`) para que el botón atrás las conserve.
+// Películas / Series: título y, en Películas, el selector Películas |
+// Colecciones. Sin género, orden ni filtros (preferencia del usuario:
+// pantalla limpia, estilo Apple TV); la rejilla va siempre por título. Se
+// busca con la lupa de la barra de arriba, que aquí filtra la rejilla.
+// Búsqueda y vista viven en la URL (`?q=`, `?view=collections`) para que
+// el botón atrás las conserve.
 export default function MediaBrowse({ type }: MediaBrowseProps) {
   const { t } = useTranslation();
   const ns = I18N_NS[type];
@@ -82,18 +82,12 @@ export default function MediaBrowse({ type }: MediaBrowseProps) {
     setSearchParams(updated, { replace: true });
   };
 
-  const placeholder =
-    view === "collections" ? t("collections.searchPlaceholder") : t(`${ns}.searchPlaceholder`);
-
   return (
     <div className="flex flex-col gap-5 px-4 py-6 sm:px-10 sm:py-8">
       <div className="flex flex-col gap-4">
-        <BrowseHeader
-          title={t(`${ns}.title`)}
-          query={query}
-          placeholder={placeholder}
-          onQuery={(q) => setParam("q", q)}
-        />
+        <h1 className="truncate text-2xl font-semibold text-text-primary sm:text-3xl">
+          {t(`${ns}.title`)}
+        </h1>
         {type === "movie" && (
           <BrowseViewSwitch
             label={t("browse.view")}

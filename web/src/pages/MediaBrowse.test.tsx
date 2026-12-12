@@ -35,6 +35,7 @@ vi.mock("@/components/media", async () => {
 });
 
 import MediaBrowse from "./MediaBrowse";
+import { SearchBar } from "@/components/layout/SearchBar";
 
 function LocationProbe() {
   const { search } = useLocation();
@@ -144,27 +145,29 @@ describe("MediaBrowse — búsqueda en la sección", () => {
     expect(items).toHaveLength(2);
   });
 
-  it("la lupa abre una caja aquí mismo y lo escrito busca en la sección", async () => {
+  it("la lupa de la barra de arriba busca en la sección, aquí mismo", async () => {
     const Wrapper = makeWrapper("/movies");
     render(
       <Wrapper>
+        <SearchBar />
         <MediaBrowse type="movie" />
       </Wrapper>,
     );
 
-    fireEvent.click(screen.getByRole("button", { name: /buscar películas|search movies/i }));
+    fireEvent.click(screen.getByRole("button", { name: /^(buscar|search)$/i }));
+    expect(screen.getByRole("textbox")).toHaveAttribute("placeholder", expect.stringMatching(/películas|movies/i));
     // Tecla a tecla: con la caja atada a la URL se perdían letras.
-    await userEvent.type(screen.getByRole("searchbox"), "dune");
+    await userEvent.type(screen.getByRole("textbox"), "dune");
 
-    expect(screen.getByRole("searchbox")).toHaveValue("dune");
+    expect(screen.getByRole("textbox")).toHaveValue("dune");
     expect(screen.getByTestId("location")).toHaveTextContent("q=dune");
     await waitFor(() => {
       const calls = apiMock.getItems.mock.calls.map((c) => c[0]);
       expect(calls.some((p) => p.q === "dune")).toBe(true);
     });
 
-    // Cerrar borra la búsqueda.
-    fireEvent.click(screen.getByRole("button", { name: /cerrar búsqueda|close search/i }));
+    // Borrar el texto quita la búsqueda.
+    fireEvent.click(screen.getByRole("button", { name: /^(cancelar|cancel)$/i }));
     expect(screen.getByTestId("location")).not.toHaveTextContent("q=");
   });
 });
@@ -180,6 +183,7 @@ describe("MediaBrowse — vista Colecciones", () => {
     const Wrapper = makeWrapper("/movies");
     render(
       <Wrapper>
+        <SearchBar />
         <MediaBrowse type="movie" />
       </Wrapper>,
     );
@@ -189,8 +193,9 @@ describe("MediaBrowse — vista Colecciones", () => {
     expect(await screen.findByText("Kingsman - Colección")).toBeInTheDocument();
     expect(screen.queryByTestId("media-grid")).toBeNull();
 
-    fireEvent.click(screen.getByRole("button", { name: /buscar colecciones|search collections/i }));
-    fireEvent.change(screen.getByRole("searchbox"), { target: { value: "vengadores - coleccion" } });
+    fireEvent.click(screen.getByRole("button", { name: /^(buscar|search)$/i }));
+    expect(screen.getByRole("textbox")).toHaveAttribute("placeholder", expect.stringMatching(/colecciones|collections/i));
+    fireEvent.change(screen.getByRole("textbox"), { target: { value: "vengadores - coleccion" } });
     await waitFor(() => expect(screen.queryByText("Kingsman - Colección")).toBeNull());
     expect(screen.getByText("Los Vengadores - Colección")).toBeInTheDocument();
   });

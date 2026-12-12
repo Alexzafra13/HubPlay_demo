@@ -8,16 +8,19 @@ import {
   X,
   ArrowRight,
   Loader2,
+  Clock,
 } from "lucide-react";
-import {
-  useSearch,
-  useContinueWatching,
-  useHomeTrending,
-  useHomeRecommended,
-} from "@/api/hooks";
+import { useSearch, useHomeTrending } from "@/api/hooks";
 import { usePeersSearch } from "@/api/hooks/federation";
-import type { MediaItem, HomeTrendingItem, HomeRecommendedItem } from "@/api/types";
+import type { HomeTrendingItem } from "@/api/types";
 import { useDebounce } from "@/hooks/useDebounce";
+import { useIsMobile } from "@/hooks/useIsMobile";
+import {
+  addRecentSearch,
+  clearRecentSearches,
+  getRecentSearches,
+  removeRecentSearch,
+} from "@/components/search/recentSearches";
 import {
   SearchResultsView,
   SearchNoResults,
@@ -37,13 +40,16 @@ import {
 //   · everywhere else             → "search mode": local query,
 //     full-width dropdown, Enter goes to /search?q=…
 
-// Películas y Series tienen su propia lupa; en sus fichas (/movies/:id)
-// la de aquí busca en todo el catálogo (antes filtraba y no hacía nada).
+// En estas páginas el buscador filtra lo que se ve (y lo deja en `?q=`) en
+// vez de abrir resultados. Películas y Series solo en su portada: en sus
+// fichas (/movies/:id) busca en todo el catálogo.
 const FILTER_ROUTES = ["/search", "/live-tv"];
+const FILTER_EXACT = ["/movies", "/series"];
 
 function isFilterRoute(pathname: string): boolean {
-  return FILTER_ROUTES.some(
-    (p) => pathname === p || pathname.startsWith(p + "/"),
+  return (
+    FILTER_EXACT.includes(pathname) ||
+    FILTER_ROUTES.some((p) => pathname === p || pathname.startsWith(p + "/"))
   );
 }
 
@@ -58,10 +64,20 @@ export function SearchBar() {
   const [open, setOpen] = useState(urlQuery.length > 0);
 
   const [localQuery, setLocalQuery] = useState("");
-  const query = filterMode ? urlQuery : localQuery;
+  // Al filtrar, texto propio y la URL detrás: la URL se actualiza con
+  // retraso (transición del router) y, si la caja leyera de ella, al
+  // escribir rápido se perdían letras. Se toma de la URL al cambiar de página.
+  const [filterText, setFilterText] = useState(urlQuery);
+  const [textPath, setTextPath] = useState(pathname);
+  if (textPath !== pathname) {
+    setTextPath(pathname);
+    setFilterText(urlQuery);
+  }
+  const query = filterMode ? filterText : localQuery;
 
   const inputRef = useRef<HTMLInputElement>(null);
   const wrapRef = useRef<HTMLDivElement>(null);
+  const isMobile = useIsMobile();
 
   const debounced = useDebounce(query.trim(), 220);
   const dropdownActive = open && !filterMode && debounced.length > 0;
@@ -150,6 +166,7 @@ export function SearchBar() {
 
   function closeAndClear() {
     if (filterMode) {
+      setFilterText("");
       const next = new URLSearchParams(searchParams);
       next.delete("q");
       setSearchParams(next, { replace: true });
@@ -161,6 +178,7 @@ export function SearchBar() {
 
   function setQuery(value: string) {
     if (filterMode) {
+      setFilterText(value);
       const next = new URLSearchParams(searchParams);
       if (value) next.set("q", value);
       else next.delete("q");
@@ -175,6 +193,7 @@ export function SearchBar() {
     const trimmed = query.trim();
     if (!trimmed) return;
     if (!filterMode) {
+      addRecentSearch(trimmed);
       navigate(`/search?q=${encodeURIComponent(trimmed)}`);
       setLocalQuery("");
       setOpen(false);
@@ -184,16 +203,81 @@ export function SearchBar() {
   // Page-aware placeholder.
   const placeholder = pathname.startsWith("/live-tv")
     ? t("liveTV.searchPlaceholder", { defaultValue: "Busca canales o programas…" })
-    : t("topbar.searchPlaceholder");
+    : pathname === "/movies"
+      ? searchParams.get("view") === "collections"
+        ? t("collections.searchPlaceholder")
+        : t("movies.searchPlaceholder")
+      : pathname === "/series"
+        ? t("series.searchPlaceholder")
+        : t("topbar.searchPlaceholder");
 
   const panelOpen = dropdownActive || suggestionsActive;
 
-  // Películas y Series llevan su propia lupa en la cabecera (busca en la
-  // sección y en Colecciones); aquí sería una segunda.
-  if (pathname === "/movies" || pathname === "/series") return null;
+  const inputProps = {
+    ref: inputRef,
+    value: query,
+    onChange: (e: React.ChangeEvent<HTMLInputElement>) => setQuery(e.target.value),
+    onKeyDown: (e: React.KeyboardEvent<HTMLInputElement>) => {
+      if (e.key === "Escape") {
+        e.preventDefault();
+        if (query) setQuery("");
+        else setOpen(false);
+      }
+    },
+    placeholder,
+    autoComplete: "off",
+    spellCheck: false,
+    enterKeyHint: "search" as const,
+  };
 
   return (
     <>
+      {/* Móvil abierto: la búsqueda ocupa toda la barra de arriba, con
+          "Cancelar", como en iOS. El campo de 320 px que crecía hacia la
+          izquierda tapaba el logo a medias. Letra de 16 px: con menos,
+          Safari hace zoom al enfocar. */}
+      {isMobile && open && (
+        <div
+          ref={wrapRef}
+          className="fixed inset-x-0 top-0 z-50 flex items-center gap-3 bg-bg-base px-4"
+          style={{ height: "var(--topbar-height)" }}
+        >
+          <form
+            onSubmit={handleSubmit}
+            role="search"
+            className="flex h-10 min-w-0 flex-1 items-center gap-2 rounded-full bg-white/[0.08] pr-1.5 pl-3.5"
+          >
+            <SearchIcon className="size-[18px] shrink-0 text-text-muted" strokeWidth={1.8} aria-hidden />
+            <input
+              {...inputProps}
+              // Enfoque al montar, dentro del toque: si no, iOS no saca el teclado.
+              autoFocus
+              aria-label={t("nav.search")}
+              className="min-w-0 flex-1 border-none bg-transparent p-0 text-[16px] text-text-primary outline-none placeholder:text-text-muted/80"
+            />
+            {dropdownLoading && dropdownActive && (
+              <Loader2 className="size-4 shrink-0 animate-spin text-text-muted" strokeWidth={1.8} />
+            )}
+            {query.length > 0 && (
+              <button
+                type="button"
+                onClick={() => {
+                  setQuery("");
+                  inputRef.current?.focus();
+                }}
+                className="flex size-7 shrink-0 items-center justify-center rounded-full text-text-muted"
+                aria-label={t("search.clear", { defaultValue: "Borrar" })}
+              >
+                <X className="size-4" strokeWidth={2} />
+              </button>
+            )}
+          </form>
+          <button type="button" onClick={closeAndClear} className="shrink-0 text-[15px] font-medium text-text-primary">
+            {t("common.cancel")}
+          </button>
+        </div>
+      )}
+
       {/* Reserved 36×36 slot in the topbar flex flow — the expanded
           search panel is absolute right-0 inside it, so growing left
           to 320px never displaces the centered MainNav (the previous
@@ -201,7 +285,7 @@ export function SearchBar() {
           Estilo expandido: pill (rounded-full) con ring sutil en
           reposo y glow del color accent cuando el input tiene foco,
           para que enseñar el campo no sea una caja gris cualquiera. */}
-      <div ref={wrapRef} className="relative size-9 flex-shrink-0">
+      <div ref={isMobile && open ? undefined : wrapRef} className="relative size-9 flex-shrink-0">
         <m.div
           data-glass-host=""
           layout
@@ -226,26 +310,11 @@ export function SearchBar() {
             <SearchIcon className="size-[17px]" strokeWidth={1.8} />
           </button>
 
-          {open && (
+          {open && !isMobile && (
             <form onSubmit={handleSubmit} className="flex-1 flex items-center pr-1.5">
               <input
-                ref={inputRef}
-                value={query}
-                onChange={(e) => setQuery(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === "Escape") {
-                    e.preventDefault();
-                    if (query) {
-                      setQuery("");
-                    } else {
-                      setOpen(false);
-                    }
-                  }
-                }}
-                placeholder={placeholder}
+                {...inputProps}
                 className="flex-1 min-w-0 bg-transparent border-none outline-none text-[13px] text-text-primary placeholder:text-text-muted/80 p-0"
-                autoComplete="off"
-                spellCheck={false}
               />
               {dropdownLoading && dropdownActive && (
                 <Loader2 className="size-3.5 mx-1.5 text-text-muted animate-spin flex-shrink-0" strokeWidth={1.8} />
@@ -322,6 +391,7 @@ export function SearchBar() {
                         peerHits={peerHits}
                         perSectionLimit={6}
                         onItemClick={() => {
+                          addRecentSearch(debounced);
                           setLocalQuery("");
                           setOpen(false);
                         }}
@@ -349,6 +419,10 @@ export function SearchBar() {
                   )
                 ) : (
                   <SuggestionsPanel
+                    onSearch={(q) => {
+                      setQuery(q);
+                      inputRef.current?.focus();
+                    }}
                     onPick={(href) => {
                       navigate(href);
                       setOpen(false);
@@ -364,150 +438,111 @@ export function SearchBar() {
   );
 }
 
-// ─── Empty-state suggestions ────────────────────────────────────────────────
+// ─── Antes de escribir ──────────────────────────────────────────────────────
 //
-// Pre-typing state. Three blocks layered top-to-bottom: "Continúa
-// viendo" mini-posters, "Tendencias" mini-posters, and the section
-// shortcut tiles (Películas/Series/TV). Each rail self-hides when its
-// hook has nothing to show, so a brand-new user falls back to just
-// the section tiles — same behaviour as before but enriched.
+// Como Netflix o Apple TV: tus búsquedas recientes y lo más visto, en filas
+// compactas. Antes eran tres carruseles de pósters (Continúa viendo,
+// Tendencias, Recomendados) que repetían Inicio.
 
-function SuggestionsPanel({ onPick }: { onPick: (href: string) => void }) {
-  const { data: continueWatching } = useContinueWatching({ staleTime: 60_000 });
+function SuggestionsPanel({
+  onSearch,
+  onPick,
+}: {
+  onSearch: (q: string) => void;
+  onPick: (href: string) => void;
+}) {
+  const { t } = useTranslation();
+  const [recent, setRecent] = useState(getRecentSearches);
   const { data: trending } = useHomeTrending({ staleTime: 60_000 });
-  // Recomendados sustituye a las tarjetas "Películas / Series / TV en
-  // vivo" que vivían al final del panel — los tabs de la topbar ya
-  // ofrecen esos atajos y duplicarlos aquí no aportaba nada útil.
-  // Recomendados sí es contenido genuino: una rail de títulos
-  // sugeridos para el usuario.
-  const { data: recommended } = useHomeRecommended({ staleTime: 60_000 });
-
-  const continueRow = (continueWatching ?? []).slice(0, 6);
-  const trendingRow = (trending ?? []).slice(0, 8);
-  const recommendedRow = (recommended ?? []).slice(0, 8);
+  const top = (trending ?? []).slice(0, 6);
 
   return (
-    <div className="flex flex-col gap-7">
-      {continueRow.length > 0 && (
-        <SuggestionRail
-          labelKey="topbar.suggestionContinue"
-          fallbackLabel="Continua viendo"
-          items={continueRow.map(mediaToPick)}
-          onPick={onPick}
-        />
+    <div className="mx-auto flex max-w-2xl flex-col gap-7">
+      {recent.length > 0 && (
+        <section>
+          <div className="mb-1 flex items-baseline justify-between">
+            <h2 className="text-[15px] font-semibold text-text-primary">
+              {t("search.recent", { defaultValue: "Búsquedas recientes" })}
+            </h2>
+            <button
+              type="button"
+              onClick={() => setRecent(clearRecentSearches())}
+              className="text-[13px] text-accent"
+            >
+              {t("search.clearRecent", { defaultValue: "Borrar" })}
+            </button>
+          </div>
+          <ul>
+            {recent.map((q) => (
+              <li key={q} className="flex items-center border-b border-white/[0.06]">
+                <button
+                  type="button"
+                  onClick={() => onSearch(q)}
+                  className="flex min-w-0 flex-1 items-center gap-3 py-3 text-left text-[15px] text-text-secondary hover:text-text-primary"
+                >
+                  <Clock className="size-4 shrink-0 text-text-muted" strokeWidth={1.8} aria-hidden />
+                  <span className="truncate">{q}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setRecent(removeRecentSearch(q))}
+                  className="flex size-9 shrink-0 items-center justify-center text-text-muted hover:text-text-primary"
+                  aria-label={`${t("search.removeRecent", { defaultValue: "Quitar" })}: ${q}`}
+                >
+                  <X className="size-4" strokeWidth={1.8} />
+                </button>
+              </li>
+            ))}
+          </ul>
+        </section>
       )}
 
-      {trendingRow.length > 0 && (
-        <SuggestionRail
-          labelKey="topbar.suggestionTrending"
-          fallbackLabel="Tendencias"
-          items={trendingRow.map(trendingToPick)}
-          onPick={onPick}
-        />
-      )}
-
-      {recommendedRow.length > 0 && (
-        <SuggestionRail
-          labelKey="topbar.suggestionRecommended"
-          fallbackLabel="Recomendados"
-          items={recommendedRow.map(recommendedToPick)}
-          onPick={onPick}
-        />
+      {top.length > 0 && (
+        <section>
+          <h2 className="mb-2 text-[15px] font-semibold text-text-primary">
+            {t("search.topWatched", { defaultValue: "Lo más visto" })}
+          </h2>
+          <ul className="flex flex-col gap-1">
+            {top.map((it) => (
+              <li key={it.id}>
+                <TopRow item={it} onPick={onPick} />
+              </li>
+            ))}
+          </ul>
+        </section>
       )}
     </div>
   );
 }
 
-interface PickItem {
-  id: string;
-  title: string;
-  href: string;
-  posterUrl?: string;
-  posterColor?: string;
-  year?: number;
-}
-
-function mediaToPick(it: MediaItem): PickItem {
-  const href = it.type === "series" ? `/series/${it.id}` : `/movies/${it.id}`;
-  return {
-    id: it.id,
-    title: it.title,
-    href,
-    posterUrl: it.poster_url ?? it.series_poster_url ?? undefined,
-    posterColor: it.poster_color ?? undefined,
-    year: it.year ?? undefined,
-  };
-}
-
-function trendingToPick(it: HomeTrendingItem): PickItem {
-  const href = it.type === "series" ? `/series/${it.id}` : `/movies/${it.id}`;
-  return {
-    id: it.id,
-    title: it.title,
-    href,
-    posterUrl: it.poster_url,
-    posterColor: it.poster_color,
-    year: it.year,
-  };
-}
-
-function recommendedToPick(it: HomeRecommendedItem): PickItem {
-  const href = it.type === "series" ? `/series/${it.id}` : `/movies/${it.id}`;
-  return {
-    id: it.id,
-    title: it.title,
-    href,
-    posterUrl: it.poster_url,
-    posterColor: it.poster_color,
-    year: it.year,
-  };
-}
-
-function SuggestionRail({
-  labelKey,
-  fallbackLabel,
-  items,
-  onPick,
-}: {
-  labelKey: string;
-  fallbackLabel: string;
-  items: PickItem[];
-  onPick: (href: string) => void;
-}) {
+function TopRow({ item, onPick }: { item: HomeTrendingItem; onPick: (href: string) => void }) {
   const { t } = useTranslation();
+  const isSeries = item.type === "series";
+  const href = isSeries ? `/series/${item.id}` : `/movies/${item.id}`;
+  const meta = [
+    isSeries ? t("search.series", { defaultValue: "Serie" }) : t("search.movie", { defaultValue: "Película" }),
+    item.year,
+  ]
+    .filter(Boolean)
+    .join(" · ");
   return (
-    <div>
-      <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-text-muted mb-3">
-        {t(labelKey, { defaultValue: fallbackLabel })}
-      </p>
-      <div className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-6 lg:grid-cols-8 gap-3">
-        {items.map((it) => (
-          <button
-            key={it.id}
-            type="button"
-            onClick={() => onPick(it.href)}
-            className="group flex flex-col gap-1.5 text-left outline-none focus-visible:ring-2 focus-visible:ring-accent rounded-md"
-          >
-            <div
-              className="relative aspect-[2/3] overflow-hidden rounded-md ring-1 ring-border-subtle/60 bg-bg-elevated transition-transform duration-200 group-hover:scale-[1.04]"
-              style={it.posterColor ? { background: it.posterColor } : undefined}
-            >
-              {it.posterUrl && (
-                <img
-                  src={it.posterUrl}
-                  alt={it.title}
-                  loading="lazy"
-                  decoding="async"
-                  className="absolute inset-0 size-full object-cover"
-                />
-              )}
-            </div>
-            <p className="text-[11.5px] font-medium text-text-secondary group-hover:text-text-primary truncate transition-colors">
-              {it.title}
-            </p>
-          </button>
-        ))}
-      </div>
-    </div>
+    <button
+      type="button"
+      onClick={() => onPick(href)}
+      className="flex w-full items-center gap-3 rounded-lg p-1.5 text-left outline-none hover:bg-white/[0.05] focus-visible:ring-2 focus-visible:ring-accent"
+    >
+      <span
+        className="relative aspect-[2/3] w-11 shrink-0 overflow-hidden rounded-md bg-bg-elevated"
+        style={item.poster_color ? { background: item.poster_color } : undefined}
+      >
+        {item.poster_url && (
+          <img src={item.poster_url} alt="" loading="lazy" decoding="async" className="absolute inset-0 size-full object-cover" />
+        )}
+      </span>
+      <span className="flex min-w-0 flex-col">
+        <span className="truncate text-[15px] font-medium text-text-primary">{item.title}</span>
+        <span className="text-[12.5px] text-text-muted">{meta}</span>
+      </span>
+    </button>
   );
 }

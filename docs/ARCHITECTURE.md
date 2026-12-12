@@ -133,9 +133,12 @@ con Vitest; `knip` bloquea código muerto; smokes Playwright en `web/e2e`
 - En pantalla táctil (`useCoarsePointer`) `GlassMenu` y `GlassPanel` usan
   cristal CSS (`backdrop-blur`): el WebGL iba a tirones en iPhone y bajaba
   el scroll de ~10 a ~4 fps con GPU emulada.
+- Buscador (`SearchBar`, en la barra de arriba): en Películas, Series, TV
+  en vivo y `/search` filtra la propia página (`?q=`); en el resto abre
+  resultados. En el móvil ocupa la barra con "Cancelar". Antes de escribir:
+  búsquedas recientes (`recentSearches.ts`, localStorage) y lo más visto.
 - Navegación: la barra solo tiene enlaces (`navConfig.ts`). Películas y
-  Series (`MediaBrowse`) llevan título, una lupa que busca en la propia
-  sección (`BrowseHeader`; la de la barra de arriba no sale ahí) y, en
+  Series (`MediaBrowse`) llevan título y, en
   Películas, el selector de cristal Películas | Colecciones
   (`BrowseViewSwitch`, con `GlassLens`; `?view=collections`, y
   `/collections` lleva ahí). Sin género, orden ni filtros: rejilla por

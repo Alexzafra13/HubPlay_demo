@@ -343,6 +343,13 @@
     "noResults": "No se encontraron series"
   },
   "search": {
+    "recent": "Búsquedas recientes",
+    "clearRecent": "Borrar",
+    "removeRecent": "Quitar",
+    "topWatched": "Lo más visto",
+    "series": "Serie",
+    "movie": "Película",
+    "clear": "Borrar",
     "title": "Buscar",
     "placeholder": "Buscar películas, series...",
     "emptyTitle": "Buscar películas, series...",
