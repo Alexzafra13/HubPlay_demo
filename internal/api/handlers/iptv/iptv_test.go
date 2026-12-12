@@ -59,6 +59,7 @@ type iptvFakeService struct {
 
 	// Notify channels para tests deterministas (buffer 16, non-blocking).
 	refreshM3UNotify    chan struct{}
+	refreshEPGNotify    chan string
 	publishFailedNotify chan struct{}
 
 	// Per-user channel-favorites set, keyed by userID → set of channelIDs.
@@ -231,7 +232,16 @@ func (s *iptvFakeService) SpawnBackground(fn func(ctx context.Context)) {
 	fn(context.Background())
 }
 
-func (s *iptvFakeService) RefreshEPG(_ context.Context, _ string) (int, error) {
+func (s *iptvFakeService) RefreshEPG(_ context.Context, libraryID string) (int, error) {
+	s.mu.Lock()
+	notify := s.refreshEPGNotify
+	s.mu.Unlock()
+	if notify != nil {
+		select {
+		case notify <- libraryID:
+		default:
+		}
+	}
 	return s.refreshEPGCount, s.refreshEPGErr
 }
 
@@ -1365,6 +1375,74 @@ func TestIPTVHandler_ImportPublicIPTV_CreatesLibrary(t *testing.T) {
 	case <-time.After(500 * time.Millisecond):
 		t.Error("background RefreshM3U was not called within 500ms")
 	}
+}
+
+func TestIPTVHandler_ImportPublicIPTV_SpainDefaultsToTDTChannelsWithGuides(t *testing.T) {
+	env := newIPTVTestEnv(t)
+	env.svc.refreshEPGNotify = make(chan string, 4)
+	rr := env.do(http.MethodPost, "/api/v1/iptv/public/import", `{"country":"es"}`)
+	if rr.Code != http.StatusCreated {
+		t.Fatalf("status: %d, body: %s", rr.Code, rr.Body.String())
+	}
+	lib := env.libraries.created[0]
+	if lib.M3UURL != "https://www.tdtchannels.com/lists/tv.m3u8" {
+		t.Errorf("M3UURL: %q", lib.M3UURL)
+	}
+	env.svc.mu.Lock()
+	var got []string
+	for _, src := range env.svc.epgSources[lib.ID] {
+		got = append(got, src.CatalogID)
+	}
+	env.svc.mu.Unlock()
+	if strings.Join(got, ",") != "tdtchannels,davidmuma-guiatv" {
+		t.Errorf("guías enganchadas: %v", got)
+	}
+	// Tras los canales se baja la guía, sin esperar al programador.
+	select {
+	case id := <-env.svc.refreshEPGNotify:
+		if id != lib.ID {
+			t.Errorf("RefreshEPG de %q, quería %q", id, lib.ID)
+		}
+	case <-time.After(500 * time.Millisecond):
+		t.Error("RefreshEPG no se llamó tras importar")
+	}
+}
+
+func TestIPTVHandler_ImportPublicIPTV_SourceChoice(t *testing.T) {
+	env := newIPTVTestEnv(t)
+	rr := env.do(http.MethodPost, "/api/v1/iptv/public/import", `{"country":"es","source":"iptv-org"}`)
+	if rr.Code != http.StatusCreated {
+		t.Fatalf("status: %d", rr.Code)
+	}
+	if got := env.libraries.created[0].M3UURL; got != "https://iptv-org.github.io/iptv/countries/es.m3u" {
+		t.Errorf("M3UURL: %q", got)
+	}
+	rr = env.do(http.MethodPost, "/api/v1/iptv/public/import", `{"country":"us","source":"tdtchannels"}`)
+	if rr.Code != http.StatusBadRequest {
+		t.Errorf("lista de otro país: status %d, quería 400", rr.Code)
+	}
+}
+
+func TestIPTVHandler_PublicCountries_ListsSources(t *testing.T) {
+	env := newIPTVTestEnv(t)
+	rr := env.do(http.MethodGet, "/api/v1/iptv/public/countries", "")
+	data, _ := iptvDecodeData(t, rr).([]any)
+	for _, raw := range data {
+		c, _ := raw.(map[string]any)
+		if c["code"] != "es" {
+			continue
+		}
+		sources, _ := c["sources"].([]any)
+		if len(sources) != 2 {
+			t.Fatalf("España: %d listas, quería 2", len(sources))
+		}
+		first, _ := sources[0].(map[string]any)
+		if first["id"] != "tdtchannels" {
+			t.Errorf("la primera (por defecto) es %v", first["id"])
+		}
+		return
+	}
+	t.Fatal("España no está en la lista")
 }
 
 func TestIPTVHandler_ImportPublicIPTV_DefaultLibraryName(t *testing.T) {

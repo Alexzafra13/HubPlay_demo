@@ -37,9 +37,9 @@ export function useImportPublicIPTV() {
   return useMutation<
     ImportPublicIPTVResponse,
     Error,
-    { country: string; name?: string }
+    { country: string; name?: string; source?: string }
   >({
-    mutationFn: ({ country, name }) => api.importPublicIPTV(country, name),
+    mutationFn: ({ country, name, source }) => api.importPublicIPTV(country, name, source),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: queryKeys.libraries });
     },

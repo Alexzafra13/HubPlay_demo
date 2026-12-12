@@ -40,6 +40,14 @@ type PublicEPGSource struct {
 // never mutated after init; callers receive a shared, read-only view.
 var publicEPGSources = []PublicEPGSource{
 	{
+		ID:          "tdtchannels",
+		Name:        "TDTChannels (España)",
+		Description: "La guía de la lista TDTChannels, con sus mismos ids. Comprimida (.gz).",
+		Language:    "es",
+		Countries:   []string{"es"},
+		URL:         "https://www.tdtchannels.com/epg/TV.xml.gz",
+	},
+	{
 		ID:          "davidmuma-guiatv",
 		Name:        "davidmuma — Guía TV (España)",
 		Description: "TDT y cadenas IPTV españolas. Comprimida (.gz), actualización diaria.",

@@ -35,6 +35,10 @@ export function CountrySelector({ hasLibrary }: CountrySelectorProps) {
   }, [countries]);
 
   const selectedCountry = userPicked ?? autoDetectedCountry;
+  // Lista elegida; sin elegir (o si no es de este país), la primera.
+  const [userSource, setUserSource] = useState<string | null>(null);
+  const sources = selectedCountry?.sources ?? [];
+  const selectedSource = sources.find((s) => s.id === userSource) ?? sources[0] ?? null;
 
   const filtered = useMemo(() => {
     if (!countries) return [];
@@ -49,7 +53,7 @@ export function CountrySelector({ hasLibrary }: CountrySelectorProps) {
   const handleImport = () => {
     if (!selectedCountry) return;
     importMutation.mutate(
-      { country: selectedCountry.code },
+      { country: selectedCountry.code, source: selectedSource?.id },
       {
         onSuccess: () => {
           // Refresh libraries + channels in place instead of reloading the
@@ -134,6 +138,40 @@ export function CountrySelector({ hasLibrary }: CountrySelectorProps) {
                   {country.name}
                 </button>
               ))}
+            </div>
+          )}
+
+          {sources.length > 1 && (
+            <div role="radiogroup" aria-label={t("liveTV.sourceLabel", { defaultValue: "Lista de canales" })} className="mt-5 flex flex-col gap-2">
+              <span className="text-xs font-medium text-text-muted">
+                {t("liveTV.sourceLabel", { defaultValue: "Lista de canales" })}
+              </span>
+              {sources.map((src, i) => {
+                const checked = selectedSource?.id === src.id;
+                return (
+                  <button
+                    key={src.id}
+                    type="button"
+                    role="radio"
+                    aria-checked={checked}
+                    onClick={() => setUserSource(src.id)}
+                    className={[
+                      "rounded-xl px-3.5 py-2.5 text-left transition-colors",
+                      checked ? "bg-accent/15 ring-1 ring-accent/40" : "bg-white/[0.03] hover:bg-white/[0.06]",
+                    ].join(" ")}
+                  >
+                    <span className="flex items-center gap-2 text-sm font-semibold text-text-primary">
+                      {src.name}
+                      {i === 0 && (
+                        <span className="rounded-full bg-accent/20 px-2 text-[10.5px] leading-4 font-semibold text-accent">
+                          {t("liveTV.sourceRecommended", { defaultValue: "Recomendada" })}
+                        </span>
+                      )}
+                    </span>
+                    <span className="mt-0.5 block text-xs text-text-muted">{src.description}</span>
+                  </button>
+                );
+              })}
             </div>
           )}
 

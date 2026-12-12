@@ -558,7 +558,9 @@
     "channelsTab": "Canales",
     "noSignalGroup": "Sin señal · {{count}}",
     "noGuideShort": "Sin guía de programación",
-    "unstable": "Inestable"
+    "unstable": "Inestable",
+    "sourceLabel": "Lista de canales",
+    "sourceRecommended": "Recomendada"
   },
   "notFound": {
     "title": "404",

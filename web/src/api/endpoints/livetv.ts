@@ -192,8 +192,8 @@ export function livetvApi(h: Http) {
     preflightM3U: (input: { m3u_url: string; tls_insecure: boolean }) =>
       h.post<PreflightResult>("/iptv/preflight", input),
     getPublicCountries: () => h.get<PublicCountry[]>("/iptv/public/countries"),
-    importPublicIPTV: (country: string, name?: string) =>
-      h.post<ImportPublicIPTVResponse>("/iptv/public/import", { country, name }),
+    importPublicIPTV: (country: string, name?: string, source?: string) =>
+      h.post<ImportPublicIPTVResponse>("/iptv/public/import", { country, name, source }),
 
     // ─── Tareas programadas (admin) ───
 

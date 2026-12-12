@@ -7,9 +7,54 @@ type PublicCountry struct {
 	Flag string `json:"flag"`
 }
 
-// M3UURL returns the iptv-org M3U playlist URL for this country.
-func (c PublicCountry) M3UURL() string {
-	return "https://iptv-org.github.io/iptv/countries/" + c.Code + ".m3u"
+// PublicSource es una lista pública de canales para un país, con las
+// guías del catálogo que se le enganchan al importarla.
+type PublicSource struct {
+	ID          string
+	Name        string
+	Description string
+	M3UURL      string
+	EPGCatalog  []string // ids de publicEPGSources
+}
+
+// Sources devuelve las listas del país; la primera es la de por defecto.
+// España usa TDTChannels: medido el 2026-12-11, 328 canales que responden
+// frente a 214 de iptv-org, solo emisiones oficiales y guía con sus mismos
+// ids (casi el doble de canales con guía). iptv-org queda de alternativa:
+// trae temáticos que TDTChannels no tiene.
+func (c PublicCountry) Sources() []PublicSource {
+	iptvOrg := PublicSource{
+		ID:          "iptv-org",
+		Name:        "iptv-org",
+		Description: "Lista pública mundial de iptv-org.",
+		M3UURL:      "https://iptv-org.github.io/iptv/countries/" + c.Code + ".m3u",
+	}
+	if c.Code == "es" {
+		tdt := PublicSource{
+			ID:          "tdtchannels",
+			Name:        "TDTChannels",
+			Description: "Emisiones oficiales de España (nacionales, autonómicas y locales) con su guía.",
+			M3UURL:      "https://www.tdtchannels.com/lists/tv.m3u8",
+			EPGCatalog:  []string{"tdtchannels", "davidmuma-guiatv"},
+		}
+		iptvOrg.EPGCatalog = []string{"davidmuma-guiatv"}
+		return []PublicSource{tdt, iptvOrg}
+	}
+	return []PublicSource{iptvOrg}
+}
+
+// FindSource busca una lista del país; id vacío = la de por defecto.
+func (c PublicCountry) FindSource(id string) (PublicSource, bool) {
+	sources := c.Sources()
+	if id == "" {
+		return sources[0], true
+	}
+	for _, s := range sources {
+		if s.ID == id {
+			return s, true
+		}
+	}
+	return PublicSource{}, false
 }
 
 // PublicCountries returns the list of countries with known public IPTV streams.

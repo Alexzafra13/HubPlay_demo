@@ -12,6 +12,7 @@ import (
 
 	"hubplay/internal/api/handlers"
 	"hubplay/internal/iptv"
+	iptvmodel "hubplay/internal/iptv/model"
 	librarymodel "hubplay/internal/library/model"
 )
 
@@ -25,6 +26,7 @@ type iptvAdminOps interface {
 	SpawnBackground(fn func(ctx context.Context))
 	RefreshEPG(ctx context.Context, libraryID string) (int, error)
 	RefreshM3U(ctx context.Context, libraryID string) (int, error)
+	AddEPGSource(ctx context.Context, libraryID, catalogID, customURL string) (*iptvmodel.LibraryEPGSource, error)
 }
 
 type iptvAdminHandler struct {
@@ -180,10 +182,19 @@ func (h *iptvAdminHandler) PublicCountries(w http.ResponseWriter, r *http.Reques
 
 	result := make([]map[string]any, 0, len(countries))
 	for _, c := range countries {
+		sources := make([]map[string]any, 0, 2)
+		for _, s := range c.Sources() {
+			sources = append(sources, map[string]any{
+				"id":          s.ID,
+				"name":        s.Name,
+				"description": s.Description,
+			})
+		}
 		result = append(result, map[string]any{
-			"code": c.Code,
-			"name": c.Name,
-			"flag": c.Flag,
+			"code":    c.Code,
+			"name":    c.Name,
+			"flag":    c.Flag,
+			"sources": sources,
 		})
 	}
 
@@ -195,6 +206,8 @@ func (h *iptvAdminHandler) ImportPublicIPTV(w http.ResponseWriter, r *http.Reque
 	var req struct {
 		Country string `json:"country"`
 		Name    string `json:"name"`
+		// Vacío = la lista por defecto del país.
+		Source string `json:"source"`
 	}
 	if err := handlers.DecodeJSON(w, r, &req); err != nil {
 		handlers.RespondError(w, r, http.StatusBadRequest, "INVALID_BODY", "invalid request body")
@@ -204,6 +217,12 @@ func (h *iptvAdminHandler) ImportPublicIPTV(w http.ResponseWriter, r *http.Reque
 	country, ok := iptv.FindCountry(req.Country)
 	if !ok {
 		handlers.RespondError(w, r, http.StatusBadRequest, "INVALID_COUNTRY", "unknown country code")
+		return
+	}
+
+	source, ok := country.FindSource(req.Source)
+	if !ok {
+		handlers.RespondError(w, r, http.StatusBadRequest, "INVALID_SOURCE", "unknown source for this country")
 		return
 	}
 
@@ -217,7 +236,7 @@ func (h *iptvAdminHandler) ImportPublicIPTV(w http.ResponseWriter, r *http.Reque
 		ID:          generateLibraryID(),
 		Name:        libraryName,
 		ContentType: "livetv",
-		M3UURL:      country.M3UURL(),
+		M3UURL:      source.M3UURL,
 		ScanMode:    "auto",
 		CreatedAt:   now,
 		UpdatedAt:   now,
@@ -227,6 +246,13 @@ func (h *iptvAdminHandler) ImportPublicIPTV(w http.ResponseWriter, r *http.Reque
 		h.logger.Error("create public IPTV library", "error", err)
 		handlers.RespondError(w, r, http.StatusInternalServerError, "CREATE_ERROR", "failed to create library")
 		return
+	}
+	// Guías de la lista: sin ellas la biblioteca nace sin programación.
+	// Un fallo aquí no tumba la importación (se añaden a mano después).
+	for _, catalogID := range source.EPGCatalog {
+		if _, err := h.svc.AddEPGSource(r.Context(), lib.ID, catalogID, ""); err != nil {
+			h.logger.Warn("public IPTV: add EPG source", "library", lib.ID, "source", catalogID, "error", err)
+		}
 	}
 	// Audit de la creación inmediata. El evento M3U se emite cuando
 	// el refresh background completa con su count real.
@@ -249,11 +275,18 @@ func (h *iptvAdminHandler) ImportPublicIPTV(w http.ResponseWriter, r *http.Reque
 			h.logger.Error("public IPTV M3U refresh failed", "library", libID, "error", err)
 			return
 		}
-		h.logger.Info("public IPTV imported", "library", libID, "country", req.Country, "channels", count)
+		h.logger.Info("public IPTV imported", "library", libID, "country", req.Country, "source", source.ID, "channels", count)
 		// Audit del M3U import con el count REAL de canales. Usamos
 		// actorCtx (con las claims preservadas) pero pasamos nil
 		// request porque ya no tenemos el HTTP r en este punto.
 		h.auditEmit().LogIPTVImported(actorCtx, nil, libID, count)
+		// Con los canales ya dentro, la guía: si no, no hay programación
+		// hasta la siguiente pasada del programador.
+		if len(source.EPGCatalog) > 0 {
+			if _, err := h.svc.RefreshEPG(bgCtx, libID); err != nil {
+				h.logger.Warn("public IPTV EPG refresh failed", "library", libID, "error", err)
+			}
+		}
 	})
 
 	handlers.RespondJSON(w, http.StatusCreated, map[string]any{
@@ -262,6 +295,7 @@ func (h *iptvAdminHandler) ImportPublicIPTV(w http.ResponseWriter, r *http.Reque
 			"name":       lib.Name,
 			"country":    req.Country,
 			"m3u_url":    lib.M3UURL,
+			"source":     source.ID,
 		},
 	})
 }

@@ -75,6 +75,14 @@ export interface PublicCountry {
   code: string;
   name: string;
   flag: string;
+  /** Listas del país; la primera es la de por defecto. */
+  sources?: PublicSource[];
+}
+
+export interface PublicSource {
+  id: string;
+  name: string;
+  description: string;
 }
 
 export interface ImportPublicIPTVResponse {
