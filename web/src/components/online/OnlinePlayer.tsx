@@ -29,7 +29,8 @@ type Phase =
   | { kind: "loading" }
   | { kind: "none" } // ningún add-on dio fuentes
   // audio: pista pedida a mano (sin ella, la del idioma de la app).
-  | { kind: "trying"; idx: number; play?: AddonPlay; audio?: number }
+  // start: verla desde ese segundo (salto a lo aún sin convertir).
+  | { kind: "trying"; idx: number; play?: AddonPlay; audio?: number; start?: number }
   | { kind: "exhausted" };
 
 // La pista del idioma pedido; si no está, la inglesa (como el servidor).
@@ -58,8 +59,6 @@ export function OnlinePlayer({
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const containerRef = useRef<HTMLDivElement | null>(null);
   const hlsRef = useRef<Hls | null>(null);
-  // Al cambiar de pista de audio se reabre la fuente: volver aquí.
-  const resumeRef = useRef<number | null>(null);
   const [candidates, setCandidates] = useState<StreamCandidate[]>([]);
   const [phase, setPhase] = useState<Phase>({ kind: "loading" });
   const [hlsAudio, setHlsAudio] = useState<{ tracks: AudioTrack[]; current: number }>({ tracks: [], current: -1 });
@@ -93,19 +92,23 @@ export function OnlinePlayer({
   const idx = phase.kind === "trying" ? phase.idx : -1;
   const play = phase.kind === "trying" ? phase.play : undefined;
   const audioReq = phase.kind === "trying" ? phase.audio : undefined;
+  const startReq = phase.kind === "trying" ? phase.start : undefined;
 
   // 1) Preguntar al servidor cómo se reproduce la fuente actual.
   useEffect(() => {
     if (idx < 0 || play) return;
     let cancelled = false;
+    const opts: { lang: string; audio?: number; start?: number } = { lang };
+    if (audioReq !== undefined) opts.audio = audioReq;
+    if (startReq) opts.start = startReq;
     api
-      .addonPlay(candidates[idx].key, audioReq === undefined ? { lang } : { audio: audioReq, lang })
-      .then((p) => !cancelled && setPhase({ kind: "trying", idx, play: p, audio: audioReq }))
+      .addonPlay(candidates[idx].key, opts)
+      .then((p) => !cancelled && setPhase({ kind: "trying", idx, play: p, audio: audioReq, start: startReq }))
       .catch(() => !cancelled && next(idx));
     return () => {
       cancelled = true;
     };
-  }, [idx, play, audioReq, candidates, next, lang]);
+  }, [idx, play, audioReq, startReq, candidates, next, lang]);
 
   // El idioma solo cuenta al abrir la fuente: cambiarlo no la reabre.
   const langRef = useRef(lang);
@@ -120,13 +123,7 @@ export function OnlinePlayer({
     let hls: Hls | null = null;
     const fail = () => next(idx);
     const stall = window.setTimeout(fail, STALL_MS);
-    const ok = () => {
-      window.clearTimeout(stall);
-      if (resumeRef.current !== null) {
-        video.currentTime = resumeRef.current;
-        resumeRef.current = null;
-      }
-    };
+    const ok = () => window.clearTimeout(stall);
     video.addEventListener("loadeddata", ok);
     // hls.js antes que el HLS nativo (como useHls): el de Chrome no aguanta
     // la lista que crece mientras ffmpeg convierte y corta la reproducción.
@@ -202,6 +199,7 @@ export function OnlinePlayer({
   const { isPlaying, currentTime, duration, buffered } = useVideoPlaybackEvents({
     videoRef,
     itemId: current?.key ?? "",
+    knownDuration: play?.duration,
     onActivity: () => controlsRef.current.showControls(),
     onSettled: () => controlsRef.current.keepControlsVisible(),
     markPlayedOnEnd: false,
@@ -245,12 +243,36 @@ export function OnlinePlayer({
     onClose: handleClose,
     onActivity: showControls,
   });
+  // Remux: el vídeo empieza en play.start dentro de la película y solo
+  // llega hasta lo convertido; la barra va en tiempo de la película.
+  const offset = play?.start ?? 0;
+  const total = play?.duration;
+  const seekTo = useCallback(
+    (target: number) => {
+      const video = videoRef.current;
+      if (!video) return;
+      if (!total) {
+        handleSeek(target);
+        return;
+      }
+      const t = Math.min(Math.max(0, target), total);
+      const converted = Number.isFinite(video.duration) ? video.duration : 0;
+      const rel = t - offset;
+      if (rel >= 0 && rel < converted - 1) {
+        handleSeek(rel);
+        return;
+      }
+      // Fuera de lo convertido: otra conversión que empieza ahí.
+      setPhase({ kind: "trying", idx, audio: audioReq, start: t });
+    },
+    [handleSeek, total, offset, idx, audioReq],
+  );
   const skipBy = useCallback(
     (delta: number) => {
       const video = videoRef.current;
-      if (video) handleSeek(Math.max(0, video.currentTime + delta));
+      if (video) seekTo(offset + video.currentTime + delta);
     },
-    [handleSeek],
+    [seekTo, offset],
   );
   const { handleSurfaceClick } = useTapSeekGestures({
     isMobile,
@@ -282,9 +304,9 @@ export function OnlinePlayer({
   const onAudioTrackChange = (trackId: number) => {
     if (trackId === currentAudio) return;
     if (remuxAudio.length > 0) {
-      // Otra pista es otra conversión: se reabre la fuente donde iba.
-      resumeRef.current = videoRef.current?.currentTime ?? null;
-      setPhase({ kind: "trying", idx, audio: trackId });
+      // Otra pista es otra conversión: empieza donde iba.
+      const at = offset + (videoRef.current?.currentTime ?? 0);
+      setPhase({ kind: "trying", idx, audio: trackId, start: at > 1 ? at : undefined });
       return;
     }
     if (hlsRef.current) hlsRef.current.audioTrack = trackId;
@@ -359,9 +381,9 @@ export function OnlinePlayer({
           <PlayerControls
             visible={controlsVisible}
             isPlaying={isPlaying}
-            currentTime={currentTime}
+            currentTime={play ? offset + currentTime : (startReq ?? 0)}
             duration={duration}
-            buffered={buffered}
+            buffered={offset + buffered}
             volume={volume}
             isMuted={isMuted}
             isFullscreen={isFullscreen}
@@ -371,7 +393,7 @@ export function OnlinePlayer({
             currentSubtitleTrack={-1}
             playbackRate={playbackRate}
             onPlayPause={togglePlayPause}
-            onSeek={handleSeek}
+            onSeek={seekTo}
             onVolumeChange={handleVolumeChange}
             onToggleMute={handleToggleMute}
             onToggleFullscreen={handleToggleFullscreen}

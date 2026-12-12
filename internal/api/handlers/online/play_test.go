@@ -47,6 +47,9 @@ func (f fakeVOD) Prepare(_ context.Context, sess torrentstream.Playable) (torren
 	if c, ok := sess.(torrentstream.AudioChooser); ok && len(res.Audio) > 0 {
 		res.AudioIndex = c.ChooseAudio(res.Audio)
 	}
+	if st, ok := sess.(torrentstream.Starter); ok && st.StartAt() > 0 {
+		res.Start = st.StartAt() - 2.5 // el keyframe anterior
+	}
 	return res, nil
 }
 func (f fakeVOD) PlaylistPath(string) (string, bool)        { return "", false }
@@ -152,6 +155,26 @@ func TestPlay_ElAudioPorIdiomaOPedido(t *testing.T) {
 		r.ServeHTTP(rec, req)
 		if !strings.Contains(rec.Body.String(), c.want) {
 			t.Errorf("%s: %s, quería %s", c.query, rec.Body, c.want)
+		}
+	}
+}
+
+func TestPlay_SaltoAUnPuntoSinConvertir(t *testing.T) {
+	log := slog.New(slog.NewTextHandler(io.Discard, nil))
+	p := NewPlayer(fakeStreamer{}, fakeVOD{res: torrentstream.PlayResult{Mode: torrentstream.PlayRemux, HLS: true, Duration: 8553}}, fakeUsers{}, log)
+	for _, c := range []struct{ query, want string }{
+		{"", `"url":"/api/v1/addons/hls/k1/index.m3u8","duration":8553}`},
+		{"?start=3600.7", `"url":"/api/v1/addons/hls/k1b3600/index.m3u8","duration":8553,"start":3597.5}`},
+		{"?start=3600&audio=1", `"url":"/api/v1/addons/hls/k1a1b3600/index.m3u8"`},
+	} {
+		r := chi.NewRouter()
+		r.Get("/addons/play/{key}", p.Play)
+		req := httptest.NewRequest(http.MethodGet, "/addons/play/k1"+c.query, nil)
+		req = req.WithContext(auth.WithClaims(req.Context(), &auth.Claims{UserID: "u1"}))
+		rec := httptest.NewRecorder()
+		r.ServeHTTP(rec, req)
+		if !strings.Contains(rec.Body.String(), c.want) {
+			t.Errorf("%q: %s, quería %s", c.query, rec.Body, c.want)
 		}
 	}
 }

@@ -583,6 +583,7 @@ paths:
       - { name: key, in: path, required: true, schema: { type: string } }
       - { name: audio, in: query, schema: { type: integer, minimum: 0 }, description: "Audio track (index among the audio tracks) for the remux" }
       - { name: lang, in: query, schema: { type: string, example: spa }, description: "Preferred audio language when `audio` is not given (ISO 639-1 or 639-2)" }
+      - { name: start, in: query, schema: { type: number, minimum: 0 }, description: "Remux only: start the conversion here (seconds), for a jump past what is converted. It starts on the keyframe before; `start` in the answer says where." }
     get:
       tags: [stream]
       summary: How to play one source (direct or HLS remux/transcode)
@@ -619,6 +620,8 @@ paths:
                             channels: { type: integer }
                             default: { type: boolean }
                       audio_index: { type: integer, description: The track in the HLS }
+                      duration: { type: number, description: "Remux only: the file's duration (s)" }
+                      start: { type: number, description: "Remux only: second of the file where the HLS starts (its 0)" }
         "404":
           description: Unknown key (ask `/addons/streams` again)
           content:

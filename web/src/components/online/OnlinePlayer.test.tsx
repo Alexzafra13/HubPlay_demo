@@ -187,10 +187,39 @@ describe("OnlinePlayer", () => {
     fireEvent.click(screen.getByRole("button", { name: /^audio$/i }));
     fireEvent.click(screen.getByText(/Hindi/));
     await waitFor(() => expect(hlsMock.instances).toHaveLength(2));
-    expect(vi.mocked(api.addonPlay).mock.calls[1][1]).toEqual({ audio: 0, lang: expect.stringMatching(/^es/) });
-    video.currentTime = 0;
-    fireEvent(video, new Event("loadeddata"));
-    expect(video.currentTime).toBe(42);
+    // Otra pista es otra conversión, que empieza donde iba.
+    expect(vi.mocked(api.addonPlay).mock.calls[1][1]).toEqual({ audio: 0, lang: expect.stringMatching(/^es/), start: 42 });
+  });
+
+  it("la barra va en tiempo de la película y un salto a lo no convertido pide otra conversión desde ahí", async () => {
+    vi.mocked(api.getOnlineStreams).mockResolvedValue({ candidates: cands.slice(0, 1) });
+    vi.mocked(api.addonPlay).mockImplementation((_key, opts) =>
+      Promise.resolve({ mode: "hls", url: `/h/${opts?.start ?? 0}.m3u8`, duration: 8000, start: opts?.start ? opts.start - 2 : undefined }),
+    );
+    renderPlayer();
+    await waitFor(() => expect(hlsMock.instances).toHaveLength(1));
+    const video = screen.getByTestId("online-video") as HTMLVideoElement;
+    // Convertidos 300 s de los 8000.
+    Object.defineProperty(video, "duration", { configurable: true, value: 300 });
+    fireEvent(video, new Event("timeupdate"));
+    expect(screen.getByText("2:13:20")).toBeInTheDocument(); // la duración total
+
+    // +10 s dentro de lo convertido: se mueve el vídeo, sin pedir nada.
+    video.currentTime = 100;
+    fireEvent.click(screen.getByRole("button", { name: /forward 10|adelantar 10/i }));
+    expect(video.currentTime).toBe(110);
+    expect(api.addonPlay).toHaveBeenCalledTimes(1);
+
+    // +10 s pasado lo convertido: conversión nueva desde ahí.
+    video.currentTime = 295;
+    fireEvent.click(screen.getByRole("button", { name: /forward 10|adelantar 10/i }));
+    await waitFor(() => expect(hlsMock.instances).toHaveLength(2));
+    expect(vi.mocked(api.addonPlay).mock.calls[1][1]).toEqual({ lang: expect.any(String), start: 305 });
+
+    // El vídeo nuevo empieza en 303 (keyframe): su segundo 10 es el 313.
+    video.currentTime = 10;
+    fireEvent(video, new Event("timeupdate"));
+    expect(screen.getByText("5:13")).toBeInTheDocument();
   });
 
   it("en una lista .m3u8 con varias pistas elige la del idioma, y si no hay, inglés", async () => {

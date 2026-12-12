@@ -7,7 +7,7 @@ import (
 )
 
 func TestBuildVODRemuxArgs_AudioCopy(t *testing.T) {
-	args := buildVODRemuxArgs("http://127.0.0.1:9/abc", "/tmp/work", 0, false)
+	args := buildVODRemuxArgs("http://127.0.0.1:9/abc", "/tmp/work", 0, 0, false)
 	joined := strings.Join(args, " ")
 
 	if !slices.Contains(args, "-i") || !slices.Contains(args, "http://127.0.0.1:9/abc") {
@@ -30,7 +30,7 @@ func TestBuildVODRemuxArgs_AudioCopy(t *testing.T) {
 }
 
 func TestBuildVODRemuxArgs_AudioTranscode(t *testing.T) {
-	args := buildVODRemuxArgs("http://127.0.0.1:9/abc", "/tmp/work", 0, true)
+	args := buildVODRemuxArgs("http://127.0.0.1:9/abc", "/tmp/work", 0, 0, true)
 	joined := strings.Join(args, " ")
 	if !strings.Contains(joined, "-c:v copy") {
 		t.Errorf("video must still be copied even when audio is re-encoded: %s", joined)
@@ -42,7 +42,7 @@ func TestBuildVODRemuxArgs_AudioTranscode(t *testing.T) {
 
 func TestBuildVODReencodeArgs(t *testing.T) {
 	// Software path.
-	sw := strings.Join(buildVODReencodeArgs("http://127.0.0.1:9/x", "/tmp/w", 0, "", nil), " ")
+	sw := strings.Join(buildVODReencodeArgs("http://127.0.0.1:9/x", "/tmp/w", 0, 0, "", nil), " ")
 	if !strings.Contains(sw, "-c:v libx264") {
 		t.Errorf("empty encoder should default to libx264: %s", sw)
 	}
@@ -52,7 +52,7 @@ func TestBuildVODReencodeArgs(t *testing.T) {
 
 	// Hardware path: VAAPI needs the decode-side flags BEFORE -i and a
 	// hwupload filter before the encoder.
-	hw := buildVODReencodeArgs("http://127.0.0.1:9/x", "/tmp/w", 0, "h264_vaapi", []string{"-hwaccel", "vaapi"})
+	hw := buildVODReencodeArgs("http://127.0.0.1:9/x", "/tmp/w", 0, 0, "h264_vaapi", []string{"-hwaccel", "vaapi"})
 	joined := strings.Join(hw, " ")
 	if !strings.Contains(joined, "-c:v h264_vaapi") {
 		t.Errorf("encoder not applied: %s", joined)

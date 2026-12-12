@@ -50,6 +50,10 @@ export interface AddonPlay {
   /** Solo con remux: las pistas de audio del fichero y la que suena. */
   audio?: AddonAudioTrack[];
   audio_index?: number;
+  /** Solo con remux: duración de la película y el segundo en que empieza
+   * el vídeo (lo pedido con start, en el keyframe anterior). */
+  duration?: number;
+  start?: number;
 }
 
 interface AddonAudioTrack {

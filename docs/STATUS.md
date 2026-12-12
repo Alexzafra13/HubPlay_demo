@@ -48,9 +48,10 @@ Camino a 1.0: `docs/ROADMAP.md` → "Versión 1.0".
      fallback los salta. PenguPlay pide iniciar sesión. El reproductor
      online usa los controles del local; el audio sale en el idioma de la
      app (o el de Ajustes) y si no está, en inglés; se puede cambiar de
-     pista (en remux reabre la conversión donde iba). La barra muestra lo
-     convertido, no la duración total. Pendiente: saltar
-     a una zona aún sin convertir.
+     pista (en remux reabre la conversión donde iba). La barra va en
+     tiempo de la película (duración por ffprobe); saltar a lo aún no
+     convertido reabre la conversión en el keyframe anterior (~10 s hasta
+     imagen en la demo). Mientras tanto no hay indicador de carga.
    - "Lo más visto" es "Featured" de Cinemeta: no hay datos de lo más
      visto de verdad. Textos del catálogo en inglés.
    - TorBox, opcional.

@@ -242,3 +242,63 @@ func TestVODPrepare_LaFuenteEligeElAudio(t *testing.T) {
 		t.Fatalf("pistas: vio %+v, resultado %+v (%d)", src.saw, got.Audio, got.AudioIndex)
 	}
 }
+
+type startingPlayable struct {
+	fakePlayable
+	at float64
+}
+
+func (s *startingPlayable) StartAt() float64 { return s.at }
+
+func TestVODPrepare_EmpiezaEnElKeyframeAnteriorAlSalto(t *testing.T) {
+	res := probeResult("matroska,webm", "h264", "aac")
+	res.Format.Duration = 8553 * time.Second
+	m := newTestVOD(t, fakeProber{res: res})
+	var args []string
+	var stopped atomic.Bool
+	start := fakeStarter(&stopped)
+	m.start = func(ctx context.Context, a []string, dir string) (func(), func() error, error) {
+		args = a
+		return start(ctx, a, dir)
+	}
+	var askedAt float64
+	m.keyframe = func(_ context.Context, _ string, at float64) (float64, error) {
+		askedAt = at
+		return 597.5, nil
+	}
+	got, err := m.Prepare(context.Background(), &startingPlayable{fakePlayable: fakePlayable{ih: "cafe"}, at: 600})
+	if err != nil {
+		t.Fatal(err)
+	}
+	joined := strings.Join(args, " ")
+	// -noaccurate_seek: sin él, el audio convertido a AAC se recorta y el
+	// primer segmento sale sin audio (hls.js crea solo el buffer de vídeo y
+	// falla al llegar el audio en el segundo).
+	if askedAt != 600 || !strings.Contains(joined, "-ss 597.500 -noaccurate_seek -i ") {
+		t.Fatalf("pidió %v; args: %s", askedAt, joined)
+	}
+	if got.Start != 597.5 || got.Duration != 8553 {
+		t.Fatalf("resultado: %+v", got)
+	}
+
+	// Sin salto no se busca keyframe ni se pone -ss.
+	askedAt = -1
+	got, err = m.Prepare(context.Background(), &fakePlayable{ih: "f00d"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if askedAt != -1 || strings.Contains(strings.Join(args, " "), "-ss") || got.Start != 0 || got.Duration != 8553 {
+		t.Fatalf("sin salto: %v %+v %s", askedAt, got, strings.Join(args, " "))
+	}
+}
+
+func TestParseKeyframe(t *testing.T) {
+	for in, want := range map[string]float64{"3591.963000,K__\n": 3591.963, "\n12.5,K_\n": 12.5} {
+		if got, err := parseKeyframe(in); err != nil || got != want {
+			t.Errorf("%q: %v %v", in, got, err)
+		}
+	}
+	if _, err := parseKeyframe(""); err == nil {
+		t.Error("sin paquetes (salto más allá del final) debe fallar")
+	}
+}

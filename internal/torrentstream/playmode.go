@@ -51,6 +51,8 @@ type MediaInfo struct {
 	AudioCodec string // de la pista que se va a usar
 	Audio      []AudioTrack
 	AudioIndex int
+	Duration   float64 // segundos
+	Start      float64 // keyframe donde empieza la conversión
 }
 
 // remuxableVideo are video codecs that survive `-c:v copy` into HLS/mpegts

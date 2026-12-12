@@ -46,6 +46,9 @@ type VODTransmux struct {
 	// start is the seam that actually launches the transcoder; overridden in
 	// tests so the lifecycle can be exercised without a real ffmpeg.
 	start transcodeStarter
+	// keyframe busca el keyframe de vídeo anterior a un salto (ffprobe);
+	// los tests lo cambian.
+	keyframe func(ctx context.Context, input string, at float64) (float64, error)
 
 	// loopback serves torrent readers to ffmpeg/ffprobe at baseURL.
 	srv     *http.Server
@@ -110,6 +113,10 @@ type PlayResult struct {
 	// Audio: las pistas de audio del fichero y la que lleva el HLS.
 	Audio      []AudioTrack
 	AudioIndex int
+	// Duration: la del fichero (s). Start: dónde empieza el HLS dentro de
+	// él; el segundo 0 del HLS es este.
+	Duration float64
+	Start    float64
 }
 
 // AudioTrack: una pista de audio; Index es su número entre las de audio
@@ -127,6 +134,13 @@ type AudioTrack struct {
 // las del fichero. Sin él, la primera.
 type AudioChooser interface {
 	ChooseAudio(tracks []AudioTrack) int
+}
+
+// Starter: una fuente que se quiere ver desde un punto aún sin convertir.
+// La conversión arranca en el keyframe anterior (con -c:v copy no se
+// puede cortar en otro sitio).
+type Starter interface {
+	StartAt() float64
 }
 
 // VODConfig configures the transmux. Zero values get sane defaults.
@@ -177,6 +191,7 @@ func NewVODTransmux(cfg VODConfig, logger *slog.Logger) (*VODTransmux, error) {
 		reaperDone:       make(chan struct{}),
 	}
 	m.start = m.startFFmpeg
+	m.keyframe = keyframeBefore
 	if err := m.startLoopback(); err != nil {
 		return nil, err
 	}
@@ -280,10 +295,20 @@ func (m *VODTransmux) Prepare(ctx context.Context, sess Playable) (PlayResult, e
 
 	switch mode {
 	case PlayRemux, PlayReencode:
+		if st, ok := sess.(Starter); ok && st.StartAt() > 0 {
+			k, err := m.keyframe(ctx, m.baseURL+"/r/"+ih, st.StartAt())
+			if err != nil {
+				return finish(PlayResult{}, fmt.Errorf("torrentstream: vod keyframe: %w", err), false)
+			}
+			info.Start = k
+		}
 		if err := m.startTranscode(ctx, s, mode, info); err != nil {
 			return finish(PlayResult{}, err, false)
 		}
-		return finish(PlayResult{Mode: mode, HLS: true, InfoHash: ih, Audio: info.Audio, AudioIndex: info.AudioIndex}, nil, true)
+		return finish(PlayResult{
+			Mode: mode, HLS: true, InfoHash: ih, Audio: info.Audio, AudioIndex: info.AudioIndex,
+			Duration: info.Duration, Start: info.Start,
+		}, nil, true)
 	default:
 		// Direct play needs no running transcoder.
 		return finish(PlayResult{Mode: mode, InfoHash: ih}, nil, false)
@@ -319,7 +344,7 @@ func (m *VODTransmux) probe(ctx context.Context, ih string) (MediaInfo, error) {
 // mediaInfoFromProbe extracts the play-decision inputs from a probe result:
 // the container and the primary (non-cover-art) video + first audio codec.
 func mediaInfoFromProbe(res *probe.Result) MediaInfo {
-	mi := MediaInfo{Container: res.Format.FormatName}
+	mi := MediaInfo{Container: res.Format.FormatName, Duration: res.Format.Duration.Seconds()}
 	for _, s := range res.Streams {
 		switch s.CodecType {
 		case "video":
@@ -352,9 +377,9 @@ func (m *VODTransmux) startTranscode(ctx context.Context, s *vodSession, mode Pl
 	inputURL := m.baseURL + "/r/" + ih
 	var args []string
 	if mode == PlayReencode {
-		args = buildVODReencodeArgs(inputURL, workDir, info.AudioIndex, m.encoder, m.hwAccelInputArgs)
+		args = buildVODReencodeArgs(inputURL, workDir, info.AudioIndex, info.Start, m.encoder, m.hwAccelInputArgs)
 	} else {
-		args = buildVODRemuxArgs(inputURL, workDir, info.AudioIndex, AudioNeedsTranscode(info.AudioCodec))
+		args = buildVODRemuxArgs(inputURL, workDir, info.AudioIndex, info.Start, AudioNeedsTranscode(info.AudioCodec))
 	}
 	// Detached context: the transcode outlives the request that triggered it
 	// (other viewers join the same HLS output); the reaper stops it on idle.

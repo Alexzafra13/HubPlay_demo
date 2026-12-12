@@ -18,17 +18,20 @@ import (
 //     player can seek across the whole title as it transcodes;
 //   - the input reader blocks until the needed pieces land (SetResponsive),
 //     so ffmpeg naturally paces with the download.
-func buildVODRemuxArgs(inputURL, workDir string, audio int, audioNeedsTranscode bool) []string {
+func buildVODRemuxArgs(inputURL, workDir string, audio int, start float64, audioNeedsTranscode bool) []string {
 	args := []string{
 		"-hide_banner",
 		"-loglevel", "warning",
 		"-nostdin",
 		"-fflags", "+genpts",
+	}
+	args = append(args, seekArgs(start)...)
+	args = append(args,
 		"-i", inputURL,
 		"-map", "0:v:0",
 		"-map", audioMap(audio),
 		"-c:v", "copy",
-	}
+	)
 	if audioNeedsTranscode {
 		args = append(args, "-c:a", "aac", "-ac", "2", "-b:a", "160k")
 	} else {
@@ -44,12 +47,13 @@ func buildVODRemuxArgs(inputURL, workDir string, audio int, audioNeedsTranscode 
 // "h264_vaapi"/"h264_nvenc"/"h264_qsv"/"h264_videotoolbox"); `hwAccelInputArgs`
 // are the matching `-hwaccel …` decode-side flags that MUST precede `-i` so
 // the decoder runs on the same accelerator. Mirrors the IPTV reencode path.
-func buildVODReencodeArgs(inputURL, workDir string, audio int, encoder string, hwAccelInputArgs []string) []string {
+func buildVODReencodeArgs(inputURL, workDir string, audio int, start float64, encoder string, hwAccelInputArgs []string) []string {
 	if encoder == "" {
 		encoder = "libx264"
 	}
 	args := []string{"-hide_banner", "-loglevel", "warning", "-nostdin", "-fflags", "+genpts"}
 	args = append(args, hwAccelInputArgs...) // decode-side flags BEFORE -i
+	args = append(args, seekArgs(start)...)
 	args = append(args, "-i", inputURL, "-map", "0:v:0", "-map", audioMap(audio), "-c:v", encoder)
 	args = append(args, vodEncoderTuningArgs(encoder)...)
 	// VAAPI encodes from GPU memory: upload the decoded frames first.
@@ -108,4 +112,16 @@ func vodHLSOutputArgs(workDir string) []string {
 // no falle.
 func audioMap(audio int) string {
 	return "0:a:" + strconv.Itoa(audio) + "?"
+}
+
+// seekArgs: -ss antes de -i salta en la entrada (rápido, por rangos) y el
+// HLS empieza en 0 desde ahí. start ya es un keyframe, así que no hace
+// falta el recorte exacto; y con él el audio que se convierte a AAC sale
+// recortado de más: el primer segmento quedaba sin audio y hls.js, que
+// crea los buffers con él, fallaba al llegar audio en el segundo.
+func seekArgs(start float64) []string {
+	if start <= 0 {
+		return nil
+	}
+	return []string{"-ss", strconv.FormatFloat(start, 'f', 3, 64), "-noaccurate_seek"}
 }

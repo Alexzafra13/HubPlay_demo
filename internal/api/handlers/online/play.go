@@ -5,6 +5,7 @@ import (
 	"errors"
 	"io"
 	"log/slog"
+	"math"
 	"net/http"
 	"strconv"
 	"strings"
@@ -79,6 +80,10 @@ type playResponse struct {
 	// con ?audio=N.
 	Audio      []torrentstream.AudioTrack `json:"audio,omitempty"`
 	AudioIndex int                        `json:"audio_index,omitempty"`
+	// Solo con remux: duración del fichero y dónde empieza el HLS en él
+	// (el segundo 0 del vídeo es Start).
+	Duration float64 `json:"duration,omitempty"`
+	Start    float64 `json:"start,omitempty"`
 }
 
 // audioChoice elige la pista de audio de una fuente: la pedida (?audio=N,
@@ -89,15 +94,24 @@ type audioChoice struct {
 	key  string
 	want int // -1: por idioma
 	lang string
+	// start: verlo desde aquí (s), una conversión aparte que empieza ahí.
+	start float64
 }
 
+// InfoHash: cada pista y cada punto de salto es una sesión de remux. Sigue
+// siendo hexadecimal: el lector local de ffmpeg solo acepta eso.
 func (a audioChoice) InfoHash() string {
-	if a.want < 0 {
-		return a.key
+	ih := a.key
+	if a.want >= 0 {
+		ih += "a" + strconv.Itoa(a.want)
 	}
-	// Sigue siendo hexadecimal: el lector local de ffmpeg solo acepta eso.
-	return a.key + "a" + strconv.Itoa(a.want)
+	if a.start > 0 {
+		ih += "b" + strconv.Itoa(int(a.start))
+	}
+	return ih
 }
+
+func (a audioChoice) StartAt() float64 { return a.start }
 
 func (a audioChoice) ChooseAudio(tracks []torrentstream.AudioTrack) int {
 	if a.want >= 0 {
@@ -166,7 +180,11 @@ func (p *Player) Play(w http.ResponseWriter, r *http.Request) {
 	if v, err := strconv.Atoi(r.URL.Query().Get("audio")); err == nil && v >= 0 {
 		want = v
 	}
-	res, err := p.vod.Prepare(r.Context(), audioChoice{HTTPSource: src, key: key, want: want, lang: r.URL.Query().Get("lang")})
+	choice := audioChoice{HTTPSource: src, key: key, want: want, lang: r.URL.Query().Get("lang")}
+	if v, err := strconv.ParseFloat(r.URL.Query().Get("start"), 64); err == nil && v > 0 {
+		choice.start = math.Floor(v) // segundos enteros: misma sesión para el mismo salto
+	}
+	res, err := p.vod.Prepare(r.Context(), choice)
 	if err != nil {
 		p.logger.Info("fuente no preparada", "error", err)
 		handlers.RespondError(w, r, http.StatusBadGateway, "SOURCE_FAILED", "no se pudo preparar la fuente")
@@ -177,6 +195,7 @@ func (p *Player) Play(w http.ResponseWriter, r *http.Request) {
 		handlers.RespondData(w, http.StatusOK, playResponse{
 			Mode: "hls", URL: "/api/v1/addons/hls/" + res.InfoHash + "/index.m3u8",
 			Audio: res.Audio, AudioIndex: res.AudioIndex,
+			Duration: res.Duration, Start: res.Start,
 		})
 	case res.Mode == torrentstream.PlayReencode:
 		// Recodificar está apagado en este servidor.
