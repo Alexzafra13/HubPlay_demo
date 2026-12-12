@@ -78,7 +78,8 @@ Camino a 1.0: `docs/ROADMAP.md` → "Versión 1.0".
    cualquier M3U: si un canal viene en varias calidades solo entra la
    mejor (HD antes que SD), los distintos con el mismo nombre se numeran
    (Senado 1–8, +tdp 1–9) y se respeta el orden de la lista (TDTChannels:
-   511 canales, del 1 al 511). En `main`; falta probarlo en el servidor
+   511 canales, del 1 al 511). El alta de biblioteca de admin ofrece
+   las mismas listas por país (con su guía). Falta probarlo en el servidor
    real: borrar la biblioteca de TV antigua e importar España de nuevo.
 4. Cuando se pruebe la imagen nueva en un servidor real: orden de canales
    tras "Actualizar canales", admin en el móvil, invitar a un amigo, QR

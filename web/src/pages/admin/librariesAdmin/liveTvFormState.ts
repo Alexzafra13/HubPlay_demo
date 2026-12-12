@@ -11,6 +11,11 @@ export type LiveTvFormState = {
   liveKind: LiveKind;
   liveFilter: string;
   country: string;
+  /** Lista elegida del país (TDTChannels, iptv-org…) y sus URLs; vacío
+   *  si el país no ofrece listas y se usa la de iptv-org. */
+  listSource: string;
+  listM3U: string;
+  listEPG: string;
   livePick: string;
   m3uURL: string;
   epgURL: string;
@@ -24,6 +29,9 @@ export function makeInitialLiveTvFormState(): LiveTvFormState {
     liveKind: "country",
     liveFilter: "",
     country: "",
+    listSource: "",
+    listM3U: "",
+    listEPG: "",
     livePick: "",
     m3uURL: "",
     epgURL: "",
@@ -67,6 +75,7 @@ export function resolveLiveTvForm(
   t: TFunction,
 ): LiveTvFormResolved {
   let m3u: string;
+  let listEPG = "";
   if (state.liveSource === "public") {
     const pick = state.liveKind === "country" ? state.country : state.livePick;
     if (!pick) {
@@ -78,7 +87,12 @@ export function resolveLiveTvForm(
         }),
       };
     }
-    m3u = `https://iptv-org.github.io/iptv/${IPTV_ORG_PATH_BY_KIND[state.liveKind]}/${pick}.m3u`;
+    if (state.liveKind === "country" && state.listM3U) {
+      m3u = state.listM3U;
+      listEPG = state.listEPG;
+    } else {
+      m3u = `https://iptv-org.github.io/iptv/${IPTV_ORG_PATH_BY_KIND[state.liveKind]}/${pick}.m3u`;
+    }
   } else {
     if (!state.m3uURL.trim()) {
       return {
@@ -99,7 +113,8 @@ export function resolveLiveTvForm(
     m3u = state.m3uURL.trim();
   }
 
-  const epg = state.epgURL.trim();
+  // Una guía escrita a mano manda sobre la de la lista.
+  const epg = state.epgURL.trim() || listEPG;
   if (epg && !isHTTPURL(epg)) {
     return {
       ok: false,

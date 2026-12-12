@@ -184,11 +184,20 @@ func (h *iptvAdminHandler) PublicCountries(w http.ResponseWriter, r *http.Reques
 	for _, c := range countries {
 		sources := make([]map[string]any, 0, 2)
 		for _, s := range c.Sources() {
-			sources = append(sources, map[string]any{
+			// m3u_url y epg_url sirven al alta de biblioteca de admin, que
+			// crea la biblioteca con URLs en vez de usar el importador.
+			src := map[string]any{
 				"id":          s.ID,
 				"name":        s.Name,
 				"description": s.Description,
-			})
+				"m3u_url":     s.M3UURL,
+			}
+			if len(s.EPGCatalog) > 0 {
+				if epg, ok := iptv.FindEPGSource(s.EPGCatalog[0]); ok {
+					src["epg_url"] = epg.URL
+				}
+			}
+			sources = append(sources, src)
 		}
 		result = append(result, map[string]any{
 			"code":    c.Code,

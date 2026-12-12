@@ -1440,6 +1440,10 @@ func TestIPTVHandler_PublicCountries_ListsSources(t *testing.T) {
 		if first["id"] != "tdtchannels" {
 			t.Errorf("la primera (por defecto) es %v", first["id"])
 		}
+		if first["m3u_url"] != "https://www.tdtchannels.com/lists/tv.m3u8" ||
+			first["epg_url"] != "https://www.tdtchannels.com/epg/TV.xml.gz" {
+			t.Errorf("URLs de TDTChannels: %v %v", first["m3u_url"], first["epg_url"])
+		}
 		return
 	}
 	t.Fatal("España no está en la lista")

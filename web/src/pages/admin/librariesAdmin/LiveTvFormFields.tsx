@@ -1,5 +1,5 @@
 // LiveTvFormFields — controlled subform with all the livetv-specific
-// inputs of the admin "create library" flow: public (iptv-org) vs
+// inputs of the admin "create library" flow: public lists vs
 // custom source picker, kind tabs (country / category / language /
 // region), M3U / EPG URLs, language allowlist, TLS-insecure toggle
 // and the preflight probe button.
@@ -19,6 +19,7 @@ import type { Dispatch, SetStateAction } from "react";
 import { useTranslation } from "react-i18next";
 import { Input } from "@/components/common";
 import { usePublicCountries } from "@/api/hooks";
+import type { PublicSource } from "@/api/types";
 import { FilteredSelect } from "./FilteredSelect";
 import { LanguageMultiSelect } from "./LanguageMultiSelect";
 import { PreflightButton } from "./PreflightButton";
@@ -53,6 +54,17 @@ export function LiveTvFormFields({
     onChange((prev) => ({ ...prev, ...p }));
   }
 
+  function listPatch(src: PublicSource | undefined): Partial<LiveTvFormState> {
+    return {
+      listSource: src?.id ?? "",
+      listM3U: src?.m3u_url ?? "",
+      listEPG: src?.epg_url ?? "",
+    };
+  }
+
+  const countrySources =
+    publicCountries.data?.find((c) => c.code === value.country)?.sources ?? [];
+
   return (
     <>
       <div
@@ -75,7 +87,7 @@ export function LiveTvFormFields({
           ].join(" ")}
         >
           {t("admin.libraries.livetvPublic", {
-            defaultValue: "Público (iptv-org)",
+            defaultValue: "Pública",
           })}
         </button>
         <button
@@ -122,6 +134,7 @@ export function LiveTvFormFields({
                     liveFilter: "",
                     country: "",
                     livePick: "",
+                    ...listPatch(undefined),
                   })
                 }
                 className={[
@@ -152,7 +165,15 @@ export function LiveTvFormFields({
               id="livetv-country"
               label={t("admin.libraries.country", { defaultValue: "País" })}
               value={value.country}
-              onChange={(v) => patch({ country: v })}
+              // Al elegir país entra su lista por defecto (la primera).
+              onChange={(v) =>
+                patch({
+                  country: v,
+                  ...listPatch(
+                    publicCountries.data?.find((c) => c.code === v)?.sources?.[0],
+                  ),
+                })
+              }
               filter={value.liveFilter}
               loading={publicCountries.isLoading}
               options={(publicCountries.data ?? []).map((c) => ({
@@ -187,6 +208,48 @@ export function LiveTvFormFields({
               filter={value.liveFilter}
               options={IPTV_ORG_REGIONS}
             />
+          )}
+
+          {value.liveKind === "country" && countrySources.length > 1 && (
+            <div
+              role="radiogroup"
+              aria-label={t("liveTV.sourceLabel", { defaultValue: "Lista de canales" })}
+              className="flex flex-col gap-2"
+            >
+              <span className="text-sm font-medium text-text-secondary">
+                {t("liveTV.sourceLabel", { defaultValue: "Lista de canales" })}
+              </span>
+              {countrySources.map((src, i) => {
+                const checked = value.listSource === src.id;
+                return (
+                  <button
+                    key={src.id}
+                    type="button"
+                    role="radio"
+                    aria-checked={checked}
+                    onClick={() => patch(listPatch(src))}
+                    className={[
+                      "rounded-(--radius-md) px-3.5 py-2.5 text-left transition-colors",
+                      checked
+                        ? "bg-accent/15 ring-1 ring-accent/40"
+                        : "bg-white/[0.03] hover:bg-white/[0.06]",
+                    ].join(" ")}
+                  >
+                    <span className="flex items-center gap-2 text-sm font-semibold text-text-primary">
+                      {src.name}
+                      {i === 0 && (
+                        <span className="rounded-full bg-accent/20 px-2 text-[10.5px] leading-4 font-semibold text-accent">
+                          {t("liveTV.sourceRecommended", { defaultValue: "Recomendada" })}
+                        </span>
+                      )}
+                    </span>
+                    <span className="mt-0.5 block text-xs text-text-muted">
+                      {src.description}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
           )}
         </div>
       ) : (

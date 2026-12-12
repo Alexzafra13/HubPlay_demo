@@ -79,10 +79,13 @@ export interface PublicCountry {
   sources?: PublicSource[];
 }
 
-interface PublicSource {
+export interface PublicSource {
   id: string;
   name: string;
   description: string;
+  m3u_url?: string;
+  /** Guía propia de la lista, si tiene. */
+  epg_url?: string;
 }
 
 export interface ImportPublicIPTVResponse {

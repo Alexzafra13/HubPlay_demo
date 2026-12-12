@@ -267,7 +267,7 @@ export default function LibraryNewPage() {
             <SideTip title={t("admin.libraries.tipLiveTitle", { defaultValue: "Fuente IPTV" })}>
               {t("admin.libraries.tipLiveBody", {
                 defaultValue:
-                  "Pública usa listas de iptv-org. Personalizada acepta tu propio M3U.",
+                  "Pública usa listas gratuitas (TDTChannels en España, iptv-org en el resto). Personalizada acepta tu propio M3U.",
               })}
             </SideTip>
           )}
