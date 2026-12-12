@@ -1,5 +1,7 @@
 package iptv
 
+import "strings"
+
 // PublicCountry represents a country with available public IPTV channels.
 type PublicCountry struct {
 	Code string `json:"code"`
@@ -15,6 +17,8 @@ type PublicSource struct {
 	Description string
 	M3UURL      string
 	EPGCatalog  []string // ids de publicEPGSources
+	// Keep, si no es nil, decide qué canales de la lista se importan.
+	Keep func(M3UChannel) bool
 }
 
 // Sources devuelve las listas del país; la primera es la de por defecto.
@@ -38,11 +42,42 @@ func (c PublicCountry) Sources() []PublicSource {
 			// Solo su guía: casa por id con sus canales y no se mezcla
 			// con otra (davidmuma añadía 5 canales de 515).
 			EPGCatalog: []string{"tdtchannels"},
+			Keep:       tdtSpainOnly,
 		}
 		iptvOrg.EPGCatalog = []string{"davidmuma-guiatv"}
 		return []PublicSource{tdt, iptvOrg}
 	}
 	return []PublicSource{iptvOrg}
+}
+
+// tdtInternationalGroups son los grupos que TDTChannels clasifica como
+// internacionales (su tv.json los pone fuera de "Spain"): canales de Chile,
+// EE. UU., Italia… El importador de España no los quiere.
+var tdtInternationalGroups = map[string]bool{
+	"Int. Europa": true, "Int. América": true, "Int. Asia": true,
+	"Int. África": true, "Int. Otros": true, "Deportivos Int.": true,
+	"Musicales": true, "Religiosos": true,
+}
+
+// tdtSpainOnly deja fuera lo internacional salvo lo que se llama "… España"
+// (Sol Música España, Cetelmon TV España: TDTChannels los mete en
+// Musicales y Religiosos, que son internacionales).
+func tdtSpainOnly(ch M3UChannel) bool {
+	return !tdtInternationalGroups[ch.GroupName] || strings.Contains(ch.Name, "España")
+}
+
+// PublicSourceFilter devuelve el filtro de la lista pública con esa URL, o
+// nil. Va por URL porque la biblioteca solo guarda la URL del M3U, y así
+// el filtro se aplica también en cada actualización.
+func PublicSourceFilter(m3uURL string) func(M3UChannel) bool {
+	for _, c := range PublicCountries() {
+		for _, s := range c.Sources() {
+			if s.M3UURL == m3uURL {
+				return s.Keep
+			}
+		}
+	}
+	return nil
 }
 
 // FindSource busca una lista del país; id vacío = la de por defecto.

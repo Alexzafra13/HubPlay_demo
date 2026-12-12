@@ -100,8 +100,10 @@ func (s *Service) RunRefreshM3U(ctx context.Context, libraryID string) (int, err
 		},
 	})
 
-	// 5. Disparar tareas background (EPG + probe).
-	s.triggerPostImportTasks(libraryID, epgDiscovered)
+	// 5. Disparar tareas background (EPG + probe). La guía se baja si hay
+	// alguna configurada, no solo si la trae la lista: el alta de admin la
+	// pone a mano y, si no, no había programación hasta el programador.
+	s.triggerPostImportTasks(libraryID, epgDiscovered || s.hasEPGConfigured(ctx, lib))
 
 	return len(dbChannels), nil
 }
@@ -123,6 +125,8 @@ func (s *Service) fetchAndParseM3U(ctx context.Context, libraryID string, lib *l
 		languageSkipped int
 	)
 	allowedLangs := parseLanguageFilter(lib.LanguageFilter)
+	keep := PublicSourceFilter(lib.M3UURL)
+	sourceSkipped := 0
 	playlistEPGURL, parsedLines, parseErr := ParseM3UStream(body, func(ch M3UChannel) error {
 		if IsVODChannel(ch) {
 			vodSkipped++
@@ -130,6 +134,10 @@ func (s *Service) fetchAndParseM3U(ctx context.Context, libraryID string, lib *l
 		}
 		if !MatchesLanguageFilter(ch, allowedLangs) {
 			languageSkipped++
+			return nil
+		}
+		if keep != nil && !keep(ch) {
+			sourceSkipped++
 			return nil
 		}
 		parsed = append(parsed, ch)
@@ -175,7 +183,7 @@ func (s *Service) fetchAndParseM3U(ctx context.Context, libraryID string, lib *l
 		s.logger.Info("M3U parse complete",
 			"library", libraryID, "lines", parsedLines,
 			"channels", len(dbChannels), "vod_skipped", vodSkipped,
-			"language_skipped", languageSkipped)
+			"language_skipped", languageSkipped, "source_skipped", sourceSkipped)
 	}
 
 	return dbChannels, playlistEPGURL, nil
@@ -269,10 +277,20 @@ func (s *Service) persistDiscoveredEPG(ctx context.Context, libraryID, playlistE
 	return true
 }
 
+// hasEPGConfigured dice si la biblioteca tiene alguna guía: la URL de la
+// biblioteca o fuentes del catálogo.
+func (s *Service) hasEPGConfigured(ctx context.Context, lib *librarymodel.Library) bool {
+	if lib.EPGURL != "" {
+		return true
+	}
+	sources, err := s.epgSources.ListByLibrary(ctx, lib.ID)
+	return err == nil && len(sources) > 0
+}
+
 // triggerPostImportTasks dispara EPG refresh y probe activo en
 // background. Usa SpawnBackground para que Shutdown drene la goroutine.
-func (s *Service) triggerPostImportTasks(libraryID string, epgDiscovered bool) {
-	if epgDiscovered {
+func (s *Service) triggerPostImportTasks(libraryID string, refreshEPG bool) {
+	if refreshEPG {
 		id := libraryID
 		s.SpawnBackground(func(bgCtx context.Context) {
 			ctx, cancel := context.WithTimeout(bgCtx, 5*time.Minute)

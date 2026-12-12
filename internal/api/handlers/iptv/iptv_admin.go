@@ -289,13 +289,8 @@ func (h *iptvAdminHandler) ImportPublicIPTV(w http.ResponseWriter, r *http.Reque
 		// actorCtx (con las claims preservadas) pero pasamos nil
 		// request porque ya no tenemos el HTTP r en este punto.
 		h.auditEmit().LogIPTVImported(actorCtx, nil, libID, count)
-		// Con los canales ya dentro, la guía: si no, no hay programación
-		// hasta la siguiente pasada del programador.
-		if len(source.EPGCatalog) > 0 {
-			if _, err := h.svc.RefreshEPG(bgCtx, libID); err != nil {
-				h.logger.Warn("public IPTV EPG refresh failed", "library", libID, "error", err)
-			}
-		}
+		// La guía la baja RefreshM3U al terminar: la biblioteca ya tiene
+		// sus fuentes enganchadas.
 	})
 
 	handlers.RespondJSON(w, http.StatusCreated, map[string]any{

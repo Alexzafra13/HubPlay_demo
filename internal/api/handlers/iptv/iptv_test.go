@@ -59,7 +59,6 @@ type iptvFakeService struct {
 
 	// Notify channels para tests deterministas (buffer 16, non-blocking).
 	refreshM3UNotify    chan struct{}
-	refreshEPGNotify    chan string
 	publishFailedNotify chan struct{}
 
 	// Per-user channel-favorites set, keyed by userID → set of channelIDs.
@@ -232,16 +231,7 @@ func (s *iptvFakeService) SpawnBackground(fn func(ctx context.Context)) {
 	fn(context.Background())
 }
 
-func (s *iptvFakeService) RefreshEPG(_ context.Context, libraryID string) (int, error) {
-	s.mu.Lock()
-	notify := s.refreshEPGNotify
-	s.mu.Unlock()
-	if notify != nil {
-		select {
-		case notify <- libraryID:
-		default:
-		}
-	}
+func (s *iptvFakeService) RefreshEPG(_ context.Context, _ string) (int, error) {
 	return s.refreshEPGCount, s.refreshEPGErr
 }
 
@@ -1379,7 +1369,6 @@ func TestIPTVHandler_ImportPublicIPTV_CreatesLibrary(t *testing.T) {
 
 func TestIPTVHandler_ImportPublicIPTV_SpainDefaultsToTDTChannelsWithGuides(t *testing.T) {
 	env := newIPTVTestEnv(t)
-	env.svc.refreshEPGNotify = make(chan string, 4)
 	rr := env.do(http.MethodPost, "/api/v1/iptv/public/import", `{"country":"es"}`)
 	if rr.Code != http.StatusCreated {
 		t.Fatalf("status: %d, body: %s", rr.Code, rr.Body.String())
@@ -1396,15 +1385,6 @@ func TestIPTVHandler_ImportPublicIPTV_SpainDefaultsToTDTChannelsWithGuides(t *te
 	env.svc.mu.Unlock()
 	if strings.Join(got, ",") != "tdtchannels" {
 		t.Errorf("guías enganchadas: %v", got)
-	}
-	// Tras los canales se baja la guía, sin esperar al programador.
-	select {
-	case id := <-env.svc.refreshEPGNotify:
-		if id != lib.ID {
-			t.Errorf("RefreshEPG de %q, quería %q", id, lib.ID)
-		}
-	case <-time.After(500 * time.Millisecond):
-		t.Error("RefreshEPG no se llamó tras importar")
 	}
 }
 

@@ -1,8 +1,10 @@
+import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ChevronDown, Info } from "lucide-react";
 import type { Channel, EPGProgram } from "@/api/types";
 import { useNowTick } from "@/hooks/useNowTick";
 import { ChannelLogo } from "./ChannelLogo";
+import { cachedLogoInfo } from "./logoInfo";
 import { fmtTime, getNowPlaying, getUpNext } from "./epgHelpers";
 import { categoryLabel } from "./categoryLabels";
 
@@ -92,6 +94,12 @@ function ChannelCard({
   const unstable = ch.health_status === "degraded";
   // Sin guía: lo que sabemos del canal en vez de un "sin información".
   const facts = [ch.group_name || categoryLabel(ch.category, t), ch.quality].filter(Boolean).join(" · ");
+  // Tinte: el color real del logo; sin logo (o roto), el de las iniciales.
+  // undefined = el logo aún no ha cargado.
+  const [logoTint, setLogoTint] = useState<string | null | undefined>(() =>
+    ch.logo_url ? cachedLogoInfo(ch.logo_url)?.tint : null,
+  );
+  const tint = logoTint === null ? ch.logo_bg : logoTint;
 
   return (
     // content-visibility: con cientos de canales solo se pinta lo que se ve.
@@ -106,28 +114,26 @@ function ChannelCard({
           active ? "ring-accent/70" : "ring-white/[0.07]",
         ].join(" ")}
         // El color del logo tiñe la tarjeta: cada canal se reconoce de un vistazo.
-        style={{ backgroundImage: `linear-gradient(100deg, ${ch.logo_bg}38 0%, ${ch.logo_bg}12 38%, transparent 62%)` }}
+        style={tint ? { backgroundImage: `linear-gradient(100deg, ${tint}38 0%, ${tint}12 38%, transparent 62%)` } : undefined}
       >
-        <span className="relative shrink-0">
-          <ChannelLogo
+        <ChannelLogo
             logoUrl={ch.logo_url}
             initials={ch.logo_initials}
             bg={ch.logo_bg}
             fg={ch.logo_fg}
             name={ch.name}
-            className="size-14 rounded-2xl shadow-lg shadow-black/30 ring-1 ring-white/10"
+            className="size-14 shrink-0 rounded-2xl shadow-lg shadow-black/30 ring-1 ring-white/10"
             textClassName="text-sm font-bold"
+            onLogo={(info) => setLogoTint(info ? info.tint : null)}
           />
-          <span className="absolute -bottom-1.5 left-1/2 -translate-x-1/2 rounded-full bg-black/70 px-1.5 font-mono text-[10px] leading-4 text-white/80 tabular-nums">
-            {ch.number}
-          </span>
-        </span>
 
         {live ? (
           <span className="flex min-w-0 flex-1 flex-col gap-1">
             <span className="flex min-w-0 items-center gap-1.5 text-[11.5px] text-white/55">
               <span aria-hidden className="size-1.5 shrink-0 rounded-full bg-tv-live shadow-[0_0_6px_var(--tv-live)]" />
-              <span className="truncate font-medium">{ch.name}</span>
+              <span className="truncate font-medium">
+                <span className="font-mono tabular-nums text-white/40">{ch.number}</span> {ch.name}
+              </span>
               {unstable && <UnstableTag />}
             </span>
             <span className="truncate text-[15.5px] leading-snug font-semibold text-white">{live.title}</span>
@@ -146,7 +152,10 @@ function ChannelCard({
           </span>
         ) : (
           <span className="flex min-w-0 flex-1 flex-col gap-1">
-            <span className="truncate text-[15.5px] leading-snug font-semibold text-white">{ch.name}</span>
+            <span className="truncate text-[15.5px] leading-snug font-semibold text-white">
+              <span className="mr-1.5 font-mono text-[12px] font-normal tabular-nums text-white/40">{ch.number}</span>
+              {ch.name}
+            </span>
             <span className="flex min-w-0 items-center gap-1.5 text-[12px] text-white/50">
               <span className="truncate">{facts}</span>
               {unstable && <UnstableTag />}

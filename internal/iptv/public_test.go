@@ -35,3 +35,33 @@ func TestPublicCountry_FindSource(t *testing.T) {
 		t.Error("TDTChannels no es de Francia")
 	}
 }
+
+func TestPublicSourceFilter_TDTSoloEspaña(t *testing.T) {
+	keep := PublicSourceFilter("https://www.tdtchannels.com/lists/tv.m3u8")
+	if keep == nil {
+		t.Fatal("TDTChannels sin filtro")
+	}
+	cases := []struct {
+		ch   M3UChannel
+		want bool
+	}{
+		{M3UChannel{Name: "La 1", GroupName: "Generalistas"}, true},
+		{M3UChannel{Name: "TV3 HD", GroupName: "Cataluña"}, true},
+		{M3UChannel{Name: "CBS News USA EN", GroupName: "Int. América"}, false},
+		{M3UChannel{Name: "Garage TV Argentina", GroupName: "Deportivos Int."}, false},
+		{M3UChannel{Name: "EnerGeek Radio Chile HD", GroupName: "Musicales"}, false},
+		{M3UChannel{Name: "Sol Música España", GroupName: "Musicales"}, true},
+		{M3UChannel{Name: "Cetelmon TV España HD", GroupName: "Religiosos"}, true},
+	}
+	for _, c := range cases {
+		if got := keep(c.ch); got != c.want {
+			t.Errorf("%s (%s) = %v, quería %v", c.ch.Name, c.ch.GroupName, got, c.want)
+		}
+	}
+	if PublicSourceFilter("https://iptv-org.github.io/iptv/countries/es.m3u") != nil {
+		t.Error("iptv-org no debería filtrar: ya es solo de España")
+	}
+	if PublicSourceFilter("http://mi-lista/tv.m3u") != nil {
+		t.Error("una lista propia no se filtra")
+	}
+}
