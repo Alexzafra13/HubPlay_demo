@@ -68,7 +68,7 @@ y `EnforcePasswordChange`.
 | `imaging`, `blurhash` | Miniaturas, blurhash, paleta de colores, trickplay; descarga SSRF-safe y guarda anti decompression-bomb |
 | `probe` | Wrapper de ffprobe |
 | `stream` | Decisión DirectPlay / DirectStream (remux) / Transcode según capacidades del cliente; sesiones HLS con ffmpeg; **remux por segmentos** sobre índice de keyframes (`keyframes.go`, `segplan.go`, `remux.go`); aceleración HW (VAAPI/NVENC/QSV). Detalle: `docs/reference/streaming.md` |
-| `iptv` | Listas M3U (import reconciliando ids para no perder orden/favoritos), EPG XMLTV, orden de canales (usuario/admin/presets por país), proxy con URLs firmadas HMAC (la IP del upstream se valida al conectar, en el `Control` del dialer), transmux ffmpeg, prober de salud, logos |
+| `iptv` | Listas públicas por país (`public.go`: España, TDTChannels por defecto e iptv-org aparte; cada lista engancha sus guías del catálogo), listas M3U (import reconciliando ids para no perder orden/favoritos), EPG XMLTV, orden de canales (usuario/admin/presets por país), proxy con URLs firmadas HMAC (la IP del upstream se valida al conectar, en el `Control` del dialer), transmux ffmpeg, prober de salud, logos |
 | `federation` | Servidores amigos: identidad Ed25519, emparejado por enlace de invitación (`invite_link.go`), JWT entre servidores, compartir bibliotecas, proxy de catálogo/pósters/streaming (`/peer/*` en el origen, `/me/peers/*` en el consumidor). Rate-limit por amigo, salvo manifests/segmentos de una sesión ya creada. Detalle: `docs/reference/federation.md` |
 | `torrentstream` | Streaming/descarga torrent de contenido legal vía indexadores Torznab; descarga a biblioteca |
 | `upload` | Subidas resumibles (tus) a una biblioteca, con saneado de rutas |

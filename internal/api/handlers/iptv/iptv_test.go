@@ -1394,7 +1394,7 @@ func TestIPTVHandler_ImportPublicIPTV_SpainDefaultsToTDTChannelsWithGuides(t *te
 		got = append(got, src.CatalogID)
 	}
 	env.svc.mu.Unlock()
-	if strings.Join(got, ",") != "tdtchannels,davidmuma-guiatv" {
+	if strings.Join(got, ",") != "tdtchannels" {
 		t.Errorf("guías enganchadas: %v", got)
 	}
 	// Tras los canales se baja la guía, sin esperar al programador.

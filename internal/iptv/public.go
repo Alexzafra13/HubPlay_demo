@@ -35,7 +35,9 @@ func (c PublicCountry) Sources() []PublicSource {
 			Name:        "TDTChannels",
 			Description: "Emisiones oficiales de España (nacionales, autonómicas y locales) con su guía.",
 			M3UURL:      "https://www.tdtchannels.com/lists/tv.m3u8",
-			EPGCatalog:  []string{"tdtchannels", "davidmuma-guiatv"},
+			// Solo su guía: casa por id con sus canales y no se mezcla
+			// con otra (davidmuma añadía 5 canales de 515).
+			EPGCatalog: []string{"tdtchannels"},
 		}
 		iptvOrg.EPGCatalog = []string{"davidmuma-guiatv"}
 		return []PublicSource{tdt, iptvOrg}

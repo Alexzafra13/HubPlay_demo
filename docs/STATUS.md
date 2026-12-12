@@ -70,19 +70,13 @@ Camino a 1.0: `docs/ROADMAP.md` → "Versión 1.0".
    también); cargar el motor en diferido; al marcar un permiso en admin se repintan ~3 s
    los botones de cristal de la página (venía de antes).
    Después, elegir de "Pendientes abiertos" (los "Decidir" primero).
-3. Fuentes de TV para España (medido el 2026-12-11 desde fuera de España,
-   así que los geobloqueados cuentan como caídos):
-   - iptv-org `es.m3u` (la del importador público): 315 canales, 214
-     responden; con guía (davidmuma) el 24 %. Sus `tvg-id` (`X.es@SD`) no
-     casan con davidmuma: solo empareja por nombre.
-   - TDTChannels (`tdtchannels.com/lists/tv.m3u8`, solo emisiones
-     oficiales): 457 canales (muchos autonómicos y locales), 328 responden;
-     trae su guía (`/epg/TV.xml.gz`, mismos ids) y con ella + davidmuma
-     tiene guía el 30 %.
-   - Free-TV: 44 canales, 19 responden. Ninguna trae Antena 3, Telecinco,
-     laSexta ni Cuatro (solo en sus apps).
-   Propuesta pendiente de decidir: TDTChannels como opción para España en
-   el importador y su guía en el catálogo de EPG.
+3. TV pública para España: el importador usa TDTChannels por defecto (solo
+   emisiones oficiales; con su guía, sin mezclar) e iptv-org como opción
+   aparte; el resto de países, iptv-org. Probado el 2026-12-12 desde fuera
+   de España: TDTChannels 515 canales y 125 con guía; iptv-org 291 y 92.
+   Ninguna trae Antena 3, Telecinco, laSexta ni Cuatro. Pendiente: canales
+   distintos con el mismo nombre en la lista (Senado 8, Congreso 5, +tdp 9,
+   37 nombres en total) salen repetidos; propuesta: numerarlos al importar.
 4. Cuando se pruebe la imagen nueva en un servidor real: orden de canales
    tras "Actualizar canales", admin en el móvil, invitar a un amigo, QR
    de emparejado, saltos y pausas largas, series de amigos, y
