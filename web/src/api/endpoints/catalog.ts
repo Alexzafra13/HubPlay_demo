@@ -19,6 +19,7 @@ import type {
   OnlineMeta,
   StreamCandidate,
   OnlineRail,
+  OnlineTitle,
   PaginatedResponse,
   PersonDetail,
   Recommendation,
@@ -227,6 +228,8 @@ export function catalogApi(h: Http) {
 
     /** Filas online de Inicio (add-ons), con source ya resuelto. */
     getOnlineHome: () => h.get<{ rails: OnlineRail[] }>("/home"),
+    /** Descubrir: busca en los catálogos de los add-ons. */
+    searchOnline: (q: string) => h.get<OnlineTitle[]>("/addons/search", { q }),
     getOnlineMeta: (type: string, id: string) =>
       h.get<OnlineMeta>(`/addons/meta/${encodeURIComponent(type)}/${encodeURIComponent(id)}`),
     /** Fuentes de los add-ons, en el orden en que probarlas. */

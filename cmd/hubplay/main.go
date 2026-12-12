@@ -219,7 +219,7 @@ func run(configPath string) error {
 	iptvMod.RegisterWith(lc)
 
 	// ═══ Torrent (opcional) ═══
-	torrentDeps, err := buildTorrent(cfg, repos, eventBus, streamManager, lc, logger)
+	torrentDeps, err := buildTorrent(cfg, eventBus, streamManager, lc, logger)
 	if err != nil {
 		return err
 	}

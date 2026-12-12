@@ -44,7 +44,6 @@ const LibraryDetailPage = lazyWithRetry(() => import("@/pages/admin/librariesAdm
 const UsersAdmin = lazyWithRetry(() => import("@/pages/admin/UsersAdmin"));
 const ProvidersAdmin = lazyWithRetry(() => import("@/pages/admin/ProvidersAdmin"));
 const FederationAdmin = lazyWithRetry(() => import("@/pages/admin/FederationAdmin"));
-const IndexersAdmin = lazyWithRetry(() => import("@/pages/admin/IndexersAdmin"));
 const SourcesAdmin = lazyWithRetry(() => import("@/pages/admin/SourcesAdmin"));
 const PeersPage = lazyWithRetry(() => import("@/pages/PeersPage"));
 const PeerLibrariesPage = lazyWithRetry(() => import("@/pages/PeerLibrariesPage"));
@@ -237,9 +236,6 @@ export function App() {
                     so bookmarks survive; landing on it shows the
                     federation surface inline. */}
                 <Route path="federation" element={<FederationAdmin />} />
-                {/* Indexers (Torznab/Prowlarr) — dedicated admin home for
-                    the torrent/source stack. */}
-                <Route path="indexers" element={<IndexersAdmin />} />
                 <Route path="sources" element={<SourcesAdmin />} />
                 {/* System lost its three sub-tabs (status / activity /
                     advanced) — rendered as a single Settings-style

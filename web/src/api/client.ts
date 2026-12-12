@@ -5,7 +5,6 @@ import { catalogApi } from "./endpoints/catalog";
 import { federationApi } from "./endpoints/federation";
 import { livetvApi } from "./endpoints/livetv";
 import { playbackApi } from "./endpoints/playback";
-import { torrentApi } from "./endpoints/torrent";
 import { uploadsApi } from "./endpoints/uploads";
 import { usersApi } from "./endpoints/users";
 
@@ -19,7 +18,6 @@ export function createApiClient(baseUrl: string) {
     ...playbackApi(h),
     ...livetvApi(h),
     ...federationApi(h),
-    ...torrentApi(h),
     ...uploadsApi(h),
     ...adminApi(h),
   };

@@ -19,6 +19,7 @@ import (
 
 type Discovery interface {
 	Rails(ctx context.Context) ([]addons.Rail, error)
+	Search(ctx context.Context, query string) ([]addons.MetaPreview, error)
 	Meta(ctx context.Context, typ, id string) (addons.Meta, error)
 	ImageKey(rawURL string) string
 	ImagePath(ctx context.Context, key string) (string, error)
@@ -185,6 +186,31 @@ func (h *Handler) Home(w http.ResponseWriter, r *http.Request) {
 	}
 	w.Header().Set("Cache-Control", handlers.CacheControlListing)
 	handlers.RespondJSON(w, http.StatusOK, map[string]any{"data": map[string]any{"rails": out}})
+}
+
+// Search: GET /addons/search?q= — Descubrir: busca en los add-ons, con la
+// misma etiqueta local/online que Inicio.
+func (h *Handler) Search(w http.ResponseWriter, r *http.Request) {
+	claims := auth.GetClaims(r.Context())
+	out := []Title{}
+	if claims == nil || h.capped(r.Context(), claims.UserID) {
+		handlers.RespondData(w, http.StatusOK, out)
+		return
+	}
+	found, err := h.disc.Search(r.Context(), r.URL.Query().Get("q"))
+	if err != nil {
+		handlers.HandleServiceError(w, r, err)
+		return
+	}
+	m, err := h.matcher(r.Context(), claims.UserID)
+	if err != nil {
+		handlers.HandleServiceError(w, r, err)
+		return
+	}
+	for _, p := range found {
+		out = append(out, h.title(m, p))
+	}
+	handlers.RespondData(w, http.StatusOK, out)
 }
 
 type episode struct {

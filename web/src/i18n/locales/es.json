@@ -683,7 +683,6 @@
       "users": "Usuarios",
       "servers": "Servidores",
       "system": "Sistema",
-      "indexers": "Indexadores",
       "dashboard": "Inicio",
       "libraries": "Bibliotecas",
       "providers": "Proveedores",
@@ -1518,8 +1517,6 @@
       "librariesDesc": "Carpetas de películas y series, y listas de TV en directo.",
       "metadata": "Metadatos",
       "metadataDesc": "De dónde salen carátulas, sinopsis y subtítulos.",
-      "indexers": "Indexadores",
-      "indexersDesc": "Prowlarr o Jackett para buscar fuentes de torrent.",
       "users": "Usuarios",
       "usersDesc": "Quién entra, qué puede ver y qué puede administrar.",
       "servers": "Servidores amigos",
@@ -1952,49 +1949,6 @@
       "summary": "{{count}} total · {{overwrite}} sobrescribir · {{skip}} saltar"
     }
   },
-  "sources": {
-    "title": "Fuentes",
-    "loading": "Buscando fuentes…",
-    "empty": "No se encontraron fuentes para este título.",
-    "error": "No se pudieron obtener las fuentes.",
-    "retry": "Reintentar",
-    "play": "Reproducir",
-    "seeders": "{{count}} seeders",
-    "seedersLabel": "Seeders",
-    "other": "Otros",
-    "disabledTitle": "Sin indexadores",
-    "disabledDesc": "No hay ningún indexador de fuentes configurado en este servidor.",
-    "playError": "No se pudo reproducir. Puede que el streaming de torrent esté desactivado o que el formato no sea compatible con el navegador."
-  },
-  "indexersAdmin": {
-    "title": "Indexadores (Torznab / Prowlarr)",
-    "subtitle": "Conecta tu Prowlarr/Jackett. Se guarda en el servidor — no hace falta tocar ficheros ni reiniciar.",
-    "disabledTitle": "No disponible",
-    "disabledDesc": "La gestión de indexadores no está habilitada en este servidor.",
-    "empty": "Aún no has añadido ningún indexador.",
-    "enabled": "Activo",
-    "open": "Abrir",
-    "openHint": "Abrir Prowlarr para añadir/activar trackers",
-    "trackerCount": "{{count}} trackers",
-    "addTitle": "Añadir Prowlarr / Jackett",
-    "name": "Nombre",
-    "baseUrl": "URL base",
-    "apiKey": "API key",
-    "test": "Probar conexión",
-    "testOk": "Conexión correcta",
-    "testFail": "Falló la conexión",
-    "add": "Añadir"
-  },
-  "downloads": {
-    "title": "Descargas",
-    "queued": "En cola",
-    "downloading": "Descargando",
-    "copying": "Copiando a la biblioteca",
-    "completed": "Completado",
-    "failed": "Error",
-    "dismiss": "Descartar",
-    "cancel": "Cancelar descarga"
-  },
   "join": {
     "title": "Te han invitado a conectar vuestros HubPlay",
     "intro": "Solo te queda un paso, y se hace desde TU HubPlay:",
@@ -2011,7 +1965,15 @@
     "closeSearch": "Cerrar búsqueda"
   },
   "archive": {
-    "title": "Descubrir"
+    "title": "Descubrir",
+    "searchLabel": "Buscar",
+    "searchPlaceholder": "Películas y series…",
+    "idleTitle": "Busca algo que ver",
+    "idleDesc": "Busca en los catálogos online. Lo que ya tienes sale marcado como tuyo.",
+    "errorTitle": "No se pudo buscar",
+    "errorDesc": "Los catálogos no responden. Prueba en un rato.",
+    "noResultsTitle": "Sin resultados",
+    "noResultsDesc": "Prueba con otro título."
   },
   "online": {
     "railTrending": "Tendencias",

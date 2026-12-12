@@ -164,16 +164,10 @@ type AddonsConfig struct {
 	Manifests []string `yaml:"manifests"`
 }
 
-// TorrentConfig: motor de streaming BitTorrent + agregación de fuentes.
-// El feature está OFF por defecto: el binario no arranca el cliente
-// torrent ni monta los handlers de streaming salvo que `enabled: true`.
-//
-// Fuentes integradas:
-//   - El buscador por texto consulta Internet Archive (catálogo legal).
-//   - Si el operador configura indexers Torznab/Newznab (`torznab.indexers`,
-//     p.ej. su propio Prowlarr/Jackett) se habilita la búsqueda de fuentes
-//     por IMDb id. Lo que el operador apunte ahí, y si tiene derecho a esos
-//     resultados, es responsabilidad del operador.
+// TorrentConfig: motor de streaming BitTorrent. OFF por defecto: sin
+// `enabled: true` no arranca el cliente ni se montan las rutas. El buscador
+// por texto consulta Internet Archive (catálogo legal); las fuentes de
+// streaming de títulos vienen de los add-ons (`addons`), no de aquí.
 type TorrentConfig struct {
 	// Enabled: false → el módulo torrent no se cablea (sin cliente, sin
 	// rutas HTTP). Default false.
@@ -212,93 +206,8 @@ type TorrentConfig struct {
 	DisableReencode bool `yaml:"disable_reencode"`
 
 	// AllowPrivateUpstreams: relaja el guard SSRF al BAJAR un .torrent por
-	// http(s) — permite hosts privados/LAN como el Prowlarr empaquetado
-	// (resuelve a IP privada de docker y sirve el .torrent en /{id}/download).
-	// Default false. Ponlo true si tu indexer es interno.
+	// http(s) — permite hosts privados/LAN. Default false.
 	AllowPrivateUpstreams bool `yaml:"allow_private_upstreams"`
-
-	// Torznab: indexers Torznab/Newznab para la búsqueda de fuentes por
-	// IMDb id. Vacío ⇒ los endpoints /torrent/sources/* no se montan.
-	Torznab TorznabConfig `yaml:"torznab"`
-}
-
-// TorznabConfig agrupa los indexers Torznab/Newznab y la caché de
-// resultados. Es independiente de `enabled`: la búsqueda de fuentes
-// funciona aunque el motor de streaming esté apagado (la reproducción
-// sí requiere `enabled: true`).
-type TorznabConfig struct {
-	// Indexers configurados por el operador. Normalmente uno (un Prowlarr
-	// que ya agrega varios), pero se admiten varios.
-	Indexers []TorznabIndexerConfig `yaml:"indexers"`
-
-	// CacheTTL: tiempo de vida de los resultados cacheados por (tipo,
-	// imdbid). Default 20m.
-	CacheTTL time.Duration `yaml:"cache_ttl"`
-
-	// Curation: política de filtrado/ordenamiento aplicada a los
-	// resultados antes de devolverlos al frontend.
-	Curation CurationConfig `yaml:"curation"`
-}
-
-// CurationConfig controla la capa de "curación y priorización": qué
-// resultados se descartan y cómo se ordenan/agrupan antes de llegar a la
-// UI. Los ceros-valor aplican defaults sanos (drop de cams, top 5 por
-// resolución, sin otros límites).
-type CurationConfig struct {
-	// ExcludeResolutions descarta resultados con estas resoluciones
-	// (p.ej. ["2160p"] para ocultar 4K en setups con poco ancho de banda).
-	ExcludeResolutions []string `yaml:"exclude_resolutions"`
-	// MaxSizeGB descarta resultados mayores a este tamaño. 0 = sin límite.
-	MaxSizeGB float64 `yaml:"max_size_gb"`
-	// PreferredLanguage prioriza (en el orden) los resultados con este
-	// idioma. Vacío = sin preferencia.
-	PreferredLanguage string `yaml:"preferred_language"`
-	// MaxPerResolution limita cuántos resultados sobreviven por grupo de
-	// resolución. 0 ⇒ default 5.
-	MaxPerResolution int `yaml:"max_per_resolution"`
-	// AllowCam, si es true, NO filtra releases CAM/TS/Screener. Default
-	// false (se filtran).
-	AllowCam bool `yaml:"allow_cam"`
-	// PreferHighestQuality invierte el orden por defecto: si es true, prioriza
-	// la resolución más alta por encima de todo (orden clásico). Por defecto
-	// (false) el orden es el del modelo P2P-sin-debrid: primero lo que el
-	// navegador reproduce directo (H.264) y lo mejor sembrado, porque un 4K
-	// HEVC sin seeders ni se transmite ni se decodifica. Ponlo true si tu
-	// servidor transcodifica todo y siempre quieres la máxima calidad.
-	PreferHighestQuality bool `yaml:"prefer_highest_quality"`
-}
-
-// TorznabIndexerConfig describe un endpoint Torznab/Newznab. Prowlarr es
-// el caso típico: actúa como agregador central de indexers y expone una
-// API Torznab estándar; HubPlay solo consume esa API. Para Prowlarr basta
-// con `base_url` (la raíz, p.ej. http://localhost:9696) y HubPlay compone
-// la ruta Torznab; para Jackett u otros, fija `url` con el endpoint
-// completo.
-type TorznabIndexerConfig struct {
-	// Name etiqueta la fuente en resultados y logs.
-	Name string `yaml:"name"`
-	// BaseURL es la raíz de la instancia Prowlarr (sin la ruta Torznab).
-	// Si está, HubPlay compone /api/v1/indexers/all/results/torznab.
-	BaseURL string `yaml:"base_url"`
-	// URL: endpoint Torznab completo (alternativa a base_url, p.ej.
-	// Jackett). Tiene prioridad sobre base_url si ambos están.
-	URL string `yaml:"url"`
-	// APIKey se añade como ?apikey=.
-	APIKey string `yaml:"api_key"`
-	// Enabled: solo se consultan las instancias con enabled:true.
-	Enabled bool `yaml:"enabled"`
-	// Categories: IDs Torznab por tipo (default 2000 películas / 5000
-	// series si se omite).
-	Categories TorznabCategoriesConfig `yaml:"categories"`
-	// Trackers añadidos a los magnets construidos desde un infohash suelto.
-	Trackers []string `yaml:"trackers"`
-}
-
-// TorznabCategoriesConfig mapea los IDs de categoría Torznab por tipo de
-// contenido.
-type TorznabCategoriesConfig struct {
-	Movie  []string `yaml:"movie"`
-	Series []string `yaml:"series"`
 }
 
 // ObservabilityConfig: endpoint Prometheus /metrics. Default activado en

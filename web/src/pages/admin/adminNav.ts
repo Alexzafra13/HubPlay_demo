@@ -16,7 +16,6 @@ import {
   Gauge,
   Globe,
   Library,
-  Magnet,
   Network,
   PlayCircle,
   Puzzle,
@@ -30,7 +29,6 @@ export type AdminSectionId =
   | "libraries"
   | "metadata"
   | "sources"
-  | "indexers"
   | "users"
   | "servers"
   | "status"
@@ -107,15 +105,6 @@ export const ADMIN_NAV: AdminNavGroup[] = [
         label: "Fuentes",
         descriptionKey: "admin.nav.sourcesDesc",
         description: "Add-ons de streaming: pega la URL de su manifest.json.",
-      },
-      {
-        id: "indexers",
-        to: "/admin/indexers",
-        icon: Magnet,
-        labelKey: "admin.nav.indexers",
-        label: "Indexadores",
-        descriptionKey: "admin.nav.indexersDesc",
-        description: "Prowlarr o Jackett para buscar fuentes de torrent.",
       },
     ],
   },

@@ -1,11 +1,8 @@
-# HubPlay — compose BASE (sin torrent).
+# HubPlay.
 #
 #   docker compose up -d
 #
-# Para el stack con descargas/fuentes torrent (Prowlarr + FlareSolverr),
-# usa el OTRO fichero:
-#
-#   docker compose -f docker-compose.torrent.yml up -d
+# Las fuentes de streaming se añaden en Admin → Fuentes (add-ons Stremio).
 #
 services:
   hubplay:

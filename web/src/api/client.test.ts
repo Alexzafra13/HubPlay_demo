@@ -465,7 +465,6 @@ describe("createApiClient — URLs", () => {
     ["browseUploadFolders raíz", (c: ReturnType<typeof createApiClient>) => c.browseUploadFolders("L", ""), "/libraries/L/upload-browse"],
     ["queryAuditLog", (c: ReturnType<typeof createApiClient>) => c.queryAuditLog({ type: "", actor: "u", limit: 0 }), "/admin/system/audit-log?actor=u"],
     ["leaveChannelStream", (c: ReturnType<typeof createApiClient>) => c.leaveChannelStream("C", "v1"), "/channels/C/hls/viewer?v=v1"],
-    ["getMediaSources", (c: ReturnType<typeof createApiClient>) => c.getMediaSources("movie", "tt1", { title: "X", year: 0 }), "/torrent/sources/movie/tt1?title=X"],
     ["deleteCorsOrigin", (c: ReturnType<typeof createApiClient>) => c.deleteCorsOrigin("https://a.b"), "/admin/system/cors-origins?origin=https%3A%2F%2Fa.b"],
   ])("%s", async (_name, call, path) => {
     const fetch = vi.fn().mockResolvedValue({ ok: true, status: 204 });

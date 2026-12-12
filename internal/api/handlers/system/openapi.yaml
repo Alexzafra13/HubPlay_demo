@@ -472,6 +472,24 @@ paths:
                               items: { $ref: "#/components/schemas/OnlineTitle" }
         "401": { $ref: "#/components/responses/Unauthorized" }
 
+  /addons/search:
+    get:
+      tags: [home]
+      summary: Search the add-on catalogs that support it (Discover)
+      description: Same `source` local/online as /home. Empty for profiles with a content-rating cap.
+      parameters:
+        - { name: q, in: query, required: true, schema: { type: string } }
+      responses:
+        "200":
+          description: Up to 40 titles, movies and series interleaved
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { type: array, items: { $ref: "#/components/schemas/OnlineTitle" } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+
   /addons/meta/{type}/{id}:
     parameters:
       - { name: type, in: path, required: true, schema: { type: string, enum: [movie, series] } }

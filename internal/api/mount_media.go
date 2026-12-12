@@ -502,57 +502,29 @@ func mountProviders(r chi.Router, deps Dependencies) {
 // config) — sin manager no se monta ninguna ruta. Vive dentro del grupo
 // autenticado, así que ambos endpoints exigen sesión.
 func mountTorrent(r chi.Router, deps Dependencies) {
-	// El motor de streaming y el agregador de fuentes son independientes:
-	// si no hay ninguno de los dos, no hay nada que montar.
-	if deps.Torrent.Manager == nil && deps.Torrent.Sources == nil {
+	if deps.Torrent.Manager == nil {
 		return
 	}
-	// adminCheck nil → default claims-role gate: only admins may START a
-	// torrent (spend bandwidth); any authenticated user can play one
-	// that's already active. The metadata searcher (TMDb) enriches
-	// /discover; nil when no provider is configured.
-	var meta torrenthandler.MetadataSearcher
-	if deps.Providers.Manager != nil {
-		meta = deps.Providers.Manager
-	}
-	var sources torrenthandler.SourceSearcher
-	if deps.Torrent.Sources != nil {
-		sources = deps.Torrent.Sources
-	}
+	// adminCheck nil → solo un admin ARRANCA un torrent (gasta ancho de
+	// banda); cualquiera con sesión ve uno ya activo.
 	var vod torrenthandler.VODPreparer
 	if deps.Torrent.VOD != nil {
 		vod = deps.Torrent.VOD
 	}
-	h := torrenthandler.NewHandler(deps.Torrent.Manager, sources, meta, vod, nil, deps.Infra.Logger)
+	h := torrenthandler.NewHandler(deps.Torrent.Manager, vod, nil, deps.Infra.Logger)
 	r.Route("/torrent", func(r chi.Router) {
-		// Streaming surface (Internet Archive search + magnet playback).
-		if deps.Torrent.Manager != nil {
-			r.Get("/search", h.Search)
-			r.Get("/stream", h.Stream)
-			// Play decision (direct vs HLS remux) + HLS output of the remux.
-			r.Get("/play", h.Play)
-			if deps.Torrent.VOD != nil {
-				r.Get("/hls/{infohash}/index.m3u8", h.HLSPlaylist)
-				r.Get("/hls/{infohash}/{segment}", h.HLSSegment)
-			}
-		}
-		// Discovery grid (TMDb posters) — needs a metadata provider.
-		if meta != nil {
-			r.Get("/discover", h.Discover)
-		}
-		// Torznab source aggregation: free-text search + by IMDb id.
-		if deps.Torrent.Sources != nil {
-			r.Get("/sources/search", h.SourcesSearch)
-			r.Get("/sources/movie/{imdbId}", h.SourcesMovie)
-			r.Get("/sources/series/{imdbId}", h.SourcesSeries)
-			// Discovery → sources (resolves TMDb pick to imdbid).
-			if meta != nil {
-				r.Get("/discover/sources", h.DiscoverSources)
-			}
+		// Búsqueda en Internet Archive y reproducción de magnets.
+		r.Get("/search", h.Search)
+		r.Get("/stream", h.Stream)
+		// Directo o remux HLS, y la salida del remux.
+		r.Get("/play", h.Play)
+		if deps.Torrent.VOD != nil {
+			r.Get("/hls/{infohash}/index.m3u8", h.HLSPlaylist)
+			r.Get("/hls/{infohash}/{segment}", h.HLSSegment)
 		}
 		// Download to library: needs the engine (download) + a library to
 		// land in + rescan. Admin-only (enforced in the handler).
-		if deps.Torrent.Manager != nil && deps.Catalog.Libraries != nil {
+		if deps.Catalog.Libraries != nil {
 			dh := torrenthandler.NewDownloadHandler(
 				deps.Torrent.Manager,
 				torrentLibraryTarget{svc: deps.Catalog.Libraries},
@@ -563,22 +535,4 @@ func mountTorrent(r chi.Router, deps Dependencies) {
 			r.Delete("/downloads/{id}", dh.Delete)
 		}
 	})
-
-	// Admin indexer management (Prowlarr/Torznab): plug-and-play CRUD +
-	// live status + connection tester, persisted in DB. Admin-only.
-	if deps.Torrent.IndexerStore != nil {
-		var inv torrenthandler.Invalidator
-		if deps.Torrent.Sources != nil {
-			inv = deps.Torrent.Sources
-		}
-		ah := torrenthandler.NewIndexerAdminHandler(deps.Torrent.IndexerStore, inv, deps.Infra.Logger)
-		r.Group(func(r chi.Router) {
-			r.Use(auth.RequireAdmin)
-			r.Get("/admin/indexers", ah.List)
-			r.Post("/admin/indexers", ah.Create)
-			r.Put("/admin/indexers/{id}", ah.Update)
-			r.Delete("/admin/indexers/{id}", ah.Delete)
-			r.Post("/admin/indexers/test", ah.Test)
-		})
-	}
 }

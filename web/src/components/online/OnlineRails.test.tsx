@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from "vitest";
-import { render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 
@@ -52,5 +52,17 @@ describe("OnlineRails", () => {
     render(wrap(<OnlineRails />));
     await vi.waitFor(() => expect(screen.queryByRole("heading")).toBeNull());
     expect(screen.queryByTestId("online-card")).toBeNull();
+  });
+});
+
+describe("OnlineCard", () => {
+  it("si el póster no carga, pone la inicial en vez de la imagen rota", async () => {
+    const { OnlineCard } = await import("./OnlineCard");
+    const { container } = render(
+      wrap(<OnlineCard title={{ id: "tt1", type: "movie", title: "Dune", source: "online", poster_url: "/x.jpg" }} />),
+    );
+    fireEvent.error(container.querySelector("img")!);
+    expect(container.querySelector("img")).toBeNull();
+    expect(screen.getByText("D")).toBeInTheDocument();
   });
 });

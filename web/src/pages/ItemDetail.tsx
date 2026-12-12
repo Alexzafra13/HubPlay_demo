@@ -10,7 +10,6 @@ import {
   CastChip,
 } from "@/components/media";
 import { RecommendationsRail } from "@/components/media/RecommendationsRail";
-import { SourceList } from "@/components/media/SourceList";
 import { VideoPlayer } from "@/components/player";
 import { ImageManager } from "@/components/ImageManager";
 import { IdentifyDialog } from "@/components/IdentifyDialog";
@@ -525,26 +524,6 @@ export default function ItemDetail() {
         {(item.type === "movie" || item.type === "series") && id && (
           <RecommendationsRail itemId={id} />
         )}
-
-        {/* External sources — streamable copies resolved by IMDb id via
-            the Torznab aggregator. Only shown for movies/series that have
-            an imdb id; the SourceList itself hides gracefully when no
-            indexer is configured on the server (503/404). */}
-        {(item.type === "movie" || item.type === "series") &&
-          item.external_ids?.imdb && (
-            <SourceList
-              type={item.type === "series" ? "series" : "movie"}
-              title={t("sources.title", { defaultValue: "Fuentes" })}
-              mediaTitle={item.title}
-              year={item.year ?? undefined}
-              imdbId={
-                item.external_ids.imdb.startsWith("tt")
-                  ? item.external_ids.imdb
-                  : `tt${item.external_ids.imdb}`
-              }
-            />
-          )}
-
       </div>
 
       {/* Image Manager (admin only) */}

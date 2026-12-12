@@ -54,8 +54,8 @@ func RedactURL(raw string) string {
 	return out
 }
 
-// RedactURLError quita la URL de un error de red (*url.Error): TMDb, Fanart
-// y Torznab llevan la API key en la query, y el error acaba en los logs y
+// RedactURLError quita la URL de un error de red (*url.Error): TMDb y
+// Fanart llevan la API key en la query, y el error acaba en los logs y
 // en el panel. Conserva la causa para errors.Is.
 func RedactURLError(err error) error {
 	var ue *url.Error

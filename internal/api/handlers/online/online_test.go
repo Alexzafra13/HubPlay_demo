@@ -15,9 +15,15 @@ import (
 	librarymodel "hubplay/internal/library/model"
 )
 
-type fakeDisc struct{ rails []addons.Rail }
+type fakeDisc struct {
+	rails []addons.Rail
+	found []addons.MetaPreview
+}
 
 func (f fakeDisc) Rails(context.Context) ([]addons.Rail, error) { return f.rails, nil }
+func (f fakeDisc) Search(context.Context, string) ([]addons.MetaPreview, error) {
+	return f.found, nil
+}
 func (f fakeDisc) Meta(context.Context, string, string) (addons.Meta, error) {
 	return addons.Meta{}, nil
 }
@@ -112,5 +118,37 @@ func TestHome_PerfilConTopeDeEdadSinFilasOnline(t *testing.T) {
 	h := NewHandler(disc, fakeExt{}, fakeItems{}, fakeLibs{}, fakeUsers{cap: "PG"}, slog.New(slog.NewTextHandler(io.Discard, nil)))
 	if rails := get(t, h); len(rails) != 0 {
 		t.Fatalf("un perfil infantil no ve catálogos sin calificación: %+v", rails)
+	}
+}
+
+func search(t *testing.T, h *Handler) []Title {
+	t.Helper()
+	req := httptest.NewRequest(http.MethodGet, "/addons/search?q=x", nil)
+	req = req.WithContext(auth.WithClaims(req.Context(), &auth.Claims{UserID: "u1"}))
+	rec := httptest.NewRecorder()
+	h.Search(rec, req)
+	if rec.Code != 200 {
+		t.Fatalf("status %d: %s", rec.Code, rec.Body)
+	}
+	var body struct {
+		Data []Title `json:"data"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
+		t.Fatal(err)
+	}
+	return body.Data
+}
+
+func TestSearch_MarcaLoQueTienesYRespetaElTopeDeEdad(t *testing.T) {
+	disc := fakeDisc{found: []addons.MetaPreview{{ID: "tt1", Type: "movie", Name: "Mía"}, {ID: "tt2", Type: "movie", Name: "Fuera"}}}
+	log := slog.New(slog.NewTextHandler(io.Discard, nil))
+	h := NewHandler(disc, fakeExt{"imdb:tt1": "i1"}, fakeItems{"i1": "lib"}, fakeLibs{"lib"}, fakeUsers{}, log)
+	got := search(t, h)
+	if len(got) != 2 || got[0].Source != "local" || got[0].LocalID != "i1" || got[1].Source != "online" {
+		t.Fatalf("resultados: %+v", got)
+	}
+	kid := NewHandler(disc, fakeExt{}, fakeItems{}, fakeLibs{}, fakeUsers{cap: "PG"}, log)
+	if got := search(t, kid); len(got) != 0 {
+		t.Fatalf("perfil infantil: %+v", got)
 	}
 }

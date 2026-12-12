@@ -13,7 +13,6 @@ import (
 	"log/slog"
 	"net/http"
 	"net/url"
-	"regexp"
 	"strconv"
 	"strings"
 	"time"
@@ -22,7 +21,6 @@ import (
 
 	"hubplay/internal/api/handlers"
 	"hubplay/internal/auth"
-	"hubplay/internal/provider"
 	"hubplay/internal/torrentstream"
 )
 
@@ -39,24 +37,6 @@ type Manager interface {
 	GetOrStart(ctx context.Context, uri string) (*torrentstream.Session, error)
 }
 
-// SourceSearcher is the slice of *torrentstream.SourceService the handler
-// needs for source aggregation (/torrent/sources/*). nil when no Torznab
-// indexer is configured. Resolve runs the hybrid search (imdbid + title)
-// described by the Query.
-type SourceSearcher interface {
-	Resolve(ctx context.Context, q torrentstream.Query) ([]torrentstream.SearchResult, error)
-}
-
-// MetadataSearcher is the slice of *provider.Manager used to ENRICH the
-// catalogue browse with TMDb metadata (poster / overview / year / id).
-// It's metadata only — it does not resolve playable sources; sources come
-// from the legal provider registry via Manager.Search. nil when no
-// metadata provider is configured.
-type MetadataSearcher interface {
-	SearchMetadata(ctx context.Context, query provider.SearchQuery) ([]provider.SearchResult, error)
-	FetchMetadata(ctx context.Context, externalID string, itemType provider.ItemType) (*provider.MetadataResult, error)
-}
-
 // VODPreparer is the slice of *torrentstream.VODTransmux the handler needs to
 // decide how to deliver a torrent (direct play vs HLS remux) and to serve the
 // remux output. nil when transcoding is off → /torrent/play falls back to a
@@ -69,141 +49,23 @@ type VODPreparer interface {
 
 type Handler struct {
 	mgr        Manager
-	sources    SourceSearcher
-	meta       MetadataSearcher
 	vod        VODPreparer
 	adminCheck func(*http.Request) bool
 	logger     *slog.Logger
 }
 
 // NewHandler builds the handler. mgr may be nil (streaming off → /search,
-// /discover, /stream not used). sources may be nil (no Torznab indexer →
-// /sources/* returns 503). meta may be nil (no TMDb configured →
-// /discover returns 503). adminCheck reports whether the caller may START
+// /stream not used). adminCheck reports whether the caller may START
 // a torrent (spend bandwidth); pass nil to use the default claims role
 // check.
-func NewHandler(mgr Manager, sources SourceSearcher, meta MetadataSearcher, vod VODPreparer, adminCheck func(*http.Request) bool, logger *slog.Logger) *Handler {
+func NewHandler(mgr Manager, vod VODPreparer, adminCheck func(*http.Request) bool, logger *slog.Logger) *Handler {
 	if logger == nil {
 		logger = slog.Default()
 	}
 	if adminCheck == nil {
 		adminCheck = claimsAdmin
 	}
-	return &Handler{mgr: mgr, sources: sources, meta: meta, vod: vod, adminCheck: adminCheck, logger: logger}
-}
-
-// imdbIDPattern is the canonical IMDb id form: "tt" followed by digits.
-// We don't pin the digit count — IMDb has grown past 7–8 digits and will
-// keep growing, so a fixed width would reject valid (newer) ids.
-var imdbIDPattern = regexp.MustCompile(`^tt\d+$`)
-
-// SourcesMovie resolves streamable sources for a movie by IMDb id.
-//
-// GET /torrent/sources/movie/{imdbId}
-func (h *Handler) SourcesMovie(w http.ResponseWriter, r *http.Request) {
-	h.sourcesByIMDb(w, r, torrentstream.MediaTypeMovie)
-}
-
-// SourcesSeries resolves streamable sources for a series by IMDb id.
-//
-// GET /torrent/sources/series/{imdbId}
-func (h *Handler) SourcesSeries(w http.ResponseWriter, r *http.Request) {
-	h.sourcesByIMDb(w, r, torrentstream.MediaTypeSeries)
-}
-
-// SourcesSearch runs a free-text search against the configured indexers
-// (the general torrent search box).
-//
-// GET /torrent/sources/search?q=<text>&type=<movie|series>
-func (h *Handler) SourcesSearch(w http.ResponseWriter, r *http.Request) {
-	query := strings.TrimSpace(r.URL.Query().Get("q"))
-	if query == "" {
-		handlers.RespondError(w, r, http.StatusBadRequest, "MISSING_QUERY", "q parameter required")
-		return
-	}
-	if h.sources == nil {
-		handlers.RespondError(w, r, http.StatusServiceUnavailable, "INDEXER_DISABLED",
-			"no source indexer is configured on this server")
-		return
-	}
-	mt := torrentstream.MediaTypeMovie
-	if r.URL.Query().Get("type") == "series" {
-		mt = torrentstream.MediaTypeSeries
-	}
-
-	ctx, cancel := context.WithTimeout(r.Context(), 20*time.Second)
-	defer cancel()
-
-	results, err := h.sources.Resolve(ctx, torrentstream.Query{Type: mt, Title: query})
-	if err != nil {
-		h.logger.Warn("torrent text search failed", "query", query, "error", err)
-		h.respondSourceError(w, r, err)
-		return
-	}
-	handlers.RespondData(w, http.StatusOK, results)
-}
-
-// respondSourceError maps an aggregator error to an HTTP response: a clear
-// "rate-limited, retry" for HTTP 429 from an indexer, otherwise a generic
-// bad-gateway.
-func (h *Handler) respondSourceError(w http.ResponseWriter, r *http.Request, err error) {
-	if errors.Is(err, torrentstream.ErrRateLimited) {
-		w.Header().Set("Retry-After", "10")
-		handlers.RespondError(w, r, http.StatusServiceUnavailable, "RATE_LIMITED",
-			"the indexer is rate-limiting requests; try again in a few seconds")
-		return
-	}
-	handlers.RespondError(w, r, http.StatusBadGateway, "INDEXER_UNAVAILABLE",
-		"source indexer unavailable")
-}
-
-// sourcesByIMDb validates the IMDb id, queries the aggregator (cache →
-// Torznab) and returns the normalised, sorted sources under the canonical
-// {data} envelope.
-func (h *Handler) sourcesByIMDb(w http.ResponseWriter, r *http.Request, mt torrentstream.MediaType) {
-	imdbID := strings.TrimSpace(chi.URLParam(r, "imdbId"))
-	if !imdbIDPattern.MatchString(imdbID) {
-		handlers.RespondError(w, r, http.StatusBadRequest, "INVALID_IMDB_ID",
-			"imdbId must be a valid IMDb id (e.g. tt0133093)")
-		return
-	}
-	if h.sources == nil {
-		handlers.RespondError(w, r, http.StatusServiceUnavailable, "INDEXER_DISABLED",
-			"no source indexer is configured on this server")
-		return
-	}
-
-	ctx, cancel := context.WithTimeout(r.Context(), 20*time.Second)
-	defer cancel()
-
-	// Optional title/year/season/episode let the client enrich the query so
-	// the text-search pass (which most indexers actually answer) can run
-	// alongside the imdbid pass. All optional — imdbid alone still works.
-	q := torrentstream.Query{
-		Type:    mt,
-		IMDbID:  imdbID,
-		Title:   strings.TrimSpace(r.URL.Query().Get("title")),
-		Year:    atoiOr0(r.URL.Query().Get("year")),
-		Season:  atoiOr0(r.URL.Query().Get("season")),
-		Episode: atoiOr0(r.URL.Query().Get("episode")),
-	}
-	results, err := h.sources.Resolve(ctx, q)
-	if err != nil {
-		h.logger.Warn("torrent sources failed", "type", mt, "imdb", imdbID, "error", err)
-		h.respondSourceError(w, r, err)
-		return
-	}
-	handlers.RespondData(w, http.StatusOK, results)
-}
-
-// atoiOr0 parses a positive integer query param, returning 0 for empty or
-// invalid input (the "not provided" sentinel for Query's numeric fields).
-func atoiOr0(s string) int {
-	n, err := strconv.Atoi(strings.TrimSpace(s))
-	if err != nil || n < 0 {
-		return 0
-	}
-	return n
+	return &Handler{mgr: mgr, vod: vod, adminCheck: adminCheck, logger: logger}
 }
 
 // claimsAdmin is the default "may start a download" gate: admin role.
@@ -241,118 +103,6 @@ func (h *Handler) Search(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		h.logger.Warn("torrent search failed", "query", query, "error", err)
 		handlers.RespondError(w, r, http.StatusBadGateway, "SEARCH_FAILED", "could not search the catalogue")
-		return
-	}
-	handlers.RespondData(w, http.StatusOK, results)
-}
-
-// discoverResult is one enriched movie candidate for the browse grid.
-type discoverResult struct {
-	TMDbID    string `json:"tmdb_id"`
-	Title     string `json:"title"`
-	Year      int    `json:"year,omitempty"`
-	Overview  string `json:"overview,omitempty"`
-	PosterURL string `json:"poster_url,omitempty"`
-}
-
-// Discover runs a metadata (TMDb) search so the UI can present a poster
-// grid the user picks from ("by id" UX). Picking a result then resolves
-// playable sources via /torrent/search — sourcing stays on the legal
-// provider registry, this is metadata only.
-//
-// GET /torrent/discover?q=<text>
-func (h *Handler) Discover(w http.ResponseWriter, r *http.Request) {
-	query := strings.TrimSpace(r.URL.Query().Get("q"))
-	if query == "" {
-		handlers.RespondError(w, r, http.StatusBadRequest, "MISSING_QUERY", "q parameter required")
-		return
-	}
-	if h.meta == nil {
-		handlers.RespondError(w, r, http.StatusServiceUnavailable, "NO_METADATA_PROVIDER",
-			"no metadata provider configured (set up TMDb to enable enriched discovery)")
-		return
-	}
-
-	ctx, cancel := context.WithTimeout(r.Context(), 15*time.Second)
-	defer cancel()
-
-	itemType := provider.ItemMovie
-	if r.URL.Query().Get("type") == "series" {
-		itemType = provider.ItemSeries
-	}
-	results, err := h.meta.SearchMetadata(ctx, provider.SearchQuery{
-		Title:    query,
-		ItemType: itemType,
-	})
-	if err != nil {
-		h.logger.Warn("torrent discover failed", "query", query, "error", err)
-		handlers.RespondError(w, r, http.StatusBadGateway, "DISCOVER_FAILED", "could not search metadata")
-		return
-	}
-
-	out := make([]discoverResult, 0, len(results))
-	for _, m := range results {
-		out = append(out, discoverResult{
-			TMDbID:    m.ExternalID,
-			Title:     m.Title,
-			Year:      m.Year,
-			Overview:  m.Overview,
-			PosterURL: m.PosterURL,
-		})
-	}
-	handlers.RespondData(w, http.StatusOK, out)
-}
-
-// DiscoverSources resolves the streamable sources for a TMDb pick: it looks
-// up the title's IMDb id (the reliable, Torrentio-style key) and queries the
-// indexers by imdbid; if there's no IMDb id it falls back to a title search.
-//
-// GET /torrent/discover/sources?type=<movie|series>&tmdb_id=<id>
-func (h *Handler) DiscoverSources(w http.ResponseWriter, r *http.Request) {
-	tmdbID := strings.TrimSpace(r.URL.Query().Get("tmdb_id"))
-	if tmdbID == "" {
-		handlers.RespondError(w, r, http.StatusBadRequest, "MISSING_TMDB_ID", "tmdb_id required")
-		return
-	}
-	if h.meta == nil || h.sources == nil {
-		handlers.RespondError(w, r, http.StatusServiceUnavailable, "INDEXER_DISABLED",
-			"discovery sources are not available on this server")
-		return
-	}
-	mt := torrentstream.MediaTypeMovie
-	itemType := provider.ItemMovie
-	if r.URL.Query().Get("type") == "series" {
-		mt = torrentstream.MediaTypeSeries
-		itemType = provider.ItemSeries
-	}
-
-	ctx, cancel := context.WithTimeout(r.Context(), 20*time.Second)
-	defer cancel()
-
-	meta, err := h.meta.FetchMetadata(ctx, tmdbID, itemType)
-	if err != nil || meta == nil {
-		h.logger.Warn("discover sources: metadata fetch failed", "tmdb", tmdbID, "error", err)
-		handlers.RespondError(w, r, http.StatusBadGateway, "DISCOVER_FAILED", "could not resolve title metadata")
-		return
-	}
-
-	// Build a hybrid query: imdbid (precise) when TMDb gave us one, AND the
-	// title+year so the text-search pass runs too — most indexers don't
-	// answer imdbid lookups, so the title pass is what usually returns hits.
-	q := torrentstream.Query{
-		Type:    mt,
-		Title:   meta.Title,
-		Year:    meta.Year,
-		Season:  atoiOr0(r.URL.Query().Get("season")),
-		Episode: atoiOr0(r.URL.Query().Get("episode")),
-	}
-	if imdb := strings.TrimSpace(meta.ExternalIDs["imdb"]); imdbIDPattern.MatchString(imdb) {
-		q.IMDbID = imdb
-	}
-	results, err := h.sources.Resolve(ctx, q)
-	if err != nil {
-		h.logger.Warn("discover sources failed", "tmdb", tmdbID, "error", err)
-		h.respondSourceError(w, r, err)
 		return
 	}
 	handlers.RespondData(w, http.StatusOK, results)

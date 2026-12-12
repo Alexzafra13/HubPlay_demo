@@ -74,9 +74,6 @@ func defaults() *Config {
 			ReadaheadBytes:       16 << 20,
 			MetadataTimeout:      60 * time.Second,
 			DownloadStallTimeout: 30 * time.Minute,
-			Torznab: TorznabConfig{
-				CacheTTL: 20 * time.Minute,
-			},
 		},
 		Addons: AddonsConfig{
 			Manifests: []string{"https://v3-cinemeta.strem.io/manifest.json"},
@@ -172,22 +169,6 @@ func applyEnvOverrides(cfg *Config) error {
 	flag("HUBPLAY_TORRENT_ENABLED", &cfg.Torrent.Enabled)
 	flag("HUBPLAY_TORRENT_ALLOW_PRIVATE", &cfg.Torrent.AllowPrivateUpstreams)
 
-	// Un único Prowlarr/Jackett por entorno (docker-compose): sustituye al
-	// primer indexer del YAML o lo crea. La API key es opcional.
-	if v := os.Getenv("HUBPLAY_TORZNAB_URL"); v != "" {
-		key := os.Getenv("HUBPLAY_TORZNAB_API_KEY")
-		if len(cfg.Torrent.Torznab.Indexers) == 0 {
-			cfg.Torrent.Torznab.Indexers = []TorznabIndexerConfig{
-				{Name: "default", URL: v, APIKey: key, Enabled: true},
-			}
-		} else {
-			cfg.Torrent.Torznab.Indexers[0].URL = v
-			cfg.Torrent.Torznab.Indexers[0].Enabled = true
-			if key != "" {
-				cfg.Torrent.Torznab.Indexers[0].APIKey = key
-			}
-		}
-	}
 	return errors.Join(errs...)
 }
 

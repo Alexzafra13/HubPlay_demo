@@ -112,8 +112,7 @@ func SafeGet(rawURL string, maxBytes int64, timeout time.Duration) ([]byte, stri
 // SafeGetOpts relaja el guard SSRF de SafeGetWith de forma explícita.
 type SafeGetOpts struct {
 	// AllowPrivate permite destinos en loopback, RFC1918 y unique-local
-	// (opt-in del operador para servicios de su LAN/docker, p.ej. un
-	// Prowlarr empaquetado). Link-local (169.254/16 → cloud metadata),
+	// (opt-in del operador para servicios de su LAN/docker). Link-local (169.254/16 → cloud metadata),
 	// unspecified y multicast SIGUEN bloqueados, y cada redirect se
 	// re-valida igual: relajar el rango no desactiva el guard.
 	AllowPrivate bool

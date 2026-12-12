@@ -9,8 +9,8 @@ import (
 )
 
 // TestSafeGetWith_AllowPrivate_ReachesLoopback: con AllowPrivate el
-// operador puede alcanzar servicios de su LAN/loopback (p.ej. un Prowlarr
-// empaquetado) sin desactivar el resto del guard.
+// operador puede alcanzar servicios de su LAN/loopback sin desactivar el
+// resto del guard.
 func TestSafeGetWith_AllowPrivate_ReachesLoopback(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		_, _ = w.Write([]byte("d8:announce0:e"))

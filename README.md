@@ -28,8 +28,6 @@ Abre `http://localhost:8097` y completa el asistente de primer arranque
   Postgres con un clic (ver `docs/operations/postgres.md`).
 - Aceleración por hardware (VAAPI / NVENC, amd64): target `hwaccel` del
   `Dockerfile`.
-- Stack con descargas torrent (Prowlarr + FlareSolverr):
-  `docker compose -f docker-compose.torrent.yml up -d`.
 - Producción detrás de nginx con TLS: `deploy/docker-compose.prod.yml` +
   `deploy/setup-server.sh`.
 - **Descubrimiento en la red local** (app de TV): además de mDNS, el

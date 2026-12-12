@@ -683,7 +683,6 @@
       "users": "Users",
       "servers": "Servers",
       "system": "System",
-      "indexers": "Indexers",
       "dashboard": "Dashboard",
       "libraries": "Libraries",
       "providers": "Providers",
@@ -1518,8 +1517,6 @@
       "librariesDesc": "Movie and show folders, and live TV playlists.",
       "metadata": "Metadata",
       "metadataDesc": "Where artwork, synopses and subtitles come from.",
-      "indexers": "Indexers",
-      "indexersDesc": "Prowlarr or Jackett to search torrent sources.",
       "users": "Users",
       "usersDesc": "Who can sign in, what they can watch and manage.",
       "servers": "Friend servers",
@@ -1952,49 +1949,6 @@
       "summary": "{{count}} total · {{overwrite}} overwrite · {{skip}} skip"
     }
   },
-  "sources": {
-    "title": "Sources",
-    "loading": "Searching for sources…",
-    "empty": "No sources found for this title.",
-    "error": "Could not fetch sources.",
-    "retry": "Retry",
-    "play": "Play",
-    "seeders": "{{count}} seeders",
-    "seedersLabel": "Seeders",
-    "other": "Other",
-    "disabledTitle": "No indexers",
-    "disabledDesc": "No source indexer is configured on this server.",
-    "playError": "Could not play. Torrent streaming may be disabled, or the format isn't supported by the browser."
-  },
-  "indexersAdmin": {
-    "title": "Indexers (Torznab / Prowlarr)",
-    "subtitle": "Connect your Prowlarr/Jackett. Stored on the server — no files to edit, no restart.",
-    "disabledTitle": "Unavailable",
-    "disabledDesc": "Indexer management is not enabled on this server.",
-    "empty": "No indexers added yet.",
-    "enabled": "Enabled",
-    "open": "Open",
-    "openHint": "Open Prowlarr to add/enable trackers",
-    "trackerCount": "{{count}} trackers",
-    "addTitle": "Add Prowlarr / Jackett",
-    "name": "Name",
-    "baseUrl": "Base URL",
-    "apiKey": "API key",
-    "test": "Test connection",
-    "testOk": "Connection OK",
-    "testFail": "Connection failed",
-    "add": "Add"
-  },
-  "downloads": {
-    "title": "Downloads",
-    "queued": "Queued",
-    "downloading": "Downloading",
-    "copying": "Copying to library",
-    "completed": "Completed",
-    "failed": "Error",
-    "dismiss": "Dismiss",
-    "cancel": "Cancel download"
-  },
   "join": {
     "title": "You've been invited to connect your HubPlay servers",
     "intro": "One step left, done from YOUR HubPlay:",
@@ -2011,7 +1965,15 @@
     "closeSearch": "Close search"
   },
   "archive": {
-    "title": "Discover"
+    "title": "Discover",
+    "searchLabel": "Search",
+    "searchPlaceholder": "Movies and series…",
+    "idleTitle": "Find something to watch",
+    "idleDesc": "Search the online catalogs. What you already have is marked as yours.",
+    "errorTitle": "Search failed",
+    "errorDesc": "The catalogs aren't responding. Try again in a while.",
+    "noResultsTitle": "No results",
+    "noResultsDesc": "Try another title."
   },
   "online": {
     "railTrending": "Trending",

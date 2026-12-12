@@ -153,22 +153,14 @@ type IPTVDeps struct {
 	Schedules IPTVSchedulesRepo
 }
 
-// TorrentDeps agrupa el motor de streaming BitTorrent y el agregador de
-// fuentes Torznab. Ambos son opcionales e independientes:
-//   - Manager nil (torrent.enabled=false) ⇒ no se montan /torrent/{discover,
-//     search,stream}.
-//   - Sources nil (sin torznab.indexers) ⇒ no se montan /torrent/sources/*.
+// TorrentDeps: el motor BitTorrent. Manager nil (torrent.enabled=false,
+// lo normal) ⇒ no se monta /torrent/*.
 type TorrentDeps struct {
 	Manager *torrentstream.Manager
-	Sources *torrentstream.SourceService
 	// VOD transcodifica el fichero del torrent para el navegador (direct-play
 	// vs remux HLS). nil ⇒ /torrent/play cae a direct y no se montan las rutas
 	// /torrent/hls/*.
 	VOD *torrentstream.VODTransmux
-	// IndexerStore persiste los indexers Torznab/Prowlarr gestionados
-	// desde el panel admin (/admin/indexers), en DB (app_settings) — sin
-	// tocar YAML/env ni reiniciar. nil ⇒ la superficie admin no se monta.
-	IndexerStore *torrentstream.IndexerStore
 }
 
 // FederationDeps es el manager de peer-to-peer sharing. nil = todo el

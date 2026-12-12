@@ -29,26 +29,17 @@ un servidor ya instalado no cambia hasta que se actualiza (ver abajo).
 
 Camino a 1.0: `docs/ROADMAP.md` → "Versión 1.0".
 
-1. Add-ons Stremio (rama `claude/laughing-gates-khzbd9`). Hecho: cliente
-   del protocolo (`internal/addons`), `addons.manifests` en el yaml (solo
-   Cinemeta), tabla `stream_addons` (062), API `/admin/system/addons` y
-   Admin → Fuentes ("Añadir fuente de streaming": pegar URL, se valida
-   pidiendo el manifest). Inicio: `GET /home` da las filas trending /
-   new / top (Cinemeta "Popular", "New" del año, "Featured") con
-   `source` local/online resuelto en el servidor por IMDb/TMDb en
-   bibliotecas visibles; catálogos 1 h en caché; pósters por
-   `/addons/image/{key}`; ficha online en `/online/:type/:id`. Los
-   perfiles con tope de edad no ven nada online. Reproducir: si está en
-   la biblioteca, la ficha manda a la local; si no, `/addons/streams`
-   junta los enlaces http(s) de todas las fuentes (magnets fuera) en orden
-   de fuente y el reproductor prueba uno tras otro (error de API, del
-   vídeo o 20 s sin cargar → siguiente). El servidor hace de proxy con
-   Range (`/addons/stream/{key}`) o remux/transcodifica a HLS con el
-   mismo `VODTransmux` de torrents (`<cache>/addon-transcode`). Sin probar
-   con un add-on de streams real (en la demo solo hay Cinemeta: sale
-   "Ninguna fuente…"). Queda:
-   - Quitar Prowlarr/Torznab y su panel (Indexadores); `torrentstream` se
-     queda, apagado por defecto. TorBox opcional, más adelante.
+1. Add-ons Stremio: hecho y en `main` (cómo funciona: `ARCHITECTURE.md` →
+   `addons`). Inicio con Tendencias / Nuevos / Lo más visto y etiqueta
+   local/online, ficha online, reproducir con paso a la siguiente fuente,
+   Descubrir busca en los add-ons, Admin → Fuentes. Prowlarr/Torznab
+   quitado (migración 063 borra los indexadores guardados, con sus claves);
+   `torrentstream` sigue, apagado y sin uso en la web. Queda:
+   - Probar la reproducción con un add-on de streams real (en la demo solo
+     hay Cinemeta, que no da enlaces).
+   - "Lo más visto" es "Featured" de Cinemeta: no hay datos de lo más
+     visto de verdad. Textos del catálogo en inglés.
+   - TorBox, opcional.
 2. App de TV (`Hubplay_Demo_Android`): ya usa `year`/`series_year` y los
    episodios de amigos en "Seguir viendo" (fusionado el 2026-12-10, PR #74;
    el servidor, el 2026-12-11). Para trabajar en la app: pedir al empezar
@@ -60,8 +51,7 @@ Camino a 1.0: `docs/ROADMAP.md` → "Versión 1.0".
    Frontend). Lo que queda con el aspecto viejo, por orden de cuánto se ve:
    1. Tablas y cajas internas de admin (usuarios, registros, EPG, canales
       sin guía, logos) con `bg-bg-card`.
-   2. Diálogos de metadatos (identificar, editar, imágenes) y Descubrir
-      (`/archive`).
+   2. Diálogos de metadatos (identificar, editar, imágenes).
    3. Asistente de instalación y cambio de contraseña.
    4. `Input` (cajas planas), pestañas de TV en vivo y de la ficha.
    Hecho el 2026-12-11: parrilla de TV nueva (Inicio de TV en vivo): vista
