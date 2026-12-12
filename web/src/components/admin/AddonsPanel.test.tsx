@@ -1,0 +1,76 @@
+import { describe, it, expect, vi, beforeEach } from "vitest";
+import { render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+
+import "@/i18n";
+import { AddonsPanel } from "./AddonsPanel";
+import { api } from "@/api/client";
+
+vi.mock("@/api/client", () => ({
+  api: { listAddons: vi.fn(), addAddon: vi.fn(), deleteAddon: vi.fn() },
+}));
+
+function wrap(ui: React.ReactNode) {
+  const qc = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
+  return <QueryClientProvider client={qc}>{ui}</QueryClientProvider>;
+}
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  vi.mocked(api.listAddons).mockResolvedValue([
+    {
+      manifest_url: "https://v3-cinemeta.strem.io/manifest.json",
+      name: "Cinemeta",
+      resources: ["catalog", "meta", "addon_catalog"],
+      builtin: true,
+    },
+    {
+      manifest_url: "https://fuente.example/apikey=SECRETO/manifest.json",
+      name: "Fuente",
+      resources: ["stream"],
+      builtin: false,
+    },
+  ]);
+});
+
+describe("AddonsPanel", () => {
+  it("lista las fuentes sin enseñar la configuración de la ruta", async () => {
+    render(wrap(<AddonsPanel />));
+    expect(await screen.findByText("Cinemeta")).toBeInTheDocument();
+    expect(screen.getByText("Fuente")).toBeInTheDocument();
+    expect(screen.getByText(/fuente\.example · Streaming/)).toBeInTheDocument();
+    expect(screen.queryByText(/SECRETO/)).toBeNull();
+    expect(screen.queryByText(/addon_catalog/)).toBeNull();
+    // La del yaml no se quita desde aquí.
+    expect(screen.queryByRole("button", { name: /(Quitar|Remove) Cinemeta/ })).toBeNull();
+    expect(screen.getByRole("button", { name: /(Quitar|Remove) Fuente/ })).toBeInTheDocument();
+  });
+
+  it("pegar la URL y guardar la añade a la lista", async () => {
+    vi.mocked(api.addAddon).mockResolvedValue({
+      manifest_url: "https://nueva.example/manifest.json",
+      name: "Nueva",
+      resources: ["stream"],
+      builtin: false,
+    });
+    const user = userEvent.setup();
+    render(wrap(<AddonsPanel />));
+    await user.type(await screen.findByLabelText(/añadir fuente de streaming|add streaming source/i), "https://nueva.example/manifest.json");
+    await user.click(screen.getByRole("button", { name: /^(Añadir|Add)$/ }));
+    expect(api.addAddon).toHaveBeenCalledWith("https://nueva.example/manifest.json");
+    expect(await screen.findByText("Nueva")).toBeInTheDocument();
+    expect(screen.getByLabelText(/añadir fuente de streaming|add streaming source/i)).toHaveValue("");
+  });
+
+  it("si el servidor la rechaza, el motivo sale junto al campo", async () => {
+    vi.mocked(api.addAddon).mockRejectedValue(new Error("No se pudo leer el manifest: status 404"));
+    const user = userEvent.setup();
+    render(wrap(<AddonsPanel />));
+    const field = await screen.findByLabelText(/añadir fuente de streaming|add streaming source/i);
+    await user.type(field, "https://mala.example/manifest.json");
+    await user.click(screen.getByRole("button", { name: /^(Añadir|Add)$/ }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("status 404");
+    expect(field).toHaveAttribute("aria-invalid", "true");
+  });
+});

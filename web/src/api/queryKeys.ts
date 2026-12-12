@@ -19,6 +19,7 @@ export const queryKeys = {
     ["users", userId, "library-access"] as const,
   myUploads: (limit: number) => ["uploads", "mine", limit] as const,
   corsOrigins: ["admin", "cors-origins"] as const,
+  addons: ["admin", "addons"] as const,
   auditLog: (params: Record<string, unknown>) =>
     ["admin", "audit-log", params] as const,
   auditEventTypes: ["admin", "audit-log", "types"] as const,

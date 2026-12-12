@@ -5,6 +5,7 @@ import (
 	"log/slog"
 	"net/http"
 
+	"hubplay/internal/addons"
 	"hubplay/internal/api/handlers"
 	"hubplay/internal/auth"
 	"hubplay/internal/config"
@@ -128,6 +129,8 @@ type CatalogDeps struct {
 	Home                     HomeRepo
 	UserPreferences          UserPreferencesRepoForDeps
 	Scanner                  *scanner.Scanner
+	// Addons: add-ons Stremio (yaml + los añadidos en Ajustes).
+	Addons *addons.Service
 }
 
 // StreamingDeps es el stream manager (transcoding HLS / direct play /

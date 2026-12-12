@@ -1541,7 +1541,9 @@
       "backupTitle": "Copia de seguridad",
       "engineTitle": "Motor",
       "auditTitle": "Registro de actividad",
-      "keysTitle": "Claves de sesión"
+      "keysTitle": "Claves de sesión",
+      "sources": "Fuentes",
+      "sourcesDesc": "Add-ons de streaming: pega la URL de su manifest.json."
     },
     "audit": {
       "title": "Registro de actividad",
@@ -1585,6 +1587,22 @@
       "title": "Orígenes permitidos (CORS)",
       "hintShort": "Webs o apps externas que pueden llamar a la API de HubPlay. Solo hace falta si usas una.",
       "fixedLabel": "Configuración"
+    },
+    "addons": {
+      "title": "Fuentes de streaming",
+      "hint": "Add-ons compatibles con Stremio. Se prueban en este orden al reproducir.",
+      "urlLabel": "Añadir fuente de streaming",
+      "addCta": "Añadir",
+      "addError": "No se pudo añadir.",
+      "deleteConfirm": "¿Quitar {{name}}?",
+      "remove": "Quitar {{name}}",
+      "builtin": "Configuración",
+      "down": "No responde",
+      "loadError": "No se pudo cargar la lista",
+      "resCatalog": "Catálogos",
+      "resMeta": "Fichas",
+      "resStream": "Streaming",
+      "resSubtitles": "Subtítulos"
     }
   },
   "setup": {

@@ -1541,7 +1541,9 @@
       "backupTitle": "Backup",
       "engineTitle": "Engine",
       "auditTitle": "Activity log",
-      "keysTitle": "Session keys"
+      "keysTitle": "Session keys",
+      "sources": "Sources",
+      "sourcesDesc": "Streaming add-ons: paste their manifest.json URL."
     },
     "audit": {
       "title": "Activity log",
@@ -1585,6 +1587,22 @@
       "title": "Allowed origins (CORS)",
       "hintShort": "External sites or apps allowed to call the HubPlay API. Only needed if you use one.",
       "fixedLabel": "Config file"
+    },
+    "addons": {
+      "title": "Streaming sources",
+      "hint": "Stremio-compatible add-ons. Tried in this order when playing.",
+      "urlLabel": "Add streaming source",
+      "addCta": "Add",
+      "addError": "Could not add it.",
+      "deleteConfirm": "Remove {{name}}?",
+      "remove": "Remove {{name}}",
+      "builtin": "Configuration",
+      "down": "Not responding",
+      "loadError": "Could not load the list",
+      "resCatalog": "Catalogs",
+      "resMeta": "Details",
+      "resStream": "Streaming",
+      "resSubtitles": "Subtitles"
     }
   },
   "setup": {

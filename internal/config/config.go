@@ -5,10 +5,12 @@ import (
 	"fmt"
 	"net"
 	"net/netip"
+	"net/url"
 	"os"
 	"path/filepath"
 	"regexp"
 	"strconv"
+	"strings"
 	"time"
 
 	"gopkg.in/yaml.v3"
@@ -25,6 +27,7 @@ type Config struct {
 	Streaming      StreamingConfig     `yaml:"streaming"`
 	IPTV           IPTVConfig          `yaml:"iptv"`
 	Torrent        TorrentConfig       `yaml:"torrent"`
+	Addons         AddonsConfig        `yaml:"addons"`
 	Observability  ObservabilityConfig `yaml:"observability"`
 	Retention      RetentionConfig     `yaml:"retention"`
 	Upload         UploadConfig        `yaml:"upload"`
@@ -150,6 +153,15 @@ type IPTVTransmuxConfig struct {
 	// típica (3-5s) en upstreams sanos; acotado para que providers muertos
 	// no cuelguen el player UI.
 	ReadyTimeout time.Duration `yaml:"ready_timeout"`
+}
+
+// AddonsConfig: add-ons del protocolo Stremio que vienen fijados en el
+// yaml (catálogos y fichas). Los que el admin pega desde Ajustes se
+// guardan en la BD y se suman a estos.
+type AddonsConfig struct {
+	// Manifests: URLs de manifest.json. Por defecto solo Cinemeta; una
+	// lista vacía lo quita.
+	Manifests []string `yaml:"manifests"`
 }
 
 // TorrentConfig: motor de streaming BitTorrent + agregación de fuentes.
@@ -461,6 +473,12 @@ func (c *Config) Validate() error {
 		}
 	}
 
+	for _, m := range c.Addons.Manifests {
+		if !validManifestURL(m) {
+			errs = append(errs, fmt.Errorf("addons.manifests: %q no es una URL http(s) que acabe en /manifest.json", m))
+		}
+	}
+
 	switch c.Database.Driver {
 	case "sqlite":
 		if c.Database.Path == "" {
@@ -482,4 +500,12 @@ func (c *Config) Validate() error {
 	}
 
 	return errors.Join(errs...)
+}
+
+// validManifestURL: misma regla que addons.BaseURL, sin importar el
+// paquete (config no depende de nadie).
+func validManifestURL(raw string) bool {
+	u, err := url.Parse(raw)
+	return err == nil && (u.Scheme == "http" || u.Scheme == "https") && u.Host != "" &&
+		strings.HasSuffix(u.Path, "/manifest.json")
 }

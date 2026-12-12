@@ -285,3 +285,21 @@ func TestTestConfig(t *testing.T) {
 		t.Error("test config should use low bcrypt cost for speed")
 	}
 }
+
+func TestAddons_SoloCinemetaPorDefectoYURLsValidadas(t *testing.T) {
+	cfg := defaults()
+	if len(cfg.Addons.Manifests) != 1 || cfg.Addons.Manifests[0] != "https://v3-cinemeta.strem.io/manifest.json" {
+		t.Fatalf("por defecto solo Cinemeta, hay %v", cfg.Addons.Manifests)
+	}
+	cfg.Database.Path = "./test.db"
+	for _, bad := range []string{"ftp://x.com/manifest.json", "https://x.com/catalog.json", "manifest.json"} {
+		cfg.Addons.Manifests = []string{bad}
+		if err := cfg.Validate(); err == nil {
+			t.Errorf("%q debería rechazarse", bad)
+		}
+	}
+	cfg.Addons.Manifests = []string{"https://x.com/conf%3D1/manifest.json"}
+	if err := cfg.Validate(); err != nil {
+		t.Errorf("URL válida rechazada: %v", err)
+	}
+}

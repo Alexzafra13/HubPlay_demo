@@ -19,6 +19,7 @@ import {
   Magnet,
   Network,
   PlayCircle,
+  Puzzle,
   ShieldCheck,
   Tags,
   Users,
@@ -28,6 +29,7 @@ export type AdminSectionId =
   | "home"
   | "libraries"
   | "metadata"
+  | "sources"
   | "indexers"
   | "users"
   | "servers"
@@ -96,6 +98,15 @@ export const ADMIN_NAV: AdminNavGroup[] = [
         label: "Metadatos",
         descriptionKey: "admin.nav.metadataDesc",
         description: "De dónde salen carátulas, sinopsis y subtítulos.",
+      },
+      {
+        id: "sources",
+        to: "/admin/sources",
+        icon: Puzzle,
+        labelKey: "admin.nav.sources",
+        label: "Fuentes",
+        descriptionKey: "admin.nav.sourcesDesc",
+        description: "Add-ons de streaming: pega la URL de su manifest.json.",
       },
       {
         id: "indexers",

@@ -154,6 +154,14 @@ func mountAdminSystem(r chi.Router, deps Dependencies) {
 			r.Delete("/settings/{key}", settingsHandler.Reset)
 		}
 
+		// Fuentes de streaming (add-ons Stremio) desde Ajustes.
+		if deps.Catalog.Addons != nil {
+			addonsHandler := system.NewAddonsHandler(deps.Catalog.Addons)
+			r.Get("/addons", addonsHandler.List)
+			r.Post("/addons", addonsHandler.Add)
+			r.Delete("/addons", addonsHandler.Delete)
+		}
+
 		// DB backup / restore + DB driver swap + restart.
 		// OWNER-ONLY (migración 055) — son operaciones que pueden:
 		//   - Exfiltrar TODA la DB en un fichero (backup download).

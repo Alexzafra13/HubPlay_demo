@@ -10,6 +10,7 @@ import type {
   AdminStreamActivityResponse,
   AdminStreamSession,
   AdminTopItemsResponse,
+  AddonSource,
   AuditLogQueryResponse,
   CorsOriginsListResponse,
   HealthResponse,
@@ -91,6 +92,15 @@ export function adminApi(h: Http) {
       h.post<CorsOriginsListResponse>("/admin/system/cors-origins", { origin, note }),
     // En query y no en la ruta: chi no lleva bien URLs completas como parámetro.
     deleteCorsOrigin: (origin: string) => h.del("/admin/system/cors-origins", { params: { origin } }),
+
+    // ─── Add-ons (fuentes de streaming) ───
+
+    listAddons: () => h.get<AddonSource[]>("/admin/system/addons"),
+    /** El servidor pide el manifest antes de guardar: si no es un add-on, 400. */
+    addAddon: (manifestURL: string) =>
+      h.post<AddonSource>("/admin/system/addons", { manifest_url: manifestURL }),
+    deleteAddon: (manifestURL: string) =>
+      h.del("/admin/system/addons", { params: { manifest_url: manifestURL } }),
 
     // ─── Auditoría ───
 

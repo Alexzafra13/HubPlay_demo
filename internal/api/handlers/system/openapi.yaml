@@ -128,6 +128,8 @@ tags:
     description: IPTV channel browse, EPG, favourites, transmuxed HLS playback
   - name: home
     description: Per-user home layout + discovery rails (trending, live-now)
+  - name: addons
+    description: Stremio add-on sources (catalogs, metadata, streams)
   - name: health
     description: Liveness probe
   - name: meta
@@ -428,6 +430,75 @@ paths:
             text/event-stream:
               schema:
                 type: string
+
+  # ─── Add-ons ────────────────────────────────────────────────────────
+  /admin/system/addons:
+    get:
+      tags: [addons]
+      summary: List add-on sources (admin)
+      description: |
+        Add-ons from the YAML (`builtin`, not removable here) followed by
+        the ones added from Settings, in the order they are tried.
+        `error` is set when the manifest did not answer.
+      responses:
+        "200":
+          description: Sources
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items: { $ref: "#/components/schemas/AddonSource" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+    post:
+      tags: [addons]
+      summary: Add an add-on by its manifest URL (admin)
+      description: |
+        The server fetches the manifest before saving: a URL that is not
+        an add-on is rejected with 400 (`INVALID_MANIFEST_URL`,
+        `ADDON_UNREACHABLE` or `ADDON_PRIVATE_URL`). 409 when it is already added.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [manifest_url]
+              properties:
+                manifest_url: { type: string, example: "https://addon.example/manifest.json" }
+      responses:
+        "201":
+          description: Added
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { $ref: "#/components/schemas/AddonSource" }
+        "400":
+          description: Not an add-on
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ErrorEnvelope" }
+        "409":
+          description: Already added
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ErrorEnvelope" }
+    delete:
+      tags: [addons]
+      summary: Remove an add-on added from Settings (admin)
+      parameters:
+        - { name: manifest_url, in: query, required: true, schema: { type: string } }
+      responses:
+        "204": { description: Removed (also when it was not there) }
+        "403":
+          description: The add-on comes from the YAML
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ErrorEnvelope" }
 
   # ─── Browse ─────────────────────────────────────────────────────────
   /libraries:
@@ -2674,6 +2745,17 @@ components:
           schema: { $ref: "#/components/schemas/ErrorEnvelope" }
 
   schemas:
+    AddonSource:
+      type: object
+      required: [manifest_url, name, resources, builtin]
+      properties:
+        manifest_url: { type: string }
+        name: { type: string }
+        resources:
+          type: array
+          items: { type: string, example: stream }
+        builtin: { type: boolean }
+        error: { type: string }
     # ─── Wrappers ────────────────────────────────────────────────────
     ErrorEnvelope:
       type: object

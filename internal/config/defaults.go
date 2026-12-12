@@ -78,6 +78,9 @@ func defaults() *Config {
 				CacheTTL: 20 * time.Minute,
 			},
 		},
+		Addons: AddonsConfig{
+			Manifests: []string{"https://v3-cinemeta.strem.io/manifest.json"},
+		},
 		Observability: ObservabilityConfig{
 			MetricsEnabled: true,
 			MetricsPath:    "/metrics",

@@ -29,13 +29,25 @@ un servidor ya instalado no cambia hasta que se actualiza (ver abajo).
 
 Camino a 1.0: `docs/ROADMAP.md` → "Versión 1.0".
 
-1. App de TV (`Hubplay_Demo_Android`): ya usa `year`/`series_year` y los
+1. Add-ons Stremio (rama `claude/laughing-gates-khzbd9`). Hecho: cliente
+   del protocolo (`internal/addons`), `addons.manifests` en el yaml (solo
+   Cinemeta), tabla `stream_addons` (062), API `/admin/system/addons` y
+   Admin → Fuentes ("Añadir fuente de streaming": pegar URL, se valida
+   pidiendo el manifest). Queda, por orden:
+   - Inicio: filas Tendencias / Nuevos / Lo más visto desde los catálogos
+     de los add-ons; etiqueta local/online por IMDb id; ficha online desde
+     `/meta`.
+   - Reproducir: local primero; si no, `/stream` de las fuentes en orden,
+     con paso a la siguiente si falla.
+   - Quitar Prowlarr/Torznab y su panel (Indexadores); `torrentstream` se
+     queda, apagado por defecto. TorBox opcional, más adelante.
+2. App de TV (`Hubplay_Demo_Android`): ya usa `year`/`series_year` y los
    episodios de amigos en "Seguir viendo" (fusionado el 2026-12-10, PR #74;
    el servidor, el 2026-12-11). Para trabajar en la app: pedir al empezar
    que añada ese repo (con permiso de escritura) y leer su
    `docs/memory/project-status.md`. En la nube hay que instalar SDK y
    Gradle (su §2; probado el 2026-12-10).
-2. Seguir con el cristal líquido (en `main`; cómo está hecho en
+3. Seguir con el cristal líquido (en `main`; cómo está hecho en
    `ARCHITECTURE.md` → "Cristal líquido", reglas en `CONVENTIONS.md` →
    Frontend). Lo que queda con el aspecto viejo, por orden de cuánto se ve:
    1. Tablas y cajas internas de admin (usuarios, registros, EPG, canales
@@ -70,7 +82,7 @@ Camino a 1.0: `docs/ROADMAP.md` → "Versión 1.0".
    también); cargar el motor en diferido; al marcar un permiso en admin se repintan ~3 s
    los botones de cristal de la página (venía de antes).
    Después, elegir de "Pendientes abiertos" (los "Decidir" primero).
-3. TV pública para España: el importador usa TDTChannels por defecto (solo
+4. TV pública para España: el importador usa TDTChannels por defecto (solo
    emisiones oficiales; con su guía, sin mezclar) e iptv-org como opción
    aparte; el resto de países, iptv-org. Probado el 2026-12-12 desde fuera
    de España: TDTChannels 515 canales y 125 con guía; iptv-org 291 y 92.
@@ -93,7 +105,7 @@ Camino a 1.0: `docs/ROADMAP.md` → "Versión 1.0".
    navegador) y lo más visto en filas, en vez de tres carruseles que
    repetían Inicio. En Películas y Series la lupa es la de arriba y
    filtra la rejilla de la página (`?q=`).
-4. Cuando se pruebe la imagen nueva en un servidor real: orden de canales
+5. Cuando se pruebe la imagen nueva en un servidor real: orden de canales
    tras "Actualizar canales", admin en el móvil, invitar a un amigo, QR
    de emparejado, saltos y pausas largas, series de amigos, y
    transcode/IPTV con ffmpeg 8.1 (Alpine 3.24, sin probar con vídeo real),

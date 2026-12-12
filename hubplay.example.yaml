@@ -127,6 +127,14 @@ iptv:
     idle_timeout: "30s"       # vida sin segment-requests antes del reap.
     ready_timeout: "15s"      # espera al primer segmento antes de fallar.
 
+addons:
+  # Add-ons del protocolo Stremio para catálogos y fichas (solo GET de
+  # JSON; HubPlay no ejecuta código de terceros). Por defecto Cinemeta.
+  # Las fuentes de streaming se añaden desde Ajustes → "Añadir fuente de
+  # streaming" pegando la URL del manifest.json; se guardan en la BD.
+  manifests:
+    - "https://v3-cinemeta.strem.io/manifest.json"
+
 torrent:
   # Motor de streaming BitTorrent + agregación de fuentes.
   # El buscador por texto consulta Internet Archive (catálogo legal). Si

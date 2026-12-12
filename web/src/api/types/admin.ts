@@ -241,6 +241,18 @@ export interface SystemCapabilities {
   hw_accels: string[];
 }
 
+/** Un add-on Stremio (catálogos, fichas o fuentes de streaming). */
+export interface AddonSource {
+  manifest_url: string;
+  name: string;
+  /** "catalog", "meta", "stream"… */
+  resources: string[];
+  /** Viene del yaml: no se quita desde la UI. */
+  builtin: boolean;
+  /** El manifest no respondió en la última consulta. */
+  error?: string;
+}
+
 export interface CorsOriginsListResponse {
   /** Los del YAML. */
   statics: string[];

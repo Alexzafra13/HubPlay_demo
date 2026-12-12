@@ -1,0 +1,146 @@
+import { useState } from "react";
+import { useTranslation } from "react-i18next";
+import { Lock, Plus, Trash2 } from "lucide-react";
+import { AdminCard } from "./AdminCard";
+import { useAddons, useAddAddon, useDeleteAddon } from "@/api/hooks";
+import type { AddonSource } from "@/api/types";
+import { Button, EmptyState, Input, Spinner } from "@/components/common";
+
+// AddonsPanel — "Añadir fuente de streaming": se pega la URL del
+// manifest.json y el servidor la valida pidiéndolo antes de guardar.
+
+// Solo el host: la ruta de un add-on configurable lleva su
+// configuración (a veces claves) y no debe verse en pantalla.
+function hostOf(url: string) {
+  try {
+    return new URL(url).host;
+  } catch {
+    return url;
+  }
+}
+
+export function AddonsPanel() {
+  const { t } = useTranslation();
+  const { data, isLoading, error } = useAddons();
+  const add = useAddAddon();
+  const del = useDeleteAddon();
+  const [url, setUrl] = useState("");
+  const [addError, setAddError] = useState<string | null>(null);
+
+  const resourceLabel: Record<string, string> = {
+    catalog: t("admin.addons.resCatalog", { defaultValue: "Catálogos" }),
+    meta: t("admin.addons.resMeta", { defaultValue: "Fichas" }),
+    stream: t("admin.addons.resStream", { defaultValue: "Streaming" }),
+    subtitles: t("admin.addons.resSubtitles", { defaultValue: "Subtítulos" }),
+  };
+
+  // Solo lo que entiende un usuario; "addon_catalog" y otros internos no.
+  const labels = (res: string[]) =>
+    res.flatMap((r) => (resourceLabel[r] ? [resourceLabel[r]] : [])).join(", ");
+
+  async function handleAdd(e: React.FormEvent) {
+    e.preventDefault();
+    setAddError(null);
+    try {
+      await add.mutateAsync(url.trim());
+      setUrl("");
+    } catch (err) {
+      setAddError(
+        err instanceof Error && err.message
+          ? err.message
+          : t("admin.addons.addError", { defaultValue: "No se pudo añadir." }),
+      );
+    }
+  }
+
+  async function handleDelete(src: AddonSource) {
+    const name = src.name || hostOf(src.manifest_url);
+    if (!confirm(t("admin.addons.deleteConfirm", { name, defaultValue: `¿Quitar ${name}?` }))) return;
+    await del.mutateAsync(src.manifest_url);
+  }
+
+  return (
+    <AdminCard
+      title={t("admin.addons.title", { defaultValue: "Fuentes de streaming" })}
+      description={t("admin.addons.hint", {
+        defaultValue: "Add-ons compatibles con Stremio. Se prueban en este orden al reproducir.",
+      })}
+    >
+      {isLoading && <Spinner />}
+      {error && (
+        <EmptyState
+          title={t("admin.addons.loadError", { defaultValue: "No se pudo cargar la lista" })}
+          description={error.message}
+        />
+      )}
+      {data && (
+        <div className="flex flex-col gap-4">
+          <ul className="divide-y divide-border rounded-(--radius-sm) border border-border">
+            {data.map((src) => (
+              <li key={src.manifest_url} className="flex items-center gap-3 px-3 py-2">
+                <div className="min-w-0 flex-1">
+                  <p className="truncate text-sm text-text-primary">
+                    {src.name || hostOf(src.manifest_url)}
+                  </p>
+                  <p className="text-xs text-text-muted [overflow-wrap:anywhere]">
+                    {[hostOf(src.manifest_url), labels(src.resources)].filter(Boolean).join(" · ")}
+                  </p>
+                  {src.error && (
+                    <p className="truncate text-xs text-error" title={src.error}>
+                      {t("admin.addons.down", { defaultValue: "No responde" })}
+                    </p>
+                  )}
+                </div>
+                {src.builtin ? (
+                  <span className="inline-flex shrink-0 items-center gap-1 text-xs text-text-muted">
+                    <Lock size={12} aria-hidden />
+                    {t("admin.addons.builtin", { defaultValue: "Configuración" })}
+                  </span>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => void handleDelete(src)}
+                    disabled={del.isPending}
+                    aria-label={t("admin.addons.remove", {
+                      name: src.name,
+                      defaultValue: `Quitar ${src.name}`,
+                    })}
+                    className="shrink-0 rounded p-1 text-text-muted transition-colors hover:bg-bg-hover hover:text-error"
+                  >
+                    <Trash2 size={14} aria-hidden />
+                  </button>
+                )}
+              </li>
+            ))}
+          </ul>
+
+          <form onSubmit={handleAdd} className="flex min-w-0 flex-col gap-2 sm:flex-row">
+            <div className="min-w-0 sm:flex-1">
+              <Input
+              type="url"
+              inputMode="url"
+              value={url}
+              onChange={(e) => setUrl(e.target.value)}
+              placeholder="https://…/manifest.json"
+              aria-label={t("admin.addons.urlLabel", { defaultValue: "Añadir fuente de streaming" })}
+              aria-describedby={addError ? "addon-add-error" : undefined}
+              aria-invalid={addError ? true : undefined}
+              className="w-full font-mono text-sm"
+              required
+            />
+            </div>
+            <Button type="submit" isLoading={add.isPending} disabled={!url.trim()}>
+              <Plus size={14} aria-hidden />
+              {t("admin.addons.addCta", { defaultValue: "Añadir" })}
+            </Button>
+          </form>
+          {addError && (
+            <p id="addon-add-error" role="alert" className="-mt-2 text-sm text-error">
+              {addError}
+            </p>
+          )}
+        </div>
+      )}
+    </AdminCard>
+  );
+}
