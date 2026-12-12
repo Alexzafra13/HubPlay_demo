@@ -88,6 +88,8 @@ export const queryKeys = {
   health: ["health"] as const,
   homeLayout: ["home", "layout"] as const,
   homeTrending: ["home", "trending"] as const,
+  onlineHome: ["home", "online"] as const,
+  onlineMeta: (type: string, id: string) => ["online", "meta", type, id] as const,
   homeRecommended: ["home", "recommended"] as const,
   homeBecauseYouWatched: ["home", "because-you-watched"] as const,
   homeLiveNow: ["home", "live-now"] as const,

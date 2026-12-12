@@ -119,6 +119,7 @@ func hasPrefix(prefixes []string, id string) bool {
 type MetaPreview struct {
 	ID          string   `json:"id"`
 	IMDbID      string   `json:"imdb_id,omitempty"`
+	TMDbID      TMDbID   `json:"moviedb_id,omitempty"`
 	Type        string   `json:"type"`
 	Name        string   `json:"name"`
 	Poster      string   `json:"poster,omitempty"`
@@ -190,4 +191,27 @@ type metaResponse struct {
 
 type streamsResponse struct {
 	Streams []Stream `json:"streams"`
+}
+
+// TMDbID: Cinemeta lo manda como número y otros add-ons como texto.
+type TMDbID string
+
+func (t *TMDbID) UnmarshalJSON(b []byte) error {
+	if string(b) == "null" {
+		return nil
+	}
+	if len(b) > 0 && b[0] == '"' {
+		var s string
+		if err := json.Unmarshal(b, &s); err != nil {
+			return err
+		}
+		*t = TMDbID(s)
+		return nil
+	}
+	var n json.Number
+	if err := json.Unmarshal(b, &n); err != nil {
+		return fmt.Errorf("moviedb_id: %w", err)
+	}
+	*t = TMDbID(n.String())
+	return nil
 }

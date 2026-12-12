@@ -3,6 +3,7 @@ package api
 import (
 	authhandler "hubplay/internal/api/handlers/auth"
 	"hubplay/internal/api/handlers/me"
+	"hubplay/internal/api/handlers/online"
 	"hubplay/internal/api/handlers/users"
 
 	"github.com/go-chi/chi/v5"
@@ -131,4 +132,18 @@ func mountHome(r chi.Router, deps Dependencies) {
 	r.Get("/me/home/recommended", homeHandler.Recommended)
 	r.Get("/me/home/because-you-watched", homeHandler.BecauseYouWatched)
 	r.Get("/me/home/live-now", homeHandler.LiveNow)
+}
+
+// mountOnline: lo que viene de los add-ons Stremio. GET /home da las
+// filas de Inicio con source local/online ya resuelto en el servidor.
+func mountOnline(r chi.Router, deps Dependencies) {
+	if deps.Catalog.Addons == nil || deps.Catalog.ExternalIDs == nil || deps.Catalog.Items == nil ||
+		deps.Catalog.LibraryRepo == nil || deps.Auth.Users == nil {
+		return
+	}
+	h := online.NewHandler(deps.Catalog.Addons, deps.Catalog.ExternalIDs, deps.Catalog.Items,
+		deps.Catalog.LibraryRepo, deps.Auth.Users, deps.Infra.Logger)
+	r.Get("/home", h.Home)
+	r.Get("/addons/meta/{type}/{id}", h.Meta)
+	r.Get("/addons/image/{key}", h.Image)
 }

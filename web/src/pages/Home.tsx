@@ -22,6 +22,7 @@ import {
   useLatestItems,
 } from "@/api/hooks";
 import type { HomeSection } from "@/api/types";
+import { OnlineRails } from "@/components/online";
 import {
   ContinueWatchingRail,
   HeroBanner,
@@ -172,6 +173,8 @@ export default function Home() {
           if (!node) return null;
           return <div key={s.id}>{node}</div>;
         })}
+        {/* Tendencias / Nuevos / Lo más visto desde los add-ons. */}
+        <OnlineRails />
         {/* "Porque viste X" rail. Same out-of-layout placement as
             the federated rails for the same reason: not yet a
             registered HomeSection type, self-hides when the user

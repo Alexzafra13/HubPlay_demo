@@ -2012,5 +2012,20 @@
   },
   "archive": {
     "title": "Discover"
+  },
+  "online": {
+    "railTrending": "Trending",
+    "railNew": "New",
+    "railTop": "Most watched",
+    "sourceLocal": "In your library",
+    "sourceOnline": "Online",
+    "notFound": "Could not load this title",
+    "openLocal": "Open in your library",
+    "director": "Director",
+    "cast": "Cast",
+    "episodes": "Episodes",
+    "season": "Season",
+    "seasonN": "Season {{n}}",
+    "specials": "Specials"
   }
 }

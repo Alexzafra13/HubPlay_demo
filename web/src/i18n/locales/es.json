@@ -2012,5 +2012,20 @@
   },
   "archive": {
     "title": "Descubrir"
+  },
+  "online": {
+    "railTrending": "Tendencias",
+    "railNew": "Nuevos",
+    "railTop": "Lo más visto",
+    "sourceLocal": "En tu biblioteca",
+    "sourceOnline": "Online",
+    "notFound": "No se pudo cargar este título",
+    "openLocal": "Ver en tu biblioteca",
+    "director": "Dirección",
+    "cast": "Reparto",
+    "episodes": "Episodios",
+    "season": "Temporada",
+    "seasonN": "Temporada {{n}}",
+    "specials": "Especiales"
   }
 }

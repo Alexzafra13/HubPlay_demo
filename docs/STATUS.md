@@ -33,10 +33,12 @@ Camino a 1.0: `docs/ROADMAP.md` → "Versión 1.0".
    del protocolo (`internal/addons`), `addons.manifests` en el yaml (solo
    Cinemeta), tabla `stream_addons` (062), API `/admin/system/addons` y
    Admin → Fuentes ("Añadir fuente de streaming": pegar URL, se valida
-   pidiendo el manifest). Queda, por orden:
-   - Inicio: filas Tendencias / Nuevos / Lo más visto desde los catálogos
-     de los add-ons; etiqueta local/online por IMDb id; ficha online desde
-     `/meta`.
+   pidiendo el manifest). Inicio: `GET /home` da las filas trending /
+   new / top (Cinemeta "Popular", "New" del año, "Featured") con
+   `source` local/online resuelto en el servidor por IMDb/TMDb en
+   bibliotecas visibles; catálogos 1 h en caché; pósters por
+   `/addons/image/{key}`; ficha online en `/online/:type/:id`. Los
+   perfiles con tope de edad no ven nada online. Queda, por orden:
    - Reproducir: local primero; si no, `/stream` de las fuentes en orden,
      con paso a la siguiente si falla.
    - Quitar Prowlarr/Torznab y su panel (Indexadores); `torrentstream` se

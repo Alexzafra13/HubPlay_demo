@@ -15,6 +15,8 @@ import type {
   Library,
   MediaItem,
   MediaStream,
+  OnlineMeta,
+  OnlineRail,
   PaginatedResponse,
   PersonDetail,
   Recommendation,
@@ -221,6 +223,10 @@ export function catalogApi(h: Http) {
 
     // ─── Portada configurable ───
 
+    /** Filas online de Inicio (add-ons), con source ya resuelto. */
+    getOnlineHome: () => h.get<{ rails: OnlineRail[] }>("/home"),
+    getOnlineMeta: (type: string, id: string) =>
+      h.get<OnlineMeta>(`/addons/meta/${encodeURIComponent(type)}/${encodeURIComponent(id)}`),
     getHomeLayout: () => h.get<HomeLayout>("/me/home/layout"),
     putHomeLayout: (layout: HomeLayout) => h.put<HomeLayout>("/me/home/layout", layout),
     getHomeTrending: (limit?: number) => items<HomeTrendingItem>("/me/home/trending", { limit }),

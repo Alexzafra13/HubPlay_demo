@@ -432,6 +432,111 @@ paths:
                 type: string
 
   # ─── Add-ons ────────────────────────────────────────────────────────
+  /home:
+    get:
+      tags: [home]
+      summary: Online home rails from the add-on catalogs
+      description: |
+        Up to three rails, in this order when an add-on can fill them:
+        `trending` (Cinemeta "Popular"), `new` ("New", current year) and
+        `top` ("Featured"). Movies and series alternate, 20 per rail.
+        Catalogs are cached for 1 h on the server.
+
+        Each title carries `source`, decided by the server: `local` when
+        its IMDb or TMDb id matches an item in a library the caller can
+        see (then `local_id` is that item), otherwise `online`. Titles are
+        never matched by name; clients just render the badge.
+
+        Profiles with a content-rating cap get no rails (catalogs carry no
+        rating to filter by).
+      responses:
+        "200":
+          description: Rails (empty list when no add-on serves catalogs)
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      rails:
+                        type: array
+                        items:
+                          type: object
+                          required: [id, items]
+                          properties:
+                            id: { type: string, enum: [trending, new, top] }
+                            items:
+                              type: array
+                              items: { $ref: "#/components/schemas/OnlineTitle" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+
+  /addons/meta/{type}/{id}:
+    parameters:
+      - { name: type, in: path, required: true, schema: { type: string, enum: [movie, series] } }
+      - { name: id, in: path, required: true, schema: { type: string, example: tt0903747 } }
+    get:
+      tags: [home]
+      summary: Online title details from the first add-on that serves them
+      responses:
+        "200":
+          description: Details; `episodes` is empty for movies
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      title: { $ref: "#/components/schemas/OnlineTitle" }
+                      genres: { type: array, items: { type: string } }
+                      runtime: { type: string }
+                      cast: { type: array, items: { type: string } }
+                      director: { type: array, items: { type: string } }
+                      logo_url: { type: string }
+                      episodes:
+                        type: array
+                        items:
+                          type: object
+                          properties:
+                            id: { type: string, description: "Episode id for streams, e.g. tt0903747:1:1" }
+                            season: { type: integer }
+                            episode: { type: integer }
+                            title: { type: string }
+                            overview: { type: string }
+                            released: { type: string }
+                            thumb_url: { type: string }
+        "403":
+          description: Profile with a content-rating cap
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ErrorEnvelope" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "502":
+          description: No add-on answered
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ErrorEnvelope" }
+
+  /addons/image/{key}:
+    parameters:
+      - { name: key, in: path, required: true, schema: { type: string, pattern: "^[0-9a-f]{32}$" } }
+    get:
+      tags: [images]
+      summary: Add-on artwork through the server
+      description: |
+        Only URLs this server handed out in `/home` or `/addons/meta`
+        (as `poster_url`, `backdrop_url`…) are served; cached on disk.
+      responses:
+        "200":
+          description: Image
+          content:
+            image/*:
+              schema: { type: string, format: binary }
+        "404": { $ref: "#/components/responses/NotFound" }
+
   /admin/system/addons:
     get:
       tags: [addons]
@@ -2745,6 +2850,20 @@ components:
           schema: { $ref: "#/components/schemas/ErrorEnvelope" }
 
   schemas:
+    OnlineTitle:
+      type: object
+      required: [id, type, title, source]
+      properties:
+        id: { type: string, example: tt0903747 }
+        type: { type: string, enum: [movie, series] }
+        title: { type: string }
+        year: { type: integer }
+        rating: { type: string, description: IMDb rating as the add-on sends it }
+        overview: { type: string }
+        poster_url: { type: string }
+        backdrop_url: { type: string }
+        source: { type: string, enum: [local, online] }
+        local_id: { type: string, description: Local item id when source is local }
     AddonSource:
       type: object
       required: [manifest_url, name, resources, builtin]

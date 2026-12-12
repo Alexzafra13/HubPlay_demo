@@ -164,6 +164,7 @@ func NewRouter(deps Dependencies) http.Handler {
 			mountAdminSystem(r, deps)
 			mountWatchProgress(r, deps)
 			mountHome(r, deps)
+			mountOnline(r, deps)
 			mountStreaming(r, deps)
 			mountLibrariesItemsAndIPTV(r, deps, fedImageDir)
 			mountTorrent(r, deps)

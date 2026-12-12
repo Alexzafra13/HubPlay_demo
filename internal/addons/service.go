@@ -54,18 +54,25 @@ type Service struct {
 	logger  *slog.Logger
 	now     func() time.Time
 
-	mu    sync.Mutex
-	cache map[string]cached
+	mu       sync.Mutex
+	cache    map[string]cached
+	catalogs map[string]cachedCatalog
+	images   map[string]string // clave → URL entregada
+	imageDir string
 }
 
-func NewService(builtin []string, store Store, fetch Fetcher, logger *slog.Logger) *Service {
+// imageDir: caché en disco de los pósters (ver images.go).
+func NewService(builtin []string, store Store, fetch Fetcher, imageDir string, logger *slog.Logger) *Service {
 	return &Service{
-		builtin: builtin,
-		store:   store,
-		fetch:   fetch,
-		logger:  logger.With("module", "addons"),
-		now:     time.Now,
-		cache:   map[string]cached{},
+		builtin:  builtin,
+		store:    store,
+		fetch:    fetch,
+		logger:   logger.With("module", "addons"),
+		now:      time.Now,
+		cache:    map[string]cached{},
+		catalogs: map[string]cachedCatalog{},
+		images:   map[string]string{},
+		imageDir: imageDir,
 	}
 }
 

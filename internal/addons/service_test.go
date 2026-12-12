@@ -35,7 +35,7 @@ func (m *memStore) Delete(_ context.Context, u string) error {
 const streamManifest = `{"id":"org.fuente","name":"Fuente","resources":["stream"],"types":["movie"]}`
 
 func newTestService(builtin []string, store Store) *Service {
-	return NewService(builtin, store, plainFetcher, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	return NewService(builtin, store, plainFetcher, "", slog.New(slog.NewTextHandler(io.Discard, nil)))
 }
 
 func TestService_AddValidaGuardaYOrdena(t *testing.T) {
@@ -93,7 +93,7 @@ func TestService_AddRechazaLoQueNoEsUnAddon(t *testing.T) {
 }
 
 func TestService_AddRedLocalConMensajeClaro(t *testing.T) {
-	s := NewService(nil, &memStore{}, SafeFetcher(timeoutForTests), slog.New(slog.NewTextHandler(io.Discard, nil)))
+	s := NewService(nil, &memStore{}, SafeFetcher(timeoutForTests), "", slog.New(slog.NewTextHandler(io.Discard, nil)))
 	_, err := s.Add(context.Background(), "http://127.0.0.1:1/manifest.json")
 	var appErr *domain.AppError
 	if !errors.As(err, &appErr) || appErr.Code != "ADDON_PRIVATE_URL" {

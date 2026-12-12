@@ -1,0 +1,116 @@
+package online
+
+import (
+	"context"
+	"encoding/json"
+	"io"
+	"log/slog"
+	"net/http"
+	"net/http/httptest"
+	"testing"
+
+	"hubplay/internal/addons"
+	"hubplay/internal/auth"
+	authmodel "hubplay/internal/auth/model"
+	librarymodel "hubplay/internal/library/model"
+)
+
+type fakeDisc struct{ rails []addons.Rail }
+
+func (f fakeDisc) Rails(context.Context) ([]addons.Rail, error) { return f.rails, nil }
+func (f fakeDisc) Meta(context.Context, string, string) (addons.Meta, error) {
+	return addons.Meta{}, nil
+}
+func (f fakeDisc) ImageKey(u string) string {
+	if u == "" {
+		return ""
+	}
+	return "k"
+}
+func (f fakeDisc) ImagePath(context.Context, string) (string, error) { return "", addons.ErrNoImage }
+
+type fakeExt map[string]string // "provider:id" → item
+
+func (f fakeExt) GetItemIDByExternalID(_ context.Context, p, id string) (string, error) {
+	return f[p+":"+id], nil
+}
+
+type fakeItems map[string]string // item → library
+
+func (f fakeItems) GetByID(_ context.Context, id string) (*librarymodel.Item, error) {
+	return &librarymodel.Item{ID: id, LibraryID: f[id]}, nil
+}
+
+type fakeLibs []string
+
+func (f fakeLibs) ListForUser(context.Context, string) ([]*librarymodel.Library, error) {
+	var out []*librarymodel.Library
+	for _, id := range f {
+		out = append(out, &librarymodel.Library{ID: id})
+	}
+	return out, nil
+}
+
+type fakeUsers struct{ cap string }
+
+func (f fakeUsers) GetByID(_ context.Context, id string) (*authmodel.User, error) {
+	return &authmodel.User{ID: id, MaxContentRating: f.cap}, nil
+}
+
+func get(t *testing.T, h *Handler) []rail {
+	t.Helper()
+	req := httptest.NewRequest(http.MethodGet, "/home", nil)
+	req = req.WithContext(auth.WithClaims(req.Context(), &auth.Claims{UserID: "u1"}))
+	rec := httptest.NewRecorder()
+	h.Home(rec, req)
+	if rec.Code != 200 {
+		t.Fatalf("status %d: %s", rec.Code, rec.Body)
+	}
+	var body struct {
+		Data struct {
+			Rails []rail `json:"rails"`
+		} `json:"data"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
+		t.Fatal(err)
+	}
+	return body.Data.Rails
+}
+
+func TestHome_SourceLocalPorIDYSoloEnBibliotecasVisibles(t *testing.T) {
+	disc := fakeDisc{rails: []addons.Rail{{ID: addons.RailTrending, Items: []addons.MetaPreview{
+		{ID: "tt1", Type: "movie", Name: "Por IMDb", ReleaseInfo: "2019–2023", Poster: "https://img/p.jpg"},
+		{ID: "tt2", Type: "movie", Name: "Por TMDb", TMDbID: "550"},
+		{ID: "tt3", Type: "movie", Name: "En biblioteca ajena"},
+		{ID: "tt4", Type: "movie", Name: "Mi peli local"}, // mismo nombre que una local: no cuenta
+	}}}}
+	ext := fakeExt{"imdb:tt1": "i1", "tmdb:550": "i2", "imdb:tt3": "i3"}
+	items := fakeItems{"i1": "lib-mia", "i2": "lib-mia", "i3": "lib-ajena"}
+	h := NewHandler(disc, ext, items, fakeLibs{"lib-mia"}, fakeUsers{}, slog.New(slog.NewTextHandler(io.Discard, nil)))
+
+	rails := get(t, h)
+	if len(rails) != 1 || len(rails[0].Items) != 4 {
+		t.Fatalf("filas: %+v", rails)
+	}
+	want := []struct{ source, local string }{{"local", "i1"}, {"local", "i2"}, {"online", ""}, {"online", ""}}
+	for i, w := range want {
+		got := rails[0].Items[i]
+		if got.Source != w.source || got.LocalID != w.local {
+			t.Errorf("%s: source=%s local=%s, quería %s %s", got.Title, got.Source, got.LocalID, w.source, w.local)
+		}
+	}
+	if it := rails[0].Items[0]; it.Year != 2019 || it.PosterURL != "/api/v1/addons/image/k" {
+		t.Errorf("año o póster: %+v", it)
+	}
+	if rails[0].Items[1].PosterURL != "" {
+		t.Error("sin póster no se inventa URL")
+	}
+}
+
+func TestHome_PerfilConTopeDeEdadSinFilasOnline(t *testing.T) {
+	disc := fakeDisc{rails: []addons.Rail{{ID: addons.RailTrending, Items: []addons.MetaPreview{{ID: "tt1", Name: "X"}}}}}
+	h := NewHandler(disc, fakeExt{}, fakeItems{}, fakeLibs{}, fakeUsers{cap: "PG"}, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	if rails := get(t, h); len(rails) != 0 {
+		t.Fatalf("un perfil infantil no ve catálogos sin calificación: %+v", rails)
+	}
+}

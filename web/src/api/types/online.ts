@@ -1,0 +1,47 @@
+// Títulos que vienen de los add-ons Stremio. `source` lo decide el
+// servidor (match por IMDb/TMDb en bibliotecas visibles): aquí no se
+// compara nada, solo se pinta.
+
+export type OnlineSource = "local" | "online";
+
+export interface OnlineTitle {
+  id: string;
+  type: "movie" | "series";
+  title: string;
+  year?: number;
+  rating?: string;
+  overview?: string;
+  poster_url?: string;
+  backdrop_url?: string;
+  source: OnlineSource;
+  /** Item local cuando source es "local". */
+  local_id?: string;
+}
+
+export type OnlineRailID = "trending" | "new" | "top";
+
+export interface OnlineRail {
+  id: OnlineRailID;
+  items: OnlineTitle[];
+}
+
+interface OnlineEpisode {
+  /** Id para pedir fuentes, p. ej. "tt0903747:1:1". */
+  id: string;
+  season: number;
+  episode: number;
+  title: string;
+  overview?: string;
+  released?: string;
+  thumb_url?: string;
+}
+
+export interface OnlineMeta {
+  title: OnlineTitle;
+  genres?: string[];
+  runtime?: string;
+  cast?: string[];
+  director?: string[];
+  logo_url?: string;
+  episodes: OnlineEpisode[];
+}

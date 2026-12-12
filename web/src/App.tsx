@@ -22,6 +22,7 @@ const Movies = lazyWithRetry(() => import("@/pages/Movies"));
 const Uploads = lazyWithRetry(() => import("@/pages/Uploads"));
 const Series = lazyWithRetry(() => import("@/pages/Series"));
 const ItemDetail = lazyWithRetry(() => import("@/pages/ItemDetail"));
+const OnlineDetail = lazyWithRetry(() => import("@/pages/OnlineDetail"));
 const PersonDetail = lazyWithRetry(() => import("@/pages/PersonDetail"));
 const StudioDetail = lazyWithRetry(() => import("@/pages/StudioDetail"));
 const CollectionDetail = lazyWithRetry(() => import("@/pages/CollectionDetail"));
@@ -187,6 +188,7 @@ export function App() {
             <Route path="movies" element={<Movies />} />
             <Route path="series" element={<Series />} />
             <Route path="movies/:id" element={<ItemDetail />} />
+            <Route path="online/:type/:id" element={<OnlineDetail />} />
             <Route path="series/:id" element={<ItemDetail />} />
             <Route path="items/:id" element={<ItemDetail />} />
             <Route path="people/:id" element={<PersonDetail />} />
