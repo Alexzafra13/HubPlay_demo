@@ -1996,6 +1996,8 @@
     "searching": "Buscando fuentes…",
     "noSources": "Ninguna fuente de streaming tiene este título.",
     "addSource": "Añadir fuente de streaming",
-    "allFailed": "Ninguna fuente ha funcionado."
+    "allFailed": "Ninguna fuente ha funcionado.",
+    "audioLanguage": "Idioma del audio",
+    "noSourcesShort": "Sin fuentes"
   }
 }

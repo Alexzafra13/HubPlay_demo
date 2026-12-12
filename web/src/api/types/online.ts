@@ -42,6 +42,8 @@ export interface StreamCandidate {
   addon: string;
   label: string;
   web_ready: boolean;
+  /** Idiomas de audio que cita la fuente (ISO 639-2; "mul" = varios). */
+  langs?: string[];
 }
 
 export interface AddonPlay {

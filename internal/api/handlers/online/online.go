@@ -15,6 +15,7 @@ import (
 	authmodel "hubplay/internal/auth/model"
 	"hubplay/internal/domain"
 	librarymodel "hubplay/internal/library/model"
+	"hubplay/internal/provider"
 )
 
 type Discovery interface {
@@ -23,6 +24,8 @@ type Discovery interface {
 	Meta(ctx context.Context, typ, id string) (addons.Meta, error)
 	ImageKey(rawURL string) string
 	ImagePath(ctx context.Context, key string) (string, error)
+	// Availability: ¿tiene fuente? known false si aún no se sabe.
+	Availability(typ, id string) (has, known bool)
 }
 
 type ExternalIDLookup interface {
@@ -41,8 +44,15 @@ type UserGetter interface {
 	GetByID(ctx context.Context, id string) (*authmodel.User, error)
 }
 
+// Translations: TMDb para los textos en el idioma de la app; nil si no
+// hay proveedor que traduzca.
+type Translations interface {
+	Localizer() provider.IMDbFinder
+}
+
 type Handler struct {
 	disc   Discovery
+	tr     Translations
 	extIDs ExternalIDLookup
 	items  ItemGetter
 	libs   LibraryLister
@@ -50,8 +60,8 @@ type Handler struct {
 	logger *slog.Logger
 }
 
-func NewHandler(d Discovery, ext ExternalIDLookup, items ItemGetter, libs LibraryLister, users UserGetter, logger *slog.Logger) *Handler {
-	return &Handler{disc: d, extIDs: ext, items: items, libs: libs, users: users, logger: logger.With("module", "online")}
+func NewHandler(d Discovery, tr Translations, ext ExternalIDLookup, items ItemGetter, libs LibraryLister, users UserGetter, logger *slog.Logger) *Handler {
+	return &Handler{disc: d, tr: tr, extIDs: ext, items: items, libs: libs, users: users, logger: logger.With("module", "online")}
 }
 
 // Title: un título de una fila. source lo decide el servidor; el
@@ -67,6 +77,8 @@ type Title struct {
 	BackdropURL string `json:"backdrop_url,omitempty"`
 	Source      string `json:"source"` // "local" | "online"
 	LocalID     string `json:"local_id,omitempty"`
+
+	imdb string // para traducirlo
 }
 
 type rail struct {
@@ -127,10 +139,21 @@ func (h *Handler) title(m *localMatcher, p addons.MetaPreview) Title {
 	if imdb == "" && len(p.ID) > 2 && p.ID[:2] == "tt" {
 		imdb = p.ID
 	}
+	t.imdb = imdb
 	if id := m.find(imdb, string(p.TMDbID)); id != "" {
 		t.Source, t.LocalID = "local", id
 	}
 	return t
+}
+
+// listed: lo online sale si tiene fuente o aún no se sabe (se comprueba
+// en segundo plano); lo que tienes en local sale siempre.
+func (h *Handler) listed(t Title) bool {
+	if t.Source == "local" {
+		return true
+	}
+	has, known := h.disc.Availability(t.Type, t.ID)
+	return has || !known
 }
 
 func (h *Handler) imageURL(raw string) string {
@@ -177,12 +200,21 @@ func (h *Handler) Home(w http.ResponseWriter, r *http.Request) {
 		handlers.HandleServiceError(w, r, err)
 		return
 	}
+	lang := r.URL.Query().Get("lang")
 	for _, rl := range rails {
-		items := make([]Title, 0, len(rl.Items))
+		items := make([]Title, 0, addons.RailSize)
 		for _, p := range rl.Items {
-			items = append(items, h.title(m, p))
+			if len(items) == addons.RailSize {
+				break
+			}
+			if t := h.title(m, p); h.listed(t) {
+				items = append(items, t)
+			}
 		}
-		out = append(out, rail{ID: rl.ID, Items: items})
+		if len(items) > 0 {
+			h.localize(r.Context(), lang, items)
+			out = append(out, rail{ID: rl.ID, Items: items})
+		}
 	}
 	w.Header().Set("Cache-Control", handlers.CacheControlListing)
 	handlers.RespondJSON(w, http.StatusOK, map[string]any{"data": map[string]any{"rails": out}})
@@ -208,8 +240,11 @@ func (h *Handler) Search(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	for _, p := range found {
-		out = append(out, h.title(m, p))
+		if t := h.title(m, p); h.listed(t) {
+			out = append(out, t)
+		}
 	}
+	h.localize(r.Context(), r.URL.Query().Get("lang"), out)
 	handlers.RespondData(w, http.StatusOK, out)
 }
 
@@ -256,9 +291,19 @@ func (h *Handler) Meta(w http.ResponseWriter, r *http.Request) {
 			Overview: v.Overview, Released: v.Released, ThumbURL: h.imageURL(v.Thumbnail),
 		})
 	}
+	title, genres := h.title(m, meta.MetaPreview), meta.Genres
+	if d := h.details(r.Context(), r.URL.Query().Get("lang"), title); d != nil {
+		title.Title, title.Overview = d.Title, coalesce(d.Overview, title.Overview)
+		if d.PosterURL != "" {
+			title.PosterURL = h.imageURL(d.PosterURL)
+		}
+		if len(d.Genres) > 0 {
+			genres = d.Genres
+		}
+	}
 	handlers.RespondJSON(w, http.StatusOK, map[string]any{"data": map[string]any{
-		"title":    h.title(m, meta.MetaPreview),
-		"genres":   meta.Genres,
+		"title":    title,
+		"genres":   genres,
 		"runtime":  meta.Runtime,
 		"cast":     meta.Cast,
 		"director": meta.Director,

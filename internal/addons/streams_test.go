@@ -116,3 +116,22 @@ func TestStreamClient_NoLlegaALaRedLocal(t *testing.T) {
 		t.Fatalf("una fuente en loopback debe bloquearse al conectar: %v", err)
 	}
 }
+
+func TestStreamLangs(t *testing.T) {
+	cases := []struct {
+		st   Stream
+		want string
+	}{
+		{Stream{Name: "4KHDHub 1080p", Title: "[HubDrive] Inception (2010) 1080p [Hindi DDP 5.1 + English DDP 5.1]\nHindi, English"}, "hin,eng"},
+		{Stream{Name: "1080p", Title: "Origen.2010.CASTELLANO.mkv"}, "spa"},
+		{Stream{Title: "🇪🇸 / 🇬🇧 MULTI"}, "spa,eng,mul"},
+		{Stream{Title: "Inception.2010.1080p.BluRay.x264", BehaviorHints: &BehaviorHints{Filename: "Inception.ESP.mkv"}}, "spa"},
+		// Palabras enteras: "Respawn" no es "esp", ni "Hingis" hindi.
+		{Stream{Title: "Respawn Hingis 2160p"}, ""},
+	}
+	for _, c := range cases {
+		if got := strings.Join(streamLangs(c.st), ","); got != c.want {
+			t.Errorf("%q: %q, quería %q", c.st.Title, got, c.want)
+		}
+	}
+}

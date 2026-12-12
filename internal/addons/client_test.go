@@ -8,6 +8,7 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 )
@@ -33,8 +34,11 @@ func plainFetcher(ctx context.Context, rawURL string) ([]byte, error) {
 func fakeAddon(t *testing.T, routes map[string]string) (*httptest.Server, *[]string) {
 	t.Helper()
 	var hits []string
+	var mu sync.Mutex // las filas piden catálogos a la vez
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
 		hits = append(hits, r.URL.EscapedPath())
+		mu.Unlock()
 		body, ok := routes[r.URL.EscapedPath()]
 		if !ok {
 			http.NotFound(w, r)

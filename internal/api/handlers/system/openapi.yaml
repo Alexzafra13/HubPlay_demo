@@ -441,6 +441,8 @@ paths:
         `trending` (Cinemeta "Popular"), `new` ("New", current year) and
         `top` ("Featured"). Movies and series alternate, 20 per rail.
         Catalogs are cached for 1 h on the server.
+        Titles that the source add-ons are known to have no playable source
+        for are left out (checked in the background and remembered).
 
         Each title carries `source`, decided by the server: `local` when
         its IMDb or TMDb id matches an item in a library the caller can
@@ -449,6 +451,8 @@ paths:
 
         Profiles with a content-rating cap get no rails (catalogs carry no
         rating to filter by).
+      parameters:
+        - { name: lang, in: query, schema: { type: string, example: es }, description: "App language (ISO 639-1): title, overview and poster come from TMDb in it when available. Omitted or en: as the add-on gives them" }
       responses:
         "200":
           description: Rails (empty list when no add-on serves catalogs)
@@ -479,6 +483,7 @@ paths:
       description: Same `source` local/online as /home. Empty for profiles with a content-rating cap.
       parameters:
         - { name: q, in: query, required: true, schema: { type: string } }
+        - { name: lang, in: query, schema: { type: string, example: es }, description: "App language (ISO 639-1): title, overview and poster come from TMDb in it when available. Omitted or en: as the add-on gives them" }
       responses:
         "200":
           description: Up to 40 titles, movies and series interleaved
@@ -497,6 +502,8 @@ paths:
     get:
       tags: [home]
       summary: Online title details from the first add-on that serves them
+      parameters:
+        - { name: lang, in: query, schema: { type: string, example: es }, description: "App language (ISO 639-1): title, overview and poster come from TMDb in it when available. Omitted or en: as the add-on gives them" }
       responses:
         "200":
           description: Details; `episodes` is empty for movies
@@ -566,12 +573,16 @@ paths:
                         type: array
                         items:
                           type: object
-                          required: [key, addon, label, web_ready]
+                          required: [key, addon, label, web_ready, langs]
                           properties:
                             key: { type: string, pattern: "^[0-9a-f]{32}$" }
                             addon: { type: string }
                             label: { type: string, example: "1080p · Movie.mkv" }
                             web_ready: { type: boolean, description: "false when the add-on flags it notWebReady" }
+                            langs:
+                              type: array
+                              items: { type: string, example: "spa" }
+                              description: Audio languages named in the source's text (ISO 639-2; "mul" = several), in order of appearance
         "403":
           description: Profile with a content-rating cap
           content:

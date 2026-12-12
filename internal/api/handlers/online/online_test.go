@@ -3,10 +3,12 @@ package online
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"io"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"hubplay/internal/addons"
@@ -18,14 +20,21 @@ import (
 type fakeDisc struct {
 	rails []addons.Rail
 	found []addons.MetaPreview
+	avail map[string]bool
+	meta  addons.Meta
 }
 
+// avail: "id" → tiene fuente; lo que no está, no se sabe aún.
+func (f fakeDisc) Availability(_, id string) (bool, bool) {
+	has, ok := f.avail[id]
+	return has, ok
+}
 func (f fakeDisc) Rails(context.Context) ([]addons.Rail, error) { return f.rails, nil }
 func (f fakeDisc) Search(context.Context, string) ([]addons.MetaPreview, error) {
 	return f.found, nil
 }
 func (f fakeDisc) Meta(context.Context, string, string) (addons.Meta, error) {
-	return addons.Meta{}, nil
+	return f.meta, nil
 }
 func (f fakeDisc) ImageKey(u string) string {
 	if u == "" {
@@ -63,9 +72,9 @@ func (f fakeUsers) GetByID(_ context.Context, id string) (*authmodel.User, error
 	return &authmodel.User{ID: id, MaxContentRating: f.cap}, nil
 }
 
-func get(t *testing.T, h *Handler) []rail {
+func get(t *testing.T, h *Handler, query ...string) []rail {
 	t.Helper()
-	req := httptest.NewRequest(http.MethodGet, "/home", nil)
+	req := httptest.NewRequest(http.MethodGet, "/home"+strings.Join(query, ""), nil)
 	req = req.WithContext(auth.WithClaims(req.Context(), &auth.Claims{UserID: "u1"}))
 	rec := httptest.NewRecorder()
 	h.Home(rec, req)
@@ -92,7 +101,7 @@ func TestHome_SourceLocalPorIDYSoloEnBibliotecasVisibles(t *testing.T) {
 	}}}}
 	ext := fakeExt{"imdb:tt1": "i1", "tmdb:550": "i2", "imdb:tt3": "i3"}
 	items := fakeItems{"i1": "lib-mia", "i2": "lib-mia", "i3": "lib-ajena"}
-	h := NewHandler(disc, ext, items, fakeLibs{"lib-mia"}, fakeUsers{}, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	h := NewHandler(disc, nil, ext, items, fakeLibs{"lib-mia"}, fakeUsers{}, slog.New(slog.NewTextHandler(io.Discard, nil)))
 
 	rails := get(t, h)
 	if len(rails) != 1 || len(rails[0].Items) != 4 {
@@ -113,9 +122,37 @@ func TestHome_SourceLocalPorIDYSoloEnBibliotecasVisibles(t *testing.T) {
 	}
 }
 
+func TestHome_SoloLoQueTieneFuenteORecortaAlTamanoDeFila(t *testing.T) {
+	var many []addons.MetaPreview
+	avail := map[string]bool{"sin": false, "con": true}
+	for i := range 2 * addons.RailSize {
+		many = append(many, addons.MetaPreview{ID: fmt.Sprintf("x%d", i), Type: "movie"})
+	}
+	disc := fakeDisc{
+		rails: []addons.Rail{
+			{ID: addons.RailTrending, Items: append([]addons.MetaPreview{
+				{ID: "sin", Type: "movie"}, {ID: "con", Type: "movie"}, {ID: "local", Type: "movie", IMDbID: "tt9"},
+			}, many...)},
+			{ID: addons.RailNew, Items: []addons.MetaPreview{{ID: "sin", Type: "movie"}}},
+		},
+		avail: avail,
+	}
+	avail["local"] = false // sin fuente online, pero la tienes: sale
+	h := NewHandler(disc, nil, fakeExt{"imdb:tt9": "i1"}, fakeItems{"i1": "lib"}, fakeLibs{"lib"}, fakeUsers{}, slog.New(slog.NewTextHandler(io.Discard, nil)))
+
+	rails := get(t, h)
+	if len(rails) != 1 {
+		t.Fatalf("una fila sin nada con fuente no sale: %+v", rails)
+	}
+	items := rails[0].Items
+	if len(items) != addons.RailSize || items[0].ID != "con" || items[1].ID != "local" || items[2].ID != "x0" {
+		t.Fatalf("quería con, local y luego los que no se saben, hasta %d: %d %+v", addons.RailSize, len(items), items[:3])
+	}
+}
+
 func TestHome_PerfilConTopeDeEdadSinFilasOnline(t *testing.T) {
 	disc := fakeDisc{rails: []addons.Rail{{ID: addons.RailTrending, Items: []addons.MetaPreview{{ID: "tt1", Name: "X"}}}}}
-	h := NewHandler(disc, fakeExt{}, fakeItems{}, fakeLibs{}, fakeUsers{cap: "PG"}, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	h := NewHandler(disc, nil, fakeExt{}, fakeItems{}, fakeLibs{}, fakeUsers{cap: "PG"}, slog.New(slog.NewTextHandler(io.Discard, nil)))
 	if rails := get(t, h); len(rails) != 0 {
 		t.Fatalf("un perfil infantil no ve catálogos sin calificación: %+v", rails)
 	}
@@ -142,12 +179,16 @@ func search(t *testing.T, h *Handler) []Title {
 func TestSearch_MarcaLoQueTienesYRespetaElTopeDeEdad(t *testing.T) {
 	disc := fakeDisc{found: []addons.MetaPreview{{ID: "tt1", Type: "movie", Name: "Mía"}, {ID: "tt2", Type: "movie", Name: "Fuera"}}}
 	log := slog.New(slog.NewTextHandler(io.Discard, nil))
-	h := NewHandler(disc, fakeExt{"imdb:tt1": "i1"}, fakeItems{"i1": "lib"}, fakeLibs{"lib"}, fakeUsers{}, log)
+	h := NewHandler(disc, nil, fakeExt{"imdb:tt1": "i1"}, fakeItems{"i1": "lib"}, fakeLibs{"lib"}, fakeUsers{}, log)
 	got := search(t, h)
 	if len(got) != 2 || got[0].Source != "local" || got[0].LocalID != "i1" || got[1].Source != "online" {
 		t.Fatalf("resultados: %+v", got)
 	}
-	kid := NewHandler(disc, fakeExt{}, fakeItems{}, fakeLibs{}, fakeUsers{cap: "PG"}, log)
+	disc.avail = map[string]bool{"tt2": false}
+	if got := search(t, NewHandler(disc, nil, fakeExt{}, fakeItems{}, fakeLibs{}, fakeUsers{}, log)); len(got) != 1 || got[0].ID != "tt1" {
+		t.Fatalf("lo que no tiene fuente no sale: %+v", got)
+	}
+	kid := NewHandler(disc, nil, fakeExt{}, fakeItems{}, fakeLibs{}, fakeUsers{cap: "PG"}, log)
 	if got := search(t, kid); len(got) != 0 {
 		t.Fatalf("perfil infantil: %+v", got)
 	}

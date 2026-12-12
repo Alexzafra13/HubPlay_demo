@@ -57,12 +57,12 @@ afterEach(async () => {
   await i18n.changeLanguage("en");
 });
 
-function renderPlayer() {
+function renderPlayer(lang?: string) {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
     <QueryClientProvider client={qc}>
       <MemoryRouter>
-        <OnlinePlayer type="movie" id="tt1" title="Peli" onClose={() => {}} />
+        <OnlinePlayer type="movie" id="tt1" title="Peli" lang={lang} onClose={() => {}} />
       </MemoryRouter>
     </QueryClientProvider>,
   );
@@ -88,6 +88,20 @@ describe("OnlinePlayer", () => {
     fireEvent.error(screen.getByTestId("online-video"));
     expect(await screen.findByText(/Ninguna fuente ha funcionado|No source worked/)).toBeInTheDocument();
     expect(api.addonPlay).toHaveBeenCalledTimes(3);
+  });
+
+  it("prueba primero las fuentes del idioma elegido en la ficha", async () => {
+    vi.mocked(api.getOnlineStreams).mockResolvedValue({
+      candidates: [
+        { ...cands[0], langs: ["hin", "eng"] },
+        { ...cands[1], langs: ["spa"] },
+      ],
+    });
+    vi.mocked(api.addonPlay).mockResolvedValue({ mode: "direct", url: "/s/x" });
+    renderPlayer("spa");
+    await waitFor(() => expect(api.addonPlay).toHaveBeenCalled());
+    expect(vi.mocked(api.addonPlay).mock.calls[0][0]).toBe("b");
+    expect(vi.mocked(api.addonPlay).mock.calls[0][1]).toMatchObject({ lang: "spa" });
   });
 
   it("una fuente que no carga en STALL_MS cuenta como caída", async () => {

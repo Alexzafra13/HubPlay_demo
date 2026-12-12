@@ -66,6 +66,8 @@ type Service struct {
 	hls        map[string]bool // claves que resultaron ser listas .m3u8
 	hlsSecret  []byte          // firma las referencias de las listas HLS
 	httpClient *http.Client    // para leer las fuentes; los tests lo cambian
+
+	avail availability // ¿tiene fuente? (availability.go)
 }
 
 // imageDir: caché en disco de los pósters (ver images.go).
@@ -85,6 +87,14 @@ func NewService(builtin []string, store Store, fetch Fetcher, imageDir string, l
 		hlsSecret:  newSecret(),
 		httpClient: streamClient(),
 		imageDir:   imageDir,
+		avail: availability{
+			queue:   make(chan [2]string, 512),
+			pending: map[string]bool{},
+			known:   map[string]availEntry{},
+
+			firstTitle:  map[string]string{},
+			placeholder: map[string]bool{},
+		},
 	}
 }
 

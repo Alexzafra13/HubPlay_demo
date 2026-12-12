@@ -141,7 +141,11 @@ func mountOnline(r chi.Router, deps Dependencies) {
 		deps.Catalog.LibraryRepo == nil || deps.Auth.Users == nil {
 		return
 	}
-	h := online.NewHandler(deps.Catalog.Addons, deps.Catalog.ExternalIDs, deps.Catalog.Items,
+	var tr online.Translations
+	if deps.Providers.Manager != nil { // sin él, los textos quedan en inglés
+		tr = deps.Providers.Manager
+	}
+	h := online.NewHandler(deps.Catalog.Addons, tr, deps.Catalog.ExternalIDs, deps.Catalog.Items,
 		deps.Catalog.LibraryRepo, deps.Auth.Users, deps.Infra.Logger)
 	r.Get("/home", h.Home)
 	r.Get("/addons/search", h.Search)

@@ -37,7 +37,8 @@ var railCatalogs = []struct {
 // railTypes: películas y series alternadas en cada fila.
 var railTypes = []string{"movie", "series"}
 
-// RailSize: lo que cabe en una fila sin que pedirla pese.
+// RailSize: lo que cabe en una fila sin que pedirla pese. Se dan el
+// doble: quien pinta quita lo que no tiene fuente y recorta a RailSize.
 const RailSize = 20
 
 // catalogTTL: los catálogos de Cinemeta se regeneran a diario; una hora
@@ -108,7 +109,7 @@ func (s *Service) Rails(ctx context.Context) ([]Rail, error) {
 
 	var out []Rail
 	for ri, rc := range railCatalogs {
-		items := interleave(got[ri], RailSize)
+		items := interleave(got[ri], 2*RailSize)
 		if len(items) > 0 {
 			out = append(out, Rail{ID: rc.rail, Items: items})
 		}

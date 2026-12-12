@@ -4,7 +4,7 @@ import { Link } from "react-router";
 import Hls from "hls.js";
 import { SkipForward, X } from "lucide-react";
 import { api } from "@/api/client";
-import { useUserPreference } from "@/api/hooks/preferences";
+import { useOnlineStreams } from "@/api/hooks/online";
 import { useAuthStore } from "@/store/auth";
 import { usePlayerStore } from "@/store/player";
 import { useControlsVisibility } from "@/hooks/useControlsVisibility";
@@ -18,8 +18,9 @@ import { useVideoPlaybackEvents } from "@/hooks/useVideoPlaybackEvents";
 import { PlayerControls } from "@/components/player/PlayerControls";
 import { buildPickerTracksFromDB, type AudioTrack } from "@/components/player/audioTracks";
 import { PLAYER_GLASS } from "@/components/player/playerGlass";
-import { PREFERRED_AUDIO_LANG_PREF_KEY, normaliseLanguage } from "@/utils/playbackPrefs";
-import type { AddonPlay, StreamCandidate } from "@/api/types";
+import { normaliseLanguage } from "@/utils/playbackPrefs";
+import { sortByLanguage, useAudioLang } from "./audioLang";
+import type { AddonPlay } from "@/api/types";
 
 // Sin datos en este tiempo, la fuente se da por muerta y se pasa a la
 // siguiente: mejor que dejar al usuario mirando un spinner.
@@ -46,12 +47,15 @@ export function OnlinePlayer({
   type,
   id,
   title,
+  lang: langProp,
   onClose,
 }: {
   type: string;
   /** Id de la película o del episodio ("tt0903747:1:1"). */
   id: string;
   title: string;
+  /** Idioma de audio elegido en la ficha (ISO 639). */
+  lang?: string;
   onClose: () => void;
 }) {
   const { t, i18n } = useTranslation();
@@ -59,14 +63,23 @@ export function OnlinePlayer({
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const containerRef = useRef<HTMLDivElement | null>(null);
   const hlsRef = useRef<Hls | null>(null);
-  const [candidates, setCandidates] = useState<StreamCandidate[]>([]);
-  const [phase, setPhase] = useState<Phase>({ kind: "loading" });
+  const [phaseState, setPhase] = useState<Phase>({ kind: "loading" });
   const [hlsAudio, setHlsAudio] = useState<{ tracks: AudioTrack[]; current: number }>({ tracks: [], current: -1 });
 
-  // El audio en el idioma de la instalación (o el elegido en Ajustes).
-  const [preferredAudio] = useUserPreference<string>(PREFERRED_AUDIO_LANG_PREF_KEY, "");
-  const lang = preferredAudio || i18n.language || "";
+  // El audio elegido en la ficha; si no, el de Ajustes o el de la app.
+  const appLang = useAudioLang();
+  const lang = langProp || appLang;
   const locale: "es" | "en" = i18n.language?.startsWith("en") ? "en" : "es";
+
+  // El orden se fija con el idioma al abrir: cambiarlo después no mueve
+  // la fuente que suena.
+  const [orderLang] = useState(lang);
+  const streams = useOnlineStreams(type, id);
+  const candidates = useMemo(() => sortByLanguage(streams.data ?? [], orderLang), [streams.data, orderLang]);
+  // Mientras carga, la fase sale de la lista: la primera fuente o ninguna.
+  let phase = phaseState;
+  if (phase.kind === "loading" && streams.isError) phase = { kind: "none" };
+  else if (phase.kind === "loading" && streams.data) phase = candidates.length > 0 ? { kind: "trying", idx: 0 } : { kind: "none" };
 
   // Pasa a la siguiente fuente (o se acaba la lista).
   const next = useCallback(
@@ -74,20 +87,10 @@ export function OnlinePlayer({
     [candidates.length],
   );
 
+  const langRef = useRef(lang);
   useEffect(() => {
-    let cancelled = false;
-    api
-      .getOnlineStreams(type, id)
-      .then(({ candidates: c }) => {
-        if (cancelled) return;
-        setCandidates(c);
-        setPhase(c.length > 0 ? { kind: "trying", idx: 0 } : { kind: "none" });
-      })
-      .catch(() => !cancelled && setPhase({ kind: "none" }));
-    return () => {
-      cancelled = true;
-    };
-  }, [type, id]);
+    langRef.current = lang;
+  }, [lang]);
 
   const idx = phase.kind === "trying" ? phase.idx : -1;
   const play = phase.kind === "trying" ? phase.play : undefined;
@@ -109,12 +112,6 @@ export function OnlinePlayer({
       cancelled = true;
     };
   }, [idx, play, audioReq, startReq, candidates, next, lang]);
-
-  // El idioma solo cuenta al abrir la fuente: cambiarlo no la reabre.
-  const langRef = useRef(lang);
-  useEffect(() => {
-    langRef.current = lang;
-  }, [lang]);
 
   // 2) Engancharla al <video>; cualquier fallo o un atasco → la siguiente.
   useEffect(() => {

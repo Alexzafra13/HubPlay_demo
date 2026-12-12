@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 )
 
@@ -253,4 +254,43 @@ func TestTMDb_Coalesce(t *testing.T) {
 func writeJSON(w http.ResponseWriter, data any) {
 	w.Header().Set("Content-Type", "application/json")
 	json.NewEncoder(w).Encode(data) //nolint:errcheck
+}
+
+func TestTMDb_FindByIMDb(t *testing.T) {
+	mux := http.NewServeMux()
+	mux.HandleFunc("/find/tt1375666", func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Query().Get("external_source") != "imdb_id" || r.URL.Query().Get("language") == "" {
+			t.Errorf("query: %s", r.URL.RawQuery)
+		}
+		writeJSON(w, map[string]any{
+			"movie_results": []map[string]any{{"id": 27205, "title": "Origen", "overview": "Dom Cobb…", "poster_path": "/p.jpg"}},
+			"tv_results":    []map[string]any{},
+		})
+	})
+	srv := httptest.NewServer(mux)
+	t.Cleanup(srv.Close)
+	p := NewTMDbProvider()
+	p.apiKey, p.client, p.baseURL, p.lang = "k", srv.Client(), srv.URL, "es-ES"
+
+	got, err := p.FindByIMDb(context.Background(), "tt1375666", ItemMovie, "")
+	if err != nil || got == nil {
+		t.Fatalf("%v %v", got, err)
+	}
+	if got.ExternalID != "27205" || got.Title != "Origen" || got.PosterURL != tmdbImageURL+"w342/p.jpg" {
+		t.Errorf("%+v", got)
+	}
+	mux.HandleFunc("/movie/27205", func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Query().Get("language") != "fr" {
+			t.Errorf("idioma pedido: %s", r.URL.RawQuery)
+		}
+		writeJSON(w, map[string]any{"id": 27205, "title": "Inception", "genres": []map[string]any{{"name": "Action"}, {"name": "Science-Fiction"}}})
+	})
+	d, err := p.Details(context.Background(), "27205", ItemMovie, "fr")
+	if err != nil || d == nil || d.Title != "Inception" || strings.Join(d.Genres, ",") != "Action,Science-Fiction" {
+		t.Errorf("details: %+v %v", d, err)
+	}
+	// Pedida como serie no vale la película.
+	if got, err := p.FindByIMDb(context.Background(), "tt1375666", ItemSeries, "es"); err != nil || got != nil {
+		t.Errorf("serie: %+v %v", got, err)
+	}
 }

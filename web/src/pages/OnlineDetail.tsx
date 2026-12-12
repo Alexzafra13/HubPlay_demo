@@ -3,15 +3,32 @@ import { Link, useParams } from "react-router";
 import { useTranslation } from "react-i18next";
 import { Folder, Play, Star } from "lucide-react";
 import { useOnlineMeta } from "@/api/hooks";
+import { useOnlineStreams } from "@/api/hooks/online";
 import { EmptyState, Skeleton } from "@/components/common";
 import { GlassSelect } from "@/components/common/GlassSelect";
 import { OnlinePlayer, SourceBadge, TitleLogo, onlineHref } from "@/components/online";
+import { sourceLanguages, useAudioLang } from "@/components/online/audioLang";
+import { languageLabel } from "@/components/player/audioTracks";
+import { normaliseLanguage } from "@/utils/playbackPrefs";
 
 // Ficha de un título que viene de un add-on (/online/:type/:id).
 export default function OnlineDetail() {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const { type = "", id = "" } = useParams();
   const { data, isLoading, error } = useOnlineMeta(type, id);
+  const online = data?.title.source === "online";
+  // Las fuentes de la película se piden ya: dicen qué idiomas hay y si
+  // hay algo que ver; el reproductor reutiliza la misma lista.
+  const streams = useOnlineStreams(type, id, online && type === "movie");
+  const appLang = normaliseLanguage(useAudioLang());
+  const [langSel, setLang] = useState<string | null>(null);
+  const audioLang = langSel ?? appLang;
+  const langOptions = useMemo(() => {
+    const locale = i18n.language?.startsWith("en") ? "en" : "es";
+    const codes = [...new Set([appLang, "eng", ...sourceLanguages(streams.data ?? [])].filter(Boolean))];
+    return codes.map((c) => ({ value: c, label: languageLabel(c, locale) }));
+  }, [appLang, streams.data, i18n.language]);
+  const noSources = streams.data?.length === 0;
 
   const seasons = useMemo(() => {
     const set = new Set((data?.episodes ?? []).map((e) => e.season));
@@ -79,15 +96,26 @@ export default function OnlineDetail() {
             {title.overview && <p className="max-w-2xl text-sm leading-relaxed text-white/80 md:text-base">{title.overview}</p>}
             <div className="mt-1 flex flex-wrap gap-3">
               {/* Local primero: si está en tu biblioteca no se buscan fuentes. */}
-              {title.source === "online" && title.type === "movie" && (
+              {online && title.type === "movie" && (
                 <button
                   type="button"
+                  disabled={noSources}
                   onClick={() => setPlaying({ id: title.id, title: title.title })}
-                  className="inline-flex items-center gap-2 rounded-full bg-white px-5 py-2.5 text-sm font-semibold text-black transition-colors hover:bg-white/85"
+                  className="inline-flex items-center gap-2 rounded-full bg-white px-5 py-2.5 text-sm font-semibold text-black transition-colors hover:bg-white/85 disabled:cursor-default disabled:bg-white/30 disabled:text-white/70"
                 >
                   <Play className="size-4" fill="currentColor" aria-hidden />
-                  {t("online.play", { defaultValue: "Reproducir" })}
+                  {noSources
+                    ? t("online.noSourcesShort", { defaultValue: "Sin fuentes" })
+                    : t("online.play", { defaultValue: "Reproducir" })}
                 </button>
+              )}
+              {online && !noSources && langOptions.length > 1 && (
+                <GlassSelect
+                  value={audioLang}
+                  onChange={setLang}
+                  label={t("online.audioLanguage", { defaultValue: "Idioma del audio" })}
+                  options={langOptions}
+                />
               )}
               {title.source === "local" && (
                 <Link
@@ -175,6 +203,7 @@ export default function OnlineDetail() {
           type={title.type}
           id={playing.id}
           title={playing.title}
+          lang={audioLang}
           onClose={() => setPlaying(null)}
         />
       )}

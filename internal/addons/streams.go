@@ -27,6 +27,9 @@ type Candidate struct {
 	Addon    string `json:"addon"`
 	Label    string `json:"label"`
 	WebReady bool   `json:"web_ready"`
+	// Langs: idiomas de audio que dice el texto de la fuente (ISO 639-2,
+	// "mul" = varios); la web pone primero las del idioma elegido.
+	Langs []string `json:"langs"`
 }
 
 var ErrNoStream = errors.New("addon stream unknown")
@@ -64,7 +67,10 @@ func (s *Service) Streams(ctx context.Context, typ, id string) ([]Candidate, err
 	out := []Candidate{}
 	for i, list := range got {
 		for _, st := range list {
-			if !st.Playable() {
+			s.mu.Lock()
+			real := st.Playable() && s.realStream(st.URL, id)
+			s.mu.Unlock()
+			if !real {
 				continue
 			}
 			out = append(out, Candidate{
@@ -72,6 +78,7 @@ func (s *Service) Streams(ctx context.Context, typ, id string) ([]Candidate, err
 				Addon:    addons[i].Manifest.Name,
 				Label:    streamLabel(st),
 				WebReady: st.BehaviorHints == nil || !st.BehaviorHints.NotWebReady,
+				Langs:    streamLangs(st),
 			})
 		}
 	}

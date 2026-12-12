@@ -52,8 +52,20 @@ Camino a 1.0: `docs/ROADMAP.md` → "Versión 1.0".
      tiempo de la película (duración por ffprobe); saltar a lo aún no
      convertido reabre la conversión en el keyframe anterior (~10 s hasta
      imagen en la demo). Mientras tanto no hay indicador de carga.
+   - Inicio y Descubrir ocultan lo que no tiene fuente: se comprueba en
+     segundo plano (una a la vez, 1 s de pausa: HdHub da listas vacías
+     tras ráfagas) y se oculta con dos "no" separados ≥10 min; un add-on
+     que falla cuenta como "nada" (Comet sin debrid da 403). Enlaces de
+     relleno (el mismo para títulos distintos, p. ej. el signin.mp4 de
+     PenguPlay) no cuentan ni se prueban. La ficha dice "Sin fuentes" y
+     tiene selector de idioma del audio: las fuentes cuyo texto cita ese
+     idioma se prueban antes (HdHub casi todo es hindi/inglés).
+   - Textos online (título, sinopsis, póster; géneros en la ficha) en el
+     idioma de la app vía TMDb (`?lang=`); sin clave de TMDb, en inglés.
+     No probado en vivo (la demo no tiene clave de TMDb): probarlo en tu
+     servidor. Los episodios de series siguen en inglés.
    - "Lo más visto" es "Featured" de Cinemeta: no hay datos de lo más
-     visto de verdad. Textos del catálogo en inglés.
+     visto de verdad.
    - TorBox, opcional.
 2. App de TV (`Hubplay_Demo_Android`): ya usa `year`/`series_year` y los
    episodios de amigos en "Seguir viendo" (fusionado el 2026-12-10, PR #74;
