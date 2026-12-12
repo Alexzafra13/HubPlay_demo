@@ -16,6 +16,9 @@ import { HubplayServer, binaryPath } from "./helpers/server";
 import { loginViaUI } from "./helpers/player";
 
 const CHANNELS = ["Canal Uno", "Canal Dos", "Canal Tres"];
+// Nombre larguísimo en otro grupo (no entra en "Canales similares"): en el
+// móvil no debe ensanchar la lista más que la pantalla.
+const LONG_NAME = "Canal con un nombre larguísimo que no cabe en la pantalla de un móvil de ninguna manera";
 
 /** Emite `data` como un directo: una ráfaga inicial (para que el
  *  transmux arranque rápido, como el buffer de un panel IPTV) y luego a
@@ -55,6 +58,8 @@ async function startUpstream(): Promise<{ url: string; close: () => void }> {
         lines.push(`#EXTINF:-1 tvg-id="e2e${i + 1}" group-title="Noticias",${name}`);
         lines.push(`${base}/stream/${i + 1}.ts`);
       });
+      lines.push(`#EXTINF:-1 tvg-id="e2elong" group-title="Otros",${LONG_NAME}`);
+      lines.push(`${base}/stream/9.ts`);
       res.writeHead(200, { "Content-Type": "application/x-mpegurl" });
       res.end(lines.join("\n") + "\n");
       return;
@@ -128,7 +133,7 @@ test.describe("smoke: zapping Live TV", () => {
     server = new HubplayServer(binaryPath());
     await server.start();
     await server.provision({ movies: 1, episodes: 2 });
-    await server.provisionLiveTV(`${upstream.url}/playlist.m3u`, CHANNELS.length);
+    await server.provisionLiveTV(`${upstream.url}/playlist.m3u`, CHANNELS.length + 1);
   });
 
   test.afterAll(async () => {
@@ -183,5 +188,19 @@ test.describe("smoke: zapping Live TV", () => {
       await overlay.getByRole("button", { name, exact: false }).click();
       await waitChannelPlaying(page, name);
     }
+  });
+
+  test("en el móvil la lista de canales no se sale de la pantalla", async ({ page }) => {
+    // Si algo es más ancho que la pantalla, Safari reduce la página al
+    // hacer scroll (pasó con la rejilla de tarjetas y un título largo).
+    await page.setViewportSize({ width: 390, height: 844 });
+    await loginViaUI(page, server);
+    await page.goto(`${server.baseURL}/live-tv`);
+    await expect(page.getByRole("button", { name: new RegExp(LONG_NAME) })).toBeVisible({ timeout: 20_000 });
+    const { scroll, client } = await page.evaluate(() => ({
+      scroll: document.documentElement.scrollWidth,
+      client: document.documentElement.clientWidth,
+    }));
+    expect(scroll).toBeLessThanOrEqual(client);
   });
 });

@@ -55,14 +55,16 @@ export function NowList({
 
   return (
     <div className="flex flex-col gap-4">
-      <ul className="grid gap-2.5 sm:grid-cols-2">{working.map(card)}</ul>
+      {/* grid-cols-1 (minmax(0,1fr)): sin ella la columna toma el ancho del
+          título más largo, la página se sale de la pantalla y Safari la reduce. */}
+      <ul className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">{working.map(card)}</ul>
       {dead.length > 0 && (
         <details className="group">
           <summary className="flex cursor-pointer list-none items-center gap-2 rounded-full px-2 py-2 text-[13px] font-semibold text-white/55 select-none [&::-webkit-details-marker]:hidden">
             <ChevronDown aria-hidden className="size-4 transition-transform group-open:rotate-180" />
             {t("liveTV.noSignalGroup", { defaultValue: "Sin señal · {{count}}", count: dead.length })}
           </summary>
-          <ul className="mt-2 grid gap-2.5 opacity-60 sm:grid-cols-2">{dead.map(card)}</ul>
+          <ul className="mt-2 grid grid-cols-1 gap-2.5 opacity-60 sm:grid-cols-2">{dead.map(card)}</ul>
         </details>
       )}
     </div>

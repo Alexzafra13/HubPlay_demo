@@ -83,7 +83,11 @@ Camino a 1.0: `docs/ROADMAP.md` → "Versión 1.0".
    de admin ofrece las mismas listas por país, y tras importar canales se
    baja ya la guía si la biblioteca tiene alguna. Logos: sin el color de
    las iniciales detrás, los cuadrados llenan el hueco, el tinte de la
-   tarjeta sale del logo y el número va junto al nombre.
+   tarjeta sale del logo y el número va junto al nombre. La lista del
+   móvil ya no se sale de la pantalla con títulos largos (Safari hacía
+   zoom al hacer scroll; lo cubre un e2e a 390 px). EnerGeek Retro/Fan:
+   TDTChannels los da como de España, sin etiqueta de idioma y con una
+   sola pista de audio; no se sabe si el doblaje es latino.
 4. Cuando se pruebe la imagen nueva en un servidor real: orden de canales
    tras "Actualizar canales", admin en el móvil, invitar a un amigo, QR
    de emparejado, saltos y pausas largas, series de amigos, y
