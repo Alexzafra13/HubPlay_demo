@@ -581,6 +581,8 @@ paths:
   /addons/play/{key}:
     parameters:
       - { name: key, in: path, required: true, schema: { type: string } }
+      - { name: audio, in: query, schema: { type: integer, minimum: 0 }, description: "Audio track (index among the audio tracks) for the remux" }
+      - { name: lang, in: query, schema: { type: string, example: spa }, description: "Preferred audio language when `audio` is not given (ISO 639-1 or 639-2)" }
     get:
       tags: [stream]
       summary: How to play one source (direct or HLS remux/transcode)
@@ -604,6 +606,19 @@ paths:
                     properties:
                       mode: { type: string, enum: [direct, hls] }
                       url: { type: string }
+                      audio:
+                        type: array
+                        description: Remux only. The file's audio tracks.
+                        items:
+                          type: object
+                          properties:
+                            index: { type: integer }
+                            language: { type: string }
+                            title: { type: string }
+                            codec: { type: string }
+                            channels: { type: integer }
+                            default: { type: boolean }
+                      audio_index: { type: integer, description: The track in the HLS }
         "404":
           description: Unknown key (ask `/addons/streams` again)
           content:

@@ -238,7 +238,9 @@ export function catalogApi(h: Http) {
         `/addons/streams/${encodeURIComponent(type)}/${encodeURIComponent(id)}`,
       ),
     /** Cómo reproducir una fuente; si falla, se prueba la siguiente. */
-    addonPlay: (key: string) => h.get<AddonPlay>(`/addons/play/${encodeURIComponent(key)}`),
+    /** audio: pista pedida; lang: idioma preferido si no se pide ninguna. */
+    addonPlay: (key: string, opts: { audio?: number; lang?: string } = {}) =>
+      h.get<AddonPlay>(`/addons/play/${encodeURIComponent(key)}`, opts),
     getHomeLayout: () => h.get<HomeLayout>("/me/home/layout"),
     putHomeLayout: (layout: HomeLayout) => h.put<HomeLayout>("/me/home/layout", layout),
     getHomeTrending: (limit?: number) => items<HomeTrendingItem>("/me/home/trending", { limit }),

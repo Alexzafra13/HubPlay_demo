@@ -1,5 +1,5 @@
 import { useCallback, useRef, useState } from "react";
-import type { FC } from "react";
+import type { FC, ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { TimeDisplay } from "./TimeDisplay";
 import {
@@ -89,6 +89,8 @@ interface PlayerControlsProps {
   isFavorite?: boolean;
   onToggleFavorite?: () => void;
   onClose: () => void;
+  /** Hueco a la derecha de la barra de arriba (el online pone la fuente). */
+  topRight?: ReactNode;
   title?: string;
   /**
    * Optional title-treatment logo URL. Rendered as an image in the
@@ -152,6 +154,7 @@ const PlayerControls: FC<PlayerControlsProps> = ({
   isFavorite,
   onToggleFavorite,
   onClose,
+  topRight,
   title,
   logoUrl,
   playbackMethod,
@@ -289,6 +292,7 @@ const PlayerControls: FC<PlayerControlsProps> = ({
             {title}
           </h2>
         ) : null}
+        {topRight && <div className="ml-auto flex min-w-0 items-center gap-2">{topRight}</div>}
       </div>
 
       {/* Centro, como en iOS: saltos de ±10 s a los lados del play. En

@@ -6,6 +6,8 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
+	"strconv"
+	"strings"
 	"time"
 
 	"github.com/go-chi/chi/v5"
@@ -73,6 +75,64 @@ func (p *Player) Streams(w http.ResponseWriter, r *http.Request) {
 type playResponse struct {
 	Mode string `json:"mode"` // "direct" | "hls"
 	URL  string `json:"url"`
+	// Solo con remux: las pistas del fichero y la que suena; otra se pide
+	// con ?audio=N.
+	Audio      []torrentstream.AudioTrack `json:"audio,omitempty"`
+	AudioIndex int                        `json:"audio_index,omitempty"`
+}
+
+// audioChoice elige la pista de audio de una fuente: la pedida (?audio=N,
+// con su propia sesión de remux) o la del idioma de la app (?lang=), y si
+// no está, la inglesa.
+type audioChoice struct {
+	*addons.HTTPSource
+	key  string
+	want int // -1: por idioma
+	lang string
+}
+
+func (a audioChoice) InfoHash() string {
+	if a.want < 0 {
+		return a.key
+	}
+	// Sigue siendo hexadecimal: el lector local de ffmpeg solo acepta eso.
+	return a.key + "a" + strconv.Itoa(a.want)
+}
+
+func (a audioChoice) ChooseAudio(tracks []torrentstream.AudioTrack) int {
+	if a.want >= 0 {
+		return a.want
+	}
+	// El idioma de la app; si el fichero no lo tiene, inglés.
+	for _, want := range []string{normLang(a.lang), "eng"} {
+		for _, t := range tracks {
+			if want != "" && normLang(t.Language) == want {
+				return t.Index
+			}
+		}
+	}
+	for _, t := range tracks {
+		if t.Default {
+			return t.Index
+		}
+	}
+	return 0
+}
+
+// normLang: "es", "es-ES", "spa" y "spa-419" son lo mismo (como
+// normaliseLanguage en la web).
+func normLang(code string) string {
+	head, _, _ := strings.Cut(strings.ToLower(strings.ReplaceAll(code, "_", "-")), "-")
+	if alias, ok := langAliases[head]; ok {
+		return alias
+	}
+	return head
+}
+
+var langAliases = map[string]string{
+	"es": "spa", "en": "eng", "fr": "fre", "fra": "fre", "de": "ger", "deu": "ger",
+	"it": "ita", "pt": "por", "ja": "jpn", "ko": "kor", "zh": "chi", "zho": "chi",
+	"ar": "ara", "ru": "rus", "ro": "rum", "ron": "rum", "hi": "hin",
 }
 
 // Play: GET /addons/play/{key} — cómo reproducir esa fuente. Un error
@@ -102,7 +162,11 @@ func (p *Player) Play(w http.ResponseWriter, r *http.Request) {
 		handlers.RespondData(w, http.StatusOK, direct)
 		return
 	}
-	res, err := p.vod.Prepare(r.Context(), src)
+	want := -1
+	if v, err := strconv.Atoi(r.URL.Query().Get("audio")); err == nil && v >= 0 {
+		want = v
+	}
+	res, err := p.vod.Prepare(r.Context(), audioChoice{HTTPSource: src, key: key, want: want, lang: r.URL.Query().Get("lang")})
 	if err != nil {
 		p.logger.Info("fuente no preparada", "error", err)
 		handlers.RespondError(w, r, http.StatusBadGateway, "SOURCE_FAILED", "no se pudo preparar la fuente")
@@ -110,7 +174,10 @@ func (p *Player) Play(w http.ResponseWriter, r *http.Request) {
 	}
 	switch {
 	case res.HLS:
-		handlers.RespondData(w, http.StatusOK, playResponse{Mode: "hls", URL: "/api/v1/addons/hls/" + key + "/index.m3u8"})
+		handlers.RespondData(w, http.StatusOK, playResponse{
+			Mode: "hls", URL: "/api/v1/addons/hls/" + res.InfoHash + "/index.m3u8",
+			Audio: res.Audio, AudioIndex: res.AudioIndex,
+		})
 	case res.Mode == torrentstream.PlayReencode:
 		// Recodificar está apagado en este servidor.
 		handlers.RespondError(w, r, http.StatusUnprocessableEntity, "NEEDS_TRANSCODE", "esta fuente necesita recodificar")

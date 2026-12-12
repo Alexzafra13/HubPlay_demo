@@ -117,6 +117,8 @@ const LANGUAGE_NAMES: Record<string, { es: string; en: string }> = {
   ara: { es: "Árabe", en: "Arabic" },
   rus: { es: "Ruso", en: "Russian" },
   rum: { es: "Rumano", en: "Romanian" },
+  // Las fuentes online traen mucho audio indio.
+  hin: { es: "Hindi", en: "Hindi" },
 };
 
 export function languageLabel(code: string | null | undefined, locale: "es" | "en"): string {
@@ -131,6 +133,7 @@ export function languageLabel(code: string | null | undefined, locale: "es" | "e
   const aliasOf639_1: Record<string, string> = {
     es: "spa", en: "eng", fr: "fre", de: "ger", it: "ita", pt: "por",
     ja: "jpn", ko: "kor", zh: "chi", ar: "ara", ru: "rus", ro: "rum",
+    hi: "hin",
   };
   const alias639_2T: Record<string, string> = {
     fra: "fre", deu: "ger", zho: "chi", ron: "rum",

@@ -149,3 +149,10 @@ describe("enrichAudioTracks", () => {
     expect(out[1].name).toBe("English · TrueHD 7.1");
   });
 });
+
+describe("languageLabel — hindi", () => {
+  it("nombra el hindi en vez de dejar HIN", () => {
+    expect(languageLabel("hin", "es")).toBe("Hindi");
+    expect(languageLabel("hi", "en")).toBe("Hindi");
+  });
+});

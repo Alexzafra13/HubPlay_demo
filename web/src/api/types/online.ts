@@ -47,6 +47,18 @@ export interface StreamCandidate {
 export interface AddonPlay {
   mode: "direct" | "hls";
   url: string;
+  /** Solo con remux: las pistas de audio del fichero y la que suena. */
+  audio?: AddonAudioTrack[];
+  audio_index?: number;
+}
+
+interface AddonAudioTrack {
+  index: number;
+  language?: string;
+  title?: string;
+  codec: string;
+  channels?: number;
+  default?: boolean;
 }
 
 export interface OnlineMeta {

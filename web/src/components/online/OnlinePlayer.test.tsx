@@ -1,25 +1,30 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter } from "react-router";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 
-import "@/i18n";
+import i18n from "@/i18n";
 import { OnlinePlayer, STALL_MS } from "./OnlinePlayer";
 import { api } from "@/api/client";
 
-vi.mock("@/api/client", () => ({ api: { getOnlineStreams: vi.fn(), addonPlay: vi.fn() } }));
+vi.mock("@/api/client", () => ({
+  api: { getOnlineStreams: vi.fn(), addonPlay: vi.fn(), getMyPreferences: vi.fn().mockResolvedValue({}) },
+}));
 
 // hls.js de mentira: guarda cada instancia para disparar sus errores.
 const hlsMock = vi.hoisted(() => ({ instances: [] as Array<Record<string, unknown>> }));
 vi.mock("hls.js", () => {
   class FakeHls {
     static isSupported = () => true;
-    static Events = { ERROR: "hlsError" };
+    static Events = { ERROR: "hlsError", MANIFEST_PARSED: "hlsManifestParsed" };
     static ErrorTypes = { MEDIA_ERROR: "mediaError", NETWORK_ERROR: "networkError" };
     handlers: Record<string, (e: string, d: unknown) => void> = {};
     loadSource = vi.fn();
     attachMedia = vi.fn();
     recoverMediaError = vi.fn();
     destroy = vi.fn();
+    audioTracks: Array<{ name: string; lang: string }> = [];
+    audioTrack = 0;
     config: Record<string, unknown>;
     constructor(config: Record<string, unknown>) {
       this.config = config;
@@ -30,6 +35,10 @@ vi.mock("hls.js", () => {
     }
     emit(data: unknown) {
       this.handlers.hlsError("hlsError", data);
+    }
+    parsed(tracks: Array<{ name: string; lang: string }>) {
+      this.audioTracks = tracks;
+      this.handlers.hlsManifestParsed("hlsManifestParsed", {});
     }
   }
   return { default: FakeHls };
@@ -43,13 +52,19 @@ beforeEach(() => {
   vi.spyOn(HTMLMediaElement.prototype, "play").mockResolvedValue(undefined);
   vi.spyOn(HTMLMediaElement.prototype, "load").mockImplementation(() => {});
 });
-afterEach(() => vi.useRealTimers());
+afterEach(async () => {
+  vi.useRealTimers();
+  await i18n.changeLanguage("en");
+});
 
 function renderPlayer() {
+  const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
-    <MemoryRouter>
-      <OnlinePlayer type="movie" id="tt1" title="Peli" onClose={() => {}} />
-    </MemoryRouter>,
+    <QueryClientProvider client={qc}>
+      <MemoryRouter>
+        <OnlinePlayer type="movie" id="tt1" title="Peli" onClose={() => {}} />
+      </MemoryRouter>
+    </QueryClientProvider>,
   );
 }
 
@@ -130,5 +145,64 @@ describe("OnlinePlayer", () => {
     // Si vuelve a fallar, ya sí: la siguiente.
     act(() => h.emit({ fatal: true, type: "mediaError" }));
     await waitFor(() => expect(screen.getByTestId("online-video")).toHaveAttribute("src", "/s/b"));
+  });
+
+  it("lleva los controles del reproductor local, no los del navegador", async () => {
+    vi.mocked(api.getOnlineStreams).mockResolvedValue({ candidates: cands.slice(0, 1) });
+    vi.mocked(api.addonPlay).mockResolvedValue({ mode: "direct", url: "/s/a" });
+    renderPlayer();
+    await waitFor(() => expect(screen.getByTestId("online-video")).toHaveAttribute("src", "/s/a"));
+    expect(screen.getByTestId("online-video")).not.toHaveAttribute("controls");
+    const playBtn = screen.getByRole("button", { name: /^(reproducir|play)$/i });
+    const play = vi.mocked(HTMLMediaElement.prototype.play);
+    play.mockClear();
+    fireEvent.click(playBtn);
+    expect(play).toHaveBeenCalled();
+  });
+
+  it("pide el audio en el idioma de la app y deja cambiar de pista donde iba", async () => {
+    await i18n.changeLanguage("es");
+    vi.mocked(api.getOnlineStreams).mockResolvedValue({ candidates: cands.slice(0, 1) });
+    vi.mocked(api.addonPlay).mockImplementation((_key, opts) =>
+      Promise.resolve({
+        mode: "hls",
+        url: opts?.audio === 0 ? "/h/a0.m3u8" : "/h/a.m3u8",
+        audio: [
+          { index: 0, language: "hin", codec: "ac3", channels: 6 },
+          { index: 1, language: "spa", codec: "aac", channels: 2 },
+        ],
+        audio_index: opts?.audio ?? 1,
+      }),
+    );
+    renderPlayer();
+    await waitFor(() => expect(hlsMock.instances).toHaveLength(1));
+    expect(vi.mocked(api.addonPlay).mock.calls[0][1]).toEqual({ lang: expect.stringMatching(/^es/) });
+
+    fireEvent.click(screen.getByRole("button", { name: /^audio$/i }));
+    fireEvent.click(screen.getByText(/Español/));
+    expect(api.addonPlay).toHaveBeenCalledTimes(1); // ya es la que suena
+
+    const video = screen.getByTestId("online-video") as HTMLVideoElement;
+    video.currentTime = 42;
+    fireEvent.click(screen.getByRole("button", { name: /^audio$/i }));
+    fireEvent.click(screen.getByText(/Hindi/));
+    await waitFor(() => expect(hlsMock.instances).toHaveLength(2));
+    expect(vi.mocked(api.addonPlay).mock.calls[1][1]).toEqual({ audio: 0, lang: expect.stringMatching(/^es/) });
+    video.currentTime = 0;
+    fireEvent(video, new Event("loadeddata"));
+    expect(video.currentTime).toBe(42);
+  });
+
+  it("en una lista .m3u8 con varias pistas elige la del idioma, y si no hay, inglés", async () => {
+    await i18n.changeLanguage("es");
+    vi.mocked(api.getOnlineStreams).mockResolvedValue({ candidates: cands.slice(0, 1) });
+    vi.mocked(api.addonPlay).mockResolvedValue({ mode: "hls", url: "/h/a.m3u8" });
+    renderPlayer();
+    await waitFor(() => expect(hlsMock.instances).toHaveLength(1));
+    const h = hlsMock.instances[0] as unknown as { audioTrack: number; parsed: (t: unknown) => void };
+    act(() => h.parsed([{ name: "Hindi", lang: "hi" }, { name: "Castellano", lang: "es" }]));
+    expect(h.audioTrack).toBe(1);
+    act(() => h.parsed([{ name: "Hindi", lang: "hi" }, { name: "Tamil", lang: "ta" }, { name: "English", lang: "en" }]));
+    expect(h.audioTrack).toBe(2);
   });
 });

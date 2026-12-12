@@ -41,8 +41,13 @@ func (f fakeStreamer) HLS(_ context.Context, key, ref, rng string) (*addons.HLSR
 
 type fakeVOD struct{ res torrentstream.PlayResult }
 
-func (f fakeVOD) Prepare(context.Context, torrentstream.Playable) (torrentstream.PlayResult, error) {
-	return f.res, nil
+func (f fakeVOD) Prepare(_ context.Context, sess torrentstream.Playable) (torrentstream.PlayResult, error) {
+	res := f.res
+	res.InfoHash = sess.InfoHash()
+	if c, ok := sess.(torrentstream.AudioChooser); ok && len(res.Audio) > 0 {
+		res.AudioIndex = c.ChooseAudio(res.Audio)
+	}
+	return res, nil
 }
 func (f fakeVOD) PlaylistPath(string) (string, bool)        { return "", false }
 func (f fakeVOD) SegmentPath(string, string) (string, bool) { return "", false }
@@ -121,5 +126,32 @@ func TestHLSProxy_PasaElRangoYLaRespuestaDelOrigen(t *testing.T) {
 				t.Errorf("cabeceras: %v", rec.Header())
 			}
 		})
+	}
+}
+
+func TestPlay_ElAudioPorIdiomaOPedido(t *testing.T) {
+	log := slog.New(slog.NewTextHandler(io.Discard, nil))
+	tracks := []torrentstream.AudioTrack{
+		{Index: 0, Language: "hin", Codec: "ac3"},
+		{Index: 1, Language: "jpn", Codec: "aac", Default: true},
+		{Index: 2, Language: "spa-419", Codec: "aac"},
+		{Index: 3, Language: "en", Codec: "aac"},
+	}
+	p := NewPlayer(fakeStreamer{}, fakeVOD{res: torrentstream.PlayResult{Mode: torrentstream.PlayRemux, HLS: true, Audio: tracks}}, fakeUsers{}, log)
+	for _, c := range []struct{ query, want string }{
+		{"?lang=es", `"url":"/api/v1/addons/hls/k1/index.m3u8","audio":`},
+		{"?lang=es", `"audio_index":2`},
+		{"?lang=fr", `"audio_index":3`}, // sin francés: inglés antes que la predeterminada
+		{"?audio=0&lang=es", `"url":"/api/v1/addons/hls/k1a0/index.m3u8"`},
+	} {
+		r := chi.NewRouter()
+		r.Get("/addons/play/{key}", p.Play)
+		req := httptest.NewRequest(http.MethodGet, "/addons/play/k1"+c.query, nil)
+		req = req.WithContext(auth.WithClaims(req.Context(), &auth.Claims{UserID: "u1"}))
+		rec := httptest.NewRecorder()
+		r.ServeHTTP(rec, req)
+		if !strings.Contains(rec.Body.String(), c.want) {
+			t.Errorf("%s: %s, quería %s", c.query, rec.Body, c.want)
+		}
 	}
 }

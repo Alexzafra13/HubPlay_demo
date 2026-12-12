@@ -107,6 +107,26 @@ type PlayResult struct {
 	// and for reencode that was declined (disabled).
 	HLS      bool
 	InfoHash string // for HLS, the key under which the playlist/segments live
+	// Audio: las pistas de audio del fichero y la que lleva el HLS.
+	Audio      []AudioTrack
+	AudioIndex int
+}
+
+// AudioTrack: una pista de audio; Index es su número entre las de audio
+// (el N de -map 0:a:N).
+type AudioTrack struct {
+	Index    int    `json:"index"`
+	Language string `json:"language,omitempty"`
+	Title    string `json:"title,omitempty"`
+	Codec    string `json:"codec"`
+	Channels int    `json:"channels,omitempty"`
+	Default  bool   `json:"default,omitempty"`
+}
+
+// AudioChooser: una fuente que elige su pista de audio una vez vistas
+// las del fichero. Sin él, la primera.
+type AudioChooser interface {
+	ChooseAudio(tracks []AudioTrack) int
 }
 
 // VODConfig configures the transmux. Zero values get sane defaults.
@@ -243,6 +263,12 @@ func (m *VODTransmux) Prepare(ctx context.Context, sess Playable) (PlayResult, e
 	if err != nil {
 		return finish(PlayResult{}, fmt.Errorf("torrentstream: vod probe: %w", err), false)
 	}
+	if c, ok := sess.(AudioChooser); ok && len(info.Audio) > 0 {
+		if i := c.ChooseAudio(info.Audio); i > 0 && i < len(info.Audio) {
+			info.AudioIndex = i
+			info.AudioCodec = info.Audio[i].Codec
+		}
+	}
 	mode := DecidePlayMode(info)
 
 	// Reencode is opt-out: a 4K HEVC software transcode is brutal on weak
@@ -257,7 +283,7 @@ func (m *VODTransmux) Prepare(ctx context.Context, sess Playable) (PlayResult, e
 		if err := m.startTranscode(ctx, s, mode, info); err != nil {
 			return finish(PlayResult{}, err, false)
 		}
-		return finish(PlayResult{Mode: mode, HLS: true, InfoHash: ih}, nil, true)
+		return finish(PlayResult{Mode: mode, HLS: true, InfoHash: ih, Audio: info.Audio, AudioIndex: info.AudioIndex}, nil, true)
 	default:
 		// Direct play needs no running transcoder.
 		return finish(PlayResult{Mode: mode, InfoHash: ih}, nil, false)
@@ -304,6 +330,10 @@ func mediaInfoFromProbe(res *probe.Result) MediaInfo {
 			if mi.AudioCodec == "" {
 				mi.AudioCodec = s.CodecName
 			}
+			mi.Audio = append(mi.Audio, AudioTrack{
+				Index: len(mi.Audio), Language: s.Language, Title: s.Title,
+				Codec: s.CodecName, Channels: s.Channels, Default: s.IsDefault,
+			})
 		}
 	}
 	return mi
@@ -322,9 +352,9 @@ func (m *VODTransmux) startTranscode(ctx context.Context, s *vodSession, mode Pl
 	inputURL := m.baseURL + "/r/" + ih
 	var args []string
 	if mode == PlayReencode {
-		args = buildVODReencodeArgs(inputURL, workDir, m.encoder, m.hwAccelInputArgs)
+		args = buildVODReencodeArgs(inputURL, workDir, info.AudioIndex, m.encoder, m.hwAccelInputArgs)
 	} else {
-		args = buildVODRemuxArgs(inputURL, workDir, AudioNeedsTranscode(info.AudioCodec))
+		args = buildVODRemuxArgs(inputURL, workDir, info.AudioIndex, AudioNeedsTranscode(info.AudioCodec))
 	}
 	// Detached context: the transcode outlives the request that triggered it
 	// (other viewers join the same HLS output); the reaper stops it on idle.

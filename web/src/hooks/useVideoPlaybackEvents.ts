@@ -100,6 +100,8 @@ interface UseVideoPlaybackEventsOptions {
   onActivity: () => void;
   /** Mantener controles visibles (pause / ended — sin auto-hide). */
   onSettled: () => void;
+  /** false para lo que no es de la biblioteca (online): no hay item que marcar. */
+  markPlayedOnEnd?: boolean;
 }
 
 /**
@@ -128,6 +130,7 @@ export function useVideoPlaybackEvents({
   onEnded,
   onActivity,
   onSettled,
+  markPlayedOnEnd = true,
 }: UseVideoPlaybackEventsOptions): PlaybackSnapshot {
   const [state, dispatch] = useReducer(playbackReducer, INITIAL);
 
@@ -227,7 +230,7 @@ export function useVideoPlaybackEvents({
             completed: true,
           })
           .catch(() => {});
-      } else {
+      } else if (markPlayedOnEnd) {
         api.markPlayed(itemId).catch(() => {});
       }
       onEndedRef.current?.();
@@ -248,7 +251,7 @@ export function useVideoPlaybackEvents({
       video.removeEventListener("timeupdate", onTimeUpdate);
       video.removeEventListener("ended", onEndedHandler);
     };
-  }, [videoRef, itemId, peerId]);
+  }, [videoRef, itemId, peerId, markPlayedOnEnd]);
 
   return state;
 }

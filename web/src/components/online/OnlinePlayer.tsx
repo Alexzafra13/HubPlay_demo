@@ -1,10 +1,24 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Link } from "react-router";
 import Hls from "hls.js";
 import { SkipForward, X } from "lucide-react";
 import { api } from "@/api/client";
+import { useUserPreference } from "@/api/hooks/preferences";
 import { useAuthStore } from "@/store/auth";
+import { usePlayerStore } from "@/store/player";
+import { useControlsVisibility } from "@/hooks/useControlsVisibility";
+import { useFullscreenSync } from "@/hooks/useFullscreenSync";
+import { useIsMobile } from "@/hooks/useIsMobile";
+import { usePlayerActions } from "@/hooks/usePlayerActions";
+import { usePlayerKeyboard } from "@/hooks/usePlayerKeyboard";
+import { useTapSeekGestures } from "@/hooks/useTapSeekGestures";
+import { useVideoElementSync } from "@/hooks/useVideoElementSync";
+import { useVideoPlaybackEvents } from "@/hooks/useVideoPlaybackEvents";
+import { PlayerControls } from "@/components/player/PlayerControls";
+import { buildPickerTracksFromDB, type AudioTrack } from "@/components/player/audioTracks";
+import { PLAYER_GLASS } from "@/components/player/playerGlass";
+import { PREFERRED_AUDIO_LANG_PREF_KEY, normaliseLanguage } from "@/utils/playbackPrefs";
 import type { AddonPlay, StreamCandidate } from "@/api/types";
 
 // Sin datos en este tiempo, la fuente se da por muerta y se pasa a la
@@ -14,8 +28,18 @@ export const STALL_MS = 20_000;
 type Phase =
   | { kind: "loading" }
   | { kind: "none" } // ningún add-on dio fuentes
-  | { kind: "trying"; idx: number; play?: AddonPlay }
+  // audio: pista pedida a mano (sin ella, la del idioma de la app).
+  | { kind: "trying"; idx: number; play?: AddonPlay; audio?: number }
   | { kind: "exhausted" };
+
+// La pista del idioma pedido; si no está, la inglesa (como el servidor).
+function pickByLanguage(tracks: { lang: string }[], lang: string): number {
+  for (const want of [normaliseLanguage(lang), "eng"]) {
+    const i = tracks.findIndex((t) => want !== "" && normaliseLanguage(t.lang) === want);
+    if (i >= 0) return i;
+  }
+  return -1;
+}
 
 export function OnlinePlayer({
   type,
@@ -29,11 +53,21 @@ export function OnlinePlayer({
   title: string;
   onClose: () => void;
 }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const isAdmin = useAuthStore((s) => s.user?.role === "admin");
   const videoRef = useRef<HTMLVideoElement | null>(null);
+  const containerRef = useRef<HTMLDivElement | null>(null);
+  const hlsRef = useRef<Hls | null>(null);
+  // Al cambiar de pista de audio se reabre la fuente: volver aquí.
+  const resumeRef = useRef<number | null>(null);
   const [candidates, setCandidates] = useState<StreamCandidate[]>([]);
   const [phase, setPhase] = useState<Phase>({ kind: "loading" });
+  const [hlsAudio, setHlsAudio] = useState<{ tracks: AudioTrack[]; current: number }>({ tracks: [], current: -1 });
+
+  // El audio en el idioma de la instalación (o el elegido en Ajustes).
+  const [preferredAudio] = useUserPreference<string>(PREFERRED_AUDIO_LANG_PREF_KEY, "");
+  const lang = preferredAudio || i18n.language || "";
+  const locale: "es" | "en" = i18n.language?.startsWith("en") ? "en" : "es";
 
   // Pasa a la siguiente fuente (o se acaba la lista).
   const next = useCallback(
@@ -58,19 +92,26 @@ export function OnlinePlayer({
 
   const idx = phase.kind === "trying" ? phase.idx : -1;
   const play = phase.kind === "trying" ? phase.play : undefined;
+  const audioReq = phase.kind === "trying" ? phase.audio : undefined;
 
   // 1) Preguntar al servidor cómo se reproduce la fuente actual.
   useEffect(() => {
     if (idx < 0 || play) return;
     let cancelled = false;
     api
-      .addonPlay(candidates[idx].key)
-      .then((p) => !cancelled && setPhase({ kind: "trying", idx, play: p }))
+      .addonPlay(candidates[idx].key, audioReq === undefined ? { lang } : { audio: audioReq, lang })
+      .then((p) => !cancelled && setPhase({ kind: "trying", idx, play: p, audio: audioReq }))
       .catch(() => !cancelled && next(idx));
     return () => {
       cancelled = true;
     };
-  }, [idx, play, candidates, next]);
+  }, [idx, play, audioReq, candidates, next, lang]);
+
+  // El idioma solo cuenta al abrir la fuente: cambiarlo no la reabre.
+  const langRef = useRef(lang);
+  useEffect(() => {
+    langRef.current = lang;
+  }, [lang]);
 
   // 2) Engancharla al <video>; cualquier fallo o un atasco → la siguiente.
   useEffect(() => {
@@ -79,7 +120,13 @@ export function OnlinePlayer({
     let hls: Hls | null = null;
     const fail = () => next(idx);
     const stall = window.setTimeout(fail, STALL_MS);
-    const ok = () => window.clearTimeout(stall);
+    const ok = () => {
+      window.clearTimeout(stall);
+      if (resumeRef.current !== null) {
+        video.currentTime = resumeRef.current;
+        resumeRef.current = null;
+      }
+    };
     video.addEventListener("loadeddata", ok);
     // hls.js antes que el HLS nativo (como useHls): el de Chrome no aguanta
     // la lista que crece mientras ffmpeg convierte y corta la reproducción.
@@ -110,9 +157,18 @@ export function OnlinePlayer({
         }
         fail();
       });
+      // Listas .m3u8 de add-ons con varias pistas de audio (EXT-X-MEDIA).
+      h.on(Hls.Events.MANIFEST_PARSED, () => {
+        const tracks = h.audioTracks.map((a, i) => ({ id: i, name: a.name || a.lang || `Audio ${i + 1}`, lang: a.lang ?? "" }));
+        if (tracks.length < 2) return;
+        const pick = pickByLanguage(tracks, langRef.current);
+        if (pick >= 0) h.audioTrack = pick;
+        setHlsAudio({ tracks, current: pick >= 0 ? pick : h.audioTrack });
+      });
       h.loadSource(play.url);
       h.attachMedia(video);
       hls = h;
+      hlsRef.current = h;
     } else {
       // Sin hls.js, el error del <video> es la única señal de fallo.
       video.addEventListener("error", fail);
@@ -124,6 +180,8 @@ export function OnlinePlayer({
       video.removeEventListener("loadeddata", ok);
       video.removeEventListener("error", fail);
       hls?.destroy();
+      hlsRef.current = null;
+      setHlsAudio({ tracks: [], current: -1 });
       video.removeAttribute("src");
       video.load();
     };
@@ -131,77 +189,250 @@ export function OnlinePlayer({
 
   const current = idx >= 0 ? candidates[idx] : undefined;
 
-  return (
-    <div className="fixed inset-0 z-[60] flex flex-col bg-black" role="dialog" aria-modal="true" aria-label={title}>
-      <div className="flex items-center gap-3 px-4 py-3">
-        <div className="min-w-0 flex-1">
-          <p className="truncate text-sm font-semibold text-white">{title}</p>
-          {current && (
-            <p className="truncate text-xs text-white/60" aria-live="polite">
-              {t("online.sourceOf", {
-                n: idx + 1,
-                total: candidates.length,
-                defaultValue: `Fuente ${idx + 1} de ${candidates.length}`,
-              })}
-              {" · "}
-              {current.addon}
-              {current.label && ` · ${current.label}`}
-            </p>
-          )}
-        </div>
-        {current && candidates.length > 1 && (
-          <button
-            type="button"
-            onClick={() => next(idx)}
-            className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-white/10 px-3 py-1.5 text-xs text-white hover:bg-white/20"
-          >
-            <SkipForward className="size-3.5" aria-hidden />
-            {t("online.nextSource", { defaultValue: "Otra fuente" })}
-          </button>
-        )}
+  // ─── Controles: los mismos que el reproductor local ────────────────────
+  const volume = usePlayerStore((s) => s.volume);
+  const isMuted = usePlayerStore((s) => s.isMuted);
+  const isFullscreen = usePlayerStore((s) => s.isFullscreen);
+  const setVolume = usePlayerStore((s) => s.setVolume);
+  const toggleMute = usePlayerStore((s) => s.toggleMute);
+  const setFullscreen = usePlayerStore((s) => s.setFullscreen);
+  const [playbackRate, setPlaybackRate] = useState(1);
+
+  const controlsRef = useRef({ showControls: () => {}, keepControlsVisible: () => {} });
+  const { isPlaying, currentTime, duration, buffered } = useVideoPlaybackEvents({
+    videoRef,
+    itemId: current?.key ?? "",
+    onActivity: () => controlsRef.current.showControls(),
+    onSettled: () => controlsRef.current.keepControlsVisible(),
+    markPlayedOnEnd: false,
+  });
+  const { controlsVisible, showControls, hideControls, handleMouseMove, handleMouseLeave, keepControlsVisible } =
+    useControlsVisibility(isPlaying);
+  useEffect(() => {
+    controlsRef.current.showControls = showControls;
+    controlsRef.current.keepControlsVisible = keepControlsVisible;
+  }, [showControls, keepControlsVisible]);
+
+  const isMobile = useIsMobile();
+  const {
+    togglePlayPause,
+    handleSurfaceTap,
+    handleSeek,
+    handleVolumeChange,
+    handleToggleMute,
+    handleToggleFullscreen,
+    handleClose,
+  } = usePlayerActions({
+    videoRef,
+    containerRef,
+    isMobile,
+    controlsVisible,
+    showControls,
+    hideControls,
+    isMuted,
+    setVolume,
+    toggleMute,
+    onClose,
+  });
+  useVideoElementSync({ videoRef, volume, isMuted, playbackRate, sourceKey: play?.url ?? null });
+  useFullscreenSync(setFullscreen);
+  usePlayerKeyboard({
+    videoRef,
+    onTogglePlay: togglePlayPause,
+    onToggleFullscreen: handleToggleFullscreen,
+    onToggleMute: handleToggleMute,
+    onVolumeChange: handleVolumeChange,
+    onClose: handleClose,
+    onActivity: showControls,
+  });
+  const skipBy = useCallback(
+    (delta: number) => {
+      const video = videoRef.current;
+      if (video) handleSeek(Math.max(0, video.currentTime + delta));
+    },
+    [handleSeek],
+  );
+  const { handleSurfaceClick } = useTapSeekGestures({
+    isMobile,
+    onSingleTap: handleSurfaceTap,
+    onZoneSkip: (dir) => skipBy(dir === "back" ? -10 : 10),
+  });
+
+  // Audio: las pistas del fichero (remux en el servidor) o las de la lista.
+  const remuxAudio = useMemo(
+    () =>
+      play?.audio && play.audio.length > 1
+        ? buildPickerTracksFromDB(
+            play.audio.map((a) => ({
+              stream_type: "audio",
+              codec: a.codec,
+              language: a.language ?? null,
+              title: a.title ?? null,
+              channels: a.channels ?? null,
+              is_default: a.default ?? false,
+            })),
+            locale,
+            locale === "es" ? "Predeterminado" : "Default",
+          )
+        : [],
+    [play, locale],
+  );
+  const audioTracks = remuxAudio.length > 0 ? remuxAudio : hlsAudio.tracks;
+  const currentAudio = remuxAudio.length > 0 ? (play?.audio_index ?? 0) : hlsAudio.current;
+  const onAudioTrackChange = (trackId: number) => {
+    if (trackId === currentAudio) return;
+    if (remuxAudio.length > 0) {
+      // Otra pista es otra conversión: se reabre la fuente donde iba.
+      resumeRef.current = videoRef.current?.currentTime ?? null;
+      setPhase({ kind: "trying", idx, audio: trackId });
+      return;
+    }
+    if (hlsRef.current) hlsRef.current.audioTrack = trackId;
+    setHlsAudio((s) => ({ ...s, current: trackId }));
+  };
+
+  const sourceInfo = current && (
+    <>
+      <p className="hidden min-w-0 truncate text-xs text-white/70 sm:block" aria-live="polite">
+        {t("online.sourceOf", {
+          n: idx + 1,
+          total: candidates.length,
+          defaultValue: `Fuente ${idx + 1} de ${candidates.length}`,
+        })}
+        {" · "}
+        {current.addon}
+        {current.label && ` · ${current.label}`}
+      </p>
+      {candidates.length > 1 && (
         <button
           type="button"
-          onClick={onClose}
-          aria-label={t("common.close", { defaultValue: "Cerrar" })}
-          className="flex size-9 shrink-0 items-center justify-center rounded-full text-white/80 hover:bg-white/10"
+          onClick={() => next(idx)}
+          className={`${PLAYER_GLASS} inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded-full px-3 py-2 text-xs text-white hover:bg-white/15`}
         >
-          <X className="size-5" />
+          <SkipForward className="size-3.5" aria-hidden />
+          {t("online.nextSource", { defaultValue: "Otra fuente" })}
         </button>
-      </div>
-      <div className="relative flex flex-1 items-center justify-center">
-        {phase.kind === "trying" && (
-          <video ref={videoRef} controls playsInline data-testid="online-video" className="size-full bg-black" />
-        )}
-        {phase.kind === "loading" && (
-          <p className="text-sm text-white/60">{t("online.searching", { defaultValue: "Buscando fuentes…" })}</p>
-        )}
-        {phase.kind === "none" && (
-          <div className="flex max-w-sm flex-col items-center gap-3 px-6 text-center">
-            <p className="text-sm text-white/80">
-              {t("online.noSources", { defaultValue: "Ninguna fuente de streaming tiene este título." })}
-            </p>
-            {isAdmin && (
-              <Link to="/admin/sources" className="text-sm text-accent hover:underline">
-                {t("online.addSource", { defaultValue: "Añadir fuente de streaming" })}
-              </Link>
-            )}
-          </div>
-        )}
-        {phase.kind === "exhausted" && (
-          <div className="flex max-w-sm flex-col items-center gap-3 px-6 text-center">
-            <p className="text-sm text-white/80">
-              {t("online.allFailed", { defaultValue: "Ninguna fuente ha funcionado." })}
-            </p>
+      )}
+    </>
+  );
+
+  const trying = phase.kind === "trying";
+
+  return (
+    // El onClick gestiona tocar para pausar / mostrar controles; las
+    // teclas van por usePlayerKeyboard a nivel de ventana.
+    <div
+      ref={containerRef}
+      className="fixed inset-0 z-[60] bg-black select-none"
+      role="dialog"
+      aria-modal="true"
+      aria-label={title}
+      onMouseMove={trying ? handleMouseMove : undefined}
+      onMouseLeave={trying ? handleMouseLeave : undefined}
+      onClick={trying ? handleSurfaceClick : undefined}
+    >
+      {/* Siempre montado: los oyentes de los controles se enganchan una vez. */}
+      <video
+        ref={videoRef}
+        playsInline
+        controlsList="nodownload noremoteplayback"
+        data-testid="online-video"
+        className={trying ? "absolute inset-0 size-full object-contain" : "hidden"}
+        onClick={(e) => e.stopPropagation()}
+        onDoubleClick={(e) => {
+          e.stopPropagation();
+          handleToggleFullscreen();
+        }}
+      />
+
+      {trying && (
+        <div
+          role="toolbar"
+          aria-label={t("player.controlsLabel", { defaultValue: "Controles del reproductor" })}
+          className={[
+            "absolute inset-0 transition-opacity duration-300",
+            controlsVisible ? "opacity-100" : "pointer-events-none opacity-0",
+          ].join(" ")}
+          onClick={(e) => e.stopPropagation()}
+          onKeyDown={(e) => e.stopPropagation()}
+        >
+          <PlayerControls
+            visible={controlsVisible}
+            isPlaying={isPlaying}
+            currentTime={currentTime}
+            duration={duration}
+            buffered={buffered}
+            volume={volume}
+            isMuted={isMuted}
+            isFullscreen={isFullscreen}
+            audioTracks={audioTracks}
+            subtitleTracks={[]}
+            currentAudioTrack={currentAudio}
+            currentSubtitleTrack={-1}
+            playbackRate={playbackRate}
+            onPlayPause={togglePlayPause}
+            onSeek={handleSeek}
+            onVolumeChange={handleVolumeChange}
+            onToggleMute={handleToggleMute}
+            onToggleFullscreen={handleToggleFullscreen}
+            onAudioTrackChange={onAudioTrackChange}
+            onSubtitleTrackChange={() => {}}
+            onPlaybackRateChange={setPlaybackRate}
+            onMenuOpenChange={(open) => (open ? keepControlsVisible() : showControls())}
+            onSkip={skipBy}
+            onClose={handleClose}
+            title={title}
+            topRight={sourceInfo}
+          />
+        </div>
+      )}
+
+      {!trying && (
+        <div className="absolute inset-0 flex flex-col">
+          <div className="flex items-center gap-3 px-4 py-3">
+            <p className="min-w-0 flex-1 truncate text-sm font-semibold text-white">{title}</p>
             <button
               type="button"
-              onClick={() => setPhase({ kind: "trying", idx: 0 })}
-              className="rounded-full bg-white px-4 py-2 text-sm font-semibold text-black hover:bg-white/85"
+              onClick={onClose}
+              aria-label={t("common.close", { defaultValue: "Cerrar" })}
+              className="flex size-9 shrink-0 items-center justify-center rounded-full text-white/80 hover:bg-white/10"
             >
-              {t("common.retry", { defaultValue: "Reintentar" })}
+              <X className="size-5" />
             </button>
           </div>
-        )}
-      </div>
+          <div className="flex flex-1 items-center justify-center">
+            {phase.kind === "loading" && (
+              <p className="text-sm text-white/60">{t("online.searching", { defaultValue: "Buscando fuentes…" })}</p>
+            )}
+            {phase.kind === "none" && (
+              <div className="flex max-w-sm flex-col items-center gap-3 px-6 text-center">
+                <p className="text-sm text-white/80">
+                  {t("online.noSources", { defaultValue: "Ninguna fuente de streaming tiene este título." })}
+                </p>
+                {isAdmin && (
+                  <Link to="/admin/sources" className="text-sm text-accent hover:underline">
+                    {t("online.addSource", { defaultValue: "Añadir fuente de streaming" })}
+                  </Link>
+                )}
+              </div>
+            )}
+            {phase.kind === "exhausted" && (
+              <div className="flex max-w-sm flex-col items-center gap-3 px-6 text-center">
+                <p className="text-sm text-white/80">
+                  {t("online.allFailed", { defaultValue: "Ninguna fuente ha funcionado." })}
+                </p>
+                <button
+                  type="button"
+                  onClick={() => setPhase({ kind: "trying", idx: 0 })}
+                  className="rounded-full bg-white px-4 py-2 text-sm font-semibold text-black hover:bg-white/85"
+                >
+                  {t("common.retry", { defaultValue: "Reintentar" })}
+                </button>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
     </div>
   );
 }

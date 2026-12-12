@@ -6,6 +6,8 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"reflect"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -191,5 +193,52 @@ func TestMediaInfoFromProbe_SkipsAttachedPic(t *testing.T) {
 	}
 	if mi.AudioCodec != "aac" {
 		t.Errorf("audio: got %q", mi.AudioCodec)
+	}
+}
+
+type choosyPlayable struct {
+	fakePlayable
+	saw []AudioTrack
+}
+
+func (c *choosyPlayable) ChooseAudio(tracks []AudioTrack) int {
+	c.saw = tracks
+	return 1
+}
+
+func TestVODPrepare_LaFuenteEligeElAudio(t *testing.T) {
+	res := &probe.Result{
+		Format: probe.Format{FormatName: "matroska,webm"},
+		Streams: []probe.Stream{
+			{CodecType: "video", CodecName: "h264"},
+			{CodecType: "audio", CodecName: "ac3", Language: "hin", Channels: 6, IsDefault: true},
+			{CodecType: "subtitle", CodecName: "subrip"},
+			{CodecType: "audio", CodecName: "aac", Language: "spa", Title: "Castellano", Channels: 2},
+		},
+	}
+	m := newTestVOD(t, fakeProber{res: res})
+	var args []string
+	var stopped atomic.Bool
+	start := fakeStarter(&stopped)
+	m.start = func(ctx context.Context, a []string, dir string) (func(), func() error, error) {
+		args = a
+		return start(ctx, a, dir)
+	}
+	src := &choosyPlayable{fakePlayable: fakePlayable{ih: "beef"}}
+	got, err := m.Prepare(context.Background(), src)
+	if err != nil {
+		t.Fatal(err)
+	}
+	joined := strings.Join(args, " ")
+	// La pista elegida es AAC: se copia, aunque la primera sea AC3.
+	if !strings.Contains(joined, "-map 0:a:1") || !strings.Contains(joined, "-c:a copy") {
+		t.Fatalf("args: %s", joined)
+	}
+	want := []AudioTrack{
+		{Index: 0, Language: "hin", Codec: "ac3", Channels: 6, Default: true},
+		{Index: 1, Language: "spa", Title: "Castellano", Codec: "aac", Channels: 2},
+	}
+	if !reflect.DeepEqual(src.saw, want) || !reflect.DeepEqual(got.Audio, want) || got.AudioIndex != 1 {
+		t.Fatalf("pistas: vio %+v, resultado %+v (%d)", src.saw, got.Audio, got.AudioIndex)
 	}
 }

@@ -48,7 +48,9 @@ type MediaInfo struct {
 	// VideoCodec / AudioCodec are the primary stream codec names, lowercased
 	// (e.g. "h264", "hevc", "aac", "ac3"). Empty when absent.
 	VideoCodec string
-	AudioCodec string
+	AudioCodec string // de la pista que se va a usar
+	Audio      []AudioTrack
+	AudioIndex int
 }
 
 // remuxableVideo are video codecs that survive `-c:v copy` into HLS/mpegts

@@ -1,6 +1,9 @@
 package torrentstream
 
-import "path/filepath"
+import (
+	"path/filepath"
+	"strconv"
+)
 
 // buildVODRemuxArgs builds the ffmpeg argv for the remux path: repackage a
 // browser-decodable H.264 stream from `inputURL` into a growing HLS playlist
@@ -15,7 +18,7 @@ import "path/filepath"
 //     player can seek across the whole title as it transcodes;
 //   - the input reader blocks until the needed pieces land (SetResponsive),
 //     so ffmpeg naturally paces with the download.
-func buildVODRemuxArgs(inputURL, workDir string, audioNeedsTranscode bool) []string {
+func buildVODRemuxArgs(inputURL, workDir string, audio int, audioNeedsTranscode bool) []string {
 	args := []string{
 		"-hide_banner",
 		"-loglevel", "warning",
@@ -23,7 +26,7 @@ func buildVODRemuxArgs(inputURL, workDir string, audioNeedsTranscode bool) []str
 		"-fflags", "+genpts",
 		"-i", inputURL,
 		"-map", "0:v:0",
-		"-map", "0:a:0?",
+		"-map", audioMap(audio),
 		"-c:v", "copy",
 	}
 	if audioNeedsTranscode {
@@ -41,13 +44,13 @@ func buildVODRemuxArgs(inputURL, workDir string, audioNeedsTranscode bool) []str
 // "h264_vaapi"/"h264_nvenc"/"h264_qsv"/"h264_videotoolbox"); `hwAccelInputArgs`
 // are the matching `-hwaccel …` decode-side flags that MUST precede `-i` so
 // the decoder runs on the same accelerator. Mirrors the IPTV reencode path.
-func buildVODReencodeArgs(inputURL, workDir, encoder string, hwAccelInputArgs []string) []string {
+func buildVODReencodeArgs(inputURL, workDir string, audio int, encoder string, hwAccelInputArgs []string) []string {
 	if encoder == "" {
 		encoder = "libx264"
 	}
 	args := []string{"-hide_banner", "-loglevel", "warning", "-nostdin", "-fflags", "+genpts"}
 	args = append(args, hwAccelInputArgs...) // decode-side flags BEFORE -i
-	args = append(args, "-i", inputURL, "-map", "0:v:0", "-map", "0:a:0?", "-c:v", encoder)
+	args = append(args, "-i", inputURL, "-map", "0:v:0", "-map", audioMap(audio), "-c:v", encoder)
 	args = append(args, vodEncoderTuningArgs(encoder)...)
 	// VAAPI encodes from GPU memory: upload the decoded frames first.
 	if encoder == "h264_vaapi" {
@@ -99,4 +102,10 @@ func vodHLSOutputArgs(workDir string) []string {
 		"-hls_segment_filename", filepath.Join(workDir, "seg-%05d.ts"),
 		filepath.Join(workDir, "index.m3u8"),
 	}
+}
+
+// audioMap: la pista de audio elegida; "?" para que un fichero sin audio
+// no falle.
+func audioMap(audio int) string {
+	return "0:a:" + strconv.Itoa(audio) + "?"
 }

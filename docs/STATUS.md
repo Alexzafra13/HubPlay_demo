@@ -45,7 +45,11 @@ Camino a 1.0: `docs/ROADMAP.md` → "Versión 1.0".
      image/jpeg y reproducen en el navegador. Ningún add-on probado manda
      proxyHeaders aún (solo test). HdHub falla a ratos (lista vacía o 502
      del origen) y sus enlaces HubDrive 4K dan 200 sin rangos; el
-     fallback los salta. PenguPlay pide iniciar sesión. Pendiente: saltar
+     fallback los salta. PenguPlay pide iniciar sesión. El reproductor
+     online usa los controles del local; el audio sale en el idioma de la
+     app (o el de Ajustes) y si no está, en inglés; se puede cambiar de
+     pista (en remux reabre la conversión donde iba). La barra muestra lo
+     convertido, no la duración total. Pendiente: saltar
      a una zona aún sin convertir.
    - "Lo más visto" es "Featured" de Cinemeta: no hay datos de lo más
      visto de verdad. Textos del catálogo en inglés.
