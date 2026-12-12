@@ -36,6 +36,19 @@ interface OnlineEpisode {
   thumb_url?: string;
 }
 
+export interface StreamCandidate {
+  /** La URL real se queda en el servidor. */
+  key: string;
+  addon: string;
+  label: string;
+  web_ready: boolean;
+}
+
+export interface AddonPlay {
+  mode: "direct" | "hls";
+  url: string;
+}
+
 export interface OnlineMeta {
   title: OnlineTitle;
   genres?: string[];

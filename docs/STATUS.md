@@ -38,9 +38,15 @@ Camino a 1.0: `docs/ROADMAP.md` → "Versión 1.0".
    `source` local/online resuelto en el servidor por IMDb/TMDb en
    bibliotecas visibles; catálogos 1 h en caché; pósters por
    `/addons/image/{key}`; ficha online en `/online/:type/:id`. Los
-   perfiles con tope de edad no ven nada online. Queda, por orden:
-   - Reproducir: local primero; si no, `/stream` de las fuentes en orden,
-     con paso a la siguiente si falla.
+   perfiles con tope de edad no ven nada online. Reproducir: si está en
+   la biblioteca, la ficha manda a la local; si no, `/addons/streams`
+   junta los enlaces http(s) de todas las fuentes (magnets fuera) en orden
+   de fuente y el reproductor prueba uno tras otro (error de API, del
+   vídeo o 20 s sin cargar → siguiente). El servidor hace de proxy con
+   Range (`/addons/stream/{key}`) o remux/transcodifica a HLS con el
+   mismo `VODTransmux` de torrents (`<cache>/addon-transcode`). Sin probar
+   con un add-on de streams real (en la demo solo hay Cinemeta: sale
+   "Ninguna fuente…"). Queda:
    - Quitar Prowlarr/Torznab y su panel (Indexadores); `torrentstream` se
      queda, apagado por defecto. TorBox opcional, más adelante.
 2. App de TV (`Hubplay_Demo_Android`): ya usa `year`/`series_year` y los

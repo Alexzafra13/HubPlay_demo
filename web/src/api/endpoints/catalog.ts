@@ -15,7 +15,9 @@ import type {
   Library,
   MediaItem,
   MediaStream,
+  AddonPlay,
   OnlineMeta,
+  StreamCandidate,
   OnlineRail,
   PaginatedResponse,
   PersonDetail,
@@ -227,6 +229,13 @@ export function catalogApi(h: Http) {
     getOnlineHome: () => h.get<{ rails: OnlineRail[] }>("/home"),
     getOnlineMeta: (type: string, id: string) =>
       h.get<OnlineMeta>(`/addons/meta/${encodeURIComponent(type)}/${encodeURIComponent(id)}`),
+    /** Fuentes de los add-ons, en el orden en que probarlas. */
+    getOnlineStreams: (type: string, id: string) =>
+      h.get<{ candidates: StreamCandidate[] }>(
+        `/addons/streams/${encodeURIComponent(type)}/${encodeURIComponent(id)}`,
+      ),
+    /** Cómo reproducir una fuente; si falla, se prueba la siguiente. */
+    addonPlay: (key: string) => h.get<AddonPlay>(`/addons/play/${encodeURIComponent(key)}`),
     getHomeLayout: () => h.get<HomeLayout>("/me/home/layout"),
     putHomeLayout: (layout: HomeLayout) => h.put<HomeLayout>("/me/home/layout", layout),
     getHomeTrending: (limit?: number) => items<HomeTrendingItem>("/me/home/trending", { limit }),

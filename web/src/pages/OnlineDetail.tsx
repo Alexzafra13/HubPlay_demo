@@ -1,11 +1,11 @@
 import { useMemo, useState } from "react";
 import { Link, useParams } from "react-router";
 import { useTranslation } from "react-i18next";
-import { Folder, Star } from "lucide-react";
+import { Folder, Play, Star } from "lucide-react";
 import { useOnlineMeta } from "@/api/hooks";
 import { EmptyState, Skeleton } from "@/components/common";
 import { GlassSelect } from "@/components/common/GlassSelect";
-import { SourceBadge, onlineHref } from "@/components/online";
+import { OnlinePlayer, SourceBadge, TitleLogo, onlineHref } from "@/components/online";
 
 // Ficha de un título que viene de un add-on (/online/:type/:id).
 export default function OnlineDetail() {
@@ -20,6 +20,8 @@ export default function OnlineDetail() {
   }, [data]);
   const [season, setSeason] = useState<number | null>(null);
   const current = season ?? seasons[0] ?? null;
+  // { id, title } de lo que se está reproduciendo (peli o episodio).
+  const [playing, setPlaying] = useState<{ id: string; title: string } | null>(null);
 
   if (isLoading) {
     return (
@@ -46,7 +48,7 @@ export default function OnlineDetail() {
     <div className="-mx-4 -mb-4 flex min-h-viewport flex-col bg-bg-base md:-mx-6 md:-mb-6">
       <section
         className="relative isolate flex min-h-[60vh] items-end overflow-hidden px-4 pb-8 md:px-12"
-        style={{ marginTop: "calc(var(--topbar-height) * -1)" }}
+        style={{ marginTop: "calc(var(--topbar-height) * -1)", paddingTop: "calc(var(--topbar-height) + 1.5rem)" }}
       >
         {title.backdrop_url && (
           <img src={title.backdrop_url} alt="" className="absolute inset-0 -z-10 size-full object-cover" />
@@ -62,11 +64,7 @@ export default function OnlineDetail() {
           )}
           <div className="flex min-w-0 flex-col gap-3">
             <SourceBadge source={title.source} className="self-start" />
-            {data.logo_url ? (
-              <img src={data.logo_url} alt={title.title} className="max-h-28 max-w-[70vw] self-start object-contain" />
-            ) : (
-              <h1 className="text-3xl font-bold text-white md:text-5xl">{title.title}</h1>
-            )}
+            <TitleLogo key={data.logo_url} logoUrl={data.logo_url} title={title.title} />
             <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-white/70">
               {title.rating && (
                 <span className="inline-flex items-center gap-1 text-white">
@@ -80,6 +78,17 @@ export default function OnlineDetail() {
             </p>
             {title.overview && <p className="max-w-2xl text-sm leading-relaxed text-white/80 md:text-base">{title.overview}</p>}
             <div className="mt-1 flex flex-wrap gap-3">
+              {/* Local primero: si está en tu biblioteca no se buscan fuentes. */}
+              {title.source === "online" && title.type === "movie" && (
+                <button
+                  type="button"
+                  onClick={() => setPlaying({ id: title.id, title: title.title })}
+                  className="inline-flex items-center gap-2 rounded-full bg-white px-5 py-2.5 text-sm font-semibold text-black transition-colors hover:bg-white/85"
+                >
+                  <Play className="size-4" fill="currentColor" aria-hidden />
+                  {t("online.play", { defaultValue: "Reproducir" })}
+                </button>
+              )}
               {title.source === "local" && (
                 <Link
                   to={onlineHref(title)}
@@ -134,9 +143,20 @@ export default function OnlineDetail() {
             <ol className="flex flex-col gap-3">
               {episodes.map((e) => (
                 <li key={e.id} className="flex gap-4">
-                  <div className="relative aspect-video w-36 shrink-0 overflow-hidden rounded-(--radius-md) bg-bg-elevated sm:w-48">
+                  <button
+                    type="button"
+                    disabled={title.source === "local"}
+                    onClick={() => setPlaying({ id: e.id, title: `${title.title} · ${e.season}x${e.episode} ${e.title}` })}
+                    aria-label={t("online.playEpisode", { n: e.episode, defaultValue: `Reproducir episodio ${e.episode}` })}
+                    className="group relative aspect-video w-36 shrink-0 overflow-hidden rounded-(--radius-md) bg-bg-elevated disabled:cursor-default sm:w-48"
+                  >
                     {e.thumb_url && <img src={e.thumb_url} alt="" loading="lazy" className="size-full object-cover" />}
-                  </div>
+                    {title.source === "online" && (
+                      <span className="absolute inset-0 flex items-center justify-center bg-black/0 transition-colors group-hover:bg-black/40">
+                        <Play className="size-7 text-white opacity-80 drop-shadow group-hover:opacity-100" fill="currentColor" aria-hidden />
+                      </span>
+                    )}
+                  </button>
                   <div className="min-w-0">
                     <p className="text-sm font-medium text-text-primary">
                       {e.episode}. {e.title}
@@ -149,6 +169,15 @@ export default function OnlineDetail() {
           </section>
         )}
       </div>
+      {playing && (
+        <OnlinePlayer
+          key={playing.id}
+          type={title.type}
+          id={playing.id}
+          title={playing.title}
+          onClose={() => setPlaying(null)}
+        />
+      )}
     </div>
   );
 }

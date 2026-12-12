@@ -146,4 +146,15 @@ func mountOnline(r chi.Router, deps Dependencies) {
 	r.Get("/home", h.Home)
 	r.Get("/addons/meta/{type}/{id}", h.Meta)
 	r.Get("/addons/image/{key}", h.Image)
+
+	var vod online.VOD
+	if deps.Catalog.AddonsVOD != nil {
+		vod = deps.Catalog.AddonsVOD
+	}
+	p := online.NewPlayer(deps.Catalog.Addons, vod, deps.Auth.Users, deps.Infra.Logger)
+	r.Get("/addons/streams/{type}/{id}", p.Streams)
+	r.Get("/addons/play/{key}", p.Play)
+	r.Get("/addons/stream/{key}", p.Stream)
+	r.Get("/addons/hls/{key}/index.m3u8", p.HLSPlaylist)
+	r.Get("/addons/hls/{key}/{segment}", p.HLSSegment)
 }

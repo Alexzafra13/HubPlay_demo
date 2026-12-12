@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"net/http"
 	"sync"
 	"time"
 
@@ -59,20 +60,27 @@ type Service struct {
 	catalogs map[string]cachedCatalog
 	images   map[string]string // clave → URL entregada
 	imageDir string
+
+	streams    map[string]Stream // clave → fuente entregada por Streams
+	sources    map[string]*HTTPSource
+	httpClient *http.Client // para leer las fuentes; los tests lo cambian
 }
 
 // imageDir: caché en disco de los pósters (ver images.go).
 func NewService(builtin []string, store Store, fetch Fetcher, imageDir string, logger *slog.Logger) *Service {
 	return &Service{
-		builtin:  builtin,
-		store:    store,
-		fetch:    fetch,
-		logger:   logger.With("module", "addons"),
-		now:      time.Now,
-		cache:    map[string]cached{},
-		catalogs: map[string]cachedCatalog{},
-		images:   map[string]string{},
-		imageDir: imageDir,
+		builtin:    builtin,
+		store:      store,
+		fetch:      fetch,
+		logger:     logger.With("module", "addons"),
+		now:        time.Now,
+		cache:      map[string]cached{},
+		catalogs:   map[string]cachedCatalog{},
+		images:     map[string]string{},
+		streams:    map[string]Stream{},
+		sources:    map[string]*HTTPSource{},
+		httpClient: streamClient(),
+		imageDir:   imageDir,
 	}
 }
 

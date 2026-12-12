@@ -131,6 +131,8 @@ type CatalogDeps struct {
 	Scanner                  *scanner.Scanner
 	// Addons: add-ons Stremio (yaml + los añadidos en Ajustes).
 	Addons *addons.Service
+	// AddonsVOD: reproductor de las fuentes de add-ons; nil sin ffmpeg.
+	AddonsVOD *torrentstream.VODTransmux
 }
 
 // StreamingDeps es el stream manager (transcoding HLS / direct play /

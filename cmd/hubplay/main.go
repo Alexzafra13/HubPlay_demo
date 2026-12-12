@@ -15,7 +15,6 @@ import (
 	"time"
 
 	hubplay "hubplay"
-	"hubplay/internal/addons"
 	"hubplay/internal/api"
 	"hubplay/internal/api/handlers"
 	"hubplay/internal/audit"
@@ -225,6 +224,9 @@ func run(configPath string) error {
 		return err
 	}
 
+	// ═══ Add-ons Stremio ═══
+	addonsSvc, addonsVOD := buildAddons(cfg, repos, streamManager, lc, logger)
+
 	// ═══ Setup y federación ═══
 	setupService := setup.NewService(cfg, configPath, logger)
 
@@ -349,8 +351,8 @@ func run(configPath string) error {
 			Home:                     repos.Home,
 			UserPreferences:          repos.UserPreferences,
 			Scanner:                  libMod.Scanner,
-			Addons: addons.NewService(cfg.Addons.Manifests, repos.StreamAddons, addons.SafeFetcher(15*time.Second),
-				filepath.Join(cfg.Streaming.EffectiveCacheDir(), "addon-images"), logger),
+			Addons:                   addonsSvc,
+			AddonsVOD:                addonsVOD,
 		},
 		Streaming: api.StreamingDeps{
 			StreamManager: streamManager,

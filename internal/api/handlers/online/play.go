@@ -1,0 +1,164 @@
+package online
+
+import (
+	"context"
+	"errors"
+	"log/slog"
+	"net/http"
+	"time"
+
+	"github.com/go-chi/chi/v5"
+
+	"hubplay/internal/addons"
+	"hubplay/internal/api/handlers"
+	"hubplay/internal/auth"
+	"hubplay/internal/domain"
+	"hubplay/internal/torrentstream"
+)
+
+type Streamer interface {
+	Streams(ctx context.Context, typ, id string) ([]addons.Candidate, error)
+	Source(ctx context.Context, key string) (*addons.HTTPSource, error)
+}
+
+// VOD: lo que se usa del transmux (directo / remux / recodificar).
+type VOD interface {
+	Prepare(ctx context.Context, sess torrentstream.Playable) (torrentstream.PlayResult, error)
+	PlaylistPath(key string) (string, bool)
+	SegmentPath(key, segment string) (string, bool)
+}
+
+// Player sirve las fuentes de streaming de los add-ons. La web pide la
+// lista y prueba una tras otra: si una falla, pasa a la siguiente.
+type Player struct {
+	st     Streamer
+	vod    VOD // nil sin ffmpeg: todo va directo
+	users  UserGetter
+	logger *slog.Logger
+}
+
+func NewPlayer(st Streamer, vod VOD, users UserGetter, logger *slog.Logger) *Player {
+	return &Player{st: st, vod: vod, users: users, logger: logger.With("module", "online-player")}
+}
+
+func (p *Player) allowed(w http.ResponseWriter, r *http.Request) bool {
+	claims := auth.GetClaims(r.Context())
+	if claims == nil {
+		handlers.HandleServiceError(w, r, domain.NewUnauthorized(""))
+		return false
+	}
+	u, err := p.users.GetByID(r.Context(), claims.UserID)
+	if err == nil && u != nil && u.MaxContentRating != "" {
+		handlers.HandleServiceError(w, r, domain.NewForbidden("Contenido online no disponible en este perfil"))
+		return false
+	}
+	return true
+}
+
+// Streams: GET /addons/streams/{type}/{id}.
+func (p *Player) Streams(w http.ResponseWriter, r *http.Request) {
+	if !p.allowed(w, r) {
+		return
+	}
+	out, err := p.st.Streams(r.Context(), chi.URLParam(r, "type"), chi.URLParam(r, "id"))
+	if err != nil {
+		handlers.HandleServiceError(w, r, err)
+		return
+	}
+	handlers.RespondJSON(w, http.StatusOK, map[string]any{"data": map[string]any{"candidates": out}})
+}
+
+type playResponse struct {
+	Mode string `json:"mode"` // "direct" | "hls"
+	URL  string `json:"url"`
+}
+
+// Play: GET /addons/play/{key} — cómo reproducir esa fuente. Un error
+// aquí es la señal para que la web pruebe la siguiente.
+func (p *Player) Play(w http.ResponseWriter, r *http.Request) {
+	if !p.allowed(w, r) {
+		return
+	}
+	key := chi.URLParam(r, "key")
+	src, err := p.st.Source(r.Context(), key)
+	if errors.Is(err, addons.ErrNoStream) {
+		handlers.RespondError(w, r, http.StatusNotFound, "NO_STREAM", "fuente desconocida")
+		return
+	}
+	if err != nil {
+		p.logger.Info("fuente no disponible", "error", err)
+		handlers.RespondError(w, r, http.StatusBadGateway, "SOURCE_FAILED", err.Error())
+		return
+	}
+	direct := playResponse{Mode: "direct", URL: "/api/v1/addons/stream/" + key}
+	if p.vod == nil {
+		handlers.RespondData(w, http.StatusOK, direct)
+		return
+	}
+	res, err := p.vod.Prepare(r.Context(), src)
+	if err != nil {
+		p.logger.Info("fuente no preparada", "error", err)
+		handlers.RespondError(w, r, http.StatusBadGateway, "SOURCE_FAILED", "no se pudo preparar la fuente")
+		return
+	}
+	switch {
+	case res.HLS:
+		handlers.RespondData(w, http.StatusOK, playResponse{Mode: "hls", URL: "/api/v1/addons/hls/" + key + "/index.m3u8"})
+	case res.Mode == torrentstream.PlayReencode:
+		// Recodificar está apagado en este servidor.
+		handlers.RespondError(w, r, http.StatusUnprocessableEntity, "NEEDS_TRANSCODE", "esta fuente necesita recodificar")
+	default:
+		handlers.RespondData(w, http.StatusOK, direct)
+	}
+}
+
+// Stream: GET /addons/stream/{key} — la fuente tal cual, con rangos.
+func (p *Player) Stream(w http.ResponseWriter, r *http.Request) {
+	_ = handlers.DisableWriteDeadline(w)
+	if !p.allowed(w, r) {
+		return
+	}
+	src, err := p.st.Source(r.Context(), chi.URLParam(r, "key"))
+	if err != nil {
+		handlers.RespondError(w, r, http.StatusNotFound, "NO_STREAM", "fuente no disponible")
+		return
+	}
+	reader := src.Reader()
+	defer reader.Close() //nolint:errcheck
+	http.ServeContent(w, r, src.FileName(), time.Time{}, reader)
+}
+
+// HLSPlaylist: GET /addons/hls/{key}/index.m3u8.
+func (p *Player) HLSPlaylist(w http.ResponseWriter, r *http.Request) {
+	if p.vod == nil {
+		handlers.RespondError(w, r, http.StatusNotFound, "NOT_ACTIVE", "sin transcodificación")
+		return
+	}
+	path, ok := p.vod.PlaylistPath(chi.URLParam(r, "key"))
+	if !ok {
+		handlers.RespondError(w, r, http.StatusNotFound, "NOT_ACTIVE", "no hay sesión para esta fuente")
+		return
+	}
+	w.Header().Set("Content-Type", "application/vnd.apple.mpegurl")
+	http.ServeFile(w, r, path)
+}
+
+// HLSSegment: GET /addons/hls/{key}/{segment}.
+func (p *Player) HLSSegment(w http.ResponseWriter, r *http.Request) {
+	if p.vod == nil {
+		handlers.RespondError(w, r, http.StatusNotFound, "NOT_ACTIVE", "sin transcodificación")
+		return
+	}
+	segment := chi.URLParam(r, "segment")
+	if !torrentstream.IsValidSegmentName(segment) {
+		handlers.RespondError(w, r, http.StatusBadRequest, "INVALID_SEGMENT", "segmento inválido")
+		return
+	}
+	path, ok := p.vod.SegmentPath(chi.URLParam(r, "key"), segment)
+	if !ok {
+		handlers.RespondError(w, r, http.StatusNotFound, "NOT_ACTIVE", "no hay sesión para esta fuente")
+		return
+	}
+	w.Header().Set("Content-Type", "video/mp2t")
+	http.ServeFile(w, r, path)
+}

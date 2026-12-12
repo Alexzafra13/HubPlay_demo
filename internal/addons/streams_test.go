@@ -1,0 +1,118 @@
+package addons
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+	"time"
+)
+
+func TestStreams_OrdenPorAddonSoloHTTPYUnoCaidoNoTapa(t *testing.T) {
+	a, _ := fakeAddon(t, map[string]string{
+		"/manifest.json": `{"id":"a","name":"A","resources":["stream"],"types":["movie"]}`,
+		"/stream/movie/tt1.json": `{"streams":[
+			{"name":"1080p","title":"Peli.mkv\n💾 2 GB","url":"https://cdn.example/apikey=X/p.mkv","behaviorHints":{"notWebReady":true}},
+			{"name":"torrent","infoHash":"abc"},
+			{"name":"720p","url":"https://cdn.example/p.mp4"}]}`,
+	})
+	b, _ := fakeAddon(t, map[string]string{
+		"/manifest.json":         `{"id":"b","name":"B","resources":["stream"],"types":["movie"]}`,
+		"/stream/movie/tt1.json": `{"streams":[{"name":"B","url":"http://otra.example/p.mp4"}]}`,
+	})
+	caido, _ := fakeAddon(t, map[string]string{
+		"/manifest.json": `{"id":"c","name":"C","resources":["stream"],"types":["movie"]}`,
+	})
+	s := newTestService(nil, &memStore{})
+	s.builtin = []string{caido.URL + "/manifest.json", a.URL + "/manifest.json", b.URL + "/manifest.json"}
+
+	got, err := s.Streams(context.Background(), "movie", "tt1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 3 {
+		t.Fatalf("quería 3 fuentes HTTP (sin el magnet), hay %+v", got)
+	}
+	if got[0].Addon != "A" || got[0].Label != "1080p · Peli.mkv" || got[0].WebReady {
+		t.Errorf("primera: %+v", got[0])
+	}
+	if got[1].Label != "720p" || !got[1].WebReady || got[2].Addon != "B" {
+		t.Errorf("orden por add-on: %+v", got)
+	}
+	for _, c := range got {
+		if strings.Contains(c.Key, "apikey") || len(c.Key) != 32 {
+			t.Errorf("la clave no lleva la URL: %q", c.Key)
+		}
+	}
+}
+
+// rangeServer sirve body con rangos, como un CDN.
+func rangeServer(t *testing.T, body []byte) *httptest.Server {
+	t.Helper()
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.ServeContent(w, r, "p.mp4", time.Time{}, bytes.NewReader(body))
+	}))
+	t.Cleanup(srv.Close)
+	return srv
+}
+
+func TestSource_LeeYSaltaPorRangos(t *testing.T) {
+	body := []byte(strings.Repeat("0123456789", 1000))
+	srv := rangeServer(t, body)
+	s := newTestService(nil, &memStore{})
+	s.httpClient = http.DefaultClient
+	key := s.registerStream(Stream{URL: srv.URL + "/p.mp4"})
+
+	src, err := s.Source(context.Background(), key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if src.Length() != int64(len(body)) || src.FileName() != "p.mp4" || src.InfoHash() != key {
+		t.Fatalf("fuente: len=%d name=%q", src.Length(), src.FileName())
+	}
+	r := src.Reader()
+	defer r.Close() //nolint:errcheck
+	if _, err := r.Seek(9995, io.SeekStart); err != nil {
+		t.Fatal(err)
+	}
+	tail, err := io.ReadAll(r)
+	if err != nil || string(tail) != "56789" {
+		t.Fatalf("tras el salto: %q %v", tail, err)
+	}
+	if _, err := r.Seek(-10, io.SeekEnd); err != nil {
+		t.Fatal(err)
+	}
+	buf := make([]byte, 3)
+	if _, err := io.ReadFull(r, buf); err != nil || string(buf) != "012" {
+		t.Fatalf("SeekEnd: %q %v", buf, err)
+	}
+
+	if _, err := s.Source(context.Background(), "ffffffffffffffffffffffffffffffff"); !errors.Is(err, ErrNoStream) {
+		t.Fatalf("clave no entregada: %v", err)
+	}
+}
+
+func TestSource_SinRangosSeRechaza(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write([]byte("todo de golpe"))
+	}))
+	t.Cleanup(srv.Close)
+	s := newTestService(nil, &memStore{})
+	s.httpClient = http.DefaultClient
+	if _, err := s.Source(context.Background(), s.registerStream(Stream{URL: srv.URL + "/x"})); err == nil {
+		t.Fatal("sin rangos no se puede saltar: debe fallar para pasar a la siguiente fuente")
+	}
+}
+
+func TestStreamClient_NoLlegaALaRedLocal(t *testing.T) {
+	srv := rangeServer(t, []byte("secreto"))
+	s := newTestService(nil, &memStore{}) // cliente de producción
+	_, err := s.Source(context.Background(), s.registerStream(Stream{URL: srv.URL + "/p"}))
+	if err == nil || !strings.Contains(err.Error(), "unsafe") {
+		t.Fatalf("una fuente en loopback debe bloquearse al conectar: %v", err)
+	}
+}

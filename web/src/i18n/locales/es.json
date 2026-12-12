@@ -2026,6 +2026,14 @@
     "episodes": "Episodios",
     "season": "Temporada",
     "seasonN": "Temporada {{n}}",
-    "specials": "Especiales"
+    "specials": "Especiales",
+    "play": "Reproducir",
+    "playEpisode": "Reproducir episodio {{n}}",
+    "sourceOf": "Fuente {{n}} de {{total}}",
+    "nextSource": "Otra fuente",
+    "searching": "Buscando fuentes…",
+    "noSources": "Ninguna fuente de streaming tiene este título.",
+    "addSource": "Añadir fuente de streaming",
+    "allFailed": "Ninguna fuente ha funcionado."
   }
 }

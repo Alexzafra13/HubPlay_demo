@@ -520,6 +520,118 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/ErrorEnvelope" }
 
+  /addons/streams/{type}/{id}:
+    parameters:
+      - { name: type, in: path, required: true, schema: { type: string, enum: [movie, series] } }
+      - { name: id, in: path, required: true, schema: { type: string, example: "tt0903747:1:1" }, description: Movie id, or episode id for series }
+    get:
+      tags: [stream]
+      summary: Streaming sources from the add-ons, in the order to try them
+      description: |
+        Every add-on that serves `stream` for this id is asked at once.
+        Only HTTP sources are listed (no magnets, no external links),
+        grouped by add-on in Settings order. The real URL stays on the
+        server; clients get a `key` for `/addons/play/{key}`. Clients try
+        the first and move to the next when one fails.
+      responses:
+        "200":
+          description: Candidates (possibly empty)
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      candidates:
+                        type: array
+                        items:
+                          type: object
+                          required: [key, addon, label, web_ready]
+                          properties:
+                            key: { type: string, pattern: "^[0-9a-f]{32}$" }
+                            addon: { type: string }
+                            label: { type: string, example: "1080p · Movie.mkv" }
+                            web_ready: { type: boolean, description: "false when the add-on flags it notWebReady" }
+        "403":
+          description: Profile with a content-rating cap
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ErrorEnvelope" }
+
+  /addons/play/{key}:
+    parameters:
+      - { name: key, in: path, required: true, schema: { type: string } }
+    get:
+      tags: [stream]
+      summary: How to play one source (direct or HLS remux/transcode)
+      description: |
+        Opens the source (it must support HTTP ranges), probes it and
+        either serves it as is (`direct`) or starts an ffmpeg HLS session
+        (`hls`). Any error means: try the next candidate.
+      responses:
+        "200":
+          description: Delivery
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      mode: { type: string, enum: [direct, hls] }
+                      url: { type: string }
+        "404":
+          description: Unknown key (ask `/addons/streams` again)
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ErrorEnvelope" }
+        "422":
+          description: Needs transcoding and it is disabled on this server
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ErrorEnvelope" }
+        "502":
+          description: The source did not answer or has no range support
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ErrorEnvelope" }
+
+  /addons/stream/{key}:
+    parameters:
+      - { name: key, in: path, required: true, schema: { type: string } }
+    get:
+      tags: [stream]
+      summary: The source through the server, with Range support (mode direct)
+      responses:
+        "200": { description: Media bytes, content: { "video/*": { schema: { type: string, format: binary } } } }
+        "206": { description: Partial content }
+        "404": { $ref: "#/components/responses/NotFound" }
+
+  /addons/hls/{key}/index.m3u8:
+    parameters:
+      - { name: key, in: path, required: true, schema: { type: string } }
+    get:
+      tags: [stream]
+      summary: HLS playlist of an active source session (mode hls)
+      responses:
+        "200": { description: Playlist, content: { application/vnd.apple.mpegurl: { schema: { type: string } } } }
+        "404": { $ref: "#/components/responses/NotFound" }
+
+  /addons/hls/{key}/{segment}:
+    parameters:
+      - { name: key, in: path, required: true, schema: { type: string } }
+      - { name: segment, in: path, required: true, schema: { type: string } }
+    get:
+      tags: [stream]
+      summary: HLS segment of an active source session
+      responses:
+        "200": { description: Segment, content: { video/mp2t: { schema: { type: string, format: binary } } } }
+        "400": { description: Invalid segment name }
+        "404": { $ref: "#/components/responses/NotFound" }
+
   /addons/image/{key}:
     parameters:
       - { name: key, in: path, required: true, schema: { type: string, pattern: "^[0-9a-f]{32}$" } }

@@ -1,0 +1,279 @@
+package addons
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"errors"
+	"fmt"
+	"io"
+	"net"
+	"net/http"
+	"net/url"
+	"path"
+	"strconv"
+	"strings"
+	"sync"
+	"syscall"
+	"time"
+
+	"hubplay/internal/imaging"
+)
+
+// Candidate: una fuente reproducible para la web. La URL real se queda
+// en el servidor (puede llevar claves); la web solo ve la clave.
+type Candidate struct {
+	Key      string `json:"key"`
+	Addon    string `json:"addon"`
+	Label    string `json:"label"`
+	WebReady bool   `json:"web_ready"`
+}
+
+var ErrNoStream = errors.New("addon stream unknown")
+
+// Streams pide /stream a todos los add-ons que lo sirven, a la vez, y
+// devuelve las fuentes HTTP en orden: primero por add-on (el orden de
+// Ajustes), luego en el orden que da cada uno. Uno caído no tapa al resto.
+func (s *Service) Streams(ctx context.Context, typ, id string) ([]Candidate, error) {
+	addons, err := s.Addons(ctx)
+	if err != nil {
+		return nil, err
+	}
+	got := make([][]Stream, len(addons))
+	var wg sync.WaitGroup
+	for i, a := range addons {
+		if !a.Manifest.Serves("stream", typ, id) {
+			continue
+		}
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			st, err := a.Client.Streams(ctx, typ, id)
+			if err != nil {
+				s.logger.Warn("fuentes sin responder", "addon", a.Manifest.Name, "error", err)
+				return
+			}
+			got[i] = st
+		}()
+	}
+	wg.Wait()
+
+	out := []Candidate{}
+	for i, list := range got {
+		for _, st := range list {
+			if !st.Playable() {
+				continue
+			}
+			out = append(out, Candidate{
+				Key:      s.registerStream(st),
+				Addon:    addons[i].Manifest.Name,
+				Label:    streamLabel(st),
+				WebReady: st.BehaviorHints == nil || !st.BehaviorHints.NotWebReady,
+			})
+		}
+	}
+	return out, nil
+}
+
+// streamLabel: "name" suele ser la calidad ("1080p") y "title" el
+// fichero con detalles en varias líneas; la primera línea basta.
+func streamLabel(st Stream) string {
+	parts := []string{}
+	for _, p := range []string{st.Name, st.Title, st.Description} {
+		if p = strings.TrimSpace(strings.SplitN(p, "\n", 2)[0]); p != "" {
+			parts = append(parts, p)
+		}
+		if len(parts) == 2 {
+			break
+		}
+	}
+	return strings.Join(parts, " · ")
+}
+
+func (s *Service) registerStream(st Stream) string {
+	sum := sha256.Sum256([]byte(st.URL))
+	key := hex.EncodeToString(sum[:16])
+	s.mu.Lock()
+	s.streams[key] = st
+	s.mu.Unlock()
+	return key
+}
+
+// Source abre una fuente ya entregada por Streams para reproducirla.
+func (s *Service) Source(ctx context.Context, key string) (*HTTPSource, error) {
+	if !isKey(key) {
+		return nil, ErrNoStream
+	}
+	s.mu.Lock()
+	st, ok := s.streams[key]
+	open := s.sources[key]
+	s.mu.Unlock()
+	if !ok {
+		return nil, ErrNoStream
+	}
+	if open != nil {
+		return open, nil // cada salto de la web no repite la petición de prueba
+	}
+	name := ""
+	if st.BehaviorHints != nil {
+		name = st.BehaviorHints.Filename
+	}
+	if name == "" {
+		if u, err := url.Parse(st.URL); err == nil {
+			name = path.Base(u.Path)
+		}
+	}
+	src, err := openHTTPSource(ctx, s.httpClient, key, st.URL, name)
+	if err != nil {
+		return nil, err
+	}
+	s.mu.Lock()
+	s.sources[key] = src
+	s.mu.Unlock()
+	return src, nil
+}
+
+// streamClient: sin timeout total (cortaría la película); la IP se
+// valida al conectar, también tras redirecciones (mismo patrón que el
+// proxy de IPTV).
+func streamClient() *http.Client {
+	dialer := &net.Dialer{
+		Timeout:   10 * time.Second,
+		KeepAlive: 30 * time.Second,
+		Control: func(_, address string, _ syscall.RawConn) error {
+			host, _, err := net.SplitHostPort(address)
+			if err != nil {
+				return fmt.Errorf("%w: %s", imaging.ErrUnsafeURL, address)
+			}
+			if ip := net.ParseIP(host); ip == nil || imaging.BlockedIP(ip) {
+				return fmt.Errorf("%w: %s", imaging.ErrUnsafeURL, host)
+			}
+			return nil
+		},
+	}
+	return &http.Client{Transport: &http.Transport{
+		DialContext:           dialer.DialContext,
+		TLSHandshakeTimeout:   10 * time.Second,
+		ResponseHeaderTimeout: 20 * time.Second,
+		IdleConnTimeout:       90 * time.Second,
+		MaxIdleConnsPerHost:   4,
+		ForceAttemptHTTP2:     true,
+	}}
+}
+
+// HTTPSource es una fuente remota vista como fichero: cada Reader lee
+// por rangos HTTP. Cumple torrentstream.Playable para reutilizar su
+// decisión directo/remux/recodificar y el HLS con ffmpeg.
+type HTTPSource struct {
+	key, rawURL, name string
+	length            int64
+	client            *http.Client
+}
+
+func openHTTPSource(ctx context.Context, client *http.Client, key, rawURL, name string) (*HTTPSource, error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, rawURL, nil)
+	if err != nil {
+		return nil, err
+	}
+	req.Header.Set("Range", "bytes=0-0")
+	resp, err := client.Do(req)
+	if err != nil {
+		var ue *url.Error
+		if errors.As(err, &ue) {
+			err = ue.Err // la URL puede llevar claves
+		}
+		return nil, fmt.Errorf("fuente: %w", err)
+	}
+	_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 1))
+	_ = resp.Body.Close()
+	if resp.StatusCode != http.StatusPartialContent {
+		// Sin rangos no se puede saltar en la película.
+		return nil, fmt.Errorf("fuente: status %d (sin soporte de rangos)", resp.StatusCode)
+	}
+	total := resp.Header.Get("Content-Range") // "bytes 0-0/12345"
+	_, size, _ := strings.Cut(total, "/")
+	n, err := strconv.ParseInt(size, 10, 64)
+	if err != nil || n <= 0 {
+		return nil, fmt.Errorf("fuente: tamaño desconocido (%q)", total)
+	}
+	return &HTTPSource{key: key, rawURL: rawURL, name: name, length: n, client: client}, nil
+}
+
+func (h *HTTPSource) InfoHash() string { return h.key }
+func (h *HTTPSource) FileName() string { return h.name }
+func (h *HTTPSource) Length() int64    { return h.length }
+func (h *HTTPSource) Touch()           {}
+
+func (h *HTTPSource) Reader() io.ReadSeekCloser {
+	return &rangeReader{src: h}
+}
+
+// rangeReader abre una petición desde la posición actual y la reaprovecha
+// mientras se lea seguido; un Seek la cierra.
+type rangeReader struct {
+	src  *HTTPSource
+	pos  int64
+	body io.ReadCloser
+}
+
+func (r *rangeReader) Read(p []byte) (int, error) {
+	if r.pos >= r.src.length {
+		return 0, io.EOF
+	}
+	if r.body == nil {
+		req, err := http.NewRequest(http.MethodGet, r.src.rawURL, nil)
+		if err != nil {
+			return 0, err
+		}
+		req.Header.Set("Range", "bytes="+strconv.FormatInt(r.pos, 10)+"-")
+		resp, err := r.src.client.Do(req)
+		if err != nil {
+			var ue *url.Error
+			if errors.As(err, &ue) {
+				err = ue.Err
+			}
+			return 0, fmt.Errorf("fuente: %w", err)
+		}
+		if resp.StatusCode != http.StatusPartialContent {
+			_ = resp.Body.Close()
+			return 0, fmt.Errorf("fuente: status %d", resp.StatusCode)
+		}
+		r.body = resp.Body
+	}
+	n, err := r.body.Read(p)
+	r.pos += int64(n)
+	if err == io.EOF && r.pos < r.src.length {
+		err = io.ErrUnexpectedEOF
+	}
+	return n, err
+}
+
+func (r *rangeReader) Seek(offset int64, whence int) (int64, error) {
+	var abs int64
+	switch whence {
+	case io.SeekStart:
+		abs = offset
+	case io.SeekCurrent:
+		abs = r.pos + offset
+	case io.SeekEnd:
+		abs = r.src.length + offset
+	default:
+		return 0, errors.New("seek: whence inválido")
+	}
+	if abs < 0 {
+		return 0, errors.New("seek: posición negativa")
+	}
+	if abs != r.pos && r.body != nil {
+		_ = r.body.Close()
+		r.body = nil
+	}
+	r.pos = abs
+	return abs, nil
+}
+
+func (r *rangeReader) Close() error {
+	if r.body != nil {
+		return r.body.Close()
+	}
+	return nil
+}

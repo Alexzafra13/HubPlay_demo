@@ -2026,6 +2026,14 @@
     "episodes": "Episodes",
     "season": "Season",
     "seasonN": "Season {{n}}",
-    "specials": "Specials"
+    "specials": "Specials",
+    "play": "Play",
+    "playEpisode": "Play episode {{n}}",
+    "sourceOf": "Source {{n}} of {{total}}",
+    "nextSource": "Another source",
+    "searching": "Looking for sources…",
+    "noSources": "No streaming source has this title.",
+    "addSource": "Add streaming source",
+    "allFailed": "No source worked."
   }
 }
