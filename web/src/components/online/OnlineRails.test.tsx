@@ -7,7 +7,7 @@ import "@/i18n";
 import { OnlineRails } from "./OnlineRails";
 import { api } from "@/api/client";
 
-vi.mock("@/api/client", () => ({ api: { getOnlineHome: vi.fn() } }));
+vi.mock("@/api/client", () => ({ api: { getOnlineHome: vi.fn(), getOnlineList: vi.fn() } }));
 
 function wrap(ui: React.ReactNode) {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -32,6 +32,7 @@ describe("OnlineRails", () => {
         },
         { id: "top", items: [{ id: "tt3", type: "movie", title: "Otra", source: "online" }] },
       ],
+      lists: [],
     });
     render(wrap(<OnlineRails />));
 
@@ -48,10 +49,59 @@ describe("OnlineRails", () => {
   });
 
   it("sin add-ons de catálogos no pinta nada", async () => {
-    vi.mocked(api.getOnlineHome).mockResolvedValue({ rails: [] });
+    vi.mocked(api.getOnlineHome).mockResolvedValue({ rails: [], lists: [] });
     render(wrap(<OnlineRails />));
     await vi.waitFor(() => expect(screen.queryByRole("heading")).toBeNull());
     expect(screen.queryByTestId("online-card")).toBeNull();
+  });
+});
+
+describe("OnlineRails: listas de los add-ons", () => {
+  it("pide cada lista al acercarse, la titula con su tipo y quita la que queda vacía", async () => {
+    // Las filas se piden al verse: aquí todo está a la vista.
+    const observers: (() => void)[] = [];
+    vi.stubGlobal(
+      "IntersectionObserver",
+      class {
+        cb: IntersectionObserverCallback;
+        constructor(cb: IntersectionObserverCallback) {
+          this.cb = cb;
+        }
+        observe() {
+          observers.push(() => this.cb([{ isIntersecting: true } as IntersectionObserverEntry], this as never));
+        }
+        disconnect() {}
+      },
+    );
+    vi.mocked(api.getOnlineHome).mockResolvedValue({
+      rails: [],
+      lists: [
+        { addon: "a1", addon_name: "Listas", type: "movie", id: "nfx", name: "Netflix", genres: [], paged: true },
+        { addon: "a1", addon_name: "Listas", type: "series", id: "vacia", name: "Vacía", genres: [], paged: false },
+      ],
+    });
+    vi.mocked(api.getOnlineList).mockImplementation(async (l) =>
+      l.id === "nfx"
+        ? { items: [{ id: "tt7", type: "movie", title: "Roma", source: "online" }], next: 100 }
+        : { items: [], next: null },
+    );
+    render(wrap(<OnlineRails />));
+
+    await screen.findByRole("heading", { name: /Netflix · (Películas|Movies)/ });
+    expect(api.getOnlineList).not.toHaveBeenCalled();
+    observers.forEach((fire) => fire());
+
+    expect(await screen.findByTestId("online-card")).toHaveAttribute("href", "/online/movie/tt7");
+    expect(api.getOnlineList).toHaveBeenCalledWith(
+      { addon: "a1", addon_name: "Listas", type: "movie", id: "nfx", name: "Netflix", genres: [], paged: true },
+      { limit: 20, lang: expect.any(String) },
+    );
+    expect(screen.getAllByRole("link", { name: /Ver todo|See all/i })[0]).toHaveAttribute(
+      "href",
+      "/online/list/a1/movie/nfx",
+    );
+    await vi.waitFor(() => expect(screen.queryByRole("heading", { name: /Vacía/ })).toBeNull());
+    vi.unstubAllGlobals();
   });
 });
 

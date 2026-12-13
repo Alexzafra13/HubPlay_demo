@@ -20,9 +20,41 @@ export interface OnlineTitle {
 
 export type OnlineRailID = "trending" | "new" | "top";
 
-export interface OnlineRail {
+interface OnlineRail {
   id: OnlineRailID;
   items: OnlineTitle[];
+}
+
+/** Un catálogo de un add-on (lista de Trakt, "lo nuevo en Netflix"…).
+ * Viene sin títulos: se piden con getOnlineList al verse la fila. */
+export interface OnlineList {
+  /** Clave del add-on (no su URL, que puede llevar claves). */
+  addon: string;
+  addon_name: string;
+  type: "movie" | "series";
+  id: string;
+  name: string;
+  /** Géneros por los que se puede filtrar; vacío si ninguno. */
+  genres: string[];
+  /** Admite más páginas ("ver todo" sigue cargando). */
+  paged: boolean;
+}
+
+export interface OnlineHome {
+  rails: OnlineRail[];
+  lists: OnlineList[];
+}
+
+export interface OnlineListPage {
+  items: OnlineTitle[];
+  /** skip de la página siguiente; null si no hay más. */
+  next: number | null;
+}
+
+export interface OnlineListRef {
+  addon: string;
+  type: string;
+  id: string;
 }
 
 interface OnlineEpisode {

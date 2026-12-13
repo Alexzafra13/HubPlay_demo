@@ -167,8 +167,11 @@ func (s *Service) hasStream(ctx context.Context, typ, id string) (has, ok bool) 
 		err error
 	}
 	out := make(chan res, len(addons))
-	n := 0
+	n, streamers := 0, 0
 	for _, a := range addons {
+		if a.Manifest.HasResource("stream") {
+			streamers++
+		}
 		if !a.Manifest.Serves("stream", typ, sid) {
 			continue
 		}
@@ -187,7 +190,9 @@ func (s *Service) hasStream(ctx context.Context, typ, id string) (has, ok bool) 
 		}()
 	}
 	if n == 0 {
-		return false, false
+		// Sin add-ons de fuentes no se sabe (Inicio no se vacía); si los
+		// hay y ninguno entiende este id, no tiene fuente.
+		return false, streamers > 0
 	}
 	answered := 0
 	for range n {

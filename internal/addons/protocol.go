@@ -57,8 +57,9 @@ type CatalogDef struct {
 
 // CatalogArg es un parámetro extra de un catálogo (genre, search, skip).
 type CatalogArg struct {
-	Name       string `json:"name"`
-	IsRequired bool   `json:"isRequired,omitempty"`
+	Name       string   `json:"name"`
+	IsRequired bool     `json:"isRequired,omitempty"`
+	Options    []string `json:"options,omitempty"` // valores admitidos (géneros)
 }
 
 // RequiresExtra dice si el catálogo no se puede pedir sin parámetros
@@ -66,6 +67,16 @@ type CatalogArg struct {
 func (c CatalogDef) RequiresExtra() bool {
 	for _, e := range c.Extra {
 		if e.IsRequired {
+			return true
+		}
+	}
+	return false
+}
+
+// HasResource: el add-on ofrece ese recurso para algo.
+func (m Manifest) HasResource(resource string) bool {
+	for _, r := range m.Resources {
+		if r.Name == resource {
 			return true
 		}
 	}

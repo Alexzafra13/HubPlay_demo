@@ -18,7 +18,9 @@ import type {
   AddonPlay,
   OnlineMeta,
   StreamCandidate,
-  OnlineRail,
+  OnlineHome,
+  OnlineListPage,
+  OnlineListRef,
   OnlineTitle,
   PaginatedResponse,
   PersonDetail,
@@ -227,7 +229,21 @@ export function catalogApi(h: Http) {
     // ─── Portada configurable ───
 
     /** Filas online de Inicio (add-ons), con source ya resuelto. */
-    getOnlineHome: (lang: string) => h.get<{ rails: OnlineRail[] }>("/home", { lang }),
+    getOnlineHome: (lang: string) => h.get<OnlineHome>("/home", { lang }),
+    /** Una página de una lista de un add-on. skip: el `next` anterior. */
+    getOnlineList: (
+      list: OnlineListRef,
+      opts: { skip?: number; genre?: string; limit?: number; lang: string },
+    ) =>
+      h.get<OnlineListPage>("/addons/list", {
+        addon: list.addon,
+        type: list.type,
+        id: list.id,
+        skip: opts.skip || undefined,
+        genre: opts.genre || undefined,
+        limit: opts.limit,
+        lang: opts.lang,
+      }),
     /** Descubrir: busca en los catálogos de los add-ons. */
     searchOnline: (q: string, lang: string) => h.get<OnlineTitle[]>("/addons/search", { q, lang }),
     /** `lang`: textos traducidos con TMDb en el servidor. */

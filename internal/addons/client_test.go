@@ -111,7 +111,7 @@ func TestManifest_RechazaLoQueNoEsUnAddon(t *testing.T) {
 
 func TestCatalogMetaStreams_Rutas(t *testing.T) {
 	srv, hits := fakeAddon(t, map[string]string{
-		"/catalog/movie/top.json":                      `{"metas":[{"imdb_id":"tt1","type":"movie","name":"Uno"}]}`,
+		"/catalog/movie/top.json":                      `{"metas":[{"imdb_id":"tt1","type":"movie","name":"Uno"},{"id":"tmdb:5","imdb_id":"tt5","type":"movie","name":"De TMDb"},{"id":"tmdb:6","type":"movie","name":"Sin IMDb"}]}`,
 		"/catalog/movie/top/genre=Action&skip=50.json": `{"metas":[]}`,
 		"/meta/series/tt2.json":                        `{"meta":{"id":"tt2","type":"series","name":"Dos","videos":[{"id":"tt2:1:1","season":1,"episode":1}]}}`,
 		"/stream/series/tt2:1:1.json":                  `{"streams":[{"url":"https://cdn.example/a.mp4","name":"A"},{"infoHash":"abc"}]}`,
@@ -120,8 +120,11 @@ func TestCatalogMetaStreams_Rutas(t *testing.T) {
 	ctx := context.Background()
 
 	metas, err := c.Catalog(ctx, "movie", "top", nil)
-	if err != nil || len(metas) != 1 || metas[0].ID != "tt1" {
+	if err != nil || len(metas) != 3 || metas[0].ID != "tt1" {
 		t.Fatalf("catalog: %v %+v (el id cae al imdb_id)", err, metas)
+	}
+	if metas[1].ID != "tt5" || metas[2].ID != "tmdb:6" {
+		t.Fatalf("con imdb_id manda IMDb (las fuentes lo entienden); sin él, el suyo: %+v", metas[1:])
 	}
 	if _, err := c.Catalog(ctx, "movie", "top", url.Values{"genre": {"Action"}, "skip": {"50"}}); err != nil {
 		t.Fatalf("catalog con extra: %v (rutas pedidas %v)", err, *hits)

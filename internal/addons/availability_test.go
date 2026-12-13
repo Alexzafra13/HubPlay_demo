@@ -86,6 +86,15 @@ func TestAvailability_RecuerdaYSoloOcultaConDosNoSeparados(t *testing.T) {
 	if _, known := s3.Availability("movie", "tt2"); known {
 		t.Error("sin add-ons de fuentes no debería apuntarse")
 	}
+
+	// Un id que ningún add-on de fuentes sirve (el "tmdb:no-content" que
+	// da el add-on de TMDb al fallar) no tiene fuente.
+	s.checkAvailability(ctx, "movie", "tmdb:no-content")
+	clock = clock.Add(availRetry + time.Minute)
+	s.checkAvailability(ctx, "movie", "tmdb:no-content")
+	if has, known := s.Availability("movie", "tmdb:no-content"); !known || has {
+		t.Errorf("id que nadie sirve: has=%v known=%v", has, known)
+	}
 }
 
 // PenguPlay sin sesión da "https://pengu.uk/signin.mp4" para todo: eso no

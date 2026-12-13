@@ -149,6 +149,7 @@ func mountOnline(r chi.Router, deps Dependencies) {
 		deps.Catalog.LibraryRepo, deps.Auth.Users, deps.Infra.Logger)
 	r.Get("/home", h.Home)
 	r.Get("/addons/search", h.Search)
+	r.Get("/addons/list", h.List)
 	r.Get("/addons/meta/{type}/{id}", h.Meta)
 	r.Get("/addons/image/{key}", h.Image)
 

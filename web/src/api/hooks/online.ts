@@ -1,8 +1,8 @@
-import { useQuery } from "@tanstack/react-query";
+import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { api } from "../client";
 import { queryKeys } from "../queryKeys";
-import type { OnlineMeta, OnlineRail, OnlineTitle } from "../types";
+import type { OnlineHome, OnlineListPage, OnlineListRef, OnlineMeta, OnlineTitle } from "../types";
 
 // Los textos vienen traducidos al idioma de la app (TMDb, en el servidor).
 function useLang(): string {
@@ -11,10 +11,34 @@ function useLang(): string {
 
 export function useOnlineHome() {
   const lang = useLang();
-  return useQuery<OnlineRail[]>({
+  return useQuery<OnlineHome>({
     queryKey: queryKeys.onlineHome(lang),
-    queryFn: async () => (await api.getOnlineHome(lang)).rails,
+    queryFn: () => api.getOnlineHome(lang),
     // El servidor cachea los catálogos una hora: más a menudo no cambia nada.
+    staleTime: 10 * 60_000,
+  });
+}
+
+// Una fila de Inicio: la primera página recortada a lo que cabe.
+// enabled: se pide al acercarse la fila a la pantalla.
+export function useOnlineListRail(list: OnlineListRef, enabled: boolean) {
+  const lang = useLang();
+  return useQuery<OnlineListPage>({
+    queryKey: queryKeys.onlineList(list.addon, list.type, list.id, "", lang, "rail"),
+    queryFn: () => api.getOnlineList(list, { limit: 20, lang }),
+    enabled,
+    staleTime: 10 * 60_000,
+  });
+}
+
+// "Ver todo": páginas mientras el add-on dé más.
+export function useOnlineListPages(list: OnlineListRef, genre: string) {
+  const lang = useLang();
+  return useInfiniteQuery<OnlineListPage>({
+    queryKey: queryKeys.onlineList(list.addon, list.type, list.id, genre, lang, "all"),
+    queryFn: ({ pageParam }) => api.getOnlineList(list, { skip: pageParam as number, genre, lang }),
+    initialPageParam: 0,
+    getNextPageParam: (last) => last.next ?? undefined,
     staleTime: 10 * 60_000,
   });
 }

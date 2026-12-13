@@ -474,7 +474,60 @@ paths:
                             items:
                               type: array
                               items: { $ref: "#/components/schemas/OnlineTitle" }
+                      lists:
+                        type: array
+                        description: |
+                          The other add-on catalogs (movie or series, no required
+                          extra), in add-on and manifest order, without titles:
+                          clients fetch each one with /addons/list.
+                        items:
+                          type: object
+                          required: [addon, addon_name, type, id, name, genres, paged]
+                          properties:
+                            addon: { type: string, description: "Add-on key (hash of its manifest URL, which may carry credentials)" }
+                            addon_name: { type: string }
+                            type: { type: string, enum: [movie, series] }
+                            id: { type: string }
+                            name: { type: string }
+                            genres: { type: array, items: { type: string }, description: "Genre filter options; empty if none" }
+                            paged: { type: boolean, description: "The catalog supports skip: more pages can be fetched" }
         "401": { $ref: "#/components/responses/Unauthorized" }
+
+  /addons/list:
+    get:
+      tags: [home]
+      summary: One page of an add-on catalog (a Home list or its "see all")
+      description: |
+        Same `source` local/online and filtering of titles without a source as
+        /home. `next` is the `skip` for the following page; it counts what the
+        add-on returned (before filtering), and is null when the catalog has
+        no paging or returned nothing.
+      parameters:
+        - { name: addon, in: query, required: true, schema: { type: string } }
+        - { name: type, in: query, required: true, schema: { type: string, enum: [movie, series] } }
+        - { name: id, in: query, required: true, schema: { type: string } }
+        - { name: skip, in: query, schema: { type: integer, minimum: 0 } }
+        - { name: genre, in: query, schema: { type: string }, description: "One of the list's genres" }
+        - { name: limit, in: query, schema: { type: integer, minimum: 1 }, description: "Cut the page to this many titles (Home rails use 20)" }
+        - { name: lang, in: query, schema: { type: string, example: es }, description: "App language (ISO 639-1): title, overview and poster come from TMDb in it when available. Omitted or en: as the add-on gives them" }
+      responses:
+        "200":
+          description: A page of titles
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+                    required: [items, next]
+                    properties:
+                      items: { type: array, items: { $ref: "#/components/schemas/OnlineTitle" } }
+                      next: { type: integer, nullable: true }
+        "400": { description: "Missing addon, type or id, or a genre the list does not have" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { description: Profile with a content-rating cap }
+        "404": { $ref: "#/components/responses/NotFound" }
 
   /addons/search:
     get:

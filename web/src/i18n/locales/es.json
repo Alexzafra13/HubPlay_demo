@@ -1998,6 +1998,16 @@
     "addSource": "Añadir fuente de streaming",
     "allFailed": "Ninguna fuente ha funcionado.",
     "audioLanguage": "Idioma del audio",
-    "noSourcesShort": "Sin fuentes"
+    "noSourcesShort": "Sin fuentes",
+    "typeMovie": "Películas",
+    "typeSeries": "Series",
+    "listTitle": "{{name}} · {{type}}",
+    "genre": "Género",
+    "allGenres": "Todos los géneros",
+    "listGone": "Esta lista ya no está",
+    "listGoneDesc": "El add-on que la daba no responde o se ha quitado.",
+    "listError": "La lista no responde",
+    "listEmpty": "Nada que ver aquí",
+    "listEmptyDesc": "Ningún título de esta lista tiene fuente ahora mismo."
   }
 }

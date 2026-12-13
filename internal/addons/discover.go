@@ -45,6 +45,9 @@ const RailSize = 20
 // evita un GET por cada visita a Inicio.
 const catalogTTL = time.Hour
 
+// catalogsMax: páginas de catálogo en memoria (unas decenas de KB cada una).
+const catalogsMax = 500
+
 type Rail struct {
 	ID    RailID
 	Items []MetaPreview
@@ -65,28 +68,7 @@ func (s *Service) Rails(ctx context.Context) ([]Rail, error) {
 	}
 	year := strconv.Itoa(s.now().Year())
 
-	type job struct {
-		rail, typ int
-		addon     Addon
-		id        string
-		extra     url.Values
-	}
-	var jobs []job
-	for ri, rc := range railCatalogs {
-		for ti, typ := range railTypes {
-			for _, a := range addons {
-				if !hasCatalog(a.Manifest, typ, rc.id) {
-					continue
-				}
-				var extra url.Values
-				if rc.yearGenre {
-					extra = url.Values{"genre": {year}}
-				}
-				jobs = append(jobs, job{ri, ti, a, rc.id, extra})
-				break
-			}
-		}
-	}
+	jobs := railJobs(addons)
 
 	got := make([][][]MetaPreview, len(railCatalogs))
 	for i := range got {
@@ -97,7 +79,11 @@ func (s *Service) Rails(ctx context.Context) ([]Rail, error) {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			metas, err := s.catalog(ctx, j.addon, railTypes[j.typ], j.id, j.extra)
+			var extra url.Values
+			if railCatalogs[j.rail].yearGenre {
+				extra = url.Values{"genre": {year}}
+			}
+			metas, err := s.catalog(ctx, j.addon, railTypes[j.typ], j.id, extra)
 			if err != nil {
 				s.logger.Warn("catálogo sin responder", "catalog", j.id, "error", err)
 				return
@@ -115,6 +101,29 @@ func (s *Service) Rails(ctx context.Context) ([]Rail, error) {
 		}
 	}
 	return out, nil
+}
+
+type railJob struct {
+	rail, typ int
+	addon     Addon
+	id        string
+}
+
+// railJobs: para cada fila y tipo, el primer add-on (por orden) que
+// tenga ese catálogo.
+func railJobs(addons []Addon) []railJob {
+	var jobs []railJob
+	for ri, rc := range railCatalogs {
+		for ti, typ := range railTypes {
+			for _, a := range addons {
+				if hasCatalog(a.Manifest, typ, rc.id) {
+					jobs = append(jobs, railJob{ri, ti, a, rc.id})
+					break
+				}
+			}
+		}
+	}
+	return jobs
 }
 
 func hasCatalog(m Manifest, typ, id string) bool {
@@ -162,6 +171,18 @@ func (s *Service) catalog(ctx context.Context, a Addon, typ, id string, extra ur
 		return nil, err
 	}
 	s.mu.Lock()
+	if len(s.catalogs) >= catalogsMax {
+		// Las páginas de "ver todo" (skip, género) no tienen fin: se
+		// tiran las caducadas y, si no basta, todo.
+		for k, c := range s.catalogs {
+			if s.now().Sub(c.at) >= catalogTTL {
+				delete(s.catalogs, k)
+			}
+		}
+		if len(s.catalogs) >= catalogsMax {
+			clear(s.catalogs)
+		}
+	}
 	s.catalogs[key] = cachedCatalog{metas: metas, at: s.now()}
 	s.mu.Unlock()
 	return metas, nil

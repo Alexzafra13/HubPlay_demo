@@ -16,9 +16,10 @@ import (
 // SafeFetcher; los tests ponen uno que llega a httptest en loopback.
 type Fetcher func(ctx context.Context, rawURL string) ([]byte, error)
 
-// Un catálogo de Cinemeta ronda los 150 KB; una ficha de serie larga con
-// todos sus episodios, algo más. 4 MB deja margen sin aceptar cualquier cosa.
-const maxResponseBytes = 4 << 20
+// Un catálogo de Cinemeta ronda los 150 KB, pero el add-on de TMDb mete
+// todos los episodios de cada serie: 20 series populares, 10,7 MB.
+// 16 MB deja margen sin aceptar cualquier cosa.
+const maxResponseBytes = 16 << 20
 
 // SafeFetcher usa imaging.SafeGet: solo http/https, sin destinos internos
 // (también tras redirecciones) y con límite de tamaño. La URL la pone el
@@ -90,8 +91,10 @@ func (c *Client) Catalog(ctx context.Context, typ, id string, extra url.Values) 
 		return nil, err
 	}
 	for i := range r.Metas {
-		if r.Metas[i].ID == "" {
-			r.Metas[i].ID = r.Metas[i].IMDbID
+		// Con el id de IMDb la ficha, las fuentes y "lo tengo" van como
+		// con Cinemeta: casi ningún add-on de fuentes entiende "tmdb:…".
+		if m := &r.Metas[i]; m.ID == "" || !strings.HasPrefix(m.ID, "tt") && m.IMDbID != "" {
+			m.ID = m.IMDbID
 		}
 	}
 	return r.Metas, nil

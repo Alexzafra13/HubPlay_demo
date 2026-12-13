@@ -1998,6 +1998,16 @@
     "addSource": "Add streaming source",
     "allFailed": "No source worked.",
     "audioLanguage": "Audio language",
-    "noSourcesShort": "No sources"
+    "noSourcesShort": "No sources",
+    "typeMovie": "Movies",
+    "typeSeries": "Series",
+    "listTitle": "{{name}} · {{type}}",
+    "genre": "Genre",
+    "allGenres": "All genres",
+    "listGone": "This list is gone",
+    "listGoneDesc": "The add-on that served it is not responding or was removed.",
+    "listError": "The list is not responding",
+    "listEmpty": "Nothing to watch here",
+    "listEmptyDesc": "No title in this list has a source right now."
   }
 }

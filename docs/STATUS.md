@@ -64,9 +64,21 @@ Camino a 1.0: `docs/ROADMAP.md` → "Versión 1.0".
      idioma de la app vía TMDb (`?lang=`); sin clave de TMDb, en inglés.
      No probado en vivo (la demo no tiene clave de TMDb): probarlo en tu
      servidor. Los episodios de series siguen en inglés.
+   - Listas de los add-ons (2026-12-13): cada catálogo de un add-on es
+     una fila en Inicio ("Netflix · Películas"), pedida al verse, con
+     "Ver todo" (páginas al bajar si el add-on las da, filtro por género).
+     Probado en la demo con Streaming Catalogs (Netflix, HBO, Disney+,
+     Prime, Apple; sin páginas), el add-on de TMDB (páginas sí; su filtro
+     por género da 504 del propio add-on) e IMDB Catalogs (listas vacías:
+     la fila se oculta). Con los tres salen 22 filas: falta poder ocultar
+     y ordenar listas en Admin → Fuentes (hoy, orden de alta y del
+     manifest). Tipos que no sean película o serie (anime de Kitsu,
+     canales) no se listan: la ficha y el reproductor no los abren.
    - "Lo más visto" es "Featured" de Cinemeta: no hay datos de lo más
      visto de verdad.
-   - TorBox, opcional.
+   - Torrents: se descartan. Con debrid (de pago; TorBox tiene plan gratis
+     limitado) Torrentio/Comet dan enlaces http y funcionarían ya: sin
+     probar. Add-ons de subtítulos: sin usar.
 2. App de TV (`Hubplay_Demo_Android`): ya usa `year`/`series_year` y los
    episodios de amigos en "Seguir viendo" (fusionado el 2026-12-10, PR #74;
    el servidor, el 2026-12-11). Para trabajar en la app: pedir al empezar

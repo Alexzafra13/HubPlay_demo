@@ -20,6 +20,8 @@ import (
 
 type Discovery interface {
 	Rails(ctx context.Context) ([]addons.Rail, error)
+	Lists(ctx context.Context) ([]addons.List, error)
+	ListPage(ctx context.Context, addon, typ, id string, skip int, genre string) ([]addons.MetaPreview, bool, error)
 	Search(ctx context.Context, query string) ([]addons.MetaPreview, error)
 	Meta(ctx context.Context, typ, id string) (addons.Meta, error)
 	ImageKey(rawURL string) string
@@ -187,10 +189,17 @@ func (h *Handler) Home(w http.ResponseWriter, r *http.Request) {
 	claims := auth.GetClaims(r.Context())
 	out := []rail{}
 	if claims == nil || h.capped(r.Context(), claims.UserID) {
-		handlers.RespondJSON(w, http.StatusOK, map[string]any{"data": map[string]any{"rails": out}})
+		handlers.RespondJSON(w, http.StatusOK, map[string]any{"data": map[string]any{"rails": out, "lists": []addons.List{}}})
 		return
 	}
 	rails, err := h.disc.Rails(r.Context())
+	if err != nil {
+		handlers.HandleServiceError(w, r, err)
+		return
+	}
+	// Las listas van sin títulos: cada fila se pide aparte al verse, y
+	// un add-on lento no frena Inicio.
+	lists, err := h.disc.Lists(r.Context())
 	if err != nil {
 		handlers.HandleServiceError(w, r, err)
 		return
@@ -217,7 +226,54 @@ func (h *Handler) Home(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	w.Header().Set("Cache-Control", handlers.CacheControlListing)
-	handlers.RespondJSON(w, http.StatusOK, map[string]any{"data": map[string]any{"rails": out}})
+	handlers.RespondJSON(w, http.StatusOK, map[string]any{"data": map[string]any{"rails": out, "lists": lists}})
+}
+
+// List: GET /addons/list?addon=&type=&id=&skip=&genre=&limit= — una
+// página de una lista de un add-on. next es el skip de la siguiente
+// (cuenta lo que dio el add-on, no lo que queda tras quitar lo que no
+// tiene fuente); null si no hay más.
+func (h *Handler) List(w http.ResponseWriter, r *http.Request) {
+	q := r.URL.Query()
+	addon, typ, id := q.Get("addon"), q.Get("type"), q.Get("id")
+	if addon == "" || typ == "" || id == "" {
+		handlers.HandleServiceError(w, r, domain.NewInvalidInput("", "Faltan addon, type o id"))
+		return
+	}
+	skip, _ := strconv.Atoi(q.Get("skip"))
+	limit, _ := strconv.Atoi(q.Get("limit"))
+	claims := auth.GetClaims(r.Context())
+	if claims == nil || h.capped(r.Context(), claims.UserID) {
+		handlers.HandleServiceError(w, r, domain.NewForbidden("Contenido online no disponible en este perfil"))
+		return
+	}
+	page, paged, err := h.disc.ListPage(r.Context(), addon, typ, id, max(skip, 0), q.Get("genre"))
+	if err != nil {
+		handlers.HandleServiceError(w, r, err)
+		return
+	}
+	m, err := h.matcher(r.Context(), claims.UserID)
+	if err != nil {
+		handlers.HandleServiceError(w, r, err)
+		return
+	}
+	items := []Title{}
+	for _, p := range page {
+		if limit > 0 && len(items) == limit {
+			break
+		}
+		if t := h.title(m, p); h.listed(t) {
+			items = append(items, t)
+		}
+	}
+	h.localize(r.Context(), q.Get("lang"), items)
+	var next *int
+	if paged && len(page) > 0 {
+		n := skip + len(page)
+		next = &n
+	}
+	w.Header().Set("Cache-Control", handlers.CacheControlListing)
+	handlers.RespondData(w, http.StatusOK, map[string]any{"items": items, "next": next})
 }
 
 // Search: GET /addons/search?q= — Descubrir: busca en los add-ons, con la

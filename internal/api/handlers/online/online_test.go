@@ -22,6 +22,10 @@ type fakeDisc struct {
 	found []addons.MetaPreview
 	avail map[string]bool
 	meta  addons.Meta
+	lists []addons.List
+	page  []addons.MetaPreview
+	paged bool
+	asked *[]string // lo pedido a ListPage
 }
 
 // avail: "id" → tiene fuente; lo que no está, no se sabe aún.
@@ -30,6 +34,11 @@ func (f fakeDisc) Availability(_, id string) (bool, bool) {
 	return has, ok
 }
 func (f fakeDisc) Rails(context.Context) ([]addons.Rail, error) { return f.rails, nil }
+func (f fakeDisc) Lists(context.Context) ([]addons.List, error) { return f.lists, nil }
+func (f fakeDisc) ListPage(_ context.Context, addon, typ, id string, skip int, genre string) ([]addons.MetaPreview, bool, error) {
+	*f.asked = append(*f.asked, fmt.Sprintf("%s/%s/%s skip=%d genre=%s", addon, typ, id, skip, genre))
+	return f.page, f.paged, nil
+}
 func (f fakeDisc) Search(context.Context, string) ([]addons.MetaPreview, error) {
 	return f.found, nil
 }
@@ -191,5 +200,74 @@ func TestSearch_MarcaLoQueTienesYRespetaElTopeDeEdad(t *testing.T) {
 	kid := NewHandler(disc, nil, fakeExt{}, fakeItems{}, fakeLibs{}, fakeUsers{cap: "PG"}, log)
 	if got := search(t, kid); len(got) != 0 {
 		t.Fatalf("perfil infantil: %+v", got)
+	}
+}
+
+func TestHome_TraeLasListasDeLosAddons(t *testing.T) {
+	disc := fakeDisc{lists: []addons.List{{Addon: "a1", Type: "movie", ID: "nfx", Name: "Netflix", Genres: []string{}, Paged: true}}}
+	h := NewHandler(disc, nil, fakeExt{}, fakeItems{}, fakeLibs{}, fakeUsers{}, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	req := httptest.NewRequest(http.MethodGet, "/home", nil)
+	req = req.WithContext(auth.WithClaims(req.Context(), &auth.Claims{UserID: "u1"}))
+	rec := httptest.NewRecorder()
+	h.Home(rec, req)
+	var body struct {
+		Data struct {
+			Lists []addons.List `json:"lists"`
+		} `json:"data"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil || len(body.Data.Lists) != 1 || body.Data.Lists[0].Name != "Netflix" {
+		t.Fatalf("listas: %s %v", rec.Body, err)
+	}
+}
+
+func TestList_PaginaFiltradaYSiguiente(t *testing.T) {
+	var asked []string
+	disc := fakeDisc{
+		asked: &asked,
+		paged: true,
+		page: []addons.MetaPreview{
+			{ID: "tt1", Type: "movie", Name: "Con fuente"},
+			{ID: "tt2", Type: "movie", Name: "Sin fuente"},
+			{ID: "tt3", Type: "movie", Name: "No se sabe"},
+			{ID: "tt4", Type: "movie", Name: "Otra"},
+		},
+		avail: map[string]bool{"tt1": true, "tt2": false},
+	}
+	h := NewHandler(disc, nil, fakeExt{}, fakeItems{}, fakeLibs{}, fakeUsers{}, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	call := func(query string) (int, []Title, *int) {
+		t.Helper()
+		req := httptest.NewRequest(http.MethodGet, "/addons/list?"+query, nil)
+		req = req.WithContext(auth.WithClaims(req.Context(), &auth.Claims{UserID: "u1"}))
+		rec := httptest.NewRecorder()
+		h.List(rec, req)
+		var body struct {
+			Data struct {
+				Items []Title `json:"items"`
+				Next  *int    `json:"next"`
+			} `json:"data"`
+		}
+		_ = json.Unmarshal(rec.Body.Bytes(), &body)
+		return rec.Code, body.Data.Items, body.Data.Next
+	}
+
+	code, items, next := call("addon=a1&type=movie&id=nfx&skip=100&genre=Drama")
+	if code != 200 || len(items) != 3 || items[1].Title != "No se sabe" {
+		t.Fatalf("%d %+v", code, items)
+	}
+	// next cuenta lo que dio el add-on (4), no lo que quedó (3).
+	if next == nil || *next != 104 || asked[0] != "a1/movie/nfx skip=100 genre=Drama" {
+		t.Fatalf("next=%v pedido=%v", next, asked)
+	}
+	if _, items, _ := call("addon=a1&type=movie&id=nfx&limit=2"); len(items) != 2 {
+		t.Fatalf("limit: %+v", items)
+	}
+	if code, _, _ := call("addon=a1&type=movie"); code != http.StatusBadRequest {
+		t.Fatalf("sin id: %d", code)
+	}
+
+	disc.paged = false
+	h = NewHandler(disc, nil, fakeExt{}, fakeItems{}, fakeLibs{}, fakeUsers{}, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	if _, _, next := call("addon=a1&type=movie&id=nfx"); next != nil {
+		t.Fatalf("lista sin páginas: next=%v, la web pediría lo mismo sin fin", *next)
 	}
 }
