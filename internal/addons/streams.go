@@ -100,13 +100,46 @@ func streamLabel(st Stream) string {
 	return strings.Join(parts, " · ")
 }
 
+// Cada ficha abierta apunta sus fuentes; sin purga, un servidor que no
+// se reinicia acumula todas las vistas. Lo que lleva streamsTTL sin
+// usarse se olvida al llegar a streamsMax (una ficha abierta desde
+// entonces vuelve a pedir la lista).
+const (
+	streamsMax = 5000
+	streamsTTL = 6 * time.Hour
+)
+
+type knownStream struct {
+	st Stream
+	at time.Time // última vez que se entregó o se usó
+}
+
 func (s *Service) registerStream(st Stream) string {
 	sum := sha256.Sum256([]byte(st.URL))
 	key := hex.EncodeToString(sum[:16])
 	s.mu.Lock()
-	s.streams[key] = st
-	s.mu.Unlock()
+	defer s.mu.Unlock()
+	if len(s.streams) >= streamsMax {
+		for k, e := range s.streams {
+			if s.now().Sub(e.at) >= streamsTTL {
+				delete(s.streams, k)
+				delete(s.sources, k)
+				delete(s.hls, k)
+			}
+		}
+	}
+	s.streams[key] = knownStream{st: st, at: s.now()}
 	return key
+}
+
+// stream: la fuente de una clave, marcándola como usada. Con s.mu tomado.
+func (s *Service) stream(key string) (Stream, bool) {
+	e, ok := s.streams[key]
+	if ok {
+		e.at = s.now()
+		s.streams[key] = e
+	}
+	return e.st, ok
 }
 
 // Source abre una fuente ya entregada por Streams para reproducirla.
@@ -115,7 +148,7 @@ func (s *Service) Source(ctx context.Context, key string) (*HTTPSource, error) {
 		return nil, ErrNoStream
 	}
 	s.mu.Lock()
-	st, ok := s.streams[key]
+	st, ok := s.stream(key)
 	open := s.sources[key]
 	hls := s.hls[key]
 	s.mu.Unlock()

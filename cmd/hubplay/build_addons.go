@@ -20,6 +20,7 @@ func buildAddons(cfg *config.Config, repos *db.Repositories, streamManager *stre
 	cache := cfg.Streaming.EffectiveCacheDir()
 	svc := addons.NewService(cfg.Addons.Manifests, repos.StreamAddons, addons.SafeFetcher(15*time.Second),
 		filepath.Join(cache, "addon-images"), logger)
+	go svc.PruneImages()
 
 	hw := streamManager.HWAccelInfo()
 	vod, err := torrentstream.NewVODTransmux(torrentstream.VODConfig{

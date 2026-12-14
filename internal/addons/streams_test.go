@@ -7,6 +7,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -133,5 +134,33 @@ func TestStreamLangs(t *testing.T) {
 		if got := strings.Join(streamLangs(c.st), ","); got != c.want {
 			t.Errorf("%q: %q, quería %q", c.st.Title, got, c.want)
 		}
+	}
+}
+
+// Las fuentes que nadie usa en streamsTTL se olvidan al llenarse el mapa;
+// las que se siguen usando no.
+func TestRegisterStream_OlvidaLasViejas(t *testing.T) {
+	s := newTestService(nil, &memStore{})
+	now := time.Unix(1_700_000_000, 0)
+	s.now = func() time.Time { return now }
+	vieja := s.registerStream(Stream{URL: "https://a/vieja.mkv"})
+	usada := s.registerStream(Stream{URL: "https://a/usada.mkv"})
+	now = now.Add(5 * time.Hour)
+	s.mu.Lock()
+	s.stream(usada) // se está reproduciendo
+	s.mu.Unlock()
+	now = now.Add(2 * time.Hour)
+	for i := len(s.streams); i < streamsMax; i++ {
+		s.registerStream(Stream{URL: "https://a/" + strconv.Itoa(i)})
+	}
+	if _, ok := s.streams[vieja]; !ok {
+		t.Fatal("aún cabía: no se purga")
+	}
+	s.registerStream(Stream{URL: "https://a/una-más"})
+	if _, ok := s.streams[vieja]; ok {
+		t.Fatal("la vieja sigue")
+	}
+	if _, ok := s.streams[usada]; !ok {
+		t.Fatal("la usada hace 2 h se ha purgado")
 	}
 }

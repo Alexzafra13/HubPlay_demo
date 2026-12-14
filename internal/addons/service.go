@@ -61,7 +61,7 @@ type Service struct {
 	images   map[string]string // clave → URL entregada
 	imageDir string
 
-	streams    map[string]Stream // clave → fuente entregada por Streams
+	streams    map[string]knownStream // clave → fuente entregada por Streams
 	sources    map[string]*HTTPSource
 	hls        map[string]bool // claves que resultaron ser listas .m3u8
 	hlsSecret  []byte          // firma las referencias de las listas HLS
@@ -81,7 +81,7 @@ func NewService(builtin []string, store Store, fetch Fetcher, imageDir string, l
 		cache:      map[string]cached{},
 		catalogs:   map[string]cachedCatalog{},
 		images:     map[string]string{},
-		streams:    map[string]Stream{},
+		streams:    map[string]knownStream{},
 		sources:    map[string]*HTTPSource{},
 		hls:        map[string]bool{},
 		hlsSecret:  newSecret(),

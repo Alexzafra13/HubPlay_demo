@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/go-chi/chi/v5"
@@ -31,6 +32,7 @@ type VOD interface {
 	Prepare(ctx context.Context, sess torrentstream.Playable) (torrentstream.PlayResult, error)
 	PlaylistPath(key string) (string, bool)
 	SegmentPath(key, segment string) (string, bool)
+	Stop(key string)
 }
 
 // Player sirve las fuentes de streaming de los add-ons. La web pide la
@@ -40,10 +42,16 @@ type Player struct {
 	vod    VOD // nil sin ffmpeg: todo va directo
 	users  UserGetter
 	logger *slog.Logger
+
+	// last: la conversión en curso de cada fuente. Un salto o cambio de
+	// audio abre otra y la vieja seguiría bajando y convirtiendo hasta que
+	// el reaper la parase (5 min), con el resto de la película en disco.
+	mu   sync.Mutex
+	last map[string]string
 }
 
 func NewPlayer(st Streamer, vod VOD, users UserGetter, logger *slog.Logger) *Player {
-	return &Player{st: st, vod: vod, users: users, logger: logger.With("module", "online-player")}
+	return &Player{st: st, vod: vod, users: users, logger: logger.With("module", "online-player"), last: map[string]string{}}
 }
 
 func (p *Player) allowed(w http.ResponseWriter, r *http.Request) bool {
@@ -192,6 +200,15 @@ func (p *Player) Play(w http.ResponseWriter, r *http.Request) {
 	}
 	switch {
 	case res.HLS:
+		// Si otra persona ve la misma fuente desde otro punto, su
+		// reproductor pasa a otra fuente donde iba: es un caso raro en casa.
+		p.mu.Lock()
+		prev := p.last[key]
+		p.last[key] = res.InfoHash
+		p.mu.Unlock()
+		if prev != "" && prev != res.InfoHash {
+			p.vod.Stop(prev)
+		}
 		handlers.RespondData(w, http.StatusOK, playResponse{
 			Mode: "hls", URL: "/api/v1/addons/hls/" + res.InfoHash + "/index.m3u8",
 			Audio: res.Audio, AudioIndex: res.AudioIndex,

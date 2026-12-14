@@ -81,9 +81,15 @@ export function OnlinePlayer({
   if (phase.kind === "loading" && streams.isError) phase = { kind: "none" };
   else if (phase.kind === "loading" && streams.data) phase = candidates.length > 0 ? { kind: "trying", idx: 0 } : { kind: "none" };
 
-  // Pasa a la siguiente fuente (o se acaba la lista).
+  // Pasa a la siguiente fuente (o se acaba la lista). at: el punto de la
+  // película por el que iba, para seguir ahí y no volver al principio.
   const next = useCallback(
-    (from: number) => setPhase(from + 1 < candidates.length ? { kind: "trying", idx: from + 1 } : { kind: "exhausted" }),
+    (from: number, at?: number) =>
+      setPhase(
+        from + 1 < candidates.length
+          ? { kind: "trying", idx: from + 1, start: at && at > 1 ? at : undefined }
+          : { kind: "exhausted" },
+      ),
     [candidates.length],
   );
 
@@ -107,7 +113,7 @@ export function OnlinePlayer({
     api
       .addonPlay(candidates[idx].key, opts)
       .then((p) => !cancelled && setPhase({ kind: "trying", idx, play: p, audio: audioReq, start: startReq }))
-      .catch(() => !cancelled && next(idx));
+      .catch(() => !cancelled && next(idx, startReq));
     return () => {
       cancelled = true;
     };
@@ -118,9 +124,15 @@ export function OnlinePlayer({
     const video = videoRef.current;
     if (!video || !play) return;
     let hls: Hls | null = null;
-    const fail = () => next(idx);
+    // Con conversión el servidor ya empieza en play.start; si no (directo
+    // o lista del add-on), el salto lo hace el reproductor.
+    const resume = play.start === undefined ? (startReq ?? 0) : 0;
+    const fail = () => next(idx, (play.start ?? 0) + video.currentTime || startReq);
     const stall = window.setTimeout(fail, STALL_MS);
     const ok = () => window.clearTimeout(stall);
+    const seekResume = () => {
+      if (resume > 0) video.currentTime = resume;
+    };
     video.addEventListener("loadeddata", ok);
     // hls.js antes que el HLS nativo (como useHls): el de Chrome no aguanta
     // la lista que crece mientras ffmpeg convierte y corta la reproducción.
@@ -128,7 +140,7 @@ export function OnlinePlayer({
       const h = new Hls({
         // La lista es EVENT: sin esto hls.js la trata como directo y
         // empieza cerca del final de lo convertido, no al principio.
-        startPosition: 0,
+        startPosition: resume,
         backBufferLength: 90,
         // ffmpeg arranca en frío: el primer byte de un segmento tarda.
         fragLoadPolicy: {
@@ -166,6 +178,7 @@ export function OnlinePlayer({
     } else {
       // Sin hls.js, el error del <video> es la única señal de fallo.
       video.addEventListener("error", fail);
+      video.addEventListener("loadedmetadata", seekResume, { once: true });
       video.src = play.url;
     }
     void video.play().catch(() => {}); // el autoplay puede pedir un toque
@@ -173,13 +186,14 @@ export function OnlinePlayer({
       window.clearTimeout(stall);
       video.removeEventListener("loadeddata", ok);
       video.removeEventListener("error", fail);
+      video.removeEventListener("loadedmetadata", seekResume);
       hls?.destroy();
       hlsRef.current = null;
       setHlsAudio({ tracks: [], current: -1 });
       video.removeAttribute("src");
       video.load();
     };
-  }, [play, idx, next]);
+  }, [play, idx, next, startReq]);
 
   const current = idx >= 0 ? candidates[idx] : undefined;
 
@@ -325,7 +339,7 @@ export function OnlinePlayer({
       {candidates.length > 1 && (
         <button
           type="button"
-          onClick={() => next(idx)}
+          onClick={() => next(idx, offset + (videoRef.current?.currentTime ?? 0))}
           className={`${PLAYER_GLASS} inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded-full px-3 py-2 text-xs text-white hover:bg-white/15`}
         >
           <SkipForward className="size-3.5" aria-hidden />
@@ -442,7 +456,9 @@ export function OnlinePlayer({
                 </p>
                 <button
                   type="button"
-                  onClick={() => setPhase({ kind: "trying", idx: 0 })}
+                  // Las claves de las fuentes viven en la memoria del
+                  // servidor: tras un reinicio solo vale una lista nueva.
+                  onClick={() => void streams.refetch().then(() => setPhase({ kind: "loading" }))}
                   className="rounded-full bg-white px-4 py-2 text-sm font-semibold text-black hover:bg-white/85"
                 >
                   {t("common.retry", { defaultValue: "Reintentar" })}

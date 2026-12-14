@@ -90,6 +90,41 @@ describe("OnlinePlayer", () => {
     expect(api.addonPlay).toHaveBeenCalledTimes(3);
   });
 
+  it("si la fuente se cae a mitad, la siguiente sigue en el mismo punto", async () => {
+    vi.mocked(api.getOnlineStreams).mockResolvedValue({ candidates: cands });
+    vi.mocked(api.addonPlay).mockImplementation((key) =>
+      key === "a"
+        ? Promise.resolve({ mode: "hls", url: "/h/a", duration: 7200, start: 3000 })
+        : Promise.resolve({ mode: "direct", url: `/s/${key}` }),
+    );
+    renderPlayer();
+    await waitFor(() => expect(hlsMock.instances).toHaveLength(1));
+    const video = screen.getByTestId("online-video") as HTMLVideoElement;
+    video.currentTime = 600; // 3000 + 600 en la película
+
+    act(() => (hlsMock.instances[0] as unknown as { emit: (d: unknown) => void }).emit({ fatal: true, type: "networkError" }));
+    await waitFor(() => expect(api.addonPlay).toHaveBeenCalledTimes(2));
+    expect(vi.mocked(api.addonPlay).mock.calls[1]).toEqual(["b", expect.objectContaining({ start: 3600 })]);
+
+    // "b" va directa: el servidor no salta, lo hace el <video>.
+    await waitFor(() => expect(video).toHaveAttribute("src", "/s/b"));
+    video.currentTime = 0;
+    fireEvent(video, new Event("loadedmetadata"));
+    expect(video.currentTime).toBe(3600);
+  });
+
+  it("Reintentar vuelve a pedir las fuentes (las claves pudieron caducar)", async () => {
+    vi.mocked(api.getOnlineStreams).mockResolvedValueOnce({ candidates: cands.slice(0, 1) });
+    vi.mocked(api.getOnlineStreams).mockResolvedValueOnce({ candidates: [cands[2]] });
+    vi.mocked(api.addonPlay).mockImplementation((key) =>
+      key === "a" ? Promise.reject(new Error("404")) : Promise.resolve({ mode: "direct", url: `/s/${key}` }),
+    );
+    renderPlayer();
+    fireEvent.click(await screen.findByRole("button", { name: /Reintentar|Retry/ }));
+    await waitFor(() => expect(screen.getByTestId("online-video")).toHaveAttribute("src", "/s/c"));
+    expect(api.getOnlineStreams).toHaveBeenCalledTimes(2);
+  });
+
   it("prueba primero las fuentes del idioma elegido en la ficha", async () => {
     vi.mocked(api.getOnlineStreams).mockResolvedValue({
       candidates: [

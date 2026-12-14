@@ -39,7 +39,10 @@ func (f fakeStreamer) HLS(_ context.Context, key, ref, rng string) (*addons.HLSR
 		Body: io.NopCloser(strings.NewReader(key + "|" + ref + "|" + rng))}, nil
 }
 
-type fakeVOD struct{ res torrentstream.PlayResult }
+type fakeVOD struct {
+	res     torrentstream.PlayResult
+	stopped *[]string
+}
 
 func (f fakeVOD) Prepare(_ context.Context, sess torrentstream.Playable) (torrentstream.PlayResult, error) {
 	res := f.res
@@ -51,6 +54,11 @@ func (f fakeVOD) Prepare(_ context.Context, sess torrentstream.Playable) (torren
 		res.Start = st.StartAt() - 2.5 // el keyframe anterior
 	}
 	return res, nil
+}
+func (f fakeVOD) Stop(ih string) {
+	if f.stopped != nil {
+		*f.stopped = append(*f.stopped, ih)
+	}
 }
 func (f fakeVOD) PlaylistPath(string) (string, bool)        { return "", false }
 func (f fakeVOD) SegmentPath(string, string) (string, bool) { return "", false }
@@ -176,5 +184,30 @@ func TestPlay_SaltoAUnPuntoSinConvertir(t *testing.T) {
 		if !strings.Contains(rec.Body.String(), c.want) {
 			t.Errorf("%q: %s, quería %s", c.query, rec.Body, c.want)
 		}
+	}
+}
+
+// Cada salto o cambio de audio es otra conversión: la anterior de esa
+// fuente se para en vez de seguir bajando y convirtiendo 5 minutos.
+func TestPlay_UnSaltoParaLaConversionAnterior(t *testing.T) {
+	log := slog.New(slog.NewTextHandler(io.Discard, nil))
+	var stopped []string
+	p := NewPlayer(fakeStreamer{}, fakeVOD{res: torrentstream.PlayResult{Mode: torrentstream.PlayRemux, HLS: true}, stopped: &stopped}, fakeUsers{}, log)
+	get := func(query string) {
+		r := chi.NewRouter()
+		r.Get("/addons/play/{key}", p.Play)
+		req := httptest.NewRequest(http.MethodGet, "/addons/play/k1"+query, nil)
+		req = req.WithContext(auth.WithClaims(req.Context(), &auth.Claims{UserID: "u1"}))
+		r.ServeHTTP(httptest.NewRecorder(), req)
+	}
+	get("")
+	get("") // la misma sesión: no se para
+	if len(stopped) != 0 {
+		t.Fatalf("misma sesión parada: %v", stopped)
+	}
+	get("?start=3600")
+	get("?start=3600&audio=1")
+	if strings.Join(stopped, ",") != "k1,k1b3600" {
+		t.Fatalf("paradas: %v", stopped)
 	}
 }

@@ -11,7 +11,8 @@ func TestSearch_SoloCatalogosQueAdmitenBuscar(t *testing.T) {
 		 "catalogs":[{"type":"movie","id":"top","extra":[{"name":"search"},{"name":"genre"}]},
 		             {"type":"series","id":"top","extra":[{"name":"search"}]},
 		             {"type":"movie","id":"imdbRating"},
-		             {"type":"movie","id":"year","extra":[{"name":"search"},{"name":"genre","isRequired":true}]}]}`,
+		             {"type":"movie","id":"year","extra":[{"name":"search"},{"name":"genre","isRequired":true}]},
+		             {"type":"anime","id":"kitsu","extra":[{"name":"search"}]}]}`,
 		"/catalog/movie/top/search=the+matrix.json":  `{"metas":[{"id":"tt1","type":"movie","name":"The Matrix"},{"id":"tt2","type":"movie","name":"Reloaded"}]}`,
 		"/catalog/series/top/search=the+matrix.json": `{"metas":[{"id":"tt3","type":"series","name":"Serie"}]}`,
 	})
@@ -27,6 +28,10 @@ func TestSearch_SoloCatalogosQueAdmitenBuscar(t *testing.T) {
 	for _, h := range *hits {
 		if h == "/catalog/movie/imdbRating.json" || h == "/catalog/movie/year/search=the+matrix.json" {
 			t.Fatalf("no admite buscar o le falta un parámetro obligatorio: %s", h)
+		}
+		// La ficha y el reproductor solo abren películas y series.
+		if h == "/catalog/anime/kitsu/search=the+matrix.json" {
+			t.Fatalf("anime no se puede abrir: %s", h)
 		}
 	}
 	if r, _ := s.Search(context.Background(), "  "); r != nil {

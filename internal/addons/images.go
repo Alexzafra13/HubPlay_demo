@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 
 	"hubplay/internal/imaging"
 )
@@ -77,4 +78,30 @@ func isKey(k string) bool {
 		}
 	}
 	return true
+}
+
+// imagesMaxAge: los pósters en disco no se limpiaban nunca y "ver todo"
+// no tiene fin. Uno que se vuelva a ver tras esto se baja otra vez.
+const imagesMaxAge = 30 * 24 * time.Hour
+
+// PruneImages borra los pósters bajados hace más de imagesMaxAge. Se
+// llama al arrancar: el servidor se reinicia con cada actualización.
+func (s *Service) PruneImages() {
+	entries, err := os.ReadDir(s.imageDir)
+	if err != nil {
+		return // sin carpeta aún: nada que limpiar
+	}
+	n := 0
+	for _, e := range entries {
+		info, err := e.Info()
+		if err != nil || !isKey(e.Name()) || s.now().Sub(info.ModTime()) < imagesMaxAge {
+			continue
+		}
+		if os.Remove(filepath.Join(s.imageDir, e.Name())) == nil {
+			n++
+		}
+	}
+	if n > 0 {
+		s.logger.Info("pósters viejos borrados", "count", n)
+	}
 }

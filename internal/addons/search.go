@@ -3,6 +3,7 @@ package addons
 import (
 	"context"
 	"net/url"
+	"slices"
 	"strings"
 	"sync"
 )
@@ -53,8 +54,12 @@ func (s *Service) Search(ctx context.Context, query string) ([]MetaPreview, erro
 	return interleave(got, SearchSize), nil
 }
 
-// searchable: admite "search" y no exige otro parámetro que no tenemos.
+// searchable: admite "search", no exige otro parámetro que no tenemos y
+// es de un tipo que la ficha sabe abrir (como las listas).
 func searchable(c CatalogDef) bool {
+	if !slices.Contains(listTypes, c.Type) {
+		return false
+	}
 	ok := false
 	for _, e := range c.Extra {
 		switch {

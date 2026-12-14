@@ -74,6 +74,18 @@ Camino a 1.0: `docs/ROADMAP.md` → "Versión 1.0".
      y ordenar listas en Admin → Fuentes (hoy, orden de alta y del
      manifest). Tipos que no sean película o serie (anime de Kitsu,
      canales) no se listan: la ficha y el reproductor no los abren.
+   - Auditoría (2026-12-14), arreglado: Descubrir ya no devuelve anime ni
+     canales; un salto o cambio de audio para la conversión anterior de esa
+     fuente (antes seguía hasta 5 min bajando el resto); si una fuente se
+     cae, la siguiente sigue en el mismo punto; "Reintentar" pide la lista
+     de fuentes otra vez (tras reiniciar el servidor las claves no valen);
+     las fuentes sin usar en 6 h se olvidan y los pósters de hace más de
+     30 días se borran al arrancar. Visto y bien: SSRF (IP validada al
+     conectar), referencias .m3u8 firmadas, claves de los add-ons fuera de
+     errores y logs, perfiles infantiles sin online.
+   - Falta en el reproductor online: "Seguir viendo" (no guarda por dónde
+     vas), subtítulos, botón "Reproducir" de una serie (hay que elegir
+     episodio) e indicador de carga tras un salto.
    - "Lo más visto" es "Featured" de Cinemeta: no hay datos de lo más
      visto de verdad.
    - Torrents: se descartan. Con debrid (de pago; TorBox tiene plan gratis
