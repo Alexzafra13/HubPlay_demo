@@ -41,19 +41,34 @@ import (
 // Uses the same per-library lock as RefreshM3U to stop two concurrent
 // EPG refreshes from racing inside ReplaceForChannel.
 func (s *Service) RefreshEPG(ctx context.Context, libraryID string) (int, error) {
-	s.mu.Lock()
-	if s.refreshes[libraryID] {
-		s.mu.Unlock()
-		return 0, fmt.Errorf("library %s: %w", libraryID, ErrRefreshInProgress)
+	release, err := s.TryAcquireRefresh(libraryID)
+	if err != nil {
+		return 0, err
 	}
-	s.refreshes[libraryID] = true
-	s.mu.Unlock()
-	defer func() {
-		s.mu.Lock()
-		delete(s.refreshes, libraryID)
-		s.mu.Unlock()
-	}()
+	defer release()
+	return s.runRefreshEPG(ctx, libraryID)
+}
 
+// refreshEPGWhenFree baja la guía en cuanto la biblioteca quede libre.
+// Tras importar canales la reserva aún es de quien importa (el handler la
+// suelta después): sin esperar, la guía veía "en curso" y no se bajaba.
+func (s *Service) refreshEPGWhenFree(ctx context.Context, libraryID string) (int, error) {
+	for {
+		release, err := s.TryAcquireRefresh(libraryID)
+		if err == nil {
+			defer release()
+			return s.runRefreshEPG(ctx, libraryID)
+		}
+		select {
+		case <-ctx.Done():
+			return 0, ctx.Err()
+		case <-time.After(250 * time.Millisecond):
+		}
+	}
+}
+
+// runRefreshEPG: la descarga en sí; quien llama tiene la reserva.
+func (s *Service) runRefreshEPG(ctx context.Context, libraryID string) (int, error) {
 	log := s.logger.With("library_id", libraryID)
 
 	lib, err := s.libraries.GetByID(ctx, libraryID)
