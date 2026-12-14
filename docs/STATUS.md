@@ -121,8 +121,11 @@ Camino a 1.0: `docs/ROADMAP.md` → "Versión 1.0".
    "Canales" es una tarjeta por canal teñida con su color (con guía: lo que
    echa, lo que queda, lo siguiente; sin guía: grupo y calidad), los
    inestables marcados y los caídos plegados al final; la guía, con "Ahora"
-   flotante. Falta verla en un móvil
-   real y con listas de cientos de canales. Ideas: imágenes de programa
+   flotante. Auditada el 2026-12-14 con 422 canales reales (TDTChannels +
+   iptv-org): en PC la parrilla va a 59 fps; en el móvil emulado
+   cualquier página que se desplaza (Inicio también) va a ~8 fps por la
+   barra de cristal sin GPU real: falta probarla en un móvil de verdad.
+   Ideas: imágenes de programa
    (`icon_url`; el CSP solo deja `'self'`, hace falta un proxy en el
    servidor); "Explorar" (`?tab=explorar`) ya no tiene entrada en la UI
    (`LiveTvTopBar` solo lo usa su test): quitarlo o darle sitio.
@@ -154,7 +157,13 @@ Camino a 1.0: `docs/ROADMAP.md` → "Versión 1.0".
    las iniciales detrás, los cuadrados llenan el hueco, el tinte de la
    tarjeta sale del logo y el número va junto al nombre. La lista del
    móvil ya no se sale de la pantalla con títulos largos (Safari hacía
-   zoom al hacer scroll; lo cubre un e2e a 390 px). EnerGeek Retro/Fan:
+   zoom al hacer scroll; lo cubre un e2e a 390 px). Auditado el
+   2026-12-14 con las listas reales: TDTChannels 515 → 332 (181
+   internacionales fuera, 2 SD con HD), guía en 103 canales; sin fallos.
+   Los canales con varias opciones salen numerados: unos son salas
+   distintas (Senado 1–8) y otros espejos del mismo canal (Alcarria TV
+   1–2); TDTChannels no los distingue ni en su JSON. Con TDTChannels e
+   iptv-org a la vez, los canales salen dos veces (una por biblioteca). EnerGeek Retro/Fan:
    TDTChannels los da como de España, sin etiqueta de idioma y con una
    sola pista de audio; no se sabe si el doblaje es latino.
    Buscador: en el móvil ocupa la barra de arriba con "Cancelar" (antes
