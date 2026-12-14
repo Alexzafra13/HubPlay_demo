@@ -83,6 +83,12 @@ Camino a 1.0: `docs/ROADMAP.md` → "Versión 1.0".
      30 días se borran al arrancar. Visto y bien: SSRF (IP validada al
      conectar), referencias .m3u8 firmadas, claves de los add-ons fuera de
      errores y logs, perfiles infantiles sin online.
+   - CPU a tope con una peli 4K (2026-12-14): casi todo el 4K es HEVC y
+     se recodifica a H.264; se hacía a 4K. Ahora se baja a 1080p como
+     máximo (medido: el doble de rápido). Sigue recodificando tan rápido
+     como puede hasta el final (no se frena en pausa) y el HDR sale sin
+     tonemap (colores lavados). Sin GPU, mejor `disable_reencode: true` o
+     fuentes 1080p H.264.
    - Falta en el reproductor online: "Seguir viendo" (no guarda por dónde
      vas), subtítulos, botón "Reproducir" de una serie (hay que elegir
      episodio) e indicador de carga tras un salto.

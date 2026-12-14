@@ -57,9 +57,11 @@ func buildVODReencodeArgs(inputURL, workDir string, audio int, start float64, en
 	args = append(args, "-i", inputURL, "-map", "0:v:0", "-map", audioMap(audio), "-c:v", encoder)
 	args = append(args, vodEncoderTuningArgs(encoder)...)
 	// VAAPI encodes from GPU memory: upload the decoded frames first.
+	vf := maxHeightFilter
 	if encoder == "h264_vaapi" {
-		args = append(args, "-vf", "format=nv12,hwupload")
+		vf += ",format=nv12,hwupload"
 	}
+	args = append(args, "-vf", vf)
 	args = append(args,
 		// GOP = HLS segment seconds × fps (hls_time 4, assume 24fps → 96),
 		// scenecut off so segments align to IDR boundaries.
@@ -125,3 +127,11 @@ func seekArgs(start float64) []string {
 	}
 	return []string{"-ss", strconv.FormatFloat(start, 'f', 3, 64), "-noaccurate_seek"}
 }
+
+// maxHeightFilter: al recodificar, como mucho 1080p. Casi todo el 4K es
+// HEVC y hay que recodificarlo; a 4K libx264 usaba todos los núcleos
+// (medido: la mitad de rápido que a 1080p) y aun así podía no llegar a
+// tiempo real. Lo pequeño se queda como está. Los fotogramas decodificados
+// por GPU llegan a memoria normal (sin -hwaccel_output_format), así que
+// sirve para todos los encoders.
+const maxHeightFilter = "scale=-2:'min(1080,ih)'"

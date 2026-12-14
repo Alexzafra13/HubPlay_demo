@@ -49,6 +49,10 @@ func TestBuildVODReencodeArgs(t *testing.T) {
 	if !strings.Contains(sw, "-c:a aac") {
 		t.Errorf("reencode should output aac audio: %s", sw)
 	}
+	// Un 4K se baja a 1080p: a 4K el encoder por software satura la CPU.
+	if !strings.Contains(sw, "-vf "+maxHeightFilter) {
+		t.Errorf("reencode should cap the height: %s", sw)
+	}
 
 	// Hardware path: VAAPI needs the decode-side flags BEFORE -i and a
 	// hwupload filter before the encoder.
@@ -57,7 +61,7 @@ func TestBuildVODReencodeArgs(t *testing.T) {
 	if !strings.Contains(joined, "-c:v h264_vaapi") {
 		t.Errorf("encoder not applied: %s", joined)
 	}
-	if !strings.Contains(joined, "format=nv12,hwupload") {
+	if !strings.Contains(joined, maxHeightFilter+",format=nv12,hwupload") {
 		t.Errorf("vaapi should upload frames to the GPU: %s", joined)
 	}
 	iHwaccel := indexOf(hw, "-hwaccel")
