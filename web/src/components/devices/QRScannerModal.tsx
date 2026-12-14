@@ -229,6 +229,9 @@ export default function QRScannerModal({ onCode, onClose }: Props) {
           // Restringir a QR (no `['any']`): es lo único que muestra la
           // TV y evita que zxing intente todos los formatos por frame.
           formats={["qr_code"]}
+          // Sin pitido: la librería lo pone como data: y la CSP (media-src)
+          // lo bloquea; al leer el QR el modal se cierra, eso ya avisa.
+          sound={false}
           constraints={{ facingMode: "environment" }}
           styles={{
             container: { width: "100%", height: "100%" },

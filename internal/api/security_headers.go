@@ -50,7 +50,10 @@ import (
 func SecurityHeaders() func(http.Handler) http.Handler {
 	csp := strings.Join([]string{
 		"default-src 'self'",
-		"script-src 'self'",
+		// wasm-unsafe-eval: solo compilar WebAssembly (no eval de JS). Lo
+		// necesita el lector de QR de /link en Safari, que no trae
+		// BarcodeDetector y usa zxing en WebAssembly.
+		"script-src 'self' 'wasm-unsafe-eval'",
 		"style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
 		"img-src 'self' data: blob: https://image.tmdb.org https://assets.fanart.tv",
 		"media-src 'self' blob:",
@@ -76,7 +79,9 @@ func SecurityHeaders() func(http.Handler) http.Handler {
 			// reproductor y los tráileres de YouTube/Vimeo — para no
 			// romper la UX. Se pone aquí (no en cada proxy) para que valga
 			// en todos los despliegues.
-			h.Set("Permissions-Policy", "camera=(), microphone=(), geolocation=(), payment=(), usb=(), interest-cohort=()")
+			// camera=(self): /link escanea con la cámara el QR de la TV;
+			// solo nuestro origen, nunca un iframe (tráileres).
+			h.Set("Permissions-Policy", "camera=(self), microphone=(), geolocation=(), payment=(), usb=(), interest-cohort=()")
 			// Cross-origin isolation: deny embedding our docs as resources
 			// from another origin. Conservative default — flip to
 			// 'cross-origin' if you ever need to expose poster URLs to a

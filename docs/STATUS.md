@@ -173,7 +173,9 @@ Camino a 1.0: `docs/ROADMAP.md` → "Versión 1.0".
    filtra la rejilla de la página (`?q=`).
 5. Cuando se pruebe la imagen nueva en un servidor real: orden de canales
    tras "Actualizar canales", admin en el móvil, invitar a un amigo, QR
-   de emparejado, saltos y pausas largas, series de amigos, y
+   de emparejado (escanear desde /link no podía funcionar hasta el
+   2026-12-14: la cabecera prohibía la cámara y la CSP el lector de QR de
+   Safari; probado con cámara simulada), saltos y pausas largas, series de amigos, y
    transcode/IPTV con ffmpeg 8.1 (Alpine 3.24, sin probar con vídeo real),
    películas sin match en TMDb (ahora se ven con nombre limpio, p. ej.
    "Dune Part Two", y no el del fichero; las ya escaneadas se limpian en

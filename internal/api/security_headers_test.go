@@ -26,7 +26,7 @@ func TestSecurityHeaders_StaticHeadersPresent(t *testing.T) {
 		"X-Frame-Options":              "DENY",
 		"Referrer-Policy":              "strict-origin-when-cross-origin",
 		"Cross-Origin-Resource-Policy": "same-origin",
-		"Permissions-Policy":           "camera=(), microphone=(), geolocation=(), payment=(), usb=(), interest-cohort=()",
+		"Permissions-Policy":           "camera=(self), microphone=(), geolocation=(), payment=(), usb=(), interest-cohort=()",
 	}
 	for header, want := range cases {
 		if got := rr.Header().Get(header); got != want {
@@ -140,4 +140,24 @@ func TestSecurityHeaders_HSTSOnlyOverHTTPS(t *testing.T) {
 			t.Errorf("HSTS set behind plain-HTTP proxy: %q", got)
 		}
 	})
+}
+
+// /link escanea con la cámara el QR de la TV: la cámara tiene que poder
+// abrirse en nuestro origen, y el lector de QR (zxing en WebAssembly, el
+// que usa Safari, que no trae BarcodeDetector) tiene que poder compilar.
+// Con camera=() y sin 'wasm-unsafe-eval' la cámara no abría (Chrome) o
+// nunca leía el QR (Safari).
+func TestSecurityHeaders_EscanerDeQRDeLaTV(t *testing.T) {
+	rr := httptest.NewRecorder()
+	SecurityHeaders()(noopHandler).ServeHTTP(rr, httptest.NewRequest(http.MethodGet, "/link", nil))
+	if pp := rr.Header().Get("Permissions-Policy"); !strings.Contains(pp, "camera=(self)") {
+		t.Errorf("la cámara está prohibida: %s", pp)
+	}
+	script := directive(rr.Header().Get("Content-Security-Policy"), "script-src")
+	if !strings.Contains(script, "'wasm-unsafe-eval'") {
+		t.Errorf("el lector de QR no puede compilar: %s", script)
+	}
+	if strings.Contains(script, "'unsafe-eval'") {
+		t.Errorf("eval de JS no hace falta: %s", script)
+	}
 }
