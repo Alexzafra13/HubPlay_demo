@@ -7,6 +7,8 @@ import (
 	"log/slog"
 	"math"
 	"net/http"
+	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -33,6 +35,8 @@ type VOD interface {
 	PlaylistPath(key string) (string, bool)
 	SegmentPath(key, segment string) (string, bool)
 	Stop(key string)
+	// ReencodeAuto: se recodifica sin pedirlo (hay GPU).
+	ReencodeAuto() bool
 }
 
 // Player sirve las fuentes de streaming de los add-ons. La web pide la
@@ -78,6 +82,13 @@ func (p *Player) Streams(w http.ResponseWriter, r *http.Request) {
 		handlers.HandleServiceError(w, r, err)
 		return
 	}
+	if p.vod != nil && !p.vod.ReencodeAuto() {
+		// Sin GPU estas se saltan (o se convierten a mano): al final, para
+		// no gastar segundos analizándolas antes que las que van solas.
+		slices.SortStableFunc(out, func(a, b addons.Candidate) int {
+			return cmpBool(heavy(a.Label), heavy(b.Label))
+		})
+	}
 	handlers.RespondJSON(w, http.StatusOK, map[string]any{"data": map[string]any{"candidates": out}})
 }
 
@@ -104,6 +115,26 @@ type audioChoice struct {
 	lang string
 	// start: verlo desde aquí (s), una conversión aparte que empieza ahí.
 	start float64
+	// force: recodificar aunque sin GPU no se haga de oficio.
+	force bool
+}
+
+func (a audioChoice) ForceReencode() bool { return a.force }
+
+// heavyLabel: lo que casi seguro hay que recodificar (el navegador no
+// decodifica HEVC) o es 4K.
+var heavyLabel = regexp.MustCompile(`(?i)\b(hevc|[xh]\.?265|2160p|4k|uhd)\b`)
+
+func heavy(label string) bool { return heavyLabel.MatchString(label) }
+
+func cmpBool(a, b bool) int {
+	switch {
+	case a == b:
+		return 0
+	case a:
+		return 1
+	}
+	return -1
 }
 
 // InfoHash: cada pista y cada punto de salto es una sesión de remux. Sigue
@@ -188,7 +219,8 @@ func (p *Player) Play(w http.ResponseWriter, r *http.Request) {
 	if v, err := strconv.Atoi(r.URL.Query().Get("audio")); err == nil && v >= 0 {
 		want = v
 	}
-	choice := audioChoice{HTTPSource: src, key: key, want: want, lang: r.URL.Query().Get("lang")}
+	choice := audioChoice{HTTPSource: src, key: key, want: want, lang: r.URL.Query().Get("lang"),
+		force: r.URL.Query().Get("reencode") == "1"}
 	if v, err := strconv.ParseFloat(r.URL.Query().Get("start"), 64); err == nil && v > 0 {
 		choice.start = math.Floor(v) // segundos enteros: misma sesión para el mismo salto
 	}
@@ -214,9 +246,12 @@ func (p *Player) Play(w http.ResponseWriter, r *http.Request) {
 			Audio: res.Audio, AudioIndex: res.AudioIndex,
 			Duration: res.Duration, Start: res.Start,
 		})
-	case res.Mode == torrentstream.PlayReencode:
-		// Recodificar está apagado en este servidor.
+	case res.Mode == torrentstream.PlayReencode && res.Forceable:
+		// Sin GPU: la web ofrece "convertir igualmente" (?reencode=1).
 		handlers.RespondError(w, r, http.StatusUnprocessableEntity, "NEEDS_TRANSCODE", "esta fuente necesita recodificar")
+	case res.Mode == torrentstream.PlayReencode:
+		// disable_reencode: ni a mano.
+		handlers.RespondError(w, r, http.StatusUnprocessableEntity, "TRANSCODE_DISABLED", "recodificar está apagado en este servidor")
 	default:
 		handlers.RespondData(w, http.StatusOK, direct)
 	}

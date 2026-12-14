@@ -2,6 +2,7 @@ package online
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"io"
 	"log/slog"
@@ -17,9 +18,15 @@ import (
 	"hubplay/internal/torrentstream"
 )
 
-type fakeStreamer struct{ err error }
+type fakeStreamer struct {
+	err   error
+	cands []addons.Candidate
+}
 
 func (f fakeStreamer) Streams(context.Context, string, string) ([]addons.Candidate, error) {
+	if f.cands != nil {
+		return f.cands, nil
+	}
 	return []addons.Candidate{{Key: "k1", Addon: "A", Label: "1080p"}}, nil
 }
 func (f fakeStreamer) Source(context.Context, string) (*addons.HTTPSource, error) {
@@ -42,6 +49,7 @@ func (f fakeStreamer) HLS(_ context.Context, key, ref, rng string) (*addons.HLSR
 type fakeVOD struct {
 	res     torrentstream.PlayResult
 	stopped *[]string
+	auto    bool
 }
 
 func (f fakeVOD) Prepare(_ context.Context, sess torrentstream.Playable) (torrentstream.PlayResult, error) {
@@ -53,6 +61,9 @@ func (f fakeVOD) Prepare(_ context.Context, sess torrentstream.Playable) (torren
 	if st, ok := sess.(torrentstream.Starter); ok && st.StartAt() > 0 {
 		res.Start = st.StartAt() - 2.5 // el keyframe anterior
 	}
+	if fr, ok := sess.(torrentstream.ReencodeForcer); ok && fr.ForceReencode() && res.Forceable {
+		res.HLS, res.Forceable = true, false // pedida a mano: se convierte
+	}
 	return res, nil
 }
 func (f fakeVOD) Stop(ih string) {
@@ -60,6 +71,7 @@ func (f fakeVOD) Stop(ih string) {
 		*f.stopped = append(*f.stopped, ih)
 	}
 }
+func (f fakeVOD) ReencodeAuto() bool                        { return f.auto }
 func (f fakeVOD) PlaylistPath(string) (string, bool)        { return "", false }
 func (f fakeVOD) SegmentPath(string, string) (string, bool) { return "", false }
 
@@ -87,6 +99,8 @@ func TestPlay_DecideComoSeReproduceYFallaParaPasarALaSiguiente(t *testing.T) {
 		{"remux a hls", NewPlayer(fakeStreamer{}, fakeVOD{res: torrentstream.PlayResult{Mode: torrentstream.PlayRemux, HLS: true}}, fakeUsers{}, log),
 			200, `"url":"/api/v1/addons/hls/k1/index.m3u8"`},
 		{"recodificar apagado", NewPlayer(fakeStreamer{}, fakeVOD{res: torrentstream.PlayResult{Mode: torrentstream.PlayReencode}}, fakeUsers{}, log),
+			422, "TRANSCODE_DISABLED"},
+		{"sin gpu: se puede pedir", NewPlayer(fakeStreamer{}, fakeVOD{res: torrentstream.PlayResult{Mode: torrentstream.PlayReencode, Forceable: true}}, fakeUsers{}, log),
 			422, "NEEDS_TRANSCODE"},
 		{"fuente caída", NewPlayer(fakeStreamer{err: errors.New("status 403")}, nil, fakeUsers{}, log),
 			502, "SOURCE_FAILED"},
@@ -209,5 +223,53 @@ func TestPlay_UnSaltoParaLaConversionAnterior(t *testing.T) {
 	get("?start=3600&audio=1")
 	if strings.Join(stopped, ",") != "k1,k1b3600" {
 		t.Fatalf("paradas: %v", stopped)
+	}
+}
+
+func TestPlay_ConvertirIgualmenteSinGPU(t *testing.T) {
+	log := slog.New(slog.NewTextHandler(io.Discard, nil))
+	p := NewPlayer(fakeStreamer{}, fakeVOD{res: torrentstream.PlayResult{Mode: torrentstream.PlayReencode, Forceable: true}}, fakeUsers{}, log)
+	r := chi.NewRouter()
+	r.Get("/addons/play/{key}", p.Play)
+	req := httptest.NewRequest(http.MethodGet, "/addons/play/k1?reencode=1", nil)
+	req = req.WithContext(auth.WithClaims(req.Context(), &auth.Claims{UserID: "u1"}))
+	rec := httptest.NewRecorder()
+	r.ServeHTTP(rec, req)
+	if rec.Code != 200 || !strings.Contains(rec.Body.String(), `"mode":"hls"`) {
+		t.Fatalf("%d %s", rec.Code, rec.Body)
+	}
+}
+
+// Sin GPU, lo que casi seguro hay que recodificar va al final; con GPU
+// se respeta el orden de los add-ons.
+func TestStreams_SinGPULoPesadoAlFinal(t *testing.T) {
+	log := slog.New(slog.NewTextHandler(io.Discard, nil))
+	cands := []addons.Candidate{
+		{Key: "a", Label: "4K HDR · HEVC"}, {Key: "b", Label: "1080p x265"},
+		{Key: "c", Label: "1080p WEB-DL"}, {Key: "d", Label: "2160p"}, {Key: "e", Label: "720p"},
+	}
+	order := func(auto bool) string {
+		p := NewPlayer(fakeStreamer{cands: append([]addons.Candidate(nil), cands...)}, fakeVOD{auto: auto}, fakeUsers{}, log)
+		r := chi.NewRouter()
+		r.Get("/addons/streams/{type}/{id}", p.Streams)
+		req := httptest.NewRequest(http.MethodGet, "/addons/streams/movie/tt1", nil)
+		req = req.WithContext(auth.WithClaims(req.Context(), &auth.Claims{UserID: "u1"}))
+		rec := httptest.NewRecorder()
+		r.ServeHTTP(rec, req)
+		var body struct {
+			Data struct{ Candidates []addons.Candidate } `json:"data"`
+		}
+		_ = json.Unmarshal(rec.Body.Bytes(), &body)
+		keys := ""
+		for _, c := range body.Data.Candidates {
+			keys += c.Key
+		}
+		return keys
+	}
+	if got := order(false); got != "ceabd" {
+		t.Errorf("sin GPU: %s", got)
+	}
+	if got := order(true); got != "abcde" {
+		t.Errorf("con GPU: %s", got)
 	}
 }

@@ -4,6 +4,7 @@ import { Link } from "react-router";
 import Hls from "hls.js";
 import { SkipForward, X } from "lucide-react";
 import { api } from "@/api/client";
+import { ApiError } from "@/api/types";
 import { useOnlineStreams } from "@/api/hooks/online";
 import { useAuthStore } from "@/store/auth";
 import { usePlayerStore } from "@/store/player";
@@ -31,7 +32,8 @@ type Phase =
   | { kind: "none" } // ningún add-on dio fuentes
   // audio: pista pedida a mano (sin ella, la del idioma de la app).
   // start: verla desde ese segundo (salto a lo aún sin convertir).
-  | { kind: "trying"; idx: number; play?: AddonPlay; audio?: number; start?: number }
+  // force: convertir aunque el servidor (sin GPU) no lo haga de oficio.
+  | { kind: "trying"; idx: number; play?: AddonPlay; audio?: number; start?: number; force?: boolean }
   | { kind: "exhausted" };
 
 // La pista del idioma pedido; si no está, la inglesa (como el servidor).
@@ -81,16 +83,26 @@ export function OnlinePlayer({
   if (phase.kind === "loading" && streams.isError) phase = { kind: "none" };
   else if (phase.kind === "loading" && streams.data) phase = candidates.length > 0 ? { kind: "trying", idx: 0 } : { kind: "none" };
 
+  // Fuentes que el servidor (sin GPU) solo convierte si se pide: se
+  // ofrecen al final. Ref para que next no cambie (y no reenganche el
+  // vídeo) cada vez que se apunta una.
+  const [heavy, setHeavy] = useState<string[]>([]);
+  const heavyRef = useRef<string[]>([]);
+
   // Pasa a la siguiente fuente (o se acaba la lista). at: el punto de la
   // película por el que iba, para seguir ahí y no volver al principio.
+  // force: solo entre las que hay que convertir a mano.
   const next = useCallback(
-    (from: number, at?: number) =>
+    (from: number, at?: number, force?: boolean) => {
+      let i = from + 1;
+      if (force) while (i < candidates.length && !heavyRef.current.includes(candidates[i].key)) i++;
       setPhase(
-        from + 1 < candidates.length
-          ? { kind: "trying", idx: from + 1, start: at && at > 1 ? at : undefined }
+        i < candidates.length
+          ? { kind: "trying", idx: i, start: at && at > 1 ? at : undefined, force }
           : { kind: "exhausted" },
-      ),
-    [candidates.length],
+      );
+    },
+    [candidates],
   );
 
   const langRef = useRef(lang);
@@ -102,22 +114,34 @@ export function OnlinePlayer({
   const play = phase.kind === "trying" ? phase.play : undefined;
   const audioReq = phase.kind === "trying" ? phase.audio : undefined;
   const startReq = phase.kind === "trying" ? phase.start : undefined;
+  const forceReq = phase.kind === "trying" ? phase.force : undefined;
 
   // 1) Preguntar al servidor cómo se reproduce la fuente actual.
   useEffect(() => {
     if (idx < 0 || play) return;
     let cancelled = false;
-    const opts: { lang: string; audio?: number; start?: number } = { lang };
+    const opts: { lang: string; audio?: number; start?: number; reencode?: 1 } = { lang };
     if (audioReq !== undefined) opts.audio = audioReq;
     if (startReq) opts.start = startReq;
+    if (forceReq) opts.reencode = 1;
+    const key = candidates[idx].key;
     api
-      .addonPlay(candidates[idx].key, opts)
-      .then((p) => !cancelled && setPhase({ kind: "trying", idx, play: p, audio: audioReq, start: startReq }))
-      .catch(() => !cancelled && next(idx, startReq));
+      .addonPlay(key, opts)
+      .then(
+        (p) => !cancelled && setPhase({ kind: "trying", idx, play: p, audio: audioReq, start: startReq, force: forceReq }),
+      )
+      .catch((e: unknown) => {
+        if (cancelled) return;
+        if (e instanceof ApiError && e.code === "NEEDS_TRANSCODE" && !heavyRef.current.includes(key)) {
+          heavyRef.current = [...heavyRef.current, key];
+          setHeavy(heavyRef.current);
+        }
+        next(idx, startReq, forceReq);
+      });
     return () => {
       cancelled = true;
     };
-  }, [idx, play, audioReq, startReq, candidates, next, lang]);
+  }, [idx, play, audioReq, startReq, forceReq, candidates, next, lang]);
 
   // 2) Engancharla al <video>; cualquier fallo o un atasco → la siguiente.
   useEffect(() => {
@@ -127,7 +151,7 @@ export function OnlinePlayer({
     // Con conversión el servidor ya empieza en play.start; si no (directo
     // o lista del add-on), el salto lo hace el reproductor.
     const resume = play.start === undefined ? (startReq ?? 0) : 0;
-    const fail = () => next(idx, (play.start ?? 0) + video.currentTime || startReq);
+    const fail = () => next(idx, (play.start ?? 0) + video.currentTime || startReq, forceReq);
     const stall = window.setTimeout(fail, STALL_MS);
     const ok = () => window.clearTimeout(stall);
     const seekResume = () => {
@@ -193,7 +217,7 @@ export function OnlinePlayer({
       video.removeAttribute("src");
       video.load();
     };
-  }, [play, idx, next, startReq]);
+  }, [play, idx, next, startReq, forceReq]);
 
   const current = idx >= 0 ? candidates[idx] : undefined;
 
@@ -274,9 +298,9 @@ export function OnlinePlayer({
         return;
       }
       // Fuera de lo convertido: otra conversión que empieza ahí.
-      setPhase({ kind: "trying", idx, audio: audioReq, start: t });
+      setPhase({ kind: "trying", idx, audio: audioReq, start: t, force: forceReq });
     },
-    [handleSeek, total, offset, idx, audioReq],
+    [handleSeek, total, offset, idx, audioReq, forceReq],
   );
   const skipBy = useCallback(
     (delta: number) => {
@@ -317,7 +341,7 @@ export function OnlinePlayer({
     if (remuxAudio.length > 0) {
       // Otra pista es otra conversión: empieza donde iba.
       const at = offset + (videoRef.current?.currentTime ?? 0);
-      setPhase({ kind: "trying", idx, audio: trackId, start: at > 1 ? at : undefined });
+      setPhase({ kind: "trying", idx, audio: trackId, start: at > 1 ? at : undefined, force: forceReq });
       return;
     }
     if (hlsRef.current) hlsRef.current.audioTrack = trackId;
@@ -339,7 +363,7 @@ export function OnlinePlayer({
       {candidates.length > 1 && (
         <button
           type="button"
-          onClick={() => next(idx, offset + (videoRef.current?.currentTime ?? 0))}
+          onClick={() => next(idx, offset + (videoRef.current?.currentTime ?? 0), forceReq)}
           className={`${PLAYER_GLASS} inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded-full px-3 py-2 text-xs text-white hover:bg-white/15`}
         >
           <SkipForward className="size-3.5" aria-hidden />
@@ -454,6 +478,26 @@ export function OnlinePlayer({
                 <p className="text-sm text-white/80">
                   {t("online.allFailed", { defaultValue: "Ninguna fuente ha funcionado." })}
                 </p>
+                {heavy.length > 0 && (
+                  <>
+                    <p className="text-xs text-white/60">
+                      {t("online.convertAnywayDesc", {
+                        count: heavy.length,
+                        defaultValue: "Hay fuentes que habría que convertir, y este servidor no tiene GPU.",
+                      })}
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const first = candidates.findIndex((c) => heavy.includes(c.key));
+                        if (first >= 0) setPhase({ kind: "trying", idx: first, force: true });
+                      }}
+                      className="rounded-full bg-white px-4 py-2 text-sm font-semibold text-black hover:bg-white/85"
+                    >
+                      {t("online.convertAnyway", { defaultValue: "Convertir igualmente (usa mucha CPU)" })}
+                    </button>
+                  </>
+                )}
                 <button
                   type="button"
                   // Las claves de las fuentes viven en la memoria del

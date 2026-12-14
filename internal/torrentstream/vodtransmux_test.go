@@ -161,6 +161,34 @@ func TestVODPrepare_ReencodeEnabled(t *testing.T) {
 	}
 }
 
+// forcedPlayable pide recodificar aunque no se haga de oficio.
+type forcedPlayable struct{ fakePlayable }
+
+func (*forcedPlayable) ForceReencode() bool { return true }
+
+// Sin GPU: no se recodifica de oficio, pero sí si la fuente lo pide.
+func TestVODPrepare_ReencodeSoloSiSePide(t *testing.T) {
+	var stopped atomic.Bool
+	m := newTestVOD(t, fakeProber{res: probeResult("matroska,webm", "hevc", "ac3")})
+	m.reencodeOnRequest = true
+	m.start = fakeStarter(&stopped)
+
+	res, err := m.Prepare(context.Background(), &fakePlayable{ih: "aa"})
+	if err != nil || res.HLS || !res.Forceable {
+		t.Fatalf("de oficio no, pero se puede pedir: %+v %v", res, err)
+	}
+	res, err = m.Prepare(context.Background(), &forcedPlayable{fakePlayable{ih: "aa"}})
+	if err != nil || !res.HLS {
+		t.Fatalf("pedida: %+v %v", res, err)
+	}
+
+	// Con disable_reencode ni se ofrece.
+	off := newTestVOD(t, fakeProber{res: probeResult("matroska,webm", "hevc", "ac3")})
+	if res, _ := off.Prepare(context.Background(), &forcedPlayable{fakePlayable{ih: "bb"}}); res.HLS || res.Forceable {
+		t.Fatalf("apagado del todo: %+v", res)
+	}
+}
+
 func TestVODReapIdle(t *testing.T) {
 	var stopped atomic.Bool
 	m := newTestVOD(t, fakeProber{res: probeResult("matroska,webm", "h264", "aac")})

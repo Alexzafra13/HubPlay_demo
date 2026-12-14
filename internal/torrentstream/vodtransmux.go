@@ -42,6 +42,9 @@ type VODTransmux struct {
 	encoder          string
 	hwAccelInputArgs []string
 	allowReencode    bool
+	// reencodeOnRequest: sin allowReencode, recodificar solo si la fuente
+	// lo pide (ReencodeForcer). Ver VODConfig.
+	reencodeOnRequest bool
 
 	// start is the seam that actually launches the transcoder; overridden in
 	// tests so the lifecycle can be exercised without a real ffmpeg.
@@ -117,6 +120,9 @@ type PlayResult struct {
 	// él; el segundo 0 del HLS es este.
 	Duration float64
 	Start    float64
+	// Forceable: hacía falta recodificar, no se ha hecho y se puede pedir
+	// (ReencodeForcer).
+	Forceable bool
 }
 
 // AudioTrack: una pista de audio; Index es su número entre las de audio
@@ -135,6 +141,20 @@ type AudioTrack struct {
 type AudioChooser interface {
 	ChooseAudio(tracks []AudioTrack) int
 }
+
+// ReencodeForcer: una fuente que pide recodificar aunque no esté
+// permitido de oficio (VODConfig.ReencodeOnRequest).
+type ReencodeForcer interface {
+	ForceReencode() bool
+}
+
+func forced(sess Playable) bool {
+	f, ok := sess.(ReencodeForcer)
+	return ok && f.ForceReencode()
+}
+
+// ReencodeAuto dice si se recodifica sin pedirlo (hay GPU o se permite).
+func (m *VODTransmux) ReencodeAuto() bool { return m.allowReencode }
 
 // Starter: una fuente que se quiere ver desde un punto aún sin convertir.
 // La conversión arranca en el keyframe anterior (con -c:v copy no se
@@ -155,6 +175,10 @@ type VODConfig struct {
 	HWAccelInputArgs []string
 	// AllowReencode gates the CPU-heavy reencode path. Default true.
 	AllowReencode bool
+	// ReencodeOnRequest: con AllowReencode apagado, recodificar igualmente
+	// cuando la fuente lo pide (el usuario pulsó "convertir igualmente").
+	// Sin GPU se recodifica por CPU, que satura el servidor: solo a mano.
+	ReencodeOnRequest bool
 }
 
 // NewVODTransmux builds the manager and starts its loopback reader server +
@@ -177,18 +201,19 @@ func NewVODTransmux(cfg VODConfig, logger *slog.Logger) (*VODTransmux, error) {
 	}
 
 	m := &VODTransmux{
-		workRoot:         cfg.WorkRoot,
-		prober:           cfg.Prober,
-		logger:           logger,
-		idleTimeout:      cfg.IdleTimeout,
-		encoder:          cfg.Encoder,
-		hwAccelInputArgs: cfg.HWAccelInputArgs,
-		allowReencode:    cfg.AllowReencode,
-		readers:          make(map[string]Playable),
-		sessions:         make(map[string]*vodSession),
-		now:              time.Now,
-		reaperStop:       make(chan struct{}),
-		reaperDone:       make(chan struct{}),
+		workRoot:          cfg.WorkRoot,
+		prober:            cfg.Prober,
+		logger:            logger,
+		idleTimeout:       cfg.IdleTimeout,
+		encoder:           cfg.Encoder,
+		hwAccelInputArgs:  cfg.HWAccelInputArgs,
+		allowReencode:     cfg.AllowReencode,
+		reencodeOnRequest: cfg.ReencodeOnRequest,
+		readers:           make(map[string]Playable),
+		sessions:          make(map[string]*vodSession),
+		now:               time.Now,
+		reaperStop:        make(chan struct{}),
+		reaperDone:        make(chan struct{}),
 	}
 	m.start = m.startFFmpeg
 	m.keyframe = keyframeBefore
@@ -289,8 +314,8 @@ func (m *VODTransmux) Prepare(ctx context.Context, sess Playable) (PlayResult, e
 	// Reencode is opt-out: a 4K HEVC software transcode is brutal on weak
 	// hosts, so an operator can disable it and have those sources reported as
 	// unsupported instead.
-	if mode == PlayReencode && !m.allowReencode {
-		return finish(PlayResult{Mode: PlayReencode, InfoHash: ih}, nil, false)
+	if mode == PlayReencode && !m.allowReencode && !(m.reencodeOnRequest && forced(sess)) {
+		return finish(PlayResult{Mode: PlayReencode, InfoHash: ih, Forceable: m.reencodeOnRequest}, nil, false)
 	}
 
 	switch mode {

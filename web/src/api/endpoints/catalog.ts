@@ -257,7 +257,7 @@ export function catalogApi(h: Http) {
     /** Cómo reproducir una fuente; si falla, se prueba la siguiente. */
     /** audio: pista pedida; lang: idioma preferido si no se pide ninguna;
      * start: verla desde ese segundo (remux). */
-    addonPlay: (key: string, opts: { audio?: number; lang?: string; start?: number } = {}) =>
+    addonPlay: (key: string, opts: { audio?: number; lang?: string; start?: number; reencode?: 1 } = {}) =>
       h.get<AddonPlay>(`/addons/play/${encodeURIComponent(key)}`, opts),
     getHomeLayout: () => h.get<HomeLayout>("/me/home/layout"),
     putHomeLayout: (layout: HomeLayout) => h.put<HomeLayout>("/me/home/layout", layout),

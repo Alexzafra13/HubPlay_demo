@@ -3,7 +3,7 @@
 > Leer al empezar; actualizar al cerrar. Solo lo vivo (lo hecho está en
 > el git log). Una línea por punto, máximo ~150 líneas.
 
-Última actualización: **2026-12-11**.
+Última actualización: **2026-12-14**.
 
 ## Cómo retomar
 
@@ -85,10 +85,12 @@ Camino a 1.0: `docs/ROADMAP.md` → "Versión 1.0".
      errores y logs, perfiles infantiles sin online.
    - CPU a tope con una peli 4K (2026-12-14): casi todo el 4K es HEVC y
      se recodifica a H.264; se hacía a 4K. Ahora se baja a 1080p como
-     máximo (medido: el doble de rápido). Sigue recodificando tan rápido
-     como puede hasta el final (no se frena en pausa) y el HDR sale sin
-     tonemap (colores lavados). Sin GPU, mejor `disable_reencode: true` o
-     fuentes 1080p H.264.
+     máximo (medido: el doble de rápido). Sin GPU ya no se recodifica de
+     oficio: esas fuentes se saltan, las que dicen HEVC/x265/4K/2160p se
+     prueban al final y, si solo quedan esas, el reproductor ofrece
+     "Convertir igualmente (usa mucha CPU)". Con GPU, como antes;
+     `disable_reencode: true` lo apaga del todo. Al recodificar sigue sin
+     frenarse en pausa y el HDR sale sin tonemap (colores lavados).
    - Falta en el reproductor online: "Seguir viendo" (no guarda por dónde
      vas), subtítulos, botón "Reproducir" de una serie (hay que elegir
      episodio) e indicador de carga tras un salto.

@@ -6,6 +6,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import i18n from "@/i18n";
 import { OnlinePlayer, STALL_MS } from "./OnlinePlayer";
 import { api } from "@/api/client";
+import { ApiError } from "@/api/types";
 
 vi.mock("@/api/client", () => ({
   api: { getOnlineStreams: vi.fn(), addonPlay: vi.fn(), getMyPreferences: vi.fn().mockResolvedValue({}) },
@@ -123,6 +124,27 @@ describe("OnlinePlayer", () => {
     fireEvent.click(await screen.findByRole("button", { name: /Reintentar|Retry/ }));
     await waitFor(() => expect(screen.getByTestId("online-video")).toHaveAttribute("src", "/s/c"));
     expect(api.getOnlineStreams).toHaveBeenCalledTimes(2);
+  });
+
+  it("sin GPU, si solo quedan fuentes por convertir, ofrece convertir igualmente", async () => {
+    vi.mocked(api.getOnlineStreams).mockResolvedValue({ candidates: cands.slice(0, 2) });
+    vi.mocked(api.addonPlay).mockImplementation((key, opts) => {
+      if (key === "a" && opts?.reencode) return Promise.resolve({ mode: "hls", url: "/h/a" });
+      if (key === "a") return Promise.reject(new ApiError(422, { error: { code: "NEEDS_TRANSCODE", message: "x" } }));
+      return Promise.reject(new Error("502"));
+    });
+    renderPlayer();
+    fireEvent.click(await screen.findByRole("button", { name: /Convertir igualmente|Convert anyway/ }));
+    await waitFor(() => expect(hlsMock.instances).toHaveLength(1));
+    expect(vi.mocked(api.addonPlay).mock.calls.at(-1)).toEqual(["a", expect.objectContaining({ reencode: 1 })]);
+  });
+
+  it("sin fuentes por convertir no ofrece convertir", async () => {
+    vi.mocked(api.getOnlineStreams).mockResolvedValue({ candidates: cands.slice(0, 1) });
+    vi.mocked(api.addonPlay).mockRejectedValue(new Error("502"));
+    renderPlayer();
+    expect(await screen.findByText(/Ninguna fuente ha funcionado|No source worked/)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Convertir igualmente|Convert anyway/ })).not.toBeInTheDocument();
   });
 
   it("prueba primero las fuentes del idioma elegido en la ficha", async () => {

@@ -611,6 +611,7 @@ paths:
         grouped by add-on in Settings order. The real URL stays on the
         server; clients get a `key` for `/addons/play/{key}`. Clients try
         the first and move to the next when one fails.
+        Without a GPU, sources whose label says HEVC/x265/4K/2160p go last.
       responses:
         "200":
           description: Candidates (possibly empty)
@@ -648,6 +649,7 @@ paths:
       - { name: audio, in: query, schema: { type: integer, minimum: 0 }, description: "Audio track (index among the audio tracks) for the remux" }
       - { name: lang, in: query, schema: { type: string, example: spa }, description: "Preferred audio language when `audio` is not given (ISO 639-1 or 639-2)" }
       - { name: start, in: query, schema: { type: number, minimum: 0 }, description: "Remux only: start the conversion here (seconds), for a jump past what is converted. It starts on the keyframe before; `start` in the answer says where." }
+      - { name: reencode, in: query, schema: { type: string, enum: ["1"] }, description: "Transcode even though the server only does it on request (no GPU): the answer to NEEDS_TRANSCODE" }
     get:
       tags: [stream]
       summary: How to play one source (direct or HLS remux/transcode)
@@ -692,7 +694,10 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/ErrorEnvelope" }
         "422":
-          description: Needs transcoding and it is disabled on this server
+          description: |
+            Needs transcoding. `NEEDS_TRANSCODE`: the server has no GPU and
+            only does it on request (`?reencode=1`); `TRANSCODE_DISABLED`:
+            turned off (`disable_reencode`).
           content:
             application/json:
               schema: { $ref: "#/components/schemas/ErrorEnvelope" }
