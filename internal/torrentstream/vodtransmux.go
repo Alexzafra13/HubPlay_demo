@@ -314,7 +314,8 @@ func (m *VODTransmux) Prepare(ctx context.Context, sess Playable) (PlayResult, e
 	// Reencode is opt-out: a 4K HEVC software transcode is brutal on weak
 	// hosts, so an operator can disable it and have those sources reported as
 	// unsupported instead.
-	if mode == PlayReencode && !m.allowReencode && !(m.reencodeOnRequest && forced(sess)) {
+	reencodeOK := m.allowReencode || m.reencodeOnRequest && forced(sess)
+	if mode == PlayReencode && !reencodeOK {
 		return finish(PlayResult{Mode: PlayReencode, InfoHash: ih, Forceable: m.reencodeOnRequest}, nil, false)
 	}
 

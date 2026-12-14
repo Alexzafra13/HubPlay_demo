@@ -505,6 +505,12 @@ type Session struct {
 	PreviousRefreshTokenHash string         `json:"previous_refresh_token_hash"`
 }
 
+type StreamAddon struct {
+	ManifestUrl string    `json:"manifest_url"`
+	Name        string    `json:"name"`
+	CreatedAt   time.Time `json:"created_at"`
+}
+
 type Studio struct {
 	ID        string        `json:"id"`
 	TmdbID    sql.NullInt64 `json:"tmdb_id"`
