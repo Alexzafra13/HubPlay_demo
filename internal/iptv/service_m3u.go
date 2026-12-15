@@ -295,7 +295,7 @@ func (s *Service) triggerPostImportTasks(libraryID string, refreshEPG bool) {
 		s.SpawnBackground(func(bgCtx context.Context) {
 			ctx, cancel := context.WithTimeout(bgCtx, 5*time.Minute)
 			defer cancel()
-			if _, err := s.RefreshEPG(ctx, id); err != nil {
+			if _, err := s.refreshEPGWhenFree(ctx, id); err != nil {
 				s.logger.Warn("auto-trigger EPG refresh after M3U import",
 					"library", id, "error", err)
 			}
