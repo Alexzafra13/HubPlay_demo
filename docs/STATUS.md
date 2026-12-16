@@ -39,6 +39,11 @@ Camino a 1.0: `docs/ROADMAP.md` → "Versión 1.0".
    - TV: importar TDTChannels desde España y que baje la guía.
    - Cristal en móvil y tele reales: emulado sin GPU, cualquier página va
      a ~8 fps al desplazarse.
+   - En Docker el índice de keyframes y los subtítulos iban a `/keyframes`
+     y `/subtitles` (raíz, sin permiso): el índice no se guardaba y se
+     rehacía la biblioteca entera en cada escaneo (CPU ~125 % en reposo).
+     Arreglado el 2026-12-16 (ahora dentro de `/cache`): comprobar en el
+     servidor que el aviso "keyframe cache dir" desaparece y la CPU baja.
    - De antes: orden de canales tras "Actualizar canales", admin en el
      móvil, invitar a un amigo, saltos y pausas largas, series de amigos,
      ffmpeg 8.1 con vídeo real, películas sin match en TMDb y carpetas

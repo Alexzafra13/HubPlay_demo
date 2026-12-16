@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"log/slog"
 	"os"
-	"path/filepath"
 	"runtime"
 	"strconv"
 	"strings"
@@ -194,13 +193,9 @@ func NewManager(deps Deps) *Manager {
 		hwAccel:   hwResult,
 		clock:     clk,
 	}
-	// Caché de índices de keyframes, hermana de la de transcode (igual
-	// que la de subtítulos): sobrevive a las sesiones.
-	keyframeDir := ""
-	if cacheDir != "" {
-		keyframeDir = filepath.Join(filepath.Dir(cacheDir), "keyframes")
-	}
-	m.keyframes = NewKeyframeStore(keyframeDir, "", logger)
+	// Caché de índices de keyframes: sobrevive a las sesiones (cada una
+	// solo borra su propia carpeta).
+	m.keyframes = NewKeyframeStore(cfg.CacheSubdir("keyframes"), "", logger)
 
 	if deps.Metrics != nil {
 		m.metrics = deps.Metrics

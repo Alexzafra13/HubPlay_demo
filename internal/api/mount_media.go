@@ -42,18 +42,14 @@ func (t torrentLibraryTarget) Scan(ctx context.Context, libraryID string) error 
 	return t.svc.Scan(ctx, libraryID)
 }
 
-// subtitleCacheDir es el hermano del directorio de transcode
-// (`~/.hubplay/cache/subtitles` por defecto). Vacío sin config cargada
+// subtitleCacheDir: dentro de la caché de transcode (`/cache/subtitles`
+// en Docker). Vacío sin config cargada
 // (tests): el handler extrae en cada petición como siempre.
 func subtitleCacheDir(s ServerDeps) string {
 	if s.Config == nil {
 		return ""
 	}
-	transcode := s.Config.Streaming.EffectiveCacheDir()
-	if transcode == "" {
-		return ""
-	}
-	return filepath.Join(filepath.Dir(transcode), "subtitles")
+	return s.Config.Streaming.CacheSubdir("subtitles")
 }
 
 // mountStreaming registra el surface de player: master playlist HLS,
