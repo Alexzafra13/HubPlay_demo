@@ -27,6 +27,7 @@ type Streamer interface {
 	Streams(ctx context.Context, typ, id string) ([]addons.Candidate, error)
 	Source(ctx context.Context, key string) (*addons.HTTPSource, error)
 	Torrent(key string) (addons.TorrentRef, bool)
+	Limited() []addons.Limited
 	HLS(ctx context.Context, key, ref, rng string) (*addons.HLSResponse, error)
 }
 
@@ -142,7 +143,9 @@ func (p *Player) Streams(w http.ResponseWriter, r *http.Request) {
 			return cmpBool(heavy(a.Label), heavy(b.Label))
 		})
 	}
-	handlers.RespondJSON(w, http.StatusOK, map[string]any{"data": map[string]any{"candidates": out}})
+	// limited: add-ons en pausa por limitar (429); sin ellos la lista puede
+	// salir vacía y no es que el título no tenga fuentes.
+	handlers.RespondJSON(w, http.StatusOK, map[string]any{"data": map[string]any{"candidates": out, "limited": p.st.Limited()}})
 }
 
 type playResponse struct {

@@ -2002,6 +2002,7 @@
     "sourceOf": "Fuente {{n}} de {{total}}",
     "nextSource": "Otra fuente",
     "searching": "Buscando fuentes…",
+    "limited": "{{addon}} está limitando las peticiones de este servidor. Reintenta en {{seconds}} s.",
     "noSources": "Ninguna fuente de streaming tiene este título.",
     "addSource": "Añadir fuente de streaming",
     "allFailed": "Ninguna fuente ha funcionado.",

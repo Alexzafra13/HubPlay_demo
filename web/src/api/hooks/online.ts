@@ -57,9 +57,13 @@ export function useOnlineMeta(type: string, id: string) {
 export function useOnlineStreams(type: string, id: string, enabled = true) {
   return useQuery({
     queryKey: queryKeys.onlineStreams(type, id),
-    queryFn: async () => (await api.getOnlineStreams(type, id)).candidates,
+    queryFn: async () => {
+      const r = await api.getOnlineStreams(type, id);
+      return { candidates: r.candidates, limited: r.limited ?? [] };
+    },
     enabled,
-    staleTime: 10 * 60_000,
+    // Con un add-on limitando la lista está incompleta: no se guarda.
+    staleTime: (q) => (q.state.data?.limited.length ? 0 : 10 * 60_000),
   });
 }
 

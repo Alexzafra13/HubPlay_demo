@@ -18,6 +18,7 @@ import type {
   AddonPlay,
   OnlineMeta,
   StreamCandidate,
+  LimitedAddon,
   OnlineHome,
   OnlineListPage,
   OnlineListRef,
@@ -252,7 +253,7 @@ export function catalogApi(h: Http) {
       h.get<OnlineMeta>(`/addons/meta/${encodeURIComponent(type)}/${encodeURIComponent(id)}`, { lang }),
     /** Fuentes de los add-ons, en el orden en que probarlas. */
     getOnlineStreams: (type: string, id: string) =>
-      h.get<{ candidates: StreamCandidate[] }>(
+      h.get<{ candidates: StreamCandidate[]; limited?: LimitedAddon[] }>(
         `/addons/streams/${encodeURIComponent(type)}/${encodeURIComponent(id)}`,
       ),
     /** Cómo reproducir una fuente; si falla, se prueba la siguiente. */

@@ -81,6 +81,11 @@ type Service struct {
 
 	torrents bool                 // hay motor BitTorrent (torrents.go)
 	kinds    map[string]kindEntry // qué da cada add-on, por su URL
+
+	// ratelimit.go
+	limits       map[string]*addonLimit
+	streamsCache map[string]cachedStreams
+	checkGap     time.Duration
 }
 
 // imageDir: caché en disco de los pósters (ver images.go).
@@ -106,6 +111,10 @@ func NewService(builtin []string, store Store, fetch Fetcher, imageDir string, l
 		searches:   map[string]cachedCatalog{},
 		searching:  map[string]*searchRun{},
 		kinds:      map[string]kindEntry{},
+
+		limits:       map[string]*addonLimit{},
+		streamsCache: map[string]cachedStreams{},
+		checkGap:     checkGapDefault,
 		avail: availability{
 			queue:   make(chan [2]string, 512),
 			pending: map[string]bool{},

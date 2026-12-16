@@ -2002,6 +2002,7 @@
     "sourceOf": "Source {{n}} of {{total}}",
     "nextSource": "Another source",
     "searching": "Looking for sources…",
+    "limited": "{{addon}} is rate-limiting this server. Try again in {{seconds}} s.",
     "noSources": "No streaming source has this title.",
     "addSource": "Add streaming source",
     "allFailed": "No source worked.",

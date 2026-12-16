@@ -22,6 +22,7 @@ type fakeStreamer struct {
 	err      error
 	cands    []addons.Candidate
 	torrents map[string]addons.TorrentRef
+	limited  []addons.Limited
 }
 
 func (f fakeStreamer) Streams(context.Context, string, string) ([]addons.Candidate, error) {
@@ -36,6 +37,7 @@ func (f fakeStreamer) Source(context.Context, string) (*addons.HTTPSource, error
 	}
 	return &addons.HTTPSource{}, nil
 }
+func (f fakeStreamer) Limited() []addons.Limited { return f.limited }
 func (f fakeStreamer) Torrent(key string) (addons.TorrentRef, bool) {
 	ref, ok := f.torrents[key]
 	return ref, ok
@@ -373,5 +375,22 @@ func TestPlay_Torrent(t *testing.T) {
 	// Sin motor no se ofrece; una clave vieja es desconocida.
 	if rec := play(t, NewPlayer(st, fakeVOD{}, fakeUsers{}, log)); rec.Code != 404 {
 		t.Fatalf("sin motor: %d %s", rec.Code, rec.Body)
+	}
+}
+
+// Con un add-on limitando, la lista dice cuál y cuándo reintentar: vacía
+// no quiere decir que no haya fuentes.
+func TestStreams_DiceQuienLimita(t *testing.T) {
+	log := slog.New(slog.NewTextHandler(io.Discard, nil))
+	p := NewPlayer(fakeStreamer{cands: []addons.Candidate{}, limited: []addons.Limited{{Addon: "Torrentio", RetryIn: 30}}},
+		nil, fakeUsers{}, log)
+	r := chi.NewRouter()
+	r.Get("/addons/streams/{type}/{id}", p.Streams)
+	req := httptest.NewRequest(http.MethodGet, "/addons/streams/movie/tt1", nil)
+	req = req.WithContext(auth.WithClaims(req.Context(), &auth.Claims{UserID: "u1"}))
+	rec := httptest.NewRecorder()
+	r.ServeHTTP(rec, req)
+	if !strings.Contains(rec.Body.String(), `"limited":[{"addon":"Torrentio","retry_in":30}]`) {
+		t.Fatalf("%s", rec.Body)
 	}
 }

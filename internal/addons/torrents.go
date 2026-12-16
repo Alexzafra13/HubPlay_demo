@@ -196,7 +196,7 @@ func (s *Service) kind(ctx context.Context, a Addon) string {
 	}
 	ctx, cancel := context.WithTimeout(ctx, 8*time.Second)
 	defer cancel()
-	list, err := a.Client.Streams(ctx, "movie", sampleTitle)
+	list, err := s.addonStreams(ctx, a, "movie", sampleTitle, false)
 	kind := ""
 	if err == nil {
 		kind = classify(list)

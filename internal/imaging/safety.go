@@ -13,6 +13,7 @@ import (
 	"net"
 	"net/http"
 	"net/url"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -113,6 +114,29 @@ func SafeGet(rawURL string, maxBytes int64, timeout time.Duration) ([]byte, stri
 // 403, como a un bot cualquiera.
 const UserAgent = "HubPlay"
 
+// StatusError: el servidor respondió con otro código que 200. RetryAfter
+// es su Retry-After (0 si no lo da): un 429 dice cuánto esperar.
+type StatusError struct {
+	Code       int
+	RetryAfter time.Duration
+}
+
+func (e *StatusError) Error() string { return fmt.Sprintf("status %d", e.Code) }
+
+// retryAfter lee Retry-After en segundos o como fecha HTTP.
+func retryAfter(v string, now time.Time) time.Duration {
+	if v == "" {
+		return 0
+	}
+	if n, err := strconv.Atoi(strings.TrimSpace(v)); err == nil && n > 0 {
+		return time.Duration(n) * time.Second
+	}
+	if t, err := http.ParseTime(v); err == nil && t.After(now) {
+		return t.Sub(now)
+	}
+	return 0
+}
+
 // SafeGetOpts relaja el guard SSRF de SafeGetWith de forma explícita.
 type SafeGetOpts struct {
 	// AllowPrivate permite destinos en loopback, RFC1918 y unique-local
@@ -157,7 +181,7 @@ func SafeGetWith(rawURL string, maxBytes int64, timeout time.Duration, opts Safe
 	}
 	defer resp.Body.Close() //nolint:errcheck
 	if resp.StatusCode != http.StatusOK {
-		return nil, "", fmt.Errorf("status %d", resp.StatusCode)
+		return nil, "", &StatusError{Code: resp.StatusCode, RetryAfter: retryAfter(resp.Header.Get("Retry-After"), time.Now())}
 	}
 	// Uno más que el límite para distinguir "cabe justo" de "no cabe": antes
 	// se truncaba en silencio y se guardaba una imagen cortada.

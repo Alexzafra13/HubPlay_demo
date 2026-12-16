@@ -629,6 +629,14 @@ paths:
                   data:
                     type: object
                     properties:
+                      limited:
+                        type: array
+                        description: "Add-ons paused for rate limiting (429): an empty list then does not mean the title has no sources"
+                        items:
+                          type: object
+                          properties:
+                            addon: { type: string }
+                            retry_in: { type: integer, description: Seconds until it is asked again }
                       candidates:
                         type: array
                         items:

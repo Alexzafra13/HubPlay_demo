@@ -62,7 +62,7 @@ func (s *Service) Streams(ctx context.Context, typ, id string) ([]Candidate, err
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			st, err := a.Client.Streams(ctx, typ, id)
+			st, err := s.addonStreams(ctx, a, typ, id, false)
 			if err != nil {
 				s.logger.Warn("fuentes sin responder", "addon", a.Manifest.Name, "error", err)
 				return

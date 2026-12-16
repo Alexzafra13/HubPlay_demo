@@ -70,6 +70,13 @@ interface OnlineEpisode {
   thumb_url?: string;
 }
 
+/** Un add-on en pausa por limitar peticiones (429). */
+export interface LimitedAddon {
+  addon: string;
+  /** Segundos hasta que se le vuelve a preguntar. */
+  retry_in: number;
+}
+
 export interface StreamCandidate {
   /** La URL real se queda en el servidor. */
   key: string;

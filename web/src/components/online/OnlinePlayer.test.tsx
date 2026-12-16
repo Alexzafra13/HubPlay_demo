@@ -277,6 +277,18 @@ describe("OnlinePlayer", () => {
     await waitFor(() => expect(screen.getByTestId("online-video")).toHaveAttribute("src", "/s/b"));
   });
 
+  it("si un add-on está limitando no dice 'sin fuentes' y deja reintentar", async () => {
+    vi.mocked(api.getOnlineStreams)
+      .mockResolvedValueOnce({ candidates: [], limited: [{ addon: "Torrentio", retry_in: 30 }] })
+      .mockResolvedValueOnce({ candidates: cands.slice(0, 1) });
+    vi.mocked(api.addonPlay).mockImplementation((key) => Promise.resolve({ mode: "direct", url: `/s/${key}` }));
+    renderPlayer();
+    expect(await screen.findByText(/Torrentio.*(limitando|rate-limiting).*30/)).toBeInTheDocument();
+    expect(screen.queryByText(/Ninguna fuente|No streaming source/)).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: /Reintentar|Retry/ }));
+    await waitFor(() => expect(screen.getByTestId("online-video")).toHaveAttribute("src", "/s/a"));
+  });
+
   it("sin fuentes lo dice en vez de quedarse cargando", async () => {
     vi.mocked(api.getOnlineStreams).mockResolvedValue({ candidates: [] });
     renderPlayer();

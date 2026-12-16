@@ -81,7 +81,8 @@ export function OnlinePlayer({
   // la fuente que suena.
   const [orderLang] = useState(lang);
   const streams = useOnlineStreams(type, id);
-  const candidates = useMemo(() => sortByLanguage(streams.data ?? [], orderLang), [streams.data, orderLang]);
+  const candidates = useMemo(() => sortByLanguage(streams.data?.candidates ?? [], orderLang), [streams.data, orderLang]);
+  const limited = streams.data?.limited ?? [];
   // Mientras carga, la fase sale de la lista: la primera fuente o ninguna.
   let phase = phaseState;
   if (phase.kind === "loading" && streams.isError) phase = { kind: "none" };
@@ -513,7 +514,24 @@ export function OnlinePlayer({
             {phase.kind === "loading" && (
               <p className="text-sm text-white/60">{t("online.searching", { defaultValue: "Buscando fuentes…" })}</p>
             )}
-            {phase.kind === "none" && (
+            {phase.kind === "none" && limited.length > 0 && (
+              <div className="flex max-w-sm flex-col items-center gap-3 px-6 text-center">
+                <p className="text-sm text-white/80">
+                  {t("online.limited", {
+                    addon: limited.map((l) => l.addon).join(", "),
+                    seconds: Math.max(...limited.map((l) => l.retry_in)),
+                  })}
+                </p>
+                <button
+                  type="button"
+                  onClick={() => void streams.refetch().then(() => setPhase({ kind: "loading" }))}
+                  className="rounded-full bg-white px-4 py-2 text-sm font-semibold text-black hover:bg-white/85"
+                >
+                  {t("common.retry", { defaultValue: "Reintentar" })}
+                </button>
+              </div>
+            )}
+            {phase.kind === "none" && limited.length === 0 && (
               <div className="flex max-w-sm flex-col items-center gap-3 px-6 text-center">
                 <p className="text-sm text-white/80">
                   {t("online.noSources", { defaultValue: "Ninguna fuente de streaming tiene este título." })}

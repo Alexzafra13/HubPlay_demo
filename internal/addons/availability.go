@@ -2,6 +2,7 @@ package addons
 
 import (
 	"context"
+	"errors"
 	"sync"
 	"time"
 )
@@ -258,7 +259,7 @@ func (s *Service) hasStream(ctx context.Context, typ, id string) (has, ok bool) 
 		}
 		n++
 		go func() {
-			st, err := a.Client.Streams(ctx, typ, sid)
+			st, err := s.addonStreams(ctx, a, typ, sid, true)
 			has := false
 			s.mu.Lock()
 			for _, x := range st {
@@ -275,7 +276,7 @@ func (s *Service) hasStream(ctx context.Context, typ, id string) (has, ok bool) 
 		// hay y ninguno entiende este id, no tiene fuente.
 		return false, streamers > 0
 	}
-	answered := 0
+	answered, limited := 0, false
 	for range n {
 		r := <-out
 		if r.has {
@@ -284,6 +285,8 @@ func (s *Service) hasStream(ctx context.Context, typ, id string) (has, ok bool) 
 		if r.err == nil {
 			answered++
 		}
+		limited = limited || errors.Is(r.err, ErrRateLimited)
 	}
-	return false, answered > 0
+	// Uno que limita no ha dicho que no: lo que diga el resto no basta.
+	return false, answered > 0 && !limited
 }

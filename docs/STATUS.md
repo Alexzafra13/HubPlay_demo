@@ -130,7 +130,11 @@ Camino a 1.0: `docs/ROADMAP.md` → "Versión 1.0".
      interruptor "Ver torrents en el servidor" de Admin → Fuentes (sin
      reiniciar), se ven con el motor (episodio exacto de un pack,
      trackers del add-on, ≥3 seeders, no empieza si no cabe en disco).
-     Guía y VPN: `docs/operations/fuentes-online.md`. Probar: arranque y
+     Guía y VPN: `docs/operations/fuentes-online.md`. En el servidor
+     (22:09) Torrentio daba 403 al User-Agent de Go (arreglado) y 429 a
+     la ráfaga de comprobaciones de una búsqueda: ahora una por add-on
+     cada segundo, lista de fuentes recordada 10 min, un 429 pausa el
+     add-on su Retry-After y la web dice "limitando, reintenta". Probar: arranque y
      saltos de un torrent, y que Admin → Fuentes diga "Debrid"/"Solo da
      torrents". Add-ons de subtítulos sin usar.
    - Add-ons probados: HdHub va (.mkv y .m3u8) pero falla a ratos;

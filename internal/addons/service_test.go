@@ -35,7 +35,9 @@ func (m *memStore) Delete(_ context.Context, u string) error {
 const streamManifest = `{"id":"org.fuente","name":"Fuente","resources":["stream"],"types":["movie"]}`
 
 func newTestService(builtin []string, store Store) *Service {
-	return NewService(builtin, store, plainFetcher, "", slog.New(slog.NewTextHandler(io.Discard, nil)))
+	s := NewService(builtin, store, plainFetcher, "", slog.New(slog.NewTextHandler(io.Discard, nil)))
+	s.checkGap = 0
+	return s
 }
 
 func TestService_AddValidaGuardaYOrdena(t *testing.T) {

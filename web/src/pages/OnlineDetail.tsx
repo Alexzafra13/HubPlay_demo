@@ -24,14 +24,15 @@ export default function OnlineDetail() {
   const [langSel, setLang] = useState<string | null>(null);
   // Solo los idiomas que citan las fuentes: ofrecer "Español" sin ninguna
   // fuente en castellano hacía creer que sonaría en castellano.
-  const cited = useMemo(() => sourceLanguages(streams.data ?? []), [streams.data]);
+  const cited = useMemo(() => sourceLanguages(streams.data?.candidates ?? []), [streams.data]);
   const audioLang =
     langSel ?? (cited.length === 0 || cited.includes(appLang) ? appLang : cited.includes("eng") ? "eng" : cited[0]);
   const langOptions = useMemo(() => {
     const locale = i18n.language?.startsWith("en") ? "en" : "es";
     return cited.map((c) => ({ value: c, label: languageLabel(c, locale) }));
   }, [cited, i18n.language]);
-  const noSources = streams.data?.length === 0;
+  // Con un add-on limitando, vacía no es "sin fuentes": el reproductor lo dice.
+  const noSources = streams.data?.candidates.length === 0 && streams.data.limited.length === 0;
 
   const seasons = useMemo(() => {
     const set = new Set((data?.episodes ?? []).map((e) => e.season));
