@@ -19,28 +19,49 @@ const SearchSize = 40
 // como "Popular" de Cinemeta), en todos los add-ons a la vez. Se recuerda
 // un rato por texto: la web vuelve a pedirla mientras comprueba fuentes.
 func (s *Service) Search(ctx context.Context, query string) ([]MetaPreview, error) {
+	out, _, err := s.SearchCached(ctx, query)
+	return out, err
+}
+
+// SearchCached además dice si salió de lo recordado (para el log).
+func (s *Service) SearchCached(ctx context.Context, query string) ([]MetaPreview, bool, error) {
 	query = strings.TrimSpace(query)
 	if query == "" {
-		return nil, nil
+		return nil, false, nil
 	}
 	key := strings.ToLower(query)
 	s.mu.Lock()
 	hit, ok := s.searches[key]
+	fresh := ok && s.now().Sub(hit.at) < searchTTL
+	run, running := s.searching[key]
+	if !fresh && !running {
+		run = &searchRun{done: make(chan struct{})}
+		s.searching[key] = run
+	}
 	s.mu.Unlock()
-	if ok && s.now().Sub(hit.at) < searchTTL {
-		return hit.metas, nil
+	if fresh {
+		return hit.metas, true, nil
 	}
-	out, complete, err := s.search(ctx, query)
-	if err != nil || !complete {
-		return out, err // a medias (un add-on tardó): no se recuerda
+	if !running {
+		addons, err := s.Addons(ctx)
+		if err != nil {
+			s.mu.Lock()
+			delete(s.searching, key)
+			s.mu.Unlock()
+			close(run.done)
+			return nil, false, err
+		}
+		s.startSearch(key, query, addons, run)
 	}
-	s.mu.Lock()
-	if len(s.searches) >= searchesMax {
-		clear(s.searches)
+	// Un add-on lento no frena Descubrir: pasado searchWait vale lo que
+	// haya llegado; cuando acaben todos, el resultado entero se recuerda
+	// para la siguiente consulta (la web vuelve a preguntar).
+	select {
+	case <-run.done:
+	case <-time.After(s.searchWait):
+	case <-ctx.Done():
 	}
-	s.searches[key] = cachedCatalog{metas: out, at: s.now()}
-	s.mu.Unlock()
-	return out, nil
+	return run.partial(), running, nil
 }
 
 const (
@@ -48,11 +69,21 @@ const (
 	searchesMax = 200
 )
 
-func (s *Service) search(ctx context.Context, query string) ([]MetaPreview, bool, error) {
-	addons, err := s.Addons(ctx)
-	if err != nil {
-		return nil, false, err
-	}
+// searchRun: una búsqueda en marcha; varias peticiones con el mismo
+// texto a la vez (la web al teclear) esperan a la misma.
+type searchRun struct {
+	done chan struct{}
+	mu   sync.Mutex
+	got  [][]MetaPreview
+}
+
+func (r *searchRun) partial() []MetaPreview {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return interleave(r.got, SearchSize)
+}
+
+func (s *Service) startSearch(key, query string, addons []Addon, run *searchRun) {
 	type job struct {
 		addon Addon
 		cat   CatalogDef
@@ -65,41 +96,38 @@ func (s *Service) search(ctx context.Context, query string) ([]MetaPreview, bool
 			}
 		}
 	}
-
-	got := make([][]MetaPreview, len(jobs))
-	var mu sync.Mutex
+	run.got = make([][]MetaPreview, len(jobs))
 	var wg sync.WaitGroup
 	for i, j := range jobs {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
+			// Contexto propio: aunque la petición acabe, el resultado
+			// sirve para la siguiente.
+			ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+			defer cancel()
 			metas, err := j.addon.Client.Catalog(ctx, j.cat.Type, j.cat.ID, url.Values{"search": {query}})
 			if err != nil {
 				s.logger.Warn("búsqueda sin responder", "catalog", j.cat.ID, "error", err)
 				return
 			}
-			mu.Lock()
-			got[i] = metas
-			mu.Unlock()
+			run.mu.Lock()
+			run.got[i] = metas
+			run.mu.Unlock()
 		}()
 	}
-	// Un add-on lento no frena Descubrir: pasado searchWait vale lo que
-	// haya llegado (el lento acaba en segundo plano y se descarta).
-	done := make(chan struct{})
 	go func() {
 		wg.Wait()
-		close(done)
+		full := run.partial()
+		s.mu.Lock()
+		if len(s.searches) >= searchesMax {
+			clear(s.searches)
+		}
+		s.searches[key] = cachedCatalog{metas: full, at: s.now()}
+		delete(s.searching, key)
+		s.mu.Unlock()
+		close(run.done)
 	}()
-	complete := false
-	select {
-	case <-done:
-		complete = true
-	case <-time.After(s.searchWait):
-	case <-ctx.Done():
-	}
-	mu.Lock()
-	defer mu.Unlock()
-	return interleave(got, SearchSize), complete, nil
 }
 
 // searchable: admite "search", no exige otro parámetro que no tenemos y

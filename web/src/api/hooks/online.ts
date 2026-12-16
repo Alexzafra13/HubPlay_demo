@@ -67,7 +67,8 @@ export function useOnlineSearch(q: string) {
   const lang = useLang();
   return useQuery<OnlineTitle[]>({
     queryKey: queryKeys.onlineSearch(q, lang),
-    queryFn: () => api.searchOnline(q, lang),
+    // Con signal: al seguir escribiendo se cancela la búsqueda anterior.
+    queryFn: ({ signal }) => api.searchOnline(q, lang, signal),
     enabled: q.length > 0,
     staleTime: 10 * 60_000,
     // El servidor comprueba las fuentes en el momento; lo que no le dio

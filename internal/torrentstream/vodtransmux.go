@@ -308,7 +308,9 @@ func (m *VODTransmux) Prepare(ctx context.Context, sess Playable) (PlayResult, e
 		return res, err
 	}
 
+	began := m.now()
 	info, err := m.probe(ctx, ih, sess)
+	probed := m.now()
 	if err != nil {
 		return finish(PlayResult{}, fmt.Errorf("torrentstream: vod probe: %w", err), false)
 	}
@@ -342,9 +344,17 @@ func (m *VODTransmux) Prepare(ctx context.Context, sess Playable) (PlayResult, e
 			}
 			info.Start = k
 		}
+		seeked := m.now()
 		if err := m.startTranscode(ctx, s, mode, info); err != nil {
 			return finish(PlayResult{}, err, false)
 		}
+		// Dónde se va el tiempo hasta la imagen (salto: ~11–20 s en el
+		// servidor): análisis, keyframe del salto, primer segmento.
+		m.logger.Info("torrentstream: vod session ready", "infohash", ih, "mode", mode,
+			"audio", info.AudioIndex, "start", info.Start,
+			"probe_ms", probed.Sub(began).Milliseconds(),
+			"keyframe_ms", seeked.Sub(probed).Milliseconds(),
+			"first_segment_ms", m.now().Sub(seeked).Milliseconds())
 		return finish(PlayResult{
 			Mode: mode, HLS: true, InfoHash: ih, Audio: info.Audio, AudioIndex: info.AudioIndex,
 			Duration: info.Duration, Start: info.Start,

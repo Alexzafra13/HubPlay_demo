@@ -72,6 +72,18 @@ Camino a 1.0: `docs/ROADMAP.md` → "Versión 1.0".
      comprueban en el momento (de 2 en 2, hasta ~6 s); lo que no da
      tiempo llega como `checking` y la web vuelve a preguntar cada 3 s.
      Búsquedas completas recordadas 10 min. Sin add-ons de fuentes, todo.
+   - Prueba del 2026-12-16 15:00 en el servidor, arreglado: el cliente
+     reintentaba 3 veces un 502 de /addons/play (lo hace con todas las GET
+     5xx; play y la búsqueda ya no); el mismo enlace con otra etiqueta era
+     otra fuente; al cerrar la pestaña o la app no se paraba ffmpeg
+     (pagehide + keepalive); la búsqueda devolvía null sin resultados,
+     nunca quedaba recordada si un add-on tardaba, y la web lanzaba varias
+     a la vez (ahora una por texto, cancelable, debounce 600 ms). Log
+     nuevo: "fuente preparada" (idioma pedido, pista, modo),
+     "vod session ready" (probe_ms, keyframe_ms, first_segment_ms) y
+     "búsqueda" (hash del texto, reused, took_ms). Saltar sigue lento (11–
+     21 s): medir con esos tiempos dónde se va. No hay reanudación online
+     ("Seguir viendo" pendiente): el salto a 57:30 lo hizo el usuario.
    - Audio local convertido a AAC por segmento: solo cuando el navegador
      no admite el códec (AC3/E-AC3/DTS); a propósito, para saltos exactos.
    - De antes: orden de canales tras "Actualizar canales", admin en el

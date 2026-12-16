@@ -72,6 +72,7 @@ type Service struct {
 
 	searchWait time.Duration // ver search.go
 	searches   map[string]cachedCatalog
+	searching  map[string]*searchRun
 }
 
 // imageDir: caché en disco de los pósters (ver images.go).
@@ -94,6 +95,7 @@ func NewService(builtin []string, store Store, fetch Fetcher, imageDir string, l
 		imageDir:   imageDir,
 		searchWait: searchWaitDefault,
 		searches:   map[string]cachedCatalog{},
+		searching:  map[string]*searchRun{},
 		avail: availability{
 			queue:   make(chan [2]string, 512),
 			pending: map[string]bool{},

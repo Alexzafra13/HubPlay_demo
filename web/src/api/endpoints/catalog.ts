@@ -245,7 +245,8 @@ export function catalogApi(h: Http) {
         lang: opts.lang,
       }),
     /** Descubrir: busca en los catálogos de los add-ons. */
-    searchOnline: (q: string, lang: string) => h.get<OnlineTitle[]>("/addons/search", { q, lang }),
+    searchOnline: (q: string, lang: string, signal?: AbortSignal) =>
+      h.get<OnlineTitle[]>("/addons/search", { q, lang }, { signal }),
     /** `lang`: textos traducidos con TMDb en el servidor. */
     getOnlineMeta: (type: string, id: string, lang: string) =>
       h.get<OnlineMeta>(`/addons/meta/${encodeURIComponent(type)}/${encodeURIComponent(id)}`, { lang }),
@@ -258,9 +259,12 @@ export function catalogApi(h: Http) {
     /** audio: pista pedida; lang: idioma preferido si no se pide ninguna;
      * start: verla desde ese segundo (remux). */
     /** Para ya la conversión de una fuente (al cerrar o cambiar de fuente). */
-    addonStop: (session: string) => h.del(`/addons/hls/${encodeURIComponent(session)}`),
+    // keepalive: sale aunque la página se esté cerrando (pagehide).
+    addonStop: (session: string) => h.del(`/addons/hls/${encodeURIComponent(session)}`, { keepalive: true }),
+    // Sin reintentos: un 502 quiere decir "prueba la siguiente fuente" y
+    // el cliente la pedía 3 veces.
     addonPlay: (key: string, opts: { audio?: number; lang?: string; start?: number; reencode?: 1 } = {}) =>
-      h.get<AddonPlay>(`/addons/play/${encodeURIComponent(key)}`, opts),
+      h.get<AddonPlay>(`/addons/play/${encodeURIComponent(key)}`, opts, { retry: false }),
     getHomeLayout: () => h.get<HomeLayout>("/me/home/layout"),
     putHomeLayout: (layout: HomeLayout) => h.put<HomeLayout>("/me/home/layout", layout),
     getHomeTrending: (limit?: number) => items<HomeTrendingItem>("/me/home/trending", { limit }),

@@ -229,6 +229,17 @@ func (p *Player) Play(w http.ResponseWriter, r *http.Request) {
 		choice.start = math.Floor(v) // segundos enteros: misma sesión para el mismo salto
 	}
 	res, err := p.vod.Prepare(r.Context(), choice)
+	if err == nil {
+		// Qué se pidió y qué suena: con un idioma que la fuente no tiene se
+		// usa otro (inglés) y desde el log no se veía.
+		lang := ""
+		if res.AudioIndex >= 0 && res.AudioIndex < len(res.Audio) {
+			lang = res.Audio[res.AudioIndex].Language
+		}
+		p.logger.Info("fuente preparada", "key", key, "mode", res.Mode, "hls", res.HLS,
+			"lang_pedido", choice.lang, "pista", res.AudioIndex, "pista_idioma", lang,
+			"pistas", len(res.Audio), "start", res.Start)
+	}
 	if err != nil {
 		p.logger.Info("fuente no preparada", "error", err)
 		handlers.RespondError(w, r, http.StatusBadGateway, "SOURCE_FAILED", "no se pudo preparar la fuente")

@@ -160,6 +160,18 @@ export function OnlinePlayer({
       if (resume > 0) video.currentTime = resume;
     };
     video.addEventListener("loadeddata", ok);
+    // Una conversión del servidor (no la lista del add-on) se para en
+    // cuanto se deja de ver: al cerrar, cambiar de fuente o de página, y
+    // al cerrar la pestaña o la app (pagehide). Si no, ffmpeg seguía 5 min
+    // bajando y escribiendo.
+    const session = /^\/api\/v1\/addons\/hls\/([^/]+)\//.exec(play.url)?.[1];
+    let stopped = false;
+    const stopSession = () => {
+      if (!session || stopped) return;
+      stopped = true;
+      void api.addonStop(session).catch(() => {});
+    };
+    window.addEventListener("pagehide", stopSession);
     // hls.js antes que el HLS nativo (como useHls): el de Chrome no aguanta
     // la lista que crece mientras ffmpeg convierte y corta la reproducción.
     if (play.mode === "hls" && Hls.isSupported()) {
@@ -218,10 +230,8 @@ export function OnlinePlayer({
       setHlsAudio({ tracks: [], current: -1 });
       video.removeAttribute("src");
       video.load();
-      // Una conversión del servidor (no la lista del add-on) se para ya:
-      // si no, ffmpeg seguía 5 min bajando y escribiendo.
-      const session = /^\/api\/v1\/addons\/hls\/([^/]+)\//.exec(play.url)?.[1];
-      if (session) void api.addonStop(session).catch(() => {});
+      window.removeEventListener("pagehide", stopSession);
+      stopSession();
     };
   }, [play, idx, next, startReq, forceReq]);
 

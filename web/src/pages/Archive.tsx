@@ -14,7 +14,8 @@ export default function Archive() {
   const { t } = useTranslation();
   const [params, setParams] = useSearchParams();
   const query = params.get("q") ?? "";
-  const search = useDebounce(query.trim(), 350);
+  // 600 ms: con menos, cada pausa al teclear lanzaba otra búsqueda.
+  const search = useDebounce(query.trim(), 600);
   const { data: found, isFetching, isError } = useOnlineSearch(search);
   // Solo lo que se puede ver; lo que aún se comprueba llega después.
   const data = found?.filter((t) => !t.checking);

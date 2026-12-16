@@ -77,8 +77,12 @@ func TestSearch_NoEsperaAlAddonLento(t *testing.T) {
 	if len(got) != 1 || got[0].ID != "tt1" {
 		t.Fatalf("lo que llegó a tiempo: %+v", got)
 	}
-	// A medias no se recuerda: la siguiente búsqueda vuelve a preguntar.
-	if _, ok := s.searches["dune"]; ok {
-		t.Error("una búsqueda incompleta no debe quedar guardada")
+	// Cuando acaba el lento, la búsqueda entera queda recordada: la
+	// siguiente consulta (la web vuelve a preguntar) sale al momento.
+	time.Sleep(1200 * time.Millisecond)
+	start = time.Now()
+	got, cached, err := s.SearchCached(context.Background(), "Dune")
+	if err != nil || !cached || len(got) != 2 || time.Since(start) > 50*time.Millisecond {
+		t.Fatalf("recordada entera: cached=%v %+v (%v)", cached, got, time.Since(start))
 	}
 }

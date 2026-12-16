@@ -188,3 +188,21 @@ func TestSource_RecuerdaLasQueFallanConSuMotivo(t *testing.T) {
 		t.Fatalf("la fuente caída se pidió %d veces", hits)
 	}
 }
+
+// El mismo enlace dado varias veces (otra etiqueta, otro add-on) es una
+// sola fuente: el reproductor probaba la misma caída 3 veces.
+func TestStreams_SinFuentesRepetidas(t *testing.T) {
+	a, _ := fakeAddon(t, map[string]string{
+		"/manifest.json": `{"id":"a","name":"A","resources":["stream"],"types":["movie"],"idPrefixes":["tt"]}`,
+		"/stream/movie/tt1.json": `{"streams":[{"name":"1080p","url":"https://cdn.example/p.mkv"},
+		  {"name":"1080p HDR","url":"https://cdn.example/p.mkv"},{"name":"720p","url":"https://cdn.example/q.mkv"}]}`,
+	})
+	s := newTestService([]string{a.URL + "/manifest.json"}, &memStore{})
+	got, err := s.Streams(context.Background(), "movie", "tt1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 2 || got[0].Label != "1080p" || got[1].Label != "720p" {
+		t.Fatalf("fuentes: %+v", got)
+	}
+}

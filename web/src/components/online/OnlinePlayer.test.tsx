@@ -161,9 +161,19 @@ describe("OnlinePlayer", () => {
     expect(api.addonStop).toHaveBeenCalledWith("a1b3600");
 
     vi.mocked(api.addonStop).mockClear();
+    // Cerrar la pestaña o la app: pagehide, una sola vez.
+    vi.mocked(api.addonPlay).mockResolvedValue({ mode: "hls", url: "/api/v1/addons/hls/b2/index.m3u8" });
+    const third = renderPlayer();
+    await waitFor(() => expect(hlsMock.instances).toHaveLength(2));
+    window.dispatchEvent(new Event("pagehide"));
+    expect(api.addonStop).toHaveBeenCalledWith("b2");
+    third.unmount();
+    expect(api.addonStop).toHaveBeenCalledTimes(1);
+
+    vi.mocked(api.addonStop).mockClear();
     vi.mocked(api.addonPlay).mockResolvedValue({ mode: "hls", url: "/api/v1/addons/m3u8/a/index.m3u8" });
     const second = renderPlayer();
-    await waitFor(() => expect(hlsMock.instances).toHaveLength(2));
+    await waitFor(() => expect(hlsMock.instances).toHaveLength(3));
     second.unmount();
     expect(api.addonStop).not.toHaveBeenCalled();
   });

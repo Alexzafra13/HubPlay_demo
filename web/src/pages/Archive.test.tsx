@@ -29,7 +29,7 @@ describe("Descubrir", () => {
     renderAt("/archive?q=matrix");
 
     const cards = await screen.findAllByTestId("online-card");
-    expect(api.searchOnline).toHaveBeenCalledWith("matrix", "en");
+    expect(api.searchOnline).toHaveBeenCalledWith("matrix", "en", expect.any(AbortSignal));
     expect(cards[0]).toHaveAttribute("href", "/movies/item-1");
     expect(cards[1]).toHaveAttribute("href", "/online/series/tt2");
   });
@@ -53,6 +53,6 @@ describe("Descubrir", () => {
 
     fireEvent.change(screen.getByRole("searchbox"), { target: { value: "dune" } });
     expect(await screen.findByText(/Nada que se pueda ver|Nothing you can watch/)).toBeInTheDocument();
-    expect(api.searchOnline).toHaveBeenCalledWith("dune", "en");
+    expect(api.searchOnline).toHaveBeenCalledWith("dune", "en", expect.any(AbortSignal));
   });
 });

@@ -24,6 +24,35 @@ describe("ApiClient", () => {
     vi.restoreAllMocks();
   });
 
+  it("un 502 de /addons/play no se reintenta: es 'prueba la siguiente fuente'", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const fetch = mockFetch({ error: { code: "SOURCE_FAILED", message: "x" } }, 502, false);
+    vi.stubGlobal("fetch", fetch);
+    await expect(client.addonPlay("k1")).rejects.toBeInstanceOf(ApiError);
+    expect(fetch).toHaveBeenCalledTimes(1);
+
+    // Otra GET sí se reintenta (fallo pasajero).
+    fetch.mockClear();
+    const p = client.getHealth().catch(() => {});
+    await vi.advanceTimersByTimeAsync(2000);
+    await p;
+    expect(fetch).toHaveBeenCalledTimes(3);
+    vi.useRealTimers();
+  });
+
+  it("la búsqueda se puede cancelar", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((_: string, init: RequestInit) => new Promise((_res, rej) => {
+        init.signal?.addEventListener("abort", () => rej(new DOMException("aborted", "AbortError")));
+      })),
+    );
+    const ctl = new AbortController();
+    const p = client.searchOnline("dune", "es", ctl.signal);
+    ctl.abort();
+    await expect(p).rejects.toThrow();
+  });
+
   it("sends GET with credentials include", async () => {
     const fetch = mockFetch({ status: "ok" });
     vi.stubGlobal("fetch", fetch);

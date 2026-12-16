@@ -56,8 +56,8 @@ func (f fakeDisc) ListPage(_ context.Context, addon, typ, id string, skip int, g
 	*f.asked = append(*f.asked, fmt.Sprintf("%s/%s/%s skip=%d genre=%s", addon, typ, id, skip, genre))
 	return f.page, f.paged, nil
 }
-func (f fakeDisc) Search(context.Context, string) ([]addons.MetaPreview, error) {
-	return f.found, nil
+func (f fakeDisc) SearchCached(context.Context, string) ([]addons.MetaPreview, bool, error) {
+	return f.found, false, nil
 }
 func (f fakeDisc) Meta(context.Context, string, string) (addons.Meta, error) {
 	return f.meta, nil
@@ -319,5 +319,18 @@ func TestSearch_SinAddonsDeFuentesEnsenaTodo(t *testing.T) {
 	h := NewHandler(disc, nil, fakeExt{}, fakeItems{}, fakeLibs{}, fakeUsers{}, slog.New(slog.NewTextHandler(io.Discard, nil)))
 	if got := search(t, h); len(got) != 2 || got[0].Checking || got[1].Checking {
 		t.Fatalf("%+v", got)
+	}
+}
+
+// Sin nada que enseñar la lista va vacía, no null (la web espera []).
+func TestSearch_VaciaEsLista(t *testing.T) {
+	disc := fakeDisc{found: []addons.MetaPreview{{ID: "tt2", Type: "movie", Name: "Sin fuente"}}, avail: map[string]bool{"tt2": false}}
+	h := NewHandler(disc, nil, fakeExt{}, fakeItems{}, fakeLibs{}, fakeUsers{}, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	req := httptest.NewRequest(http.MethodGet, "/addons/search?q=x", nil)
+	req = req.WithContext(auth.WithClaims(req.Context(), &auth.Claims{UserID: "u1"}))
+	rec := httptest.NewRecorder()
+	h.Search(rec, req)
+	if strings.TrimSpace(rec.Body.String()) != `{"data":[]}` {
+		t.Fatalf("%s", rec.Body)
 	}
 }

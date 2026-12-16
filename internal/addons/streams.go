@@ -65,14 +65,18 @@ func (s *Service) Streams(ctx context.Context, typ, id string) ([]Candidate, err
 	wg.Wait()
 
 	out := []Candidate{}
+	seen := map[string]bool{}
 	for i, list := range got {
 		for _, st := range list {
 			s.mu.Lock()
 			real := st.Playable() && s.realStream(st.URL, id)
 			s.mu.Unlock()
-			if !real {
+			// El mismo enlace con otra etiqueta (u otro add-on) es la misma
+			// fuente: se probaba varias veces la misma caída.
+			if !real || seen[st.URL] {
 				continue
 			}
+			seen[st.URL] = true
 			out = append(out, Candidate{
 				Key:      s.registerStream(st),
 				Addon:    addons[i].Manifest.Name,

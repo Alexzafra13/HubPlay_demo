@@ -4,10 +4,13 @@ package online
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"log/slog"
 	"net/http"
 	"strconv"
+	"strings"
 	"time"
 
 	"hubplay/internal/addons"
@@ -23,7 +26,9 @@ type Discovery interface {
 	Rails(ctx context.Context) ([]addons.Rail, error)
 	Lists(ctx context.Context) ([]addons.List, error)
 	ListPage(ctx context.Context, addon, typ, id string, skip int, genre string) ([]addons.MetaPreview, bool, error)
-	Search(ctx context.Context, query string) ([]addons.MetaPreview, error)
+	// SearchCached: reused dice si salió de lo recordado o de una igual
+	// en marcha (para el log).
+	SearchCached(ctx context.Context, query string) (found []addons.MetaPreview, reused bool, err error)
 	Meta(ctx context.Context, typ, id string) (addons.Meta, error)
 	ImageKey(rawURL string) string
 	ImagePath(ctx context.Context, key string) (string, error)
@@ -299,7 +304,9 @@ func (h *Handler) Search(w http.ResponseWriter, r *http.Request) {
 		handlers.RespondData(w, http.StatusOK, out)
 		return
 	}
-	found, err := h.disc.Search(r.Context(), r.URL.Query().Get("q"))
+	began := time.Now()
+	q := r.URL.Query().Get("q")
+	found, reused, err := h.disc.SearchCached(r.Context(), q)
 	if err != nil {
 		handlers.HandleServiceError(w, r, err)
 		return
@@ -334,7 +341,7 @@ func (h *Handler) Search(w http.ResponseWriter, r *http.Request) {
 		h.disc.CheckNow(cctx, pend)
 		cancel()
 	}
-	var shown []Title
+	shown := []Title{} // [] y no null: la web espera una lista
 	for _, t := range all {
 		switch {
 		case t.Source == "local":
@@ -349,6 +356,11 @@ func (h *Handler) Search(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	h.localize(r.Context(), r.URL.Query().Get("lang"), shown)
+	// Sin el texto (es del usuario): un hash basta para ver repeticiones.
+	sum := sha256.Sum256([]byte(strings.ToLower(strings.TrimSpace(q))))
+	h.logger.Info("búsqueda", "q", hex.EncodeToString(sum[:4]), "reused", reused,
+		"found", len(found), "shown", len(shown), "checking", len(out),
+		"checked_now", len(pend), "took_ms", time.Since(began).Milliseconds())
 	handlers.RespondData(w, http.StatusOK, append(shown, out...))
 }
 
