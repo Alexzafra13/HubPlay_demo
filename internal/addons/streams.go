@@ -261,14 +261,27 @@ func streamClient() *http.Client {
 			return nil
 		},
 	}
-	return &http.Client{Transport: &http.Transport{
+	return &http.Client{Transport: userAgent{&http.Transport{
 		DialContext:           dialer.DialContext,
 		TLSHandshakeTimeout:   10 * time.Second,
 		ResponseHeaderTimeout: 20 * time.Second,
 		IdleConnTimeout:       90 * time.Second,
 		MaxIdleConnsPerHost:   4,
 		ForceAttemptHTTP2:     true,
-	}}
+	}}}
+}
+
+// userAgent pone el nuestro si el add-on no pidió otro (proxyHeaders):
+// con el de Go las fuentes de Torrentio con debrid daban 403.
+type userAgent struct{ next http.RoundTripper }
+
+func (u userAgent) RoundTrip(req *http.Request) (*http.Response, error) {
+	if req.Header.Get("User-Agent") != "" {
+		return u.next.RoundTrip(req)
+	}
+	req = req.Clone(req.Context())
+	req.Header.Set("User-Agent", imaging.UserAgent)
+	return u.next.RoundTrip(req)
 }
 
 // HTTPSource es una fuente remota vista como fichero: cada Reader lee

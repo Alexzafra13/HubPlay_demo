@@ -61,3 +61,18 @@ func TestSafeGetWith_AllowPrivate_RedirectToLinkLocalBlocked(t *testing.T) {
 		t.Fatalf("redirect to link-local must be blocked, got %v", err)
 	}
 }
+
+// Torrentio responde 403 al User-Agent de Go: hay que mandar el nuestro.
+func TestSafeGet_MandaUserAgent(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.UserAgent() != UserAgent {
+			w.WriteHeader(http.StatusForbidden)
+			return
+		}
+		_, _ = w.Write([]byte("ok"))
+	}))
+	defer srv.Close()
+	if _, _, err := SafeGetWith(srv.URL, 1<<20, time.Second, SafeGetOpts{AllowPrivate: true}); err != nil {
+		t.Fatal(err)
+	}
+}

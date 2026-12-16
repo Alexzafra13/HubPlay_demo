@@ -166,3 +166,28 @@ func TestKind_FalloSeRecuerda(t *testing.T) {
 		t.Errorf("preguntó %d veces", n)
 	}
 }
+
+// Las fuentes (Torrentio con debrid) también: sin User-Agent daban 403.
+// El que pida el add-on (proxyHeaders) manda.
+func TestStreamClient_UserAgent(t *testing.T) {
+	var got []string
+	srv := httptest.NewServer(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
+		got = append(got, r.UserAgent())
+	}))
+	t.Cleanup(srv.Close)
+	c := &http.Client{Transport: userAgent{http.DefaultTransport}}
+	for _, ua := range []string{"", "VLC/3"} {
+		req, _ := http.NewRequest(http.MethodGet, srv.URL, nil)
+		if ua != "" {
+			req.Header.Set("User-Agent", ua)
+		}
+		resp, err := c.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_ = resp.Body.Close()
+	}
+	if len(got) != 2 || got[0] != "HubPlay" || got[1] != "VLC/3" {
+		t.Errorf("user agents: %v", got)
+	}
+}

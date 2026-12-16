@@ -109,6 +109,10 @@ func SafeGet(rawURL string, maxBytes int64, timeout time.Duration) ([]byte, stri
 	return SafeGetWith(rawURL, maxBytes, timeout, SafeGetOpts{})
 }
 
+// UserAgent: con el de Go ("Go-http-client") Torrentio y otros responden
+// 403, como a un bot cualquiera.
+const UserAgent = "HubPlay"
+
 // SafeGetOpts relaja el guard SSRF de SafeGetWith de forma explícita.
 type SafeGetOpts struct {
 	// AllowPrivate permite destinos en loopback, RFC1918 y unique-local
@@ -142,7 +146,12 @@ func SafeGetWith(rawURL string, maxBytes int64, timeout time.Duration, opts Safe
 			return validateOutboundURLWith(req.URL, opts)
 		},
 	}
-	resp, err := client.Get(rawURL) //nolint:gosec // target URL vetted above (incluye redirects)
+	req, err := http.NewRequest(http.MethodGet, rawURL, nil)
+	if err != nil {
+		return nil, "", fmt.Errorf("%w: %v", ErrUnsafeURL, err)
+	}
+	req.Header.Set("User-Agent", UserAgent)
+	resp, err := client.Do(req) //nolint:gosec // target URL vetted above (incluye redirects)
 	if err != nil {
 		return nil, "", fmt.Errorf("get: %w", err)
 	}
