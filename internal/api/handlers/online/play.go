@@ -95,8 +95,8 @@ func (p *Player) Streams(w http.ResponseWriter, r *http.Request) {
 type playResponse struct {
 	Mode string `json:"mode"` // "direct" | "hls"
 	URL  string `json:"url"`
-	// Solo con remux: las pistas del fichero y la que suena; otra se pide
-	// con ?audio=N.
+	// Las pistas del fichero y la que suena (remux, o directo con la
+	// primera); otra se pide con ?audio=N.
 	Audio      []torrentstream.AudioTrack `json:"audio,omitempty"`
 	AudioIndex int                        `json:"audio_index,omitempty"`
 	// Solo con remux: duración del fichero y dónde empieza el HLS en él
@@ -257,6 +257,8 @@ func (p *Player) Play(w http.ResponseWriter, r *http.Request) {
 		// disable_reencode: ni a mano.
 		handlers.RespondError(w, r, http.StatusUnprocessableEntity, "TRANSCODE_DISABLED", "recodificar está apagado en este servidor")
 	default:
+		// Directo con la primera pista; las demás se piden con ?audio=N.
+		direct.Audio = res.Audio
 		handlers.RespondData(w, http.StatusOK, direct)
 	}
 }

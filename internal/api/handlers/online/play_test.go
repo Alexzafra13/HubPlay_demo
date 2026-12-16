@@ -290,3 +290,14 @@ func TestStopHLS_ParaLaConversion(t *testing.T) {
 		t.Fatalf("%d, paradas %v", rec.Code, stopped)
 	}
 }
+
+// Directo también dice las pistas, para poder elegir otra en la web.
+func TestPlay_DirectoDiceLasPistas(t *testing.T) {
+	log := slog.New(slog.NewTextHandler(io.Discard, nil))
+	tracks := []torrentstream.AudioTrack{{Index: 0, Language: "eng", Codec: "aac"}, {Index: 1, Language: "spa", Codec: "aac"}}
+	p := NewPlayer(fakeStreamer{}, fakeVOD{res: torrentstream.PlayResult{Mode: torrentstream.PlayDirect, Audio: tracks}}, fakeUsers{}, log)
+	rec := play(t, p)
+	if !strings.Contains(rec.Body.String(), `"mode":"direct"`) || !strings.Contains(rec.Body.String(), `"language":"spa"`) {
+		t.Fatalf("%s", rec.Body)
+	}
+}

@@ -319,6 +319,11 @@ func (m *VODTransmux) Prepare(ctx context.Context, sess Playable) (PlayResult, e
 		}
 	}
 	mode := DecidePlayMode(info)
+	// Directo suena la primera pista: con otra elegida (el idioma de la
+	// app) se reempaqueta copiando, o sonaría en inglés.
+	if mode == PlayDirect && info.AudioIndex != 0 {
+		mode = PlayRemux
+	}
 
 	// Reencode is opt-out: a 4K HEVC software transcode is brutal on weak
 	// hosts, so an operator can disable it and have those sources reported as
@@ -345,8 +350,9 @@ func (m *VODTransmux) Prepare(ctx context.Context, sess Playable) (PlayResult, e
 			Duration: info.Duration, Start: info.Start,
 		}, nil, true)
 	default:
-		// Direct play needs no running transcoder.
-		return finish(PlayResult{Mode: mode, InfoHash: ih}, nil, false)
+		// Direct play needs no running transcoder. Las pistas van igual:
+		// la web ofrece cambiarla (otra pista = remux).
+		return finish(PlayResult{Mode: mode, InfoHash: ih, Audio: info.Audio, Duration: info.Duration}, nil, false)
 	}
 }
 

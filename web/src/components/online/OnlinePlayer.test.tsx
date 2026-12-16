@@ -168,6 +168,37 @@ describe("OnlinePlayer", () => {
     expect(api.addonStop).not.toHaveBeenCalled();
   });
 
+  it("avisa si la fuente no tiene audio en el idioma elegido", async () => {
+    vi.mocked(api.getOnlineStreams).mockResolvedValue({ candidates: cands.slice(0, 1) });
+    vi.mocked(api.addonPlay).mockResolvedValue({
+      mode: "direct",
+      url: "/s/a",
+      audio: [{ index: 0, language: "eng", codec: "aac" }],
+    });
+    renderPlayer("spa");
+    expect(await screen.findByRole("status")).toHaveTextContent(/no tiene audio en|has no/i);
+  });
+
+  it("no vuelve a pedir la fuente si cambia el idioma mientras se pide", async () => {
+    vi.mocked(api.getOnlineStreams).mockResolvedValue({ candidates: cands.slice(0, 1) });
+    let resolve: (v: { mode: "direct"; url: string }) => void = () => {};
+    vi.mocked(api.addonPlay).mockImplementation(() => new Promise((r) => (resolve = r)));
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const ui = (lang: string) => (
+      <QueryClientProvider client={qc}>
+        <MemoryRouter>
+          <OnlinePlayer type="movie" id="tt1" title="Peli" lang={lang} onClose={() => {}} />
+        </MemoryRouter>
+      </QueryClientProvider>
+    );
+    const { rerender } = render(ui("eng"));
+    await waitFor(() => expect(api.addonPlay).toHaveBeenCalledTimes(1));
+    rerender(ui("spa")); // llegan los ajustes
+    act(() => resolve({ mode: "direct", url: "/s/a" }));
+    await waitFor(() => expect(screen.getByTestId("online-video")).toHaveAttribute("src", "/s/a"));
+    expect(api.addonPlay).toHaveBeenCalledTimes(1);
+  });
+
   it("prueba primero las fuentes del idioma elegido en la ficha", async () => {
     vi.mocked(api.getOnlineStreams).mockResolvedValue({
       candidates: [

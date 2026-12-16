@@ -17,7 +17,7 @@ import { useTapSeekGestures } from "@/hooks/useTapSeekGestures";
 import { useVideoElementSync } from "@/hooks/useVideoElementSync";
 import { useVideoPlaybackEvents } from "@/hooks/useVideoPlaybackEvents";
 import { PlayerControls } from "@/components/player/PlayerControls";
-import { buildPickerTracksFromDB, type AudioTrack } from "@/components/player/audioTracks";
+import { buildPickerTracksFromDB, languageLabel, type AudioTrack } from "@/components/player/audioTracks";
 import { PLAYER_GLASS } from "@/components/player/playerGlass";
 import { normaliseLanguage } from "@/utils/playbackPrefs";
 import { sortByLanguage, useAudioLang } from "./audioLang";
@@ -120,7 +120,9 @@ export function OnlinePlayer({
   useEffect(() => {
     if (idx < 0 || play) return;
     let cancelled = false;
-    const opts: { lang: string; audio?: number; start?: number; reencode?: 1 } = { lang };
+    // El idioma por ref: al llegar los ajustes cambia y volvía a pedir la
+    // misma fuente (que ya estaba en camino).
+    const opts: { lang: string; audio?: number; start?: number; reencode?: 1 } = { lang: langRef.current };
     if (audioReq !== undefined) opts.audio = audioReq;
     if (startReq) opts.start = startReq;
     if (forceReq) opts.reencode = 1;
@@ -141,7 +143,7 @@ export function OnlinePlayer({
     return () => {
       cancelled = true;
     };
-  }, [idx, play, audioReq, startReq, forceReq, candidates, next, lang]);
+  }, [idx, play, audioReq, startReq, forceReq, candidates, next]);
 
   // 2) Engancharla al <video>; cualquier fallo o un atasco → la siguiente.
   useEffect(() => {
@@ -352,8 +354,23 @@ export function OnlinePlayer({
     setHlsAudio((s) => ({ ...s, current: trackId }));
   };
 
+  // Se pidió un idioma que esta fuente no tiene: decirlo, no sonar en
+  // inglés sin avisar. Solo cuando se conocen sus pistas.
+  const wantLang = normaliseLanguage(lang);
+  const knownLangs = play?.audio?.map((a) => normaliseLanguage(a.language ?? "")) ?? hlsAudio.tracks.map((a) => normaliseLanguage(a.lang));
+  const missingLang =
+    !!play && wantLang !== "" && knownLangs.length > 0 && knownLangs.some(Boolean) && !knownLangs.includes(wantLang);
+
   const sourceInfo = current && (
     <>
+      {missingLang && (
+        <p className="min-w-0 truncate text-xs font-medium text-amber-300" role="status">
+          {t("online.noAudioInLang", {
+            lang: languageLabel(wantLang, locale),
+            defaultValue: `Esta fuente no tiene audio en ${languageLabel(wantLang, locale)}`,
+          })}
+        </p>
+      )}
       <p className="hidden min-w-0 truncate text-xs text-white/70 sm:block" aria-live="polite">
         {t("online.sourceOf", {
           n: idx + 1,

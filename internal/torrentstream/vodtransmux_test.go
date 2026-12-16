@@ -399,3 +399,39 @@ func TestVODPrepare_NoReanalizaLaMismaFuente(t *testing.T) {
 		t.Fatalf("otra fuente: %d análisis", got)
 	}
 }
+
+// pickAudio elige la pista n (como el idioma de la app en online).
+type pickAudio struct {
+	fakePlayable
+	n int
+}
+
+func (p *pickAudio) ChooseAudio([]AudioTrack) int { return p.n }
+
+// Un MP4 que va directo suena con su primera pista: si se eligió otra (el
+// castellano), servirlo directo la ignoraba y sonaba en inglés. Con otra
+// pista, remux (copiando vídeo y audio); con la primera, directo. Directo
+// también dice las pistas, para poder cambiarlas en la web.
+func TestVODPrepare_DirectoConOtraPistaPasaARemux(t *testing.T) {
+	two := probeResult("mov,mp4,m4a", "h264", "aac")
+	two.Streams = append(two.Streams, probe.Stream{CodecType: "audio", CodecName: "aac", Language: "spa"})
+	var stopped atomic.Bool
+
+	m := newTestVOD(t, fakeProber{res: two})
+	m.start = fakeStarter(&stopped)
+	res, err := m.Prepare(context.Background(), &pickAudio{fakePlayable{ih: "aa"}, 1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.Mode != PlayRemux || !res.HLS || res.AudioIndex != 1 {
+		t.Fatalf("castellano en la pista 2: %+v", res)
+	}
+
+	res, err = m.Prepare(context.Background(), &pickAudio{fakePlayable{ih: "bb"}, 0})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.Mode != PlayDirect || len(res.Audio) != 2 {
+		t.Fatalf("primera pista: directo y con la lista de pistas: %+v", res)
+	}
+}

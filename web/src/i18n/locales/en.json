@@ -2010,6 +2010,7 @@
     "listEmpty": "Nothing to watch here",
     "listEmptyDesc": "No title in this list has a source right now.",
     "convertAnyway": "Convert anyway (uses a lot of CPU)",
-    "convertAnywayDesc": "Some sources would need converting, and this server has no GPU."
+    "convertAnywayDesc": "Some sources would need converting, and this server has no GPU.",
+    "noAudioInLang": "This source has no {{lang}} audio"
   }
 }

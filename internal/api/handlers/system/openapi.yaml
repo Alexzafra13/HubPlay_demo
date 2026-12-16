@@ -675,7 +675,10 @@ paths:
                       url: { type: string }
                       audio:
                         type: array
-                        description: Remux only. The file's audio tracks.
+                        description: |
+                          The file's audio tracks (remux, or direct playing the
+                          first). Choosing a track other than the first means
+                          a remux (`?audio=N`).
                         items:
                           type: object
                           properties:
