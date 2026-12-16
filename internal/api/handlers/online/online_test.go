@@ -26,23 +26,6 @@ type fakeDisc struct {
 	page        []addons.MetaPreview
 	paged       bool
 	asked       *[]string // lo pedido a ListPage
-	now         *[]string // lo que se pidió comprobar en el momento
-	noStreamers bool
-}
-
-func (f fakeDisc) CanCheck(context.Context) bool { return !f.noStreamers }
-
-func (f fakeDisc) Checked(_, id string) bool {
-	_, ok := f.avail[id]
-	return ok
-}
-
-func (f fakeDisc) CheckNow(_ context.Context, titles [][2]string) {
-	for _, t := range titles {
-		if f.now != nil {
-			*f.now = append(*f.now, t[1])
-		}
-	}
 }
 
 // avail: "id" → tiene fuente; lo que no está, no se sabe aún.
@@ -289,11 +272,10 @@ func TestList_PaginaFiltradaYSiguiente(t *testing.T) {
 	}
 }
 
-// Descubrir solo enseña lo que se puede ver: comprueba en el momento lo que
-// nunca se comprobó; lo que no tiene fuente no sale, y lo que no dio
-// tiempo a comprobar va marcado para que la web lo oculte y vuelva a pedir.
-func TestSearch_SoloLoQueTieneFuente(t *testing.T) {
-	var now []string
+// Buscar es saber qué existe (como Stremio: solo los catálogos): sale lo
+// que tiene fuente y lo que no se sabe; solo se quita lo que se sabe que
+// no tiene. Comprobarlo en el momento gastaba el cupo de Torrentio.
+func TestSearch_LoQueExisteMenosLoSinFuente(t *testing.T) {
 	disc := fakeDisc{
 		found: []addons.MetaPreview{
 			{ID: "tt1", Type: "movie", Name: "Con fuente"},
@@ -301,24 +283,11 @@ func TestSearch_SoloLoQueTieneFuente(t *testing.T) {
 			{ID: "tt3", Type: "movie", Name: "Sin comprobar"},
 		},
 		avail: map[string]bool{"tt1": true, "tt2": false},
-		now:   &now,
 	}
 	h := NewHandler(disc, nil, fakeExt{}, fakeItems{}, fakeLibs{}, fakeUsers{}, slog.New(slog.NewTextHandler(io.Discard, nil)))
 	got := search(t, h)
-	if len(got) != 2 || got[0].ID != "tt1" || got[0].Checking || got[1].ID != "tt3" || !got[1].Checking {
+	if len(got) != 2 || got[0].ID != "tt1" || got[1].ID != "tt3" {
 		t.Fatalf("resultados: %+v", got)
-	}
-	if strings.Join(now, ",") != "tt3" {
-		t.Fatalf("se comprobó en el momento: %v", now)
-	}
-}
-
-// Sin add-ons de fuentes no hay con qué comprobar: se enseña todo.
-func TestSearch_SinAddonsDeFuentesEnsenaTodo(t *testing.T) {
-	disc := fakeDisc{found: []addons.MetaPreview{{ID: "tt1", Type: "movie", Name: "A"}, {ID: "tt2", Type: "movie", Name: "B"}}, noStreamers: true}
-	h := NewHandler(disc, nil, fakeExt{}, fakeItems{}, fakeLibs{}, fakeUsers{}, slog.New(slog.NewTextHandler(io.Discard, nil)))
-	if got := search(t, h); len(got) != 2 || got[0].Checking || got[1].Checking {
-		t.Fatalf("%+v", got)
 	}
 }
 

@@ -68,10 +68,10 @@ Camino a 1.0: `docs/ROADMAP.md` → "Versión 1.0".
      remux si la elegida no es la primera, y aviso si la fuente no tiene
      ese idioma; Descubrir no espera más de 3 s a un add-on; MKV con Cues
      incompletos usan los que hay (GOP cerrado, huecos ≤12 s).
-   - Descubrir (2026-12-16): solo títulos con fuente. Al buscar se
-     comprueban en el momento (de 2 en 2, hasta ~6 s); lo que no da
-     tiempo llega como `checking` y la web vuelve a preguntar cada 3 s.
-     Búsquedas completas recordadas 10 min. Sin add-ons de fuentes, todo.
+   - Descubrir (2026-12-16, como Stremio): enseña lo que existe en los
+     catálogos y solo quita lo ya sabido sin fuente; las fuentes se piden
+     al abrir la ficha. Comprobar al buscar gastaba el cupo de Torrentio
+     (30 títulos sin fuente cada 10 min por IP) y luego no dejaba ver.
    - Prueba del 2026-12-16 15:00 en el servidor, arreglado: el cliente
      reintentaba 3 veces un 502 de /addons/play (lo hace con todas las GET
      5xx; play y la búsqueda ya no); el mismo enlace con otra etiqueta era
@@ -132,9 +132,10 @@ Camino a 1.0: `docs/ROADMAP.md` → "Versión 1.0".
      trackers del add-on, ≥3 seeders, no empieza si no cabe en disco).
      Guía y VPN: `docs/operations/fuentes-online.md`. En el servidor
      (22:09) Torrentio daba 403 al User-Agent de Go (arreglado) y 429 a
-     la ráfaga de comprobaciones de una búsqueda: ahora una por add-on
-     cada segundo, lista de fuentes recordada 10 min, un 429 pausa el
-     add-on su Retry-After y la web dice "limitando, reintenta". Probar: arranque y
+     la ráfaga de comprobaciones de una búsqueda: ya no se comprueba al
+     buscar; las de Inicio, una por segundo y 12 por add-on cada 10 min;
+     lista de fuentes recordada 10 min; un 429 pausa el add-on hasta su
+     siguiente ventana y la web dice "limitando, reintenta". Probar: arranque y
      saltos de un torrent, y que Admin → Fuentes diga "Debrid"/"Solo da
      torrents". Add-ons de subtítulos sin usar.
    - Add-ons probados: HdHub va (.mkv y .m3u8) pero falla a ratos;

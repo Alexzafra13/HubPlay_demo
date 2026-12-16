@@ -34,25 +34,13 @@ describe("Descubrir", () => {
     expect(cards[1]).toHaveAttribute("href", "/online/series/tt2");
   });
 
-  it("no enseña lo que aún se comprueba y dice cuántos quedan", async () => {
-    vi.mocked(api.searchOnline).mockResolvedValue([
-      { id: "tt1", type: "movie", title: "Con fuente", source: "online" },
-      { id: "tt2", type: "movie", title: "Comprobando", source: "online", checking: true },
-    ]);
-    renderAt("/archive?q=dune");
-    const cards = await screen.findAllByTestId("online-card");
-    expect(cards).toHaveLength(1);
-    expect(screen.queryByText("Comprobando")).not.toBeInTheDocument();
-    expect(screen.getByRole("status")).toHaveTextContent(/1/);
-  });
-
   it("sin texto no pregunta a nadie; al escribir, sí", async () => {
     vi.mocked(api.searchOnline).mockResolvedValue([]);
     renderAt("/archive");
     expect(api.searchOnline).not.toHaveBeenCalled();
 
     fireEvent.change(screen.getByRole("searchbox"), { target: { value: "dune" } });
-    expect(await screen.findByText(/Nada que se pueda ver|Nothing you can watch/)).toBeInTheDocument();
+    expect(await screen.findByText(/Sin resultados|No results/)).toBeInTheDocument();
     expect(api.searchOnline).toHaveBeenCalledWith("dune", "en", expect.any(AbortSignal));
   });
 });

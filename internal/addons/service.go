@@ -118,8 +118,6 @@ func NewService(builtin []string, store Store, fetch Fetcher, imageDir string, l
 		avail: availability{
 			queue:   make(chan [2]string, 512),
 			pending: map[string]bool{},
-			now:     map[string]chan struct{}{},
-			nowSem:  make(chan struct{}, availNowParallel),
 			known:   map[string]availEntry{},
 
 			firstTitle:  map[string]string{},

@@ -75,10 +75,6 @@ export function useOnlineSearch(q: string) {
     queryFn: ({ signal }) => api.searchOnline(q, lang, signal),
     enabled: q.length > 0,
     staleTime: 10 * 60_000,
-    // El servidor comprueba las fuentes en el momento; lo que no le dio
-    // tiempo llega como checking: se vuelve a preguntar un rato.
-    refetchInterval: (query) =>
-      query.state.data?.some((t) => t.checking) && query.state.dataUpdateCount < 15 ? 3000 : false,
     // Al teclear, deja la cuadrícula anterior hasta que llega la nueva.
     placeholderData: (prev) => prev,
   });

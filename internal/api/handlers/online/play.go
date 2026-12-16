@@ -74,8 +74,8 @@ type Player struct {
 	st       Streamer
 	vod      VOD      // nil sin ffmpeg: todo va directo
 	torrents Torrents // nil sin torrent.enabled
-	users  UserGetter
-	logger *slog.Logger
+	users    UserGetter
+	logger   *slog.Logger
 
 	// last: la conversión en curso de cada fuente. Un salto o cambio de
 	// audio abre otra y la vieja seguiría bajando y convirtiendo hasta que

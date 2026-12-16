@@ -1979,9 +1979,8 @@
     "idleDesc": "Search the online catalogs. What you already have is marked as yours.",
     "errorTitle": "Search failed",
     "errorDesc": "The catalogs aren't responding. Try again in a while.",
-    "noResultsTitle": "Nothing you can watch",
-    "noResultsDesc": "Only titles with a source are shown. Try another one.",
-    "checking": "Checking sources of {{count}} titles…"
+    "noResultsTitle": "No results",
+    "noResultsDesc": "No catalog has that title. Try another one."
   },
   "online": {
     "railTrending": "Trending",
