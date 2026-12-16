@@ -182,6 +182,9 @@ en GitHub (lo cita `SECURITY.md`).
   previa al reinicio manual del 2026-12-11: borrarlo si sigue ahí.
 - Sin GPU, el online no recodifica salvo que se pida; `disable_reencode:
   true` (sección `torrent`) lo apaga del todo.
+- El `docker-compose.yml` del servidor del usuario aún trae `prowlarr` y
+  `prowlarr-init` (con la clave en claro): quitarlos, HubPlay ya no usa
+  Prowlarr. El nginx de `deploy/` ya no tiene `/prowlarr`.
 - Logs anteriores al 2026-11-30 pueden tener claves de TMDb/Fanart y de
   listas Xtream: no compartirlos; rotarlas si se compartieron.
 - Claves incluidas de TMDb y fanart.tv: crearlas (TMDb → Ajustes → API;

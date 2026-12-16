@@ -74,7 +74,7 @@ type Options struct {
 	// tiempo sin completar ni un byte (default 30m).
 	DownloadStallTimeout time.Duration
 	// AllowPrivateUpstreams relaja el guard SSRF al bajar un .torrent por
-	// http(s): permite hosts privados/LAN (p.ej. el Prowlarr empaquetado en
+	// http(s): permite hosts privados/LAN (un servicio en la red de
 	// docker, que resuelve a una IP privada). Opt-in del operador. Default
 	// false (igual que iptv.allow_private_upstreams).
 	AllowPrivateUpstreams bool
@@ -353,9 +353,8 @@ func (m *Manager) addTorrentFromURL(rawURL string) (*torrent.Torrent, error) {
 	// re-validates every redirect hop, so an arbitrary URL can't make the
 	// server reach internal services.
 	//
-	// When the operator opts in (AllowPrivateUpstreams — e.g. the bundled
-	// Prowlarr lives on the docker network at a private IP and serves the
-	// .torrent via /{id}/download), loopback/RFC1918 become reachable, but
+	// When the operator opts in (AllowPrivateUpstreams — e.g. a service on
+	// the docker network at a private IP), loopback/RFC1918 become reachable, but
 	// link-local (169.254.169.254 metadata), unspecified and multicast stay
 	// blocked and redirects are still re-validated — the flag relaxes the
 	// range, it never disables the guard.
