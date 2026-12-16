@@ -9,7 +9,12 @@ import { api } from "@/api/client";
 import { ApiError } from "@/api/types";
 
 vi.mock("@/api/client", () => ({
-  api: { getOnlineStreams: vi.fn(), addonPlay: vi.fn(), getMyPreferences: vi.fn().mockResolvedValue({}) },
+  api: {
+    getOnlineStreams: vi.fn(),
+    addonPlay: vi.fn(),
+    addonStop: vi.fn().mockResolvedValue(undefined),
+    getMyPreferences: vi.fn().mockResolvedValue({}),
+  },
 }));
 
 // hls.js de mentira: guarda cada instancia para disparar sus errores.
@@ -145,6 +150,22 @@ describe("OnlinePlayer", () => {
     renderPlayer();
     expect(await screen.findByText(/Ninguna fuente ha funcionado|No source worked/)).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /Convertir igualmente|Convert anyway/ })).not.toBeInTheDocument();
+  });
+
+  it("al cerrar para la conversión del servidor (no la lista del add-on)", async () => {
+    vi.mocked(api.getOnlineStreams).mockResolvedValue({ candidates: cands.slice(0, 1) });
+    vi.mocked(api.addonPlay).mockResolvedValue({ mode: "hls", url: "/api/v1/addons/hls/a1b3600/index.m3u8" });
+    const { unmount } = renderPlayer();
+    await waitFor(() => expect(hlsMock.instances).toHaveLength(1));
+    unmount();
+    expect(api.addonStop).toHaveBeenCalledWith("a1b3600");
+
+    vi.mocked(api.addonStop).mockClear();
+    vi.mocked(api.addonPlay).mockResolvedValue({ mode: "hls", url: "/api/v1/addons/m3u8/a/index.m3u8" });
+    const second = renderPlayer();
+    await waitFor(() => expect(hlsMock.instances).toHaveLength(2));
+    second.unmount();
+    expect(api.addonStop).not.toHaveBeenCalled();
   });
 
   it("prueba primero las fuentes del idioma elegido en la ficha", async () => {

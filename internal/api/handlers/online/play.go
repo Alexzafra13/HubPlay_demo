@@ -121,6 +121,10 @@ type audioChoice struct {
 
 func (a audioChoice) ForceReencode() bool { return a.force }
 
+// ProbeKey: un salto u otra pista es otra sesión, pero la misma fuente;
+// su análisis (ffprobe por la red) se reutiliza.
+func (a audioChoice) ProbeKey() string { return a.key }
+
 // heavyLabel: lo que casi seguro hay que recodificar (el navegador no
 // decodifica HEVC) o es 4K.
 var heavyLabel = regexp.MustCompile(`(?i)\b(hevc|[xh]\.?265|2160p|4k|uhd)\b`)
@@ -271,6 +275,26 @@ func (p *Player) Stream(w http.ResponseWriter, r *http.Request) {
 	reader := src.Reader()
 	defer reader.Close() //nolint:errcheck
 	http.ServeContent(w, r, src.FileName(), time.Time{}, reader)
+}
+
+// StopHLS: DELETE /addons/hls/{key} — la web cerró el reproductor o
+// cambió de fuente: la conversión se para ya y no a los 5 min sin uso.
+func (p *Player) StopHLS(w http.ResponseWriter, r *http.Request) {
+	if !p.allowed(w, r) {
+		return
+	}
+	key := chi.URLParam(r, "key")
+	if p.vod != nil {
+		p.vod.Stop(key)
+		p.mu.Lock()
+		for k, ih := range p.last {
+			if ih == key {
+				delete(p.last, k)
+			}
+		}
+		p.mu.Unlock()
+	}
+	w.WriteHeader(http.StatusNoContent)
 }
 
 // HLSPlaylist: GET /addons/hls/{key}/index.m3u8.

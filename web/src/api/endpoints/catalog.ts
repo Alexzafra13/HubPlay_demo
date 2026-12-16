@@ -257,6 +257,8 @@ export function catalogApi(h: Http) {
     /** Cómo reproducir una fuente; si falla, se prueba la siguiente. */
     /** audio: pista pedida; lang: idioma preferido si no se pide ninguna;
      * start: verla desde ese segundo (remux). */
+    /** Para ya la conversión de una fuente (al cerrar o cambiar de fuente). */
+    addonStop: (session: string) => h.del(`/addons/hls/${encodeURIComponent(session)}`),
     addonPlay: (key: string, opts: { audio?: number; lang?: string; start?: number; reencode?: 1 } = {}) =>
       h.get<AddonPlay>(`/addons/play/${encodeURIComponent(key)}`, opts),
     getHomeLayout: () => h.get<HomeLayout>("/me/home/layout"),

@@ -164,3 +164,27 @@ func TestRegisterStream_OlvidaLasViejas(t *testing.T) {
 		t.Fatal("la usada hace 2 h se ha purgado")
 	}
 }
+
+// Una fuente que falla no se vuelve a pedir en un rato (el reproductor la
+// pedía 3 veces seguidas, ~1 s cada una) y el motivo es el de verdad: un
+// 429 no es "sin soporte de rangos".
+func TestSource_RecuerdaLasQueFallanConSuMotivo(t *testing.T) {
+	hits := 0
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		hits++
+		w.WriteHeader(http.StatusTooManyRequests)
+	}))
+	t.Cleanup(srv.Close)
+	s := newTestService(nil, &memStore{})
+	s.httpClient = http.DefaultClient
+	key := s.registerStream(Stream{URL: srv.URL + "/x"})
+	for i := 0; i < 3; i++ {
+		_, err := s.Source(context.Background(), key)
+		if err == nil || !strings.Contains(err.Error(), "429") || strings.Contains(err.Error(), "rangos") {
+			t.Fatalf("intento %d: %v", i, err)
+		}
+	}
+	if hits != 1 {
+		t.Fatalf("la fuente caída se pidió %d veces", hits)
+	}
+}

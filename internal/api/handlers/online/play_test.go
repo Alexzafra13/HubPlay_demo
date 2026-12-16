@@ -273,3 +273,20 @@ func TestStreams_SinGPULoPesadoAlFinal(t *testing.T) {
 		t.Errorf("con GPU: %s", got)
 	}
 }
+
+// Cerrar el reproductor para la conversión ya, sin esperar los 5 min de
+// inactividad (seguía bajando y escribiendo ~200 MB de más).
+func TestStopHLS_ParaLaConversion(t *testing.T) {
+	log := slog.New(slog.NewTextHandler(io.Discard, nil))
+	var stopped []string
+	p := NewPlayer(fakeStreamer{}, fakeVOD{stopped: &stopped}, fakeUsers{}, log)
+	r := chi.NewRouter()
+	r.Delete("/addons/hls/{key}", p.StopHLS)
+	req := httptest.NewRequest(http.MethodDelete, "/addons/hls/k1b3600", nil)
+	req = req.WithContext(auth.WithClaims(req.Context(), &auth.Claims{UserID: "u1"}))
+	rec := httptest.NewRecorder()
+	r.ServeHTTP(rec, req)
+	if rec.Code != http.StatusNoContent || strings.Join(stopped, ",") != "k1b3600" {
+		t.Fatalf("%d, paradas %v", rec.Code, stopped)
+	}
+}

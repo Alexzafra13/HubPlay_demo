@@ -64,8 +64,9 @@ type Service struct {
 	streams    map[string]knownStream // clave → fuente entregada por Streams
 	sources    map[string]*HTTPSource
 	hls        map[string]bool // claves que resultaron ser listas .m3u8
-	hlsSecret  []byte          // firma las referencias de las listas HLS
-	httpClient *http.Client    // para leer las fuentes; los tests lo cambian
+	badSources map[string]badSource
+	hlsSecret  []byte       // firma las referencias de las listas HLS
+	httpClient *http.Client // para leer las fuentes; los tests lo cambian
 
 	avail availability // ¿tiene fuente? (availability.go)
 }
@@ -84,6 +85,7 @@ func NewService(builtin []string, store Store, fetch Fetcher, imageDir string, l
 		streams:    map[string]knownStream{},
 		sources:    map[string]*HTTPSource{},
 		hls:        map[string]bool{},
+		badSources: map[string]badSource{},
 		hlsSecret:  newSecret(),
 		httpClient: streamClient(),
 		imageDir:   imageDir,

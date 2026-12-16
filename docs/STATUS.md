@@ -51,8 +51,18 @@ Camino a 1.0: `docs/ROADMAP.md` → "Versión 1.0".
      En el servidor (957 ficheros: 861 MKV H.264, 67 MP4, 27 MKV HEVC):
      mediana 0,67 s en MKV H.264 y 0,02 s en MP4; un 5 % de MKV H.264
      aún lee entero (hasta 2,5 min). El log dice ahora `method` y
-     `reason`: mirar por qué y si se puede evitar. Saltar en el online
-     sigue tardando ~17 s.
+     `reason`: mirar por qué y si se puede evitar. El ffprobe del indexado
+     va con nice 10 e E/S idle.
+   - Arreglado el 2026-12-16 tras probar en el servidor: los escaneos
+     programados se repetían cada 15 min (miraban la fecha de edición,
+     no la del último escaneo); el online analizaba la fuente otra vez en
+     cada salto (17 s): ahora una vez por fuente, falta medir cuánto baja;
+     una fuente caída se recuerda 10 min y el motivo es el real (429 ya no
+     sale como "sin rangos"); cerrar el reproductor para la conversión
+     (DELETE /addons/hls/{key}); peticiones que van bien, en DEBUG.
+   - Pendiente de lo visto: audio de DirectStream local se convierte a AAC
+     con un ffmpeg por segmento (~28 % CPU); copiarlo si el cliente lo
+     admite o un ffmpeg por sesión.
    - De antes: orden de canales tras "Actualizar canales", admin en el
      móvil, invitar a un amigo, saltos y pausas largas, series de amigos,
      ffmpeg 8.1 con vídeo real, películas sin match en TMDb y carpetas

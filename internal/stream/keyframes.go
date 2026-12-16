@@ -204,6 +204,9 @@ func scanKeyframes(ctx context.Context, ffprobe, input string) (*KeyframeIndex, 
 	if err := cmd.Start(); err != nil {
 		return nil, fmt.Errorf("start ffprobe: %w", err)
 	}
+	// Lee el fichero entero (~200 MB/s del disco): que no le quite disco
+	// ni CPU a una reproducción, ni a Plex o Jellyfin en el mismo disco.
+	procutil.Background(cmd.Process.Pid)
 	idx, parseErr := parseKeyframePackets(out)
 	// Drenar lo que quede para que ffprobe no se bloquee escribiendo.
 	_, _ = io.Copy(io.Discard, out)

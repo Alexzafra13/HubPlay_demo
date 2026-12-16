@@ -109,6 +109,15 @@ const (
 	streamsTTL = 6 * time.Hour
 )
 
+// badSourceTTL: una fuente que falló no se vuelve a probar en este rato
+// (el reproductor la pedía varias veces seguidas, ~1 s cada una).
+const badSourceTTL = 10 * time.Minute
+
+type badSource struct {
+	err error
+	at  time.Time
+}
+
 type knownStream struct {
 	st Stream
 	at time.Time // última vez que se entregó o se usó
@@ -125,6 +134,7 @@ func (s *Service) registerStream(st Stream) string {
 				delete(s.streams, k)
 				delete(s.sources, k)
 				delete(s.hls, k)
+				delete(s.badSources, k)
 			}
 		}
 	}
@@ -151,9 +161,13 @@ func (s *Service) Source(ctx context.Context, key string) (*HTTPSource, error) {
 	st, ok := s.stream(key)
 	open := s.sources[key]
 	hls := s.hls[key]
+	bad, isBad := s.badSources[key]
 	s.mu.Unlock()
 	if !ok {
 		return nil, ErrNoStream
+	}
+	if isBad && s.now().Sub(bad.at) < badSourceTTL {
+		return nil, bad.err
 	}
 	if open != nil {
 		return open, nil // cada salto de la web no repite la petición de prueba
@@ -180,6 +194,11 @@ func (s *Service) Source(ctx context.Context, key string) (*HTTPSource, error) {
 		s.mu.Unlock()
 	}
 	if err != nil {
+		if !errors.Is(err, ErrHLS) && ctx.Err() == nil {
+			s.mu.Lock()
+			s.badSources[key] = badSource{err: err, at: s.now()}
+			s.mu.Unlock()
+		}
 		return nil, err
 	}
 	s.mu.Lock()
@@ -269,9 +288,12 @@ func openHTTPSource(ctx context.Context, client *http.Client, key, rawURL, name 
 	if resp.StatusCode < 400 && isPlaylist(resp.Header.Get("Content-Type")) {
 		return nil, ErrHLS
 	}
-	if resp.StatusCode != http.StatusPartialContent {
+	if resp.StatusCode == http.StatusOK {
 		// Sin rangos no se puede saltar en la película.
-		return nil, fmt.Errorf("fuente: status %d (sin soporte de rangos)", resp.StatusCode)
+		return nil, errors.New("fuente: status 200 (sin soporte de rangos)")
+	}
+	if resp.StatusCode != http.StatusPartialContent {
+		return nil, fmt.Errorf("fuente: status %d", resp.StatusCode)
 	}
 	total := resp.Header.Get("Content-Range") // "bytes 0-0/12345"
 	_, size, _ := strings.Cut(total, "/")

@@ -60,6 +60,7 @@ type VODTransmux struct {
 	mu       sync.Mutex
 	readers  map[string]Playable    // infohash → reader source (for the loopback)
 	sessions map[string]*vodSession // infohash → running remux
+	probed   map[string]MediaInfo   // fuente → su análisis (ver ProbeKeyer)
 
 	now          func() time.Time
 	reaperStop   chan struct{}
@@ -218,6 +219,7 @@ func NewVODTransmux(cfg VODConfig, logger *slog.Logger) (*VODTransmux, error) {
 		reencodeOnRequest: cfg.ReencodeOnRequest,
 		readers:           make(map[string]Playable),
 		sessions:          make(map[string]*vodSession),
+		probed:            make(map[string]MediaInfo),
 		now:               time.Now,
 		reaperStop:        make(chan struct{}),
 		reaperDone:        make(chan struct{}),
@@ -306,7 +308,7 @@ func (m *VODTransmux) Prepare(ctx context.Context, sess Playable) (PlayResult, e
 		return res, err
 	}
 
-	info, err := m.probe(ctx, ih)
+	info, err := m.probe(ctx, ih, sess)
 	if err != nil {
 		return finish(PlayResult{}, fmt.Errorf("torrentstream: vod probe: %w", err), false)
 	}
@@ -366,12 +368,39 @@ func (m *VODTransmux) awaitSession(ctx context.Context, s *vodSession) (PlayResu
 	return s.result, nil
 }
 
-func (m *VODTransmux) probe(ctx context.Context, ih string) (MediaInfo, error) {
+func (m *VODTransmux) probe(ctx context.Context, ih string, sess Playable) (MediaInfo, error) {
+	source := ih
+	if k, ok := sess.(ProbeKeyer); ok && k.ProbeKey() != "" {
+		source = strings.ToLower(k.ProbeKey())
+	}
+	m.mu.Lock()
+	info, ok := m.probed[source]
+	m.mu.Unlock()
+	if ok {
+		return info, nil
+	}
 	res, err := m.prober.Probe(ctx, m.baseURL+"/r/"+ih)
 	if err != nil {
 		return MediaInfo{}, err
 	}
-	return mediaInfoFromProbe(res), nil
+	info = mediaInfoFromProbe(res)
+	m.mu.Lock()
+	if len(m.probed) >= probedMax {
+		clear(m.probed)
+	}
+	m.probed[source] = info
+	m.mu.Unlock()
+	return info, nil
+}
+
+// probedMax: fuentes analizadas que se recuerdan (unos cientos de bytes
+// cada una).
+const probedMax = 256
+
+// ProbeKeyer: varias sesiones (un salto, otra pista de audio) de la misma
+// fuente comparten su análisis: ffprobe por la red cuesta segundos.
+type ProbeKeyer interface {
+	ProbeKey() string
 }
 
 // mediaInfoFromProbe extracts the play-decision inputs from a probe result:

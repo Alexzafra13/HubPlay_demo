@@ -355,6 +355,7 @@ func probeWindow(ctx context.Context, ffprobe, path string, at float64) (*Keyfra
 	if err := cmd.Start(); err != nil {
 		return nil, err
 	}
+	procutil.Background(cmd.Process.Pid)
 	idx, parseErr := parseKeyframePackets(out)
 	_, _ = io.Copy(io.Discard, out)
 	if err := cmd.Wait(); err != nil {

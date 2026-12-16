@@ -216,6 +216,10 @@ export function OnlinePlayer({
       setHlsAudio({ tracks: [], current: -1 });
       video.removeAttribute("src");
       video.load();
+      // Una conversión del servidor (no la lista del add-on) se para ya:
+      // si no, ffmpeg seguía 5 min bajando y escribiendo.
+      const session = /^\/api\/v1\/addons\/hls\/([^/]+)\//.exec(play.url)?.[1];
+      if (session) void api.addonStop(session).catch(() => {});
     };
   }, [play, idx, next, startReq, forceReq]);
 

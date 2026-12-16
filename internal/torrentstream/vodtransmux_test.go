@@ -354,3 +354,48 @@ func TestNewVODTransmux_BorraLoQueQuedoDeAntes(t *testing.T) {
 		t.Fatalf("la carpeta raíz debe seguir: %v", err)
 	}
 }
+
+// countingProber cuenta las veces que se analiza la fuente.
+type countingProber struct {
+	res *probe.Result
+	n   *atomic.Int32
+}
+
+func (c countingProber) Probe(context.Context, string) (*probe.Result, error) {
+	c.n.Add(1)
+	return c.res, nil
+}
+
+// samePlayable: otra sesión (salto, otra pista) de la misma fuente.
+type samePlayable struct {
+	fakePlayable
+	source string
+}
+
+func (s *samePlayable) ProbeKey() string { return s.source }
+
+// Cada salto o cambio de audio es una sesión nueva, pero la fuente es la
+// misma: analizarla otra vez con ffprobe por la red costaba segundos en
+// cada salto (17 s en el servidor).
+func TestVODPrepare_NoReanalizaLaMismaFuente(t *testing.T) {
+	var n atomic.Int32
+	var stopped atomic.Bool
+	m := newTestVOD(t, countingProber{res: probeResult("matroska,webm", "h264", "aac"), n: &n})
+	m.start = fakeStarter(&stopped)
+	m.keyframe = func(context.Context, string, float64) (float64, error) { return 100, nil }
+	for _, ih := range []string{"aa", "aab3600", "aaa1b3600"} {
+		if _, err := m.Prepare(context.Background(), &samePlayable{fakePlayable{ih: ih}, "aa"}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if got := n.Load(); got != 1 {
+		t.Fatalf("la misma fuente se analizó %d veces", got)
+	}
+	// Otra fuente sí se analiza.
+	if _, err := m.Prepare(context.Background(), &samePlayable{fakePlayable{ih: "bb"}, "bb"}); err != nil {
+		t.Fatal(err)
+	}
+	if got := n.Load(); got != 2 {
+		t.Fatalf("otra fuente: %d análisis", got)
+	}
+}

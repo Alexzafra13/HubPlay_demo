@@ -119,6 +119,9 @@ type Service struct {
 	// rescan: bibliotecas con un escaneo pedido por el watcher mientras ya
 	// había uno en marcha; se repite al terminar (ver RequestScan).
 	rescan map[string]bool
+	// lastScan: cuándo arrancó el último escaneo de cada biblioteca (el
+	// programador lo necesita: la fecha de edición no cambia al escanear).
+	lastScan map[string]time.Time
 
 	// scanTimeout bounds a single ScanLibrary run. Zero (the default)
 	// means "no per-scan cap" — the scan is bounded only by bgCtx
@@ -167,6 +170,7 @@ func NewService(
 		logger:    libLogger,
 		scanning:  make(map[string]bool),
 		rescan:    make(map[string]bool),
+		lastScan:  make(map[string]time.Time),
 		bgCtx:     bgCtx,
 		bgCancel:  bgCancel,
 	}
@@ -433,6 +437,7 @@ func (s *Service) Scan(ctx context.Context, id string, refreshMetadata ...bool) 
 		return fmt.Errorf("library %s: %w", id, domain.ErrConflict)
 	}
 	s.scanning[id] = true
+	s.lastScan[id] = s.clock.Now()
 	s.mu.Unlock()
 
 	refresh := len(refreshMetadata) > 0 && refreshMetadata[0]
@@ -513,6 +518,14 @@ func (s *Service) ScanSync(ctx context.Context, id string) (*scanner.ScanResult,
 		return nil, err
 	}
 	return s.scanner.ScanLibrary(ctx, lib)
+}
+
+// LastScanStart: cuándo arrancó el último escaneo de la biblioteca desde
+// que arrancó el servidor (cero si ninguno).
+func (s *Service) LastScanStart(id string) time.Time {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.lastScan[id]
 }
 
 // IsScanning returns whether a library is currently being scanned.

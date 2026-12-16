@@ -718,6 +718,24 @@ paths:
         "206": { description: Partial content }
         "404": { $ref: "#/components/responses/NotFound" }
 
+  /addons/hls/{key}:
+    parameters:
+      - { name: key, in: path, required: true, schema: { type: string } }
+    delete:
+      tags: [stream]
+      summary: Stop the HLS conversion of a source now
+      description: |
+        The web calls it when the player closes or moves to another
+        source, so ffmpeg stops at once instead of after the idle timeout.
+        Unknown keys are a no-op.
+      responses:
+        "204": { description: Stopped (or nothing to stop) }
+        "403":
+          description: Profile with a content-rating cap
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ErrorEnvelope" }
+
   /addons/hls/{key}/index.m3u8:
     parameters:
       - { name: key, in: path, required: true, schema: { type: string } }
