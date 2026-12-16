@@ -3,6 +3,7 @@ package library
 import (
 	"context"
 	"log/slog"
+	"path/filepath"
 
 	"hubplay/internal/db"
 	"hubplay/internal/event"
@@ -149,6 +150,9 @@ func New(ctx context.Context, deps Deps) (*Module, error) {
 	segFingerprinter := NewSegmentFingerprinter(
 		deps.Items, deps.EpisodeSegments, fingerprinter, deps.EventBus, deps.Logger,
 	)
+	if deps.FingerprintCacheDir != "" {
+		segFingerprinter.SetStatePath(filepath.Join(deps.FingerprintCacheDir, "fingerprints", "seasons.json"))
+	}
 	segFingerprinterUnsub := segFingerprinter.Start(ctx)
 
 	// FSWatcher: complemento reactivo al scheduler (15min tick) — un

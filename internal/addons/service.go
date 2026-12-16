@@ -55,11 +55,12 @@ type Service struct {
 	logger  *slog.Logger
 	now     func() time.Time
 
-	mu       sync.Mutex
-	cache    map[string]cached
-	catalogs map[string]cachedCatalog
-	images   map[string]string // clave → URL entregada
-	imageDir string
+	mu        sync.Mutex
+	cache     map[string]cached
+	catalogs  map[string]cachedCatalog
+	images    map[string]string // clave → URL entregada
+	badImages map[string]time.Time
+	imageDir  string
 
 	streams    map[string]knownStream // clave → fuente entregada por Streams
 	sources    map[string]*HTTPSource
@@ -86,6 +87,7 @@ func NewService(builtin []string, store Store, fetch Fetcher, imageDir string, l
 		cache:      map[string]cached{},
 		catalogs:   map[string]cachedCatalog{},
 		images:     map[string]string{},
+		badImages:  map[string]time.Time{},
 		streams:    map[string]knownStream{},
 		sources:    map[string]*HTTPSource{},
 		hls:        map[string]bool{},
@@ -99,7 +101,8 @@ func NewService(builtin []string, store Store, fetch Fetcher, imageDir string, l
 		avail: availability{
 			queue:   make(chan [2]string, 512),
 			pending: map[string]bool{},
-			now:     map[string]bool{},
+			now:     map[string]chan struct{}{},
+			nowSem:  make(chan struct{}, availNowParallel),
 			known:   map[string]availEntry{},
 
 			firstTitle:  map[string]string{},

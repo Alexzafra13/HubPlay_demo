@@ -140,3 +140,18 @@ func TestPruneImages_BorraSoloLosPostersViejos(t *testing.T) {
 		}
 	}
 }
+
+// Un póster que el add-on ya no tiene se pedía en cada carga de la página.
+func TestImagenes_LaQueFallaNoSeRepide(t *testing.T) {
+	srv, hits := fakeAddon(t, map[string]string{"/no.png": "<html>"})
+	s := NewService(nil, &memStore{}, plainFetcher, t.TempDir(), slog.New(slog.NewTextHandler(io.Discard, nil)))
+	key := s.ImageKey(srv.URL + "/no.png")
+	for i := 0; i < 3; i++ {
+		if _, err := s.ImagePath(context.Background(), key); !errors.Is(err, ErrNoImage) {
+			t.Fatal(err)
+		}
+	}
+	if len(*hits) != 1 {
+		t.Fatalf("se pidió %d veces", len(*hits))
+	}
+}

@@ -48,16 +48,27 @@ func (s *Service) ImagePath(ctx context.Context, key string) (string, error) {
 	}
 	s.mu.Lock()
 	rawURL, ok := s.images[key]
+	failedAt, failed := s.badImages[key]
 	s.mu.Unlock()
 	if !ok {
 		return "", ErrNoImage
 	}
-	data, err := s.fetch(ctx, rawURL)
-	if err != nil {
-		return "", errors.Join(ErrNoImage, err)
-	}
-	if !strings.HasPrefix(http.DetectContentType(data), "image/") {
+	// Una imagen que no existe se pedía al add-on en cada carga.
+	if failed && s.now().Sub(failedAt) < badImageTTL {
 		return "", ErrNoImage
+	}
+	data, err := s.fetch(ctx, rawURL)
+	if err == nil && !strings.HasPrefix(http.DetectContentType(data), "image/") {
+		err = errors.New("no es una imagen")
+	}
+	if err != nil {
+		s.mu.Lock()
+		if len(s.badImages) >= urlsMax {
+			clear(s.badImages)
+		}
+		s.badImages[key] = s.now()
+		s.mu.Unlock()
+		return "", errors.Join(ErrNoImage, err)
 	}
 	if err := os.MkdirAll(s.imageDir, 0o755); err != nil {
 		return "", err
@@ -79,6 +90,9 @@ func isKey(k string) bool {
 	}
 	return true
 }
+
+// badImageTTL: una imagen que falló no se vuelve a pedir en este rato.
+const badImageTTL = time.Hour
 
 // imagesMaxAge: los pósters en disco no se limpiaban nunca y "ver todo"
 // no tiene fin. Uno que se vuelva a ver tras esto se baja otra vez.

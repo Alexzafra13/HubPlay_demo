@@ -84,6 +84,15 @@ Camino a 1.0: `docs/ROADMAP.md` → "Versión 1.0".
      "búsqueda" (hash del texto, reused, took_ms). Saltar sigue lento (11–
      21 s): medir con esos tiempos dónde se va. No hay reanudación online
      ("Seguir viendo" pendiente): el salto a 57:30 lo hizo el usuario.
+   - Prueba del 2026-12-16 15:30: la web abierta seguía con la versión
+     vieja (PWA): ahora al volver a la app busca versión nueva y recarga.
+     Las huellas de audio de las series se comparaban enteras en cada
+     escaneo (4,5 min de un núcleo): temporadas sin cambios se saltan
+     (`/cache/fingerprints/seasons.json`). Búsqueda: comprobaciones en
+     segundo plano y espera de 3 s. Pósters rotos recordados 1 h.
+     Pendiente: fuentes "sin soporte de rangos" (la mayoría de las caídas)
+     podrían verse leyéndolas de corrido; fuentes con "status 400"
+     (¿User-Agent?); "Seguir viendo" online (reanudar directamente).
    - Audio local convertido a AAC por segmento: solo cuando el navegador
      no admite el códec (AC3/E-AC3/DTS); a propósito, para saltos exactos.
    - De antes: orden de canales tras "Actualizar canales", admin en el

@@ -36,7 +36,8 @@ type availability struct {
 	once    sync.Once
 	queue   chan [2]string
 	pending map[string]bool
-	now     map[string]bool // comprobándose ya por CheckNow
+	now     map[string]chan struct{} // comprobándose ya por CheckNow
+	nowSem  chan struct{}            // de dos en dos (availNowParallel)
 	known   map[string]availEntry
 
 	// Enlaces de relleno: el mismo para títulos distintos ("You must sign
@@ -126,54 +127,53 @@ func (s *Service) CanCheck(ctx context.Context) bool {
 // HdHub y compañía dan listas vacías con ráfagas.
 const availNowParallel = 2
 
-// CheckNow comprueba ya los títulos que no se han comprobado nunca, hasta
-// que acabe ctx. Lo que quede a medias termina en segundo plano y queda
-// apuntado para la siguiente consulta.
+// CheckNow comprueba los títulos que no se han comprobado nunca: los lanza
+// todos en segundo plano (de dos en dos en todo el servidor) y espera
+// hasta que acaben o hasta ctx. Lo que no acabe a tiempo sigue y queda
+// apuntado: la siguiente consulta lo recoge sin volver a lanzarlo.
 func (s *Service) CheckNow(ctx context.Context, titles [][2]string) {
-	sem := make(chan struct{}, availNowParallel)
 	var wg sync.WaitGroup
-launch:
 	for _, t := range titles {
 		key := t[0] + "|" + t[1]
 		s.mu.Lock()
 		_, known := s.avail.known[key]
-		busy := s.avail.now[key]
+		done, busy := s.avail.now[key]
 		if !known && !busy {
-			s.avail.now[key] = true
+			done = make(chan struct{})
+			s.avail.now[key] = done
 		}
 		s.mu.Unlock()
-		if known || busy {
+		if known {
 			continue
 		}
-		select {
-		case sem <- struct{}{}:
-		case <-ctx.Done():
-			s.mu.Lock()
-			delete(s.avail.now, key)
-			s.mu.Unlock()
-			break launch
-		}
 		wg.Add(1)
+		if busy { // otra búsqueda ya lo está comprobando: esperarla
+			go func() {
+				defer wg.Done()
+				<-done
+			}()
+			continue
+		}
 		go func() {
 			defer wg.Done()
-			defer func() { <-sem }()
-			// Su propio plazo: si la búsqueda acaba antes, el resultado
-			// sirve igual para la siguiente consulta.
+			s.avail.nowSem <- struct{}{}
+			defer func() { <-s.avail.nowSem }()
 			cctx, cancel := context.WithTimeout(context.Background(), availTimeout)
 			defer cancel()
 			s.checkAvailability(cctx, t[0], t[1])
 			s.mu.Lock()
 			delete(s.avail.now, key)
 			s.mu.Unlock()
+			close(done)
 		}()
 	}
-	done := make(chan struct{})
+	all := make(chan struct{})
 	go func() {
 		wg.Wait()
-		close(done)
+		close(all)
 	}()
 	select {
-	case <-done:
+	case <-all:
 	case <-ctx.Done():
 	}
 }

@@ -2,8 +2,16 @@ package library
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"log/slog"
+	"os"
+	"path/filepath"
+	"sort"
+	"strconv"
+	"strings"
 	"sync"
 	"time"
 
@@ -51,6 +59,13 @@ type SegmentFingerprinter struct {
 	// floor on every host we've tested.
 	workers int
 
+	// seen: firma de cada temporada ya comparada (sus episodios, rutas y
+	// tamaños). Comparar huellas cuesta minutos y se repetía en cada
+	// escaneo terminado; una temporada sin cambios se salta. Persiste en
+	// statePath para valer también tras reiniciar.
+	seen      map[string]string
+	statePath string
+
 	mu sync.Mutex
 
 	// bgWG espera a las goroutines de DetectLibrary lanzadas desde
@@ -73,7 +88,51 @@ func NewSegmentFingerprinter(
 		bus:      bus,
 		logger:   logger.With("module", "segment_fingerprinter"),
 		workers:  2,
+		seen:     map[string]string{},
 	}
+}
+
+// SetStatePath carga y guarda ahí las firmas de las temporadas ya
+// comparadas (ver seen).
+func (f *SegmentFingerprinter) SetStatePath(path string) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.statePath = path
+	if raw, err := os.ReadFile(path); err == nil {
+		_ = json.Unmarshal(raw, &f.seen)
+	}
+	if f.seen == nil {
+		f.seen = map[string]string{}
+	}
+}
+
+// Con f.mu tomado.
+func (f *SegmentFingerprinter) saveState() {
+	if f.statePath == "" {
+		return
+	}
+	raw, err := json.Marshal(f.seen)
+	if err != nil {
+		return
+	}
+	if err := os.MkdirAll(filepath.Dir(f.statePath), 0o755); err != nil {
+		return
+	}
+	tmp := f.statePath + ".tmp"
+	if os.WriteFile(tmp, raw, 0o644) == nil {
+		_ = os.Rename(tmp, f.statePath)
+	}
+}
+
+// seasonSignature cambia si entra o sale un episodio o cambia su fichero.
+func seasonSignature(eps []*librarymodel.Item) string {
+	parts := make([]string, 0, len(eps))
+	for _, ep := range eps {
+		parts = append(parts, ep.ID+"|"+ep.Path+"|"+strconv.FormatInt(ep.Size, 10))
+	}
+	sort.Strings(parts)
+	sum := sha256.Sum256([]byte(strings.Join(parts, "\n")))
+	return hex.EncodeToString(sum[:8])
 }
 
 // Start suscribe a library.scan.completed. Cuando fpcalc no está
@@ -152,11 +211,17 @@ func (f *SegmentFingerprinter) DetectLibrary(ctx context.Context, libraryID stri
 
 	scanned := 0
 	detected := 0
+	skipped := 0
 	for seasonID, eps := range bySeason {
 		if ctx.Err() != nil {
 			return ctx.Err()
 		}
 		if len(eps) < 2 {
+			continue
+		}
+		sig := seasonSignature(eps)
+		if f.seen[seasonID] == sig {
+			skipped++
 			continue
 		}
 		introHits, outroHits := f.detectSeason(ctx, eps)
@@ -183,7 +248,9 @@ func (f *SegmentFingerprinter) DetectLibrary(ctx context.Context, libraryID stri
 			scanned++
 			detected += len(segs)
 		}
+		f.seen[seasonID] = sig
 	}
+	f.saveState()
 
 	f.bus.Publish(event.Event{
 		Type: event.SegmentDetectCompleted,
@@ -196,7 +263,8 @@ func (f *SegmentFingerprinter) DetectLibrary(ctx context.Context, libraryID stri
 	})
 	log.Info("fingerprint detection complete",
 		"episodes_scanned", scanned,
-		"segments_detected", detected)
+		"segments_detected", detected,
+		"seasons_unchanged", skipped)
 	return nil
 }
 

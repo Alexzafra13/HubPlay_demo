@@ -293,7 +293,7 @@ func (h *Handler) List(w http.ResponseWriter, r *http.Request) {
 
 // searchCheckBudget: lo que espera Descubrir a comprobar fuentes; lo que
 // no dé tiempo sale como checking y la web vuelve a preguntar.
-const searchCheckBudget = 6 * time.Second
+const searchCheckBudget = 3 * time.Second
 
 // Search: GET /addons/search?q= — Descubrir: busca en los add-ons, con la
 // misma etiqueta local/online que Inicio. Solo lo que tiene fuente.
