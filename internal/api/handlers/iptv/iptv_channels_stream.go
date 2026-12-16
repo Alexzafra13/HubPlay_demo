@@ -1,6 +1,7 @@
 package iptvhandler
 
 import (
+	"context"
 	"errors"
 	"net/http"
 	"net/url"
@@ -313,6 +314,11 @@ func (h *iptvChannelHandler) ProxyURL(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if err := h.proxy.ProxyURL(r.Context(), w, channelID, rawURL); err != nil {
+		// El cliente cortó (cambio de canal, cerrar el reproductor): normal.
+		if errors.Is(err, context.Canceled) {
+			h.logger.Debug("proxy URL: cliente desconectado", "channel", channelID)
+			return
+		}
 		h.logger.Error("proxy URL error", "channel", channelID, "error", err)
 	}
 }

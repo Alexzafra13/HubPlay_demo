@@ -330,3 +330,27 @@ func TestParseKeyframe(t *testing.T) {
 		t.Error("sin paquetes (salto más allá del final) debe fallar")
 	}
 }
+
+// Las conversiones no sobreviven a un reinicio: lo que quedó en disco (en
+// el servidor, 3,3 GB de segmentos) se borra al arrancar.
+func TestNewVODTransmux_BorraLoQueQuedoDeAntes(t *testing.T) {
+	root := t.TempDir()
+	viejo := filepath.Join(root, "abc123b2216")
+	if err := os.MkdirAll(viejo, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(viejo, "seg-00001.ts"), []byte("x"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	m, err := NewVODTransmux(VODConfig{WorkRoot: root}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(m.Shutdown)
+	if _, err := os.Stat(viejo); !os.IsNotExist(err) {
+		t.Fatalf("la conversión de antes sigue en disco: %v", err)
+	}
+	if _, err := os.Stat(root); err != nil {
+		t.Fatalf("la carpeta raíz debe seguir: %v", err)
+	}
+}

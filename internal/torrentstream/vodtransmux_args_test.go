@@ -93,3 +93,18 @@ func TestVODHLSOutputArgs_VODSeekable(t *testing.T) {
 		t.Errorf("expected atomic temp_file segment writes: %s", joined)
 	}
 }
+
+// Sin freno, ffmpeg leía la fuente a toda velocidad: en el servidor, 5,3
+// GB de red en 90 s y la película entera en disco aunque se vieran dos
+// minutos. Con -readrate va al doble de la reproducción (antes de -i).
+func TestVODArgs_LeenAlRitmoDeLaReproduccion(t *testing.T) {
+	for name, args := range map[string][]string{
+		"remux":       buildVODRemuxArgs("http://x/r/a", "/w", 0, 0, false),
+		"recodificar": buildVODReencodeArgs("http://x/r/a", "/w", 0, 0, "", nil),
+	} {
+		rr, in := indexOf(args, "-readrate"), indexOf(args, "-i")
+		if rr < 0 || in < 0 || rr > in || args[rr+1] != "2" {
+			t.Errorf("%s: sin -readrate 2 antes de -i: %v", name, args)
+		}
+	}
+}

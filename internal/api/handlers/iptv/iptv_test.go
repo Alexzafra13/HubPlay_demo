@@ -1,10 +1,12 @@
 package iptvhandler
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -741,6 +743,11 @@ type iptvTestEnv struct {
 
 func newIPTVTestEnv(t *testing.T) *iptvTestEnv {
 	t.Helper()
+	return newIPTVTestEnvLogger(t, testutil.NopLogger())
+}
+
+func newIPTVTestEnvLogger(t *testing.T, logger *slog.Logger) *iptvTestEnv {
+	t.Helper()
 	env := &iptvTestEnv{
 		t:         t,
 		svc:       newIPTVFakeService(),
@@ -751,7 +758,7 @@ func newIPTVTestEnv(t *testing.T) *iptvTestEnv {
 	// transmux is nil in tests: the existing tests cover passthrough
 	// proxy / refresh / EPG / favorites paths only. Transmux-specific
 	// behaviour is covered by transmux_test.go in the iptv package.
-	env.handler = NewIPTVHandler(env.svc, env.proxy, nil, nil, "", env.libraries, env.access, nil, nil, testutil.NopLogger())
+	env.handler = NewIPTVHandler(env.svc, env.proxy, nil, nil, "", env.libraries, env.access, nil, nil, logger)
 
 	r := chi.NewRouter()
 	r.Route("/api/v1", func(r chi.Router) {
@@ -1751,5 +1758,26 @@ func TestIPTVHandler_ReorderEPGSources_Works(t *testing.T) {
 	first, _ := data[0].(map[string]any)
 	if first["id"] != bID {
 		t.Errorf("first id after reorder = %v, want %s", first["id"], bID)
+	}
+}
+
+// Cerrar el reproductor corta la petición (context canceled): es lo normal
+// al cambiar de canal y salía como ERROR en el log. Un fallo de verdad, sí.
+func TestIPTVHandler_ProxyURL_CorteDelClienteNoEsError(t *testing.T) {
+	for _, c := range []struct {
+		err       error
+		wantError bool
+	}{
+		{fmt.Errorf("readfrom tcp: %w", context.Canceled), false},
+		{errors.New("upstream returned 500"), true},
+	} {
+		var logs bytes.Buffer
+		env := newIPTVTestEnvLogger(t, slog.New(slog.NewTextHandler(&logs, &slog.HandlerOptions{Level: slog.LevelDebug})))
+		env.svc.channelByID["c-1"] = &iptvmodel.Channel{ID: "c-1", LibraryID: "lib-1", IsActive: true}
+		env.proxy.urlFn = func(http.ResponseWriter, string, string) error { return c.err }
+		env.do(http.MethodGet, "/api/v1/channels/c-1/proxy?url=https://cdn/seg.ts", "")
+		if got := strings.Contains(logs.String(), "level=ERROR"); got != c.wantError {
+			t.Errorf("%v: ERROR en el log = %v\n%s", c.err, got, logs.String())
+		}
 	}
 }

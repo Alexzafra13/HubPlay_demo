@@ -199,6 +199,13 @@ func NewVODTransmux(cfg VODConfig, logger *slog.Logger) (*VODTransmux, error) {
 	if err := os.MkdirAll(cfg.WorkRoot, 0o755); err != nil {
 		return nil, fmt.Errorf("torrentstream: vod work dir: %w", err)
 	}
+	// Las conversiones no sobreviven a un reinicio: lo que quedó en disco
+	// (gigas de segmentos) no lo borraría nadie.
+	if old, err := os.ReadDir(cfg.WorkRoot); err == nil {
+		for _, e := range old {
+			_ = os.RemoveAll(filepath.Join(cfg.WorkRoot, e.Name()))
+		}
+	}
 
 	m := &VODTransmux{
 		workRoot:          cfg.WorkRoot,

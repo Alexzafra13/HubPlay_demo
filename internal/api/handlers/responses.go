@@ -206,6 +206,10 @@ func HandleServiceError(w http.ResponseWriter, r *http.Request, err error) {
 		RespondAppError(w, ctx, domain.NewConflict("operation conflicts with current state"))
 	case errors.Is(err, domain.ErrValidation):
 		RespondAppError(w, ctx, domain.NewValidation(nil))
+	case errors.Is(err, context.Canceled):
+		// El cliente se fue a mitad (cerrar la página mientras carga): no
+		// es un fallo del servidor y nadie leerá la respuesta.
+		slog.Debug("request cancelled by client", "path", r.URL.Path)
 	default:
 		// Error interno: loguear la causa (con request_id para correlación) pero
 		// nunca exponerla al cliente.

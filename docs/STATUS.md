@@ -55,6 +55,12 @@ Camino a 1.0: `docs/ROADMAP.md` → "Versión 1.0".
    `addons`. Falta:
    - "Seguir viendo", subtítulos, botón "Reproducir" de una serie e
      indicador de carga tras saltar a lo no convertido.
+   - Probado en el servidor (2026-12-16): sin recodificar (copy), ffmpeg
+     19–28 % de CPU; arrancar 8 s, saltar 18,6 s (lento, mirar). Bajaba la
+     fuente a toda velocidad (5,3 GB en 90 s) y dejaba la película entera
+     en disco: ahora lee al doble de la reproducción y al arrancar borra
+     las conversiones viejas. Falta: parar la conversión al cerrar el
+     reproductor (hoy sigue hasta 5 min sin uso).
    - Ocultar y ordenar listas en Admin → Fuentes (con 3 add-ons, 22 filas).
    - Al recodificar no se frena en pausa; el HDR sale sin tonemap.
    - Episodios de series en inglés; "Lo más visto" es "Featured" de
