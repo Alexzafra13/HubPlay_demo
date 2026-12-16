@@ -209,6 +209,20 @@ describe("OnlinePlayer", () => {
     expect(api.addonPlay).toHaveBeenCalledTimes(1);
   });
 
+  it("fuente de corrido: el salto se queda en lo convertido y no abre otra conversión", async () => {
+    vi.mocked(api.getOnlineStreams).mockResolvedValue({ candidates: cands.slice(0, 1) });
+    vi.mocked(api.addonPlay).mockResolvedValue({ mode: "hls", url: "/api/v1/addons/hls/s1/index.m3u8", duration: 7200, sequential: true });
+    renderPlayer();
+    await waitFor(() => expect(hlsMock.instances).toHaveLength(1));
+    const video = screen.getByTestId("online-video") as HTMLVideoElement;
+    Object.defineProperty(video, "duration", { value: 20, configurable: true });
+    video.currentTime = 15;
+    fireEvent.click(screen.getAllByRole("button", { name: /Avanzar 10|Forward 10/i })[0]);
+    expect(video.currentTime).toBe(19);
+    expect(api.addonPlay).toHaveBeenCalledTimes(1);
+    expect(screen.getByText(/no deja saltar|can't skip/)).toBeInTheDocument();
+  });
+
   it("prueba primero las fuentes del idioma elegido en la ficha", async () => {
     vi.mocked(api.getOnlineStreams).mockResolvedValue({
       candidates: [

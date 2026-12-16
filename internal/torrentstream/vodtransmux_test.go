@@ -4,6 +4,8 @@ import (
 	"bytes"
 	"context"
 	"io"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -433,5 +435,62 @@ func TestVODPrepare_DirectoConOtraPistaPasaARemux(t *testing.T) {
 	}
 	if res.Mode != PlayDirect || len(res.Audio) != 2 {
 		t.Fatalf("primera pista: directo y con la lista de pistas: %+v", res)
+	}
+}
+
+// seqPlayable: una fuente sin rangos (se lee de corrido).
+type seqPlayable struct {
+	fakePlayable
+	start float64
+}
+
+func (*seqPlayable) Sequential() bool   { return true }
+func (s *seqPlayable) StartAt() float64 { return s.start }
+func (s *seqPlayable) Reader() io.ReadSeekCloser {
+	return struct {
+		io.Reader
+		io.Seeker
+		io.Closer
+	}{strings.NewReader("datos de la peli"), nil, io.NopCloser(nil)}
+}
+
+// Sin rangos: siempre remux (directo exige saltar), sin buscar keyframe
+// (no se puede saltar en la fuente) y el resultado lo dice.
+func TestVODPrepare_FuenteDeCorrido(t *testing.T) {
+	var stopped atomic.Bool
+	m := newTestVOD(t, fakeProber{res: probeResult("mov,mp4,m4a", "h264", "aac")})
+	m.start = fakeStarter(&stopped)
+	m.keyframe = func(context.Context, string, float64) (float64, error) {
+		t.Fatal("una fuente de corrido no busca keyframe")
+		return 0, nil
+	}
+	res, err := m.Prepare(context.Background(), &seqPlayable{fakePlayable{ih: "aa"}, 1800})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.Mode != PlayRemux || !res.HLS || !res.Sequential || res.Start != 0 {
+		t.Fatalf("%+v", res)
+	}
+}
+
+// El loopback la sirve entera desde el principio y sin anunciar rangos:
+// ffmpeg y ffprobe la leen de corrido. Pedir un trozo del medio, no.
+func TestVODLoopback_FuenteDeCorrido(t *testing.T) {
+	m := newTestVOD(t, fakeProber{res: probeResult("matroska,webm", "h264", "aac")})
+	m.mu.Lock()
+	m.readers["aa"] = &seqPlayable{fakePlayable: fakePlayable{ih: "aa"}}
+	m.mu.Unlock()
+
+	rec := httptest.NewRecorder()
+	m.serveReader(rec, httptest.NewRequest(http.MethodGet, "/r/aa", nil))
+	if rec.Code != 200 || rec.Body.String() != "datos de la peli" || rec.Header().Get("Accept-Ranges") != "" {
+		t.Fatalf("%d %q %v", rec.Code, rec.Body, rec.Header())
+	}
+	rec = httptest.NewRecorder()
+	req := httptest.NewRequest(http.MethodGet, "/r/aa", nil)
+	req.Header.Set("Range", "bytes=100-")
+	m.serveReader(rec, req)
+	if rec.Code != http.StatusRequestedRangeNotSatisfiable {
+		t.Fatalf("un trozo del medio: %d", rec.Code)
 	}
 }

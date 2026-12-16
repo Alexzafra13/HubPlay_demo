@@ -697,6 +697,7 @@ paths:
                       audio_index: { type: integer, description: The track in the HLS }
                       duration: { type: number, description: "Remux only: the file's duration (s)" }
                       start: { type: number, description: "Remux only: second of the file where the HLS starts (its 0)" }
+                      sequential: { type: boolean, description: "The origin has no range support: read from the start, always HLS; seeking only within what is converted" }
         "404":
           description: Unknown key (ask `/addons/streams` again)
           content:

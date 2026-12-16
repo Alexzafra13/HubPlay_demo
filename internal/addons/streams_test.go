@@ -97,15 +97,30 @@ func TestSource_LeeYSaltaPorRangos(t *testing.T) {
 	}
 }
 
-func TestSource_SinRangosSeRechaza(t *testing.T) {
+// Un origen sin rangos (la mayoría de las fuentes que se descartaban) se
+// lee de corrido desde el principio; no se puede saltar.
+func TestSource_SinRangosSeLeeDeCorrido(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		_, _ = w.Write([]byte("todo de golpe"))
 	}))
 	t.Cleanup(srv.Close)
 	s := newTestService(nil, &memStore{})
 	s.httpClient = http.DefaultClient
-	if _, err := s.Source(context.Background(), s.registerStream(Stream{URL: srv.URL + "/x"})); err == nil {
-		t.Fatal("sin rangos no se puede saltar: debe fallar para pasar a la siguiente fuente")
+	src, err := s.Source(context.Background(), s.registerStream(Stream{URL: srv.URL + "/x"}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !src.Sequential() {
+		t.Fatal("debería marcarse de corrido")
+	}
+	r := src.Reader()
+	defer r.Close() //nolint:errcheck
+	b, err := io.ReadAll(r)
+	if err != nil || string(b) != "todo de golpe" {
+		t.Fatalf("%q %v", b, err)
+	}
+	if _, err := r.Seek(3, io.SeekStart); err == nil {
+		t.Fatal("no se puede saltar")
 	}
 }
 

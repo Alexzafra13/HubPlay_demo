@@ -152,7 +152,8 @@ export function OnlinePlayer({
     let hls: Hls | null = null;
     // Con conversión el servidor ya empieza en play.start; si no (directo
     // o lista del add-on), el salto lo hace el reproductor.
-    const resume = play.start === undefined ? (startReq ?? 0) : 0;
+    // De corrido no se puede empezar en otro punto: desde el principio.
+    const resume = play.start === undefined && !play.sequential ? (startReq ?? 0) : 0;
     const fail = () => next(idx, (play.start ?? 0) + video.currentTime || startReq, forceReq);
     const stall = window.setTimeout(fail, STALL_MS);
     const ok = () => window.clearTimeout(stall);
@@ -313,10 +314,16 @@ export function OnlinePlayer({
         handleSeek(rel);
         return;
       }
+      // Fuente de corrido: no hay otra conversión que empiece ahí; lo más
+      // lejos, lo ya convertido.
+      if (play?.sequential) {
+        handleSeek(Math.max(0, Math.min(rel, converted - 1)));
+        return;
+      }
       // Fuera de lo convertido: otra conversión que empieza ahí.
       setPhase({ kind: "trying", idx, audio: audioReq, start: t, force: forceReq });
     },
-    [handleSeek, total, offset, idx, audioReq, forceReq],
+    [handleSeek, total, offset, idx, audioReq, forceReq, play?.sequential],
   );
   const skipBy = useCallback(
     (delta: number) => {
@@ -334,7 +341,8 @@ export function OnlinePlayer({
   // Audio: las pistas del fichero (remux en el servidor) o las de la lista.
   const remuxAudio = useMemo(
     () =>
-      play?.audio && play.audio.length > 1
+      // De corrido, otra pista sería empezar desde 0: sin menú.
+      play?.audio && play.audio.length > 1 && !play.sequential
         ? buildPickerTracksFromDB(
             play.audio.map((a) => ({
               stream_type: "audio",
@@ -373,6 +381,11 @@ export function OnlinePlayer({
 
   const sourceInfo = current && (
     <>
+      {play?.sequential && (
+        <p className="min-w-0 truncate text-xs text-white/60">
+          {t("online.sequentialSource", { defaultValue: "Esta fuente no deja saltar más allá de lo cargado" })}
+        </p>
+      )}
       {missingLang && (
         <p className="min-w-0 truncate text-xs font-medium text-amber-300" role="status">
           {t("online.noAudioInLang", {

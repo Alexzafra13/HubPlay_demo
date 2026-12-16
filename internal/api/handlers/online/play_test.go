@@ -301,3 +301,13 @@ func TestPlay_DirectoDiceLasPistas(t *testing.T) {
 		t.Fatalf("%s", rec.Body)
 	}
 }
+
+// Una fuente sin rangos se reempaqueta y la web lo sabe (no puede saltar
+// más allá de lo convertido).
+func TestPlay_FuenteDeCorridoLoDice(t *testing.T) {
+	log := slog.New(slog.NewTextHandler(io.Discard, nil))
+	p := NewPlayer(fakeStreamer{}, fakeVOD{res: torrentstream.PlayResult{Mode: torrentstream.PlayRemux, HLS: true, Sequential: true}}, fakeUsers{}, log)
+	if rec := play(t, p); !strings.Contains(rec.Body.String(), `"sequential":true`) {
+		t.Fatalf("%s", rec.Body)
+	}
+}

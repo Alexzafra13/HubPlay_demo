@@ -103,6 +103,9 @@ type playResponse struct {
 	// (el segundo 0 del vídeo es Start).
 	Duration float64 `json:"duration,omitempty"`
 	Start    float64 `json:"start,omitempty"`
+	// Sequential: la fuente no admite rangos y se lee de corrido; solo se
+	// puede saltar dentro de lo convertido.
+	Sequential bool `json:"sequential,omitempty"`
 }
 
 // audioChoice elige la pista de audio de una fuente: la pedida (?audio=N,
@@ -215,6 +218,11 @@ func (p *Player) Play(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	direct := playResponse{Mode: "direct", URL: "/api/v1/addons/stream/" + key}
+	if p.vod == nil && src.Sequential() {
+		// Sin ffmpeg no hay cómo servirla: el directo exige rangos.
+		handlers.RespondError(w, r, http.StatusBadGateway, "SOURCE_FAILED", "fuente sin rangos y sin ffmpeg")
+		return
+	}
 	if p.vod == nil {
 		handlers.RespondData(w, http.StatusOK, direct)
 		return
@@ -238,7 +246,7 @@ func (p *Player) Play(w http.ResponseWriter, r *http.Request) {
 		}
 		p.logger.Info("fuente preparada", "key", key, "mode", res.Mode, "hls", res.HLS,
 			"lang_pedido", choice.lang, "pista", res.AudioIndex, "pista_idioma", lang,
-			"pistas", len(res.Audio), "start", res.Start)
+			"pistas", len(res.Audio), "start", res.Start, "de_corrido", res.Sequential)
 	}
 	if err != nil {
 		p.logger.Info("fuente no preparada", "error", err)
@@ -259,7 +267,7 @@ func (p *Player) Play(w http.ResponseWriter, r *http.Request) {
 		handlers.RespondData(w, http.StatusOK, playResponse{
 			Mode: "hls", URL: "/api/v1/addons/hls/" + res.InfoHash + "/index.m3u8",
 			Audio: res.Audio, AudioIndex: res.AudioIndex,
-			Duration: res.Duration, Start: res.Start,
+			Duration: res.Duration, Start: res.Start, Sequential: res.Sequential,
 		})
 	case res.Mode == torrentstream.PlayReencode && res.Forceable:
 		// Sin GPU: la web ofrece "convertir igualmente" (?reencode=1).

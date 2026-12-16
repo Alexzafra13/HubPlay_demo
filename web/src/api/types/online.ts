@@ -90,6 +90,9 @@ export interface AddonPlay {
    * el vídeo (lo pedido con start, en el keyframe anterior). */
   duration?: number;
   start?: number;
+  /** La fuente no admite rangos: se lee de corrido; solo se puede saltar
+   * dentro de lo ya convertido. */
+  sequential?: boolean;
 }
 
 interface AddonAudioTrack {

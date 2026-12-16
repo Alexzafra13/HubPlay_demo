@@ -244,10 +244,15 @@ func streamClient() *http.Client {
 // decisión directo/remux/recodificar y el HLS con ffmpeg.
 type HTTPSource struct {
 	key, rawURL, name string
-	length            int64
+	length            int64 // -1 si el origen no lo dice (sin rangos)
 	client            *http.Client
 	headers           map[string]string
+	// sequential: el origen no admite rangos; Reader lee de corrido.
+	sequential bool
 }
+
+// Sequential: el origen no admite rangos (torrentstream.SequentialSource).
+func (h *HTTPSource) Sequential() bool { return h.sequential }
 
 // setHeaders pone las cabeceras del add-on. Range, Host y la compresión
 // son nuestras: pisarlas rompería los saltos o el cuerpo.
@@ -293,8 +298,11 @@ func openHTTPSource(ctx context.Context, client *http.Client, key, rawURL, name 
 		return nil, ErrHLS
 	}
 	if resp.StatusCode == http.StatusOK {
-		// Sin rangos no se puede saltar en la película.
-		return nil, errors.New("fuente: status 200 (sin soporte de rangos)")
+		// Sin rangos: se lee de corrido desde el principio (ffmpeg lo
+		// reempaqueta a HLS) y no se puede saltar más allá de lo convertido.
+		// Eran la mayoría de las fuentes que se descartaban.
+		return &HTTPSource{key: key, rawURL: rawURL, name: name, length: resp.ContentLength,
+			client: client, headers: headers, sequential: true}, nil
 	}
 	if resp.StatusCode != http.StatusPartialContent {
 		return nil, fmt.Errorf("fuente: status %d", resp.StatusCode)
@@ -314,7 +322,55 @@ func (h *HTTPSource) Length() int64    { return h.length }
 func (h *HTTPSource) Touch()           {}
 
 func (h *HTTPSource) Reader() io.ReadSeekCloser {
+	if h.sequential {
+		return &seqReader{src: h}
+	}
 	return &rangeReader{src: h}
+}
+
+// seqReader lee una fuente sin rangos de corrido, desde el principio.
+// Solo admite Seek a la posición actual (o al principio antes de leer):
+// quien lo usa (el loopback del transmux) no salta.
+type seqReader struct {
+	src  *HTTPSource
+	pos  int64
+	body io.ReadCloser
+}
+
+func (r *seqReader) Read(p []byte) (int, error) {
+	if r.body == nil {
+		req, err := http.NewRequest(http.MethodGet, r.src.rawURL, nil)
+		if err != nil {
+			return 0, err
+		}
+		setHeaders(req, r.src.headers)
+		resp, err := r.src.client.Do(req)
+		if err != nil {
+			return 0, fmt.Errorf("fuente: %w", hideURL(err))
+		}
+		if resp.StatusCode != http.StatusOK {
+			_ = resp.Body.Close()
+			return 0, fmt.Errorf("fuente: status %d", resp.StatusCode)
+		}
+		r.body = resp.Body
+	}
+	n, err := r.body.Read(p)
+	r.pos += int64(n)
+	return n, err
+}
+
+func (r *seqReader) Seek(offset int64, whence int) (int64, error) {
+	if whence == io.SeekCurrent && offset == 0 || whence == io.SeekStart && offset == r.pos {
+		return r.pos, nil
+	}
+	return r.pos, errors.New("fuente sin rangos: no se puede saltar")
+}
+
+func (r *seqReader) Close() error {
+	if r.body != nil {
+		return r.body.Close()
+	}
+	return nil
 }
 
 // rangeReader abre una petición desde la posición actual y la reaprovecha

@@ -2012,6 +2012,7 @@
     "listEmptyDesc": "Ningún título de esta lista tiene fuente ahora mismo.",
     "convertAnyway": "Convertir igualmente (usa mucha CPU)",
     "convertAnywayDesc": "Hay fuentes que habría que convertir, y este servidor no tiene GPU.",
-    "noAudioInLang": "Esta fuente no tiene audio en {{lang}}"
+    "noAudioInLang": "Esta fuente no tiene audio en {{lang}}",
+    "sequentialSource": "Esta fuente no deja saltar más allá de lo cargado"
   }
 }

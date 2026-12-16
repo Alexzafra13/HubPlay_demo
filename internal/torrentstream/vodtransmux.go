@@ -12,6 +12,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -124,6 +125,9 @@ type PlayResult struct {
 	// Forceable: hacía falta recodificar, no se ha hecho y se puede pedir
 	// (ReencodeForcer).
 	Forceable bool
+	// Sequential: la fuente se lee de corrido; solo se puede saltar dentro
+	// de lo ya convertido.
+	Sequential bool
 }
 
 // AudioTrack: una pista de audio; Index es su número entre las de audio
@@ -267,7 +271,33 @@ func (m *VODTransmux) serveReader(w http.ResponseWriter, r *http.Request) {
 	}
 	reader := p.Reader() // marca la sesión como usada en cada lectura
 	defer reader.Close() //nolint:errcheck
+	if isSequential(p) {
+		// Sin rangos: entera desde el principio y sin Accept-Ranges, para
+		// que ffmpeg y ffprobe la lean de corrido en vez de intentar saltar.
+		if rng := r.Header.Get("Range"); rng != "" && rng != "bytes=0-" {
+			http.Error(w, "la fuente no admite saltos", http.StatusRequestedRangeNotSatisfiable)
+			return
+		}
+		if n := p.Length(); n > 0 {
+			w.Header().Set("Content-Length", strconv.FormatInt(n, 10))
+		}
+		w.Header().Set("Content-Type", "application/octet-stream")
+		w.WriteHeader(http.StatusOK)
+		_, _ = io.Copy(w, reader)
+		return
+	}
 	http.ServeContent(w, r, p.FileName(), time.Now(), reader)
+}
+
+// SequentialSource: una fuente que solo se puede leer de corrido (el
+// origen no admite rangos). Se reempaqueta siempre y no salta.
+type SequentialSource interface {
+	Sequential() bool
+}
+
+func isSequential(p Playable) bool {
+	s, ok := p.(SequentialSource)
+	return ok && s.Sequential()
 }
 
 // Prepare probes the session's file and returns how to play it, spawning the
@@ -326,6 +356,11 @@ func (m *VODTransmux) Prepare(ctx context.Context, sess Playable) (PlayResult, e
 	if mode == PlayDirect && info.AudioIndex != 0 {
 		mode = PlayRemux
 	}
+	// De corrido: el directo exige saltar, así que siempre HLS.
+	sequential := isSequential(sess)
+	if sequential && mode == PlayDirect {
+		mode = PlayRemux
+	}
 
 	// Reencode is opt-out: a 4K HEVC software transcode is brutal on weak
 	// hosts, so an operator can disable it and have those sources reported as
@@ -337,7 +372,7 @@ func (m *VODTransmux) Prepare(ctx context.Context, sess Playable) (PlayResult, e
 
 	switch mode {
 	case PlayRemux, PlayReencode:
-		if st, ok := sess.(Starter); ok && st.StartAt() > 0 {
+		if st, ok := sess.(Starter); ok && st.StartAt() > 0 && !sequential {
 			k, err := m.keyframe(ctx, m.baseURL+"/r/"+ih, st.StartAt())
 			if err != nil {
 				return finish(PlayResult{}, fmt.Errorf("torrentstream: vod keyframe: %w", err), false)
@@ -357,7 +392,7 @@ func (m *VODTransmux) Prepare(ctx context.Context, sess Playable) (PlayResult, e
 			"first_segment_ms", m.now().Sub(seeked).Milliseconds())
 		return finish(PlayResult{
 			Mode: mode, HLS: true, InfoHash: ih, Audio: info.Audio, AudioIndex: info.AudioIndex,
-			Duration: info.Duration, Start: info.Start,
+			Duration: info.Duration, Start: info.Start, Sequential: sequential,
 		}, nil, true)
 	default:
 		// Direct play needs no running transcoder. Las pistas van igual:

@@ -90,9 +90,12 @@ Camino a 1.0: `docs/ROADMAP.md` → "Versión 1.0".
      escaneo (4,5 min de un núcleo): temporadas sin cambios se saltan
      (`/cache/fingerprints/seasons.json`). Búsqueda: comprobaciones en
      segundo plano y espera de 3 s. Pósters rotos recordados 1 h.
-     Pendiente: fuentes "sin soporte de rangos" (la mayoría de las caídas)
-     podrían verse leyéndolas de corrido; fuentes con "status 400"
-     (¿User-Agent?); "Seguir viendo" online (reanudar directamente).
+     Fuentes "sin soporte de rangos" (la mayoría de las caídas): ahora se
+     leen de corrido (siempre HLS, solo se salta dentro de lo convertido,
+     sin menú de audio); probado con ffmpeg real (MKV y MP4 faststart; un
+     MP4 con moov al final sigue fallando y pasa a la siguiente).
+     Pendiente: fuentes con "status 400" (¿User-Agent?); "Seguir viendo"
+     online (reanudar directamente).
    - Audio local convertido a AAC por segmento: solo cuando el navegador
      no admite el códec (AC3/E-AC3/DTS); a propósito, para saltos exactos.
    - De antes: orden de canales tras "Actualizar canales", admin en el
