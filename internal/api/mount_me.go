@@ -158,8 +158,8 @@ func mountOnline(r chi.Router, deps Dependencies) {
 		vod = deps.Catalog.AddonsVOD
 	}
 	p := online.NewPlayer(deps.Catalog.Addons, vod, deps.Auth.Users, deps.Infra.Logger)
-	if deps.Torrent.Manager != nil {
-		p.SetTorrents(online.Engine(deps.Torrent.Manager))
+	if deps.Catalog.AddonsTorrents != nil {
+		p.SetTorrents(online.Engine(deps.Catalog.AddonsTorrents))
 	}
 	r.Get("/addons/streams/{type}/{id}", p.Streams)
 	r.Get("/addons/play/{key}", p.Play)

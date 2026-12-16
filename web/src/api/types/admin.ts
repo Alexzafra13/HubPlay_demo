@@ -257,6 +257,13 @@ export interface AddonSource {
   torrent_engine?: boolean;
 }
 
+/** El motor para los torrents de los add-ons. */
+export interface TorrentSwitch {
+  enabled: boolean;
+  /** Encendido en el yaml (torrent.enabled): no se cambia desde el panel. */
+  locked: boolean;
+}
+
 export interface CorsOriginsListResponse {
   /** Los del YAML. */
   statics: string[];

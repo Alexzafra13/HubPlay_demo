@@ -40,7 +40,7 @@ func TestStreams_TorrentsConMotor(t *testing.T) {
 		t.Fatalf("sin motor no hay fuentes: %+v %v", got, err)
 	}
 
-	s.EnableTorrents()
+	s.SetTorrents(true)
 	got, err = s.Streams(context.Background(), "movie", "tt1")
 	if err != nil {
 		t.Fatal(err)

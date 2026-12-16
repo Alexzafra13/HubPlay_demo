@@ -9,6 +9,7 @@ import (
 
 	"hubplay/internal/addons"
 	"hubplay/internal/domain"
+	"hubplay/internal/torrentstream"
 )
 
 type fakeAddonSources struct {
@@ -29,7 +30,7 @@ func (f *fakeAddonSources) Remove(_ context.Context, u string) error { f.removed
 
 func TestAddonsHandler(t *testing.T) {
 	f := &fakeAddonSources{}
-	h := NewAddonsHandler(f)
+	h := NewAddonsHandler(f, nil)
 
 	rec := httptest.NewRecorder()
 	h.List(rec, httptest.NewRequest(http.MethodGet, "/", nil))
@@ -53,5 +54,39 @@ func TestAddonsHandler(t *testing.T) {
 	h.Delete(rec, httptest.NewRequest(http.MethodDelete, "/?manifest_url=https%3A%2F%2Fa.example%2Fx%3D1%2Fmanifest.json", nil))
 	if rec.Code != 204 || f.removed != "https://a.example/x=1/manifest.json" {
 		t.Fatalf("delete: %d %q", rec.Code, f.removed)
+	}
+}
+
+type fakeSwitch struct{ st torrentstream.SwitchState }
+
+func (f *fakeSwitch) State() torrentstream.SwitchState { return f.st }
+func (f *fakeSwitch) Set(_ context.Context, on bool) error {
+	f.st.Enabled = on
+	return nil
+}
+
+// El motor de los torrents se enciende desde el panel; el del yaml no se
+// apaga desde aquí.
+func TestAddonsHandler_Torrents(t *testing.T) {
+	sw := &fakeSwitch{}
+	h := NewAddonsHandler(&fakeAddonSources{}, sw)
+
+	rec := httptest.NewRecorder()
+	h.SetTorrents(rec, httptest.NewRequest(http.MethodPut, "/", strings.NewReader(`{"enabled":true}`)))
+	if rec.Code != 200 || !sw.st.Enabled || !strings.Contains(rec.Body.String(), `"enabled":true`) {
+		t.Fatalf("encender: %d %s", rec.Code, rec.Body)
+	}
+
+	rec = httptest.NewRecorder()
+	h.SetTorrents(rec, httptest.NewRequest(http.MethodPut, "/", strings.NewReader(`{}`)))
+	if rec.Code != 400 {
+		t.Fatalf("sin enabled: %d", rec.Code)
+	}
+
+	sw.st = torrentstream.SwitchState{Enabled: true, Locked: true}
+	rec = httptest.NewRecorder()
+	h.SetTorrents(rec, httptest.NewRequest(http.MethodPut, "/", strings.NewReader(`{"enabled":false}`)))
+	if rec.Code != 403 || !sw.st.Enabled {
+		t.Fatalf("yaml: %d %s", rec.Code, rec.Body)
 	}
 }

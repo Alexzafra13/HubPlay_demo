@@ -6,6 +6,8 @@ import (
 
 	"hubplay/internal/addons"
 	"hubplay/internal/api/handlers"
+	"hubplay/internal/domain"
+	"hubplay/internal/torrentstream"
 )
 
 // AddonSources: lo que el handler necesita de addons.Service.
@@ -15,14 +17,60 @@ type AddonSources interface {
 	Remove(ctx context.Context, manifestURL string) error
 }
 
+// TorrentSwitch: el motor para los torrents de los add-ons.
+type TorrentSwitch interface {
+	State() torrentstream.SwitchState
+	Set(ctx context.Context, on bool) error
+}
+
 // AddonsHandler: el campo "Añadir fuente de streaming" de Ajustes.
 //
 //	GET    /admin/system/addons
 //	POST   /admin/system/addons                 {"manifest_url": "..."}
 //	DELETE /admin/system/addons?manifest_url=...
-type AddonsHandler struct{ svc AddonSources }
+//	GET    /admin/system/addons/torrents
+//	PUT    /admin/system/addons/torrents        {"enabled": true}
+type AddonsHandler struct {
+	svc AddonSources
+	sw  TorrentSwitch // nil: sin interruptor
+}
 
-func NewAddonsHandler(svc AddonSources) *AddonsHandler { return &AddonsHandler{svc: svc} }
+func NewAddonsHandler(svc AddonSources, sw TorrentSwitch) *AddonsHandler {
+	return &AddonsHandler{svc: svc, sw: sw}
+}
+
+// Torrents: si el servidor ve los torrents de los add-ons.
+func (h *AddonsHandler) Torrents(w http.ResponseWriter, r *http.Request) {
+	if h.sw == nil {
+		handlers.RespondJSON(w, http.StatusOK, map[string]any{"data": torrentstream.SwitchState{}})
+		return
+	}
+	handlers.RespondJSON(w, http.StatusOK, map[string]any{"data": h.sw.State()})
+}
+
+// SetTorrents enciende o apaga el motor, sin reiniciar.
+func (h *AddonsHandler) SetTorrents(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Enabled *bool `json:"enabled"`
+	}
+	if err := handlers.DecodeJSON(w, r, &req); err != nil || req.Enabled == nil {
+		handlers.RespondError(w, r, http.StatusBadRequest, "BAD_BODY", "falta enabled")
+		return
+	}
+	if h.sw == nil {
+		handlers.RespondError(w, r, http.StatusNotFound, "NOT_AVAILABLE", "motor torrent no disponible")
+		return
+	}
+	if h.sw.State().Locked {
+		handlers.HandleServiceError(w, r, domain.NewForbidden("Encendido en el fichero de configuración (torrent.enabled)"))
+		return
+	}
+	if err := h.sw.Set(r.Context(), *req.Enabled); err != nil {
+		handlers.HandleServiceError(w, r, err)
+		return
+	}
+	handlers.RespondJSON(w, http.StatusOK, map[string]any{"data": h.sw.State()})
+}
 
 func (h *AddonsHandler) List(w http.ResponseWriter, r *http.Request) {
 	out, err := h.svc.Sources(r.Context())

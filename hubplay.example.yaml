@@ -136,8 +136,9 @@ addons:
     - "https://v3-cinemeta.strem.io/manifest.json"
 
 torrent:
-  # Motor de streaming BitTorrent. Con él, las fuentes torrent de los
-  # add-ons (Torrentio sin debrid) se ven en el reproductor online.
+  # Motor de streaming BitTorrent y rutas /torrent/*. Para ver los
+  # torrents de los add-ons (Torrentio sin debrid) basta el interruptor
+  # de Admin → Fuentes; con enabled:true queda encendido siempre.
   # Expone tu IP a los pares: úsalo detrás de una VPN (ver
   # docs/operations/fuentes-online.md). Con un debrid no hace falta.
   # OFF por defecto: con enabled:false no se arranca el cliente torrent

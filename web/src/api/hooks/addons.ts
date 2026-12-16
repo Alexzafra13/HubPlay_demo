@@ -1,7 +1,26 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "../client";
 import { queryKeys } from "../queryKeys";
-import type { AddonSource } from "../types";
+import type { AddonSource, TorrentSwitch } from "../types";
+
+export function useAddonTorrents() {
+  return useQuery<TorrentSwitch>({
+    queryKey: queryKeys.addonTorrents,
+    queryFn: () => api.getAddonTorrents(),
+  });
+}
+
+export function useSetAddonTorrents() {
+  const qc = useQueryClient();
+  return useMutation<TorrentSwitch, Error, boolean>({
+    mutationFn: (on) => api.setAddonTorrents(on),
+    onSuccess: (st) => {
+      qc.setQueryData(queryKeys.addonTorrents, st);
+      // Cada fuente dice si el servidor ve sus torrents.
+      void qc.invalidateQueries({ queryKey: queryKeys.addons });
+    },
+  });
+}
 
 export function useAddons() {
   return useQuery<AddonSource[]>({

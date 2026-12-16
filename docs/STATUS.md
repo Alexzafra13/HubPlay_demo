@@ -126,8 +126,9 @@ Camino a 1.0: `docs/ROADMAP.md` → "Versión 1.0".
    - Episodios de series en inglés; "Lo más visto" es "Featured" de
      Cinemeta (no hay datos de lo más visto de verdad).
    - Torrentio (2026-12-16, sin probar en el servidor): con debrid en su
-     URL solo se ofrece lo que el debrid ya tiene; sin debrid, con
-     `torrent.enabled`, se ven con el motor (episodio exacto de un pack,
+     URL solo se ofrece lo que el debrid ya tiene; sin debrid, con el
+     interruptor "Ver torrents en el servidor" de Admin → Fuentes (sin
+     reiniciar), se ven con el motor (episodio exacto de un pack,
      trackers del add-on, ≥3 seeders, no empieza si no cabe en disco).
      Guía y VPN: `docs/operations/fuentes-online.md`. Probar: arranque y
      saltos de un torrent, y que Admin → Fuentes diga "Debrid"/"Solo da
@@ -256,8 +257,8 @@ en GitHub (lo cita `SECURITY.md`).
   true` (sección `torrent`) lo apaga del todo.
 - Una URL de manifest con debrid (Torrentio configurado) lleva la clave
   del debrid: tratarla como una contraseña.
-- `torrent.enabled` expone la IP del servidor a los pares: solo detrás de
-  una VPN (gluetun, en `docs/operations/fuentes-online.md`).
+- "Ver torrents en el servidor" (Admin → Fuentes) expone la IP del
+  servidor a los pares: solo detrás de una VPN (gluetun, en `docs/operations/fuentes-online.md`).
 - Logs anteriores al 2026-11-30 pueden tener claves de TMDb/Fanart y de
   listas Xtream: no compartirlos; rotarlas si se compartieron.
 - Claves incluidas de TMDb y fanart.tv: crearlas (TMDb → Ajustes → API;

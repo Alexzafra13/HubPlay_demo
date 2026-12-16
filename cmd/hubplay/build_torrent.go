@@ -21,22 +21,10 @@ func buildTorrent(cfg *config.Config, eventBus *event.Bus, streamManager *stream
 	var torrentMgr *torrentstream.Manager
 	var torrentVOD *torrentstream.VODTransmux
 	if cfg.Torrent.Enabled {
-		dataDir := cfg.Torrent.DataDir
-		if dataDir == "" {
-			dataDir = filepath.Join(cfg.Streaming.EffectiveCacheDir(), "torrent")
-		}
+		opts := torrentOptions(cfg, eventBus)
+		dataDir := opts.DataDir
 		var err error
-		torrentMgr, err = torrentstream.New(torrentstream.Options{
-			Enabled:               true,
-			DataDir:               dataDir,
-			MaxSessions:           cfg.Torrent.MaxSessions,
-			IdleTimeout:           cfg.Torrent.IdleTimeout,
-			Readahead:             cfg.Torrent.ReadaheadBytes,
-			MetadataTimeout:       cfg.Torrent.MetadataTimeout,
-			DownloadStallTimeout:  cfg.Torrent.DownloadStallTimeout,
-			AllowPrivateUpstreams: cfg.Torrent.AllowPrivateUpstreams,
-			Sink:                  torrentDownloadSink{bus: eventBus},
-		}, logger)
+		torrentMgr, err = torrentstream.New(opts, logger)
 		if err != nil {
 			return api.TorrentDeps{}, err
 		}
@@ -65,6 +53,41 @@ func buildTorrent(cfg *config.Config, eventBus *event.Bus, streamManager *stream
 	}
 
 	return api.TorrentDeps{Manager: torrentMgr, VOD: torrentVOD}, nil
+}
+
+// torrentOptions: las del yaml (sección torrent), para el motor del yaml y
+// para el que se enciende desde Admin → Fuentes.
+func torrentOptions(cfg *config.Config, eventBus *event.Bus) torrentstream.Options {
+	dataDir := cfg.Torrent.DataDir
+	if dataDir == "" {
+		dataDir = filepath.Join(cfg.Streaming.EffectiveCacheDir(), "torrent")
+	}
+	return torrentstream.Options{
+		Enabled:               true,
+		DataDir:               dataDir,
+		MaxSessions:           cfg.Torrent.MaxSessions,
+		IdleTimeout:           cfg.Torrent.IdleTimeout,
+		Readahead:             cfg.Torrent.ReadaheadBytes,
+		MetadataTimeout:       cfg.Torrent.MetadataTimeout,
+		DownloadStallTimeout:  cfg.Torrent.DownloadStallTimeout,
+		AllowPrivateUpstreams: cfg.Torrent.AllowPrivateUpstreams,
+		Sink:                  torrentDownloadSink{bus: eventBus},
+	}
+}
+
+// buildTorrentSwitch: el motor para los torrents de los add-ons, que el
+// admin enciende desde Admin → Fuentes (recordado en app_settings). Con
+// torrent.enabled en el yaml es ese motor, siempre encendido.
+func buildTorrentSwitch(ctx context.Context, cfg *config.Config, eventBus *event.Bus, fixed *torrentstream.Manager,
+	store torrentstream.SwitchStore, onChange func(bool), lc *lifecycle, logger *slog.Logger) *torrentstream.Switch {
+	sw := torrentstream.NewSwitch(torrentstream.SwitchConfig{
+		Options: torrentOptions(cfg, eventBus), Fixed: fixed, Store: store, OnChange: onChange, Logger: logger,
+	})
+	if err := sw.Restore(ctx); err != nil {
+		logger.Warn("torrentstream: no se pudo encender el motor del panel", "error", err)
+	}
+	lc.AddService("torrent switch", func(context.Context) error { return sw.Close() })
+	return sw
 }
 
 // torrentDownloadSink adapta el motor de torrent al bus de eventos: publica

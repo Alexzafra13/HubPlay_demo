@@ -8,7 +8,13 @@ import { AddonsPanel } from "./AddonsPanel";
 import { api } from "@/api/client";
 
 vi.mock("@/api/client", () => ({
-  api: { listAddons: vi.fn(), addAddon: vi.fn(), deleteAddon: vi.fn() },
+  api: {
+    listAddons: vi.fn(),
+    addAddon: vi.fn(),
+    deleteAddon: vi.fn(),
+    getAddonTorrents: vi.fn(),
+    setAddonTorrents: vi.fn(),
+  },
 }));
 
 function wrap(ui: React.ReactNode) {
@@ -18,6 +24,7 @@ function wrap(ui: React.ReactNode) {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  vi.mocked(api.getAddonTorrents).mockResolvedValue({ enabled: false, locked: false });
   vi.mocked(api.listAddons).mockResolvedValue([
     {
       manifest_url: "https://v3-cinemeta.strem.io/manifest.json",
@@ -89,5 +96,24 @@ describe("AddonsPanel", () => {
     ]);
     render(wrap(<AddonsPanel />));
     expect(await screen.findByText(/motor del servidor|server's engine/)).toBeInTheDocument();
+  });
+  it("el motor de torrents se enciende desde aquí, avisando antes de la IP", async () => {
+    vi.mocked(api.setAddonTorrents).mockResolvedValue({ enabled: true, locked: false });
+    const confirm = vi.spyOn(window, "confirm").mockReturnValueOnce(false).mockReturnValueOnce(true);
+    const user = userEvent.setup();
+    render(wrap(<AddonsPanel />));
+    const sw = await screen.findByRole("switch", { name: /Ver torrents en el servidor|Play torrents on the server/ });
+
+    await user.click(sw); // dice que no al aviso: nada
+    expect(api.setAddonTorrents).not.toHaveBeenCalled();
+    await user.click(sw);
+    expect(api.setAddonTorrents).toHaveBeenCalledWith(true);
+    expect(confirm).toHaveBeenCalledTimes(2);
+  });
+
+  it("encendido en el yaml no se puede apagar aquí", async () => {
+    vi.mocked(api.getAddonTorrents).mockResolvedValue({ enabled: true, locked: true });
+    render(wrap(<AddonsPanel />));
+    expect(await screen.findByRole("switch", { name: /Ver torrents en el servidor|Play torrents on the server/ })).toBeDisabled();
   });
 });

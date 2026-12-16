@@ -88,12 +88,17 @@ func magnet(st Stream) string {
 	return m
 }
 
-// EnableTorrents: hay motor BitTorrent; los torrents de los add-ons
-// pasan a ser fuentes.
-func (s *Service) EnableTorrents() {
+// SetTorrents: con motor BitTorrent encendido, los torrents de los
+// add-ons son fuentes. Lo recordado como "sin fuente" se olvida: con el
+// cambio puede tenerla (o dejar de tenerla).
+func (s *Service) SetTorrents(on bool) {
 	s.mu.Lock()
-	s.torrents = true
-	s.mu.Unlock()
+	defer s.mu.Unlock()
+	if s.torrents == on {
+		return
+	}
+	s.torrents = on
+	clear(s.avail.known)
 }
 
 // Torrent: la fuente de esa clave si es un torrent.

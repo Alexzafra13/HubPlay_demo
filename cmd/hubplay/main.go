@@ -226,10 +226,10 @@ func run(configPath string) error {
 
 	// ═══ Add-ons Stremio ═══
 	addonsSvc, addonsVOD := buildAddons(cfg, repos, streamManager, lc, logger)
-	if torrentDeps.Manager != nil {
-		// Los torrents de los add-ons (Torrentio sin debrid) se ven con el motor.
-		addonsSvc.EnableTorrents()
-	}
+	// Los torrents de los add-ons (Torrentio sin debrid), con el motor que
+	// se enciende desde Admin → Fuentes.
+	torrentSwitch := buildTorrentSwitch(ctx, cfg, eventBus, torrentDeps.Manager, repos.Settings,
+		addonsSvc.SetTorrents, lc, logger)
 
 	// ═══ Setup y federación ═══
 	setupService := setup.NewService(cfg, configPath, logger)
@@ -357,6 +357,7 @@ func run(configPath string) error {
 			Scanner:                  libMod.Scanner,
 			Addons:                   addonsSvc,
 			AddonsVOD:                addonsVOD,
+			AddonsTorrents:           torrentSwitch,
 		},
 		Streaming: api.StreamingDeps{
 			StreamManager: streamManager,

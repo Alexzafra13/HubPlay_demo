@@ -36,13 +36,17 @@ type Torrents interface {
 	Open(ctx context.Context, ref addons.TorrentRef) (torrentstream.Playable, error)
 }
 
-// Engine adapta el motor a Torrents.
-func Engine(m *torrentstream.Manager) Torrents { return engine{m} }
+// Engine adapta el motor del panel a Torrents.
+func Engine(sw *torrentstream.Switch) Torrents { return engine{sw} }
 
-type engine struct{ m *torrentstream.Manager }
+type engine struct{ sw *torrentstream.Switch }
 
 func (e engine) Open(ctx context.Context, ref addons.TorrentRef) (torrentstream.Playable, error) {
-	sess, err := e.m.GetOrStartFile(ctx, ref.Magnet, torrentstream.FileSpec{Index: ref.FileIdx, Name: ref.FileName})
+	m := e.sw.Manager()
+	if m == nil {
+		return nil, addons.ErrNoStream // se apagó después de dar la lista
+	}
+	sess, err := m.GetOrStartFile(ctx, ref.Magnet, torrentstream.FileSpec{Index: ref.FileIdx, Name: ref.FileName})
 	if err != nil {
 		return nil, err
 	}

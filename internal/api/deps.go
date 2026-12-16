@@ -133,6 +133,9 @@ type CatalogDeps struct {
 	Addons *addons.Service
 	// AddonsVOD: reproductor de las fuentes de add-ons; nil sin ffmpeg.
 	AddonsVOD *torrentstream.VODTransmux
+	// AddonsTorrents: el motor para los torrents de los add-ons, que se
+	// enciende desde Admin → Fuentes; nil en tests.
+	AddonsTorrents *torrentstream.Switch
 }
 
 // StreamingDeps es el stream manager (transcoding HLS / direct play /

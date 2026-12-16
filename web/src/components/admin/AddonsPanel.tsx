@@ -2,7 +2,8 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Lock, Plus, Trash2 } from "lucide-react";
 import { AdminCard } from "./AdminCard";
-import { useAddons, useAddAddon, useDeleteAddon } from "@/api/hooks";
+import { useAddons, useAddAddon, useAddonTorrents, useDeleteAddon, useSetAddonTorrents } from "@/api/hooks";
+import { GlassSwitch } from "@/components/common/GlassToggle";
 import type { AddonSource } from "@/api/types";
 import { Button, EmptyState, Input, Spinner } from "@/components/common";
 
@@ -34,6 +35,36 @@ function KindNote({ src }: { src: AddonSource }) {
     <p className="text-xs text-text-muted">{t("admin.addons.torrentsEngine")}</p>
   ) : (
     <p className="text-xs text-warning">{t("admin.addons.torrentsOff")}</p>
+  );
+}
+
+// Interruptor del motor torrent: Torrentio sin debrid se ve desde el
+// servidor, sin tocar el yaml ni reiniciar.
+function TorrentsSwitch() {
+  const { t } = useTranslation();
+  const { data } = useAddonTorrents();
+  const set = useSetAddonTorrents();
+  if (!data) return null;
+  const title = t("admin.addons.torrentsTitle");
+  function change(on: boolean) {
+    // Encenderlo expone la IP del servidor: que se sepa antes.
+    if (on && !confirm(t("admin.addons.torrentsConfirm"))) return;
+    set.mutate(on);
+  }
+  return (
+    <div className="flex items-start justify-between gap-4">
+      <div className="flex min-w-0 flex-col gap-1">
+        <span className="text-sm font-medium text-text-primary">{title}</span>
+        <span className="text-xs text-text-muted">{t("admin.addons.torrentsHint")}</span>
+        {data.locked && <span className="text-xs text-text-muted">{t("admin.addons.torrentsLocked")}</span>}
+        {set.error && (
+          <span role="alert" className="text-xs text-error">
+            {set.error.message}
+          </span>
+        )}
+      </div>
+      <GlassSwitch checked={data.enabled} onChange={change} disabled={data.locked || set.isPending} aria-label={title} />
+    </div>
   );
 }
 
@@ -93,6 +124,7 @@ export function AddonsPanel() {
       )}
       {data && (
         <div className="flex flex-col gap-4">
+          <TorrentsSwitch />
           <ul className="divide-y divide-border rounded-(--radius-sm) border border-border">
             {data.map((src) => (
               <li key={src.manifest_url} className="flex items-center gap-3 px-3 py-2">

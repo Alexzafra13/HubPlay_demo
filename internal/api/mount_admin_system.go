@@ -156,10 +156,16 @@ func mountAdminSystem(r chi.Router, deps Dependencies) {
 
 		// Fuentes de streaming (add-ons Stremio) desde Ajustes.
 		if deps.Catalog.Addons != nil {
-			addonsHandler := system.NewAddonsHandler(deps.Catalog.Addons)
+			var sw system.TorrentSwitch
+			if deps.Catalog.AddonsTorrents != nil {
+				sw = deps.Catalog.AddonsTorrents
+			}
+			addonsHandler := system.NewAddonsHandler(deps.Catalog.Addons, sw)
 			r.Get("/addons", addonsHandler.List)
 			r.Post("/addons", addonsHandler.Add)
 			r.Delete("/addons", addonsHandler.Delete)
+			r.Get("/addons/torrents", addonsHandler.Torrents)
+			r.Put("/addons/torrents", addonsHandler.SetTorrents)
 		}
 
 		// DB backup / restore + DB driver swap + restart.
