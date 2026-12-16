@@ -6,6 +6,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -102,9 +103,9 @@ func TestCuesMatchWindow(t *testing.T) {
 		{"solo uno: nada que comprobar", []KeyPoint{kp(2, 2)}, true, false},
 	}
 	for _, c := range cases {
-		ok, done := cuesMatchWindow(cues, &KeyframeIndex{Points: c.w})
-		if ok != c.ok || done != c.comprobado {
-			t.Errorf("%s: ok=%v comprobado=%v", c.name, ok, done)
+		why, done := cuesMatchWindow(cues, &KeyframeIndex{Points: c.w})
+		if (why == "") != c.ok || done != c.comprobado {
+			t.Errorf("%s: motivo=%q comprobado=%v", c.name, why, done)
 		}
 	}
 }
@@ -130,9 +131,16 @@ func TestExtractKeyframes_MKVConFFprobe(t *testing.T) {
 	if _, err := mkvKeyframes(ctx, "ffprobe", hevc); err == nil {
 		t.Fatal("x265 con GOP abierto no puede ir por los Cues")
 	}
-	full, err := extractKeyframes(ctx, "ffprobe", hevc)
+	// El log del indexado dice cómo y por qué.
+	full, method, reason, err := extractKeyframesHow(ctx, "ffprobe", hevc)
 	if err != nil {
 		t.Fatal(err)
 	}
+	if method != keyframesFromScan || !strings.Contains(reason, "GOP abierto") {
+		t.Errorf("método %q, motivo %q", method, reason)
+	}
 	sameIndex(t, full, goldenIndex(t, "hevc.mkv"))
+	if _, method, reason, _ := extractKeyframesHow(ctx, "ffprobe", h264); method != keyframesFromIndex || reason != "" {
+		t.Errorf("x264: método %q, motivo %q", method, reason)
+	}
 }

@@ -48,7 +48,11 @@ Camino a 1.0: `docs/ROADMAP.md` → "Versión 1.0".
    - Indexado (2026-12-16): MP4 por su tabla de muestras (exacto, sin leer
      el vídeo) y MKV por sus Cues si 5 muestras confirman GOP cerrado; el
      resto, y los MKV de x265 con GOP abierto, leen el fichero entero.
-     Comprobar en el servidor cuánto baja la primera pasada.
+     En el servidor (957 ficheros: 861 MKV H.264, 67 MP4, 27 MKV HEVC):
+     mediana 0,67 s en MKV H.264 y 0,02 s en MP4; un 5 % de MKV H.264
+     aún lee entero (hasta 2,5 min). El log dice ahora `method` y
+     `reason`: mirar por qué y si se puede evitar. Saltar en el online
+     sigue tardando ~17 s.
    - De antes: orden de canales tras "Actualizar canales", admin en el
      móvil, invitar a un amigo, saltos y pausas largas, series de amigos,
      ffmpeg 8.1 con vídeo real, películas sin match en TMDb y carpetas

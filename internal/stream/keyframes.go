@@ -141,10 +141,25 @@ var errNoKeyframes = errors.New("stream: no keyframes found")
 // con ffprobe era ~1 min por película en un disco duro. Si no sirve, se
 // lee el fichero con ffprobe.
 func extractKeyframes(ctx context.Context, ffprobe, input string) (*KeyframeIndex, error) {
-	if idx, err := containerKeyframes(ctx, ffprobe, input); err == nil {
-		return idx, nil
+	idx, _, _, err := extractKeyframesHow(ctx, ffprobe, input)
+	return idx, err
+}
+
+// Métodos del log "keyframes indexed".
+const (
+	keyframesFromIndex = "índice del contenedor"
+	keyframesFromScan  = "lectura completa"
+)
+
+// extractKeyframesHow además dice cómo se indexó y, si se leyó el fichero
+// entero, por qué no valió el índice del contenedor.
+func extractKeyframesHow(ctx context.Context, ffprobe, input string) (idx *KeyframeIndex, method, reason string, err error) {
+	idx, cerr := containerKeyframes(ctx, ffprobe, input)
+	if cerr == nil {
+		return idx, keyframesFromIndex, "", nil
 	}
-	return scanKeyframes(ctx, ffprobe, input)
+	idx, err = scanKeyframes(ctx, ffprobe, input)
+	return idx, keyframesFromScan, strings.TrimPrefix(cerr.Error(), errNoContainerIndex.Error()+": "), err
 }
 
 // containerKeyframes elige por los primeros bytes, no por la extensión.
@@ -417,7 +432,7 @@ func (s *KeyframeStore) run(key, path string, done chan struct{}) {
 	ctx, cancel := context.WithTimeout(s.ctx, s.timeout)
 	defer cancel()
 	began := time.Now()
-	idx, err := extractKeyframes(ctx, s.ffprobe, path)
+	idx, method, reason, err := extractKeyframesHow(ctx, s.ffprobe, path)
 	if err != nil {
 		if s.ctx.Err() == nil {
 			s.logger.Warn("keyframe indexing failed", "path", path, "error", err)
@@ -429,7 +444,11 @@ func (s *KeyframeStore) run(key, path string, done chan struct{}) {
 	}
 	s.remember(key, idx)
 	s.persist(key, idx)
-	s.logger.Info("keyframes indexed", "path", path, "keyframes", len(idx.Points), "took", time.Since(began).Round(time.Millisecond))
+	attrs := []any{"path", path, "keyframes", len(idx.Points), "took", time.Since(began).Round(time.Millisecond), "method", method}
+	if reason != "" {
+		attrs = append(attrs, "reason", reason)
+	}
+	s.logger.Info("keyframes indexed", attrs...)
 }
 
 // Wait devuelve el índice, lanzándolo si hace falta y esperando como

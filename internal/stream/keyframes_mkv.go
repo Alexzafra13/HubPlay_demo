@@ -3,6 +3,7 @@ package stream
 import (
 	"context"
 	"encoding/binary"
+	"fmt"
 	"io"
 	"math"
 	"os"
@@ -170,7 +171,7 @@ func mkvCues(path string) (cues []float64, duration float64, err error) {
 
 	seekHead, ok := readElemAt(f, seg, mkvSeekHeadID)
 	if !ok {
-		return nil, 0, errNoContainerIndex
+		return nil, 0, noIndex("mkv sin SeekHead al principio")
 	}
 	pos := map[int64]int64{}
 	seeks, ok := ebmlChildren(seekHead)
@@ -200,7 +201,7 @@ func mkvCues(path string) (cues []float64, duration float64, err error) {
 	}
 	for _, need := range []int64{mkvInfoID, mkvTracksID, mkvCuesID} {
 		if _, ok := pos[need]; !ok {
-			return nil, 0, errNoContainerIndex
+			return nil, 0, noIndex("la SeekHead del mkv no apunta a Info, Tracks y Cues")
 		}
 	}
 
@@ -287,7 +288,7 @@ func mkvCues(path string) (cues []float64, duration float64, err error) {
 		}
 	}
 	if len(cues) < 2 {
-		return nil, 0, errNoContainerIndex
+		return nil, 0, noIndex("el mkv no trae Cues del vídeo")
 	}
 	sort.Float64s(cues)
 	return cues, duration, nil
@@ -308,18 +309,18 @@ func mkvKeyframes(ctx context.Context, ffprobe, path string) (*KeyframeIndex, er
 		at := cues[i*(len(cues)-1)/(mkvSamples+1)]
 		window, err := probeWindow(ctx, ffprobe, path, at)
 		if err != nil {
-			return nil, errNoContainerIndex
+			return nil, noIndex("falló la muestra con ffprobe: " + err.Error())
 		}
-		ok, complete := cuesMatchWindow(cues, window)
-		if !ok {
-			return nil, errNoContainerIndex
+		why, complete := cuesMatchWindow(cues, window)
+		if why != "" {
+			return nil, noIndex(fmt.Sprintf("%s (muestra en %.0f s)", why, at))
 		}
 		if complete {
 			checked++
 		}
 	}
 	if checked < 3 {
-		return nil, errNoContainerIndex
+		return nil, noIndex("GOP más largo que las muestras: no se pudo comprobar")
 	}
 	idx := &KeyframeIndex{Points: make([]KeyPoint, len(cues)), MaxPTS: duration}
 	for i, t := range cues {
@@ -364,13 +365,14 @@ func probeWindow(ctx context.Context, ffprobe, path string, at float64) (*Keyfra
 
 // cuesMatchWindow: en el trozo leído, cada keyframe está en los Cues y
 // cada Cue es un keyframe, y los keyframes completos (todos menos el
-// último, cortado por el final del trozo) tienen Lead == PTS. complete
-// dice si hubo alguno completo con el que comprobarlo.
-func cuesMatchWindow(cues []float64, w *KeyframeIndex) (ok, complete bool) {
+// último, cortado por el final del trozo) tienen Lead == PTS. Devuelve el
+// motivo si no cuadra ("" si sí) y si hubo algún keyframe completo con el
+// que comprobarlo.
+func cuesMatchWindow(cues []float64, w *KeyframeIndex) (why string, complete bool) {
 	const tol = 0.0015
 	pts := w.Points
 	if len(pts) == 0 {
-		return false, false
+		return "la muestra no tiene keyframes", false
 	}
 	first, last := pts[0].PTS, pts[len(pts)-1].PTS
 	inCues := func(t float64) bool {
@@ -379,7 +381,7 @@ func cuesMatchWindow(cues []float64, w *KeyframeIndex) (ok, complete bool) {
 	}
 	for _, p := range pts {
 		if !inCues(p.PTS) {
-			return false, false
+			return "hay keyframes que no están en los Cues", false
 		}
 	}
 	n := 0
@@ -389,12 +391,12 @@ func cuesMatchWindow(cues []float64, w *KeyframeIndex) (ok, complete bool) {
 		}
 	}
 	if n != len(pts) {
-		return false, false
+		return "hay Cues que no son keyframes", false
 	}
 	for _, p := range pts[:len(pts)-1] {
 		if math.Abs(p.Lead-p.PTS) > tol {
-			return false, false
+			return "GOP abierto (los Cues no dan el adelanto)", false
 		}
 	}
-	return true, len(pts) > 1
+	return "", len(pts) > 1
 }

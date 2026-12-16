@@ -3,6 +3,7 @@ package stream
 import (
 	"encoding/binary"
 	"errors"
+	"fmt"
 	"io"
 	"os"
 )
@@ -15,6 +16,9 @@ import (
 // errNoContainerIndex y se indexa con ffprobe como siempre.
 
 var errNoContainerIndex = errors.New("stream: el contenedor no trae un índice utilizable")
+
+// noIndex: errNoContainerIndex con el motivo, para el log del indexado.
+func noIndex(reason string) error { return fmt.Errorf("%w: %s", errNoContainerIndex, reason) }
 
 // moovMax: una moov de una película de 3 h ronda pocos MB; más es raro.
 const moovMax = 256 << 20
@@ -121,7 +125,7 @@ func mp4Keyframes(path string) (*KeyframeIndex, error) {
 		return nil, err
 	}
 	if mp4Child(moov, "mvex") != nil {
-		return nil, errNoContainerIndex // fragmentado: las muestras van en moof
+		return nil, noIndex("mp4 fragmentado: las muestras van en moof")
 	}
 	mvhd := mp4Child(moov, "mvhd")
 	boxes, err := mp4Boxes(moov)
@@ -163,7 +167,7 @@ func mp4TrackIndex(trak, mvhd []byte) (*KeyframeIndex, error) {
 	}
 	shift, ok := mp4EditShift(mp4Child(trak, "edts", "elst"), ts, mvhd)
 	if !ok {
-		return nil, errNoContainerIndex
+		return nil, noIndex("lista de edición del mp4 no soportada")
 	}
 	stbl := mp4Child(trak, "mdia", "minf", "stbl")
 	stts := mp4Child(stbl, "stts")
