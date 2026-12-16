@@ -22,12 +22,15 @@ export default function OnlineDetail() {
   const streams = useOnlineStreams(type, id, online && type === "movie");
   const appLang = normaliseLanguage(useAudioLang());
   const [langSel, setLang] = useState<string | null>(null);
-  const audioLang = langSel ?? appLang;
+  // Solo los idiomas que citan las fuentes: ofrecer "Español" sin ninguna
+  // fuente en castellano hacía creer que sonaría en castellano.
+  const cited = useMemo(() => sourceLanguages(streams.data ?? []), [streams.data]);
+  const audioLang =
+    langSel ?? (cited.length === 0 || cited.includes(appLang) ? appLang : cited.includes("eng") ? "eng" : cited[0]);
   const langOptions = useMemo(() => {
     const locale = i18n.language?.startsWith("en") ? "en" : "es";
-    const codes = [...new Set([appLang, "eng", ...sourceLanguages(streams.data ?? [])].filter(Boolean))];
-    return codes.map((c) => ({ value: c, label: languageLabel(c, locale) }));
-  }, [appLang, streams.data, i18n.language]);
+    return cited.map((c) => ({ value: c, label: languageLabel(c, locale) }));
+  }, [cited, i18n.language]);
   const noSources = streams.data?.length === 0;
 
   const seasons = useMemo(() => {
@@ -109,7 +112,7 @@ export default function OnlineDetail() {
                     : t("online.play", { defaultValue: "Reproducir" })}
                 </button>
               )}
-              {online && !noSources && langOptions.length > 1 && (
+              {online && !noSources && langOptions.length > 0 && (
                 <GlassSelect
                   value={audioLang}
                   onChange={setLang}

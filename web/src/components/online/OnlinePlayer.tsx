@@ -33,7 +33,9 @@ type Phase =
   // audio: pista pedida a mano (sin ella, la del idioma de la app).
   // start: verla desde ese segundo (salto a lo aún sin convertir).
   // force: convertir aunque el servidor (sin GPU) no lo haga de oficio.
-  | { kind: "trying"; idx: number; play?: AddonPlay; audio?: number; start?: number; force?: boolean }
+  // why: por qué se pide (va al log del servidor): caida, error, atasco,
+  // manual, salto, audio.
+  | { kind: "trying"; idx: number; play?: AddonPlay; audio?: number; start?: number; force?: boolean; why?: string }
   | { kind: "exhausted" };
 
 // La pista del idioma pedido; si no está, la inglesa (como el servidor).
@@ -93,12 +95,12 @@ export function OnlinePlayer({
   // película por el que iba, para seguir ahí y no volver al principio.
   // force: solo entre las que hay que convertir a mano.
   const next = useCallback(
-    (from: number, at?: number, force?: boolean) => {
+    (from: number, at?: number, force?: boolean, why?: string) => {
       let i = from + 1;
       if (force) while (i < candidates.length && !heavyRef.current.includes(candidates[i].key)) i++;
       setPhase(
         i < candidates.length
-          ? { kind: "trying", idx: i, start: at && at > 1 ? at : undefined, force }
+          ? { kind: "trying", idx: i, start: at && at > 1 ? at : undefined, force, why }
           : { kind: "exhausted" },
       );
     },
@@ -115,6 +117,7 @@ export function OnlinePlayer({
   const audioReq = phase.kind === "trying" ? phase.audio : undefined;
   const startReq = phase.kind === "trying" ? phase.start : undefined;
   const forceReq = phase.kind === "trying" ? phase.force : undefined;
+  const whyReq = phase.kind === "trying" ? phase.why : undefined;
 
   // 1) Preguntar al servidor cómo se reproduce la fuente actual.
   useEffect(() => {
@@ -122,7 +125,8 @@ export function OnlinePlayer({
     let cancelled = false;
     // El idioma por ref: al llegar los ajustes cambia y volvía a pedir la
     // misma fuente (que ya estaba en camino).
-    const opts: { lang: string; audio?: number; start?: number; reencode?: 1 } = { lang: langRef.current };
+    const opts: { lang: string; audio?: number; start?: number; reencode?: 1; why?: string } = { lang: langRef.current };
+    if (whyReq) opts.why = whyReq;
     if (audioReq !== undefined) opts.audio = audioReq;
     if (startReq) opts.start = startReq;
     if (forceReq) opts.reencode = 1;
@@ -130,7 +134,8 @@ export function OnlinePlayer({
     api
       .addonPlay(key, opts)
       .then(
-        (p) => !cancelled && setPhase({ kind: "trying", idx, play: p, audio: audioReq, start: startReq, force: forceReq }),
+        (p) =>
+          !cancelled && setPhase({ kind: "trying", idx, play: p, audio: audioReq, start: startReq, force: forceReq, why: whyReq }),
       )
       .catch((e: unknown) => {
         if (cancelled) return;
@@ -138,12 +143,12 @@ export function OnlinePlayer({
           heavyRef.current = [...heavyRef.current, key];
           setHeavy(heavyRef.current);
         }
-        next(idx, startReq, forceReq);
+        next(idx, startReq, forceReq, "caida");
       });
     return () => {
       cancelled = true;
     };
-  }, [idx, play, audioReq, startReq, forceReq, candidates, next]);
+  }, [idx, play, audioReq, startReq, forceReq, whyReq, candidates, next]);
 
   // 2) Engancharla al <video>; cualquier fallo o un atasco → la siguiente.
   useEffect(() => {
@@ -154,8 +159,9 @@ export function OnlinePlayer({
     // o lista del add-on), el salto lo hace el reproductor.
     // De corrido no se puede empezar en otro punto: desde el principio.
     const resume = play.start === undefined && !play.sequential ? (startReq ?? 0) : 0;
-    const fail = () => next(idx, (play.start ?? 0) + video.currentTime || startReq, forceReq);
-    const stall = window.setTimeout(fail, STALL_MS);
+    const failWhy = (why: string) => () => next(idx, (play.start ?? 0) + video.currentTime || startReq, forceReq, why);
+    const fail = failWhy("error");
+    const stall = window.setTimeout(failWhy("atasco"), STALL_MS);
     const ok = () => window.clearTimeout(stall);
     const seekResume = () => {
       if (resume > 0) video.currentTime = resume;
@@ -321,7 +327,7 @@ export function OnlinePlayer({
         return;
       }
       // Fuera de lo convertido: otra conversión que empieza ahí.
-      setPhase({ kind: "trying", idx, audio: audioReq, start: t, force: forceReq });
+      setPhase({ kind: "trying", idx, audio: audioReq, start: t, force: forceReq, why: "salto" });
     },
     [handleSeek, total, offset, idx, audioReq, forceReq, play?.sequential],
   );
@@ -365,7 +371,7 @@ export function OnlinePlayer({
     if (remuxAudio.length > 0) {
       // Otra pista es otra conversión: empieza donde iba.
       const at = offset + (videoRef.current?.currentTime ?? 0);
-      setPhase({ kind: "trying", idx, audio: trackId, start: at > 1 ? at : undefined, force: forceReq });
+      setPhase({ kind: "trying", idx, audio: trackId, start: at > 1 ? at : undefined, force: forceReq, why: "audio" });
       return;
     }
     if (hlsRef.current) hlsRef.current.audioTrack = trackId;
@@ -407,7 +413,7 @@ export function OnlinePlayer({
       {candidates.length > 1 && (
         <button
           type="button"
-          onClick={() => next(idx, offset + (videoRef.current?.currentTime ?? 0), forceReq)}
+          onClick={() => next(idx, offset + (videoRef.current?.currentTime ?? 0), forceReq, "manual")}
           className={`${PLAYER_GLASS} inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded-full px-3 py-2 text-xs text-white hover:bg-white/15`}
         >
           <SkipForward className="size-3.5" aria-hidden />

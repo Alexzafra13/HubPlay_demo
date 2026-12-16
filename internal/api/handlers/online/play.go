@@ -212,8 +212,9 @@ func (p *Player) Play(w http.ResponseWriter, r *http.Request) {
 		handlers.RespondData(w, http.StatusOK, playResponse{Mode: "hls", URL: "/api/v1/addons/m3u8/" + key + "/index.m3u8"})
 		return
 	}
+	why := r.URL.Query().Get("why") // por qué la pide la web (caida, atasco, salto…)
 	if err != nil {
-		p.logger.Info("fuente no disponible", "error", err)
+		p.logger.Info("fuente no disponible", "key", key, "why", why, "error", err)
 		handlers.RespondError(w, r, http.StatusBadGateway, "SOURCE_FAILED", err.Error())
 		return
 	}
@@ -244,7 +245,7 @@ func (p *Player) Play(w http.ResponseWriter, r *http.Request) {
 		if res.AudioIndex >= 0 && res.AudioIndex < len(res.Audio) {
 			lang = res.Audio[res.AudioIndex].Language
 		}
-		p.logger.Info("fuente preparada", "key", key, "mode", res.Mode, "hls", res.HLS,
+		p.logger.Info("fuente preparada", "key", key, "why", why, "mode", res.Mode, "hls", res.HLS,
 			"lang_pedido", choice.lang, "pista", res.AudioIndex, "pista_idioma", lang,
 			"pistas", len(res.Audio), "start", res.Start, "de_corrido", res.Sequential)
 	}

@@ -335,7 +335,7 @@ describe("OnlinePlayer", () => {
     fireEvent.click(screen.getByText(/Hindi/));
     await waitFor(() => expect(hlsMock.instances).toHaveLength(2));
     // Otra pista es otra conversión, que empieza donde iba.
-    expect(vi.mocked(api.addonPlay).mock.calls[1][1]).toEqual({ audio: 0, lang: expect.stringMatching(/^es/), start: 42 });
+    expect(vi.mocked(api.addonPlay).mock.calls[1][1]).toEqual({ audio: 0, lang: expect.stringMatching(/^es/), start: 42, why: "audio" });
   });
 
   it("la barra va en tiempo de la película y un salto a lo no convertido pide otra conversión desde ahí", async () => {
@@ -361,7 +361,7 @@ describe("OnlinePlayer", () => {
     video.currentTime = 295;
     fireEvent.click(screen.getByRole("button", { name: /forward 10|adelantar 10/i }));
     await waitFor(() => expect(hlsMock.instances).toHaveLength(2));
-    expect(vi.mocked(api.addonPlay).mock.calls[1][1]).toEqual({ lang: expect.any(String), start: 305 });
+    expect(vi.mocked(api.addonPlay).mock.calls[1][1]).toEqual({ lang: expect.any(String), start: 305, why: "salto" });
 
     // El vídeo nuevo empieza en 303 (keyframe): su segundo 10 es el 313.
     video.currentTime = 10;

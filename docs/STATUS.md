@@ -94,8 +94,15 @@ Camino a 1.0: `docs/ROADMAP.md` → "Versión 1.0".
      leen de corrido (siempre HLS, solo se salta dentro de lo convertido,
      sin menú de audio); probado con ffmpeg real (MKV y MP4 faststart; un
      MP4 con moov al final sigue fallando y pasa a la siguiente).
-     Pendiente: fuentes con "status 400" (¿User-Agent?); "Seguir viendo"
-     online (reanudar directamente).
+     Prueba del 2026-12-16 16:00: arrancar ~2 s, saltar ~4 s, cada fuente
+     caída una vez. Arreglado: las etiquetas en mayúsculas (LANGUAGE) se
+     leían vacías y pedir castellano caía en la pista 0 (hindi) en vez de
+     inglés; la ficha solo ofrece los idiomas que citan las fuentes. El log
+     dice por qué se pide cada fuente (why: caida, error, atasco, manual,
+     salto, audio) y, si falla, el host y el texto del error.
+     Pendiente: ver con ese log la causa de los "status 400" y de un salto
+     a mitad de película justo al empezar (¿un toque en la barra?);
+     "Seguir viendo" online.
    - Audio local convertido a AAC por segmento: solo cuando el navegador
      no admite el códec (AC3/E-AC3/DTS); a propósito, para saltos exactos.
    - De antes: orden de canales tras "Actualizar canales", admin en el

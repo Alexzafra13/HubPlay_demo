@@ -263,7 +263,7 @@ export function catalogApi(h: Http) {
     addonStop: (session: string) => h.del(`/addons/hls/${encodeURIComponent(session)}`, { keepalive: true }),
     // Sin reintentos: un 502 quiere decir "prueba la siguiente fuente" y
     // el cliente la pedía 3 veces.
-    addonPlay: (key: string, opts: { audio?: number; lang?: string; start?: number; reencode?: 1 } = {}) =>
+    addonPlay: (key: string, opts: { audio?: number; lang?: string; start?: number; reencode?: 1; why?: string } = {}) =>
       h.get<AddonPlay>(`/addons/play/${encodeURIComponent(key)}`, opts, { retry: false }),
     getHomeLayout: () => h.get<HomeLayout>("/me/home/layout"),
     putHomeLayout: (layout: HomeLayout) => h.put<HomeLayout>("/me/home/layout", layout),

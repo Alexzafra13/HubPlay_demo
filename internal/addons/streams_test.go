@@ -221,3 +221,20 @@ func TestStreams_SinFuentesRepetidas(t *testing.T) {
 		t.Fatalf("fuentes: %+v", got)
 	}
 }
+
+// Un 400 del origen sin más no se podía investigar: el error dice el host
+// (no la URL, que lleva claves) y las primeras palabras de su respuesta.
+func TestSource_ErrorConHostYMotivo(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusBadRequest)
+		_, _ = w.Write([]byte("<h1>Invalid\\ntoken</h1>"))
+	}))
+	t.Cleanup(srv.Close)
+	s := newTestService(nil, &memStore{})
+	s.httpClient = http.DefaultClient
+	_, err := s.Source(context.Background(), s.registerStream(Stream{URL: srv.URL + "/v/secreto123"}))
+	if err == nil || !strings.Contains(err.Error(), strings.TrimPrefix(srv.URL, "http://")) ||
+		!strings.Contains(err.Error(), "Invalid") || strings.Contains(err.Error(), "secreto123") {
+		t.Fatalf("%v", err)
+	}
+}

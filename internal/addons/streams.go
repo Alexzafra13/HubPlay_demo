@@ -16,6 +16,7 @@ import (
 	"sync"
 	"syscall"
 	"time"
+	"unicode/utf8"
 
 	"hubplay/internal/imaging"
 )
@@ -290,9 +291,17 @@ func openHTTPSource(ctx context.Context, client *http.Client, key, rawURL, name 
 	req.Header.Set("Range", "bytes=0-0")
 	resp, err := client.Do(req)
 	if err != nil {
-		return nil, fmt.Errorf("fuente: %w", hideURL(err))
+		return nil, fmt.Errorf("fuente %s: %w", req.URL.Host, hideURL(err))
 	}
-	_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 1))
+	// Las primeras palabras de un error del origen dicen por qué (un 400
+	// sin más no se podía investigar); de la URL solo el host: lleva claves.
+	var snippet string
+	if resp.StatusCode >= 400 {
+		b, _ := io.ReadAll(io.LimitReader(resp.Body, 160))
+		snippet = errorSnippet(b)
+	} else {
+		_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 1))
+	}
 	_ = resp.Body.Close()
 	if resp.StatusCode < 400 && isPlaylist(resp.Header.Get("Content-Type")) {
 		return nil, ErrHLS
@@ -305,7 +314,10 @@ func openHTTPSource(ctx context.Context, client *http.Client, key, rawURL, name 
 			client: client, headers: headers, sequential: true}, nil
 	}
 	if resp.StatusCode != http.StatusPartialContent {
-		return nil, fmt.Errorf("fuente: status %d", resp.StatusCode)
+		if snippet != "" {
+			return nil, fmt.Errorf("fuente %s: status %d: %s", req.URL.Host, resp.StatusCode, snippet)
+		}
+		return nil, fmt.Errorf("fuente %s: status %d", req.URL.Host, resp.StatusCode)
 	}
 	total := resp.Header.Get("Content-Range") // "bytes 0-0/12345"
 	_, size, _ := strings.Cut(total, "/")
@@ -314,6 +326,21 @@ func openHTTPSource(ctx context.Context, client *http.Client, key, rawURL, name 
 		return nil, fmt.Errorf("fuente: tamaño desconocido (%q)", total)
 	}
 	return &HTTPSource{key: key, rawURL: rawURL, name: name, length: n, client: client, headers: headers}, nil
+}
+
+// errorSnippet: el texto de un error del origen en una línea, sin
+// caracteres raros (puede ser HTML o binario).
+func errorSnippet(b []byte) string {
+	out := make([]rune, 0, len(b))
+	for _, r := range string(b) {
+		switch {
+		case r == '\n' || r == '\r' || r == '\t':
+			out = append(out, ' ')
+		case r >= ' ' && r != 0x7f && r != utf8.RuneError:
+			out = append(out, r)
+		}
+	}
+	return strings.Join(strings.Fields(string(out)), " ")
 }
 
 func (h *HTTPSource) InfoHash() string { return h.key }
