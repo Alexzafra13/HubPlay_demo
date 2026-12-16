@@ -250,6 +250,16 @@ func (s *Service) Check(ctx context.Context) error {
 		return nil
 	}
 
+	// 404 = el repo aún no tiene ninguna release: no hay nada que
+	// ofrecer, no es un fallo (salía como aviso en cada arranque).
+	if resp.StatusCode == http.StatusNotFound {
+		s.mu.Lock()
+		s.state.LastChecked = time.Now().UTC()
+		s.state.LastError = ""
+		s.mu.Unlock()
+		return nil
+	}
+
 	if resp.StatusCode != http.StatusOK {
 		// 403 = probable rate-limit (60/h anónimo). Lo logueamos pero
 		// no rompemos — siguiente tick lo reintentará.

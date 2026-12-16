@@ -147,6 +147,27 @@ func TestService_Check_PrereleaseSkippedSilently(t *testing.T) {
 	}
 }
 
+// Un repo sin ninguna release: GitHub da 404 en /releases/latest. No es
+// un fallo (no hay nada que ofrecer) y no debe salir como aviso en el log.
+func TestService_Check_SinReleasesNoEsError(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusNotFound)
+		_, _ = w.Write([]byte(`{"message":"Not Found"}`))
+	}))
+	defer server.Close()
+
+	svc := newTestService(t, "v0.1.0", "Alexzafra13/HubPlay_demo")
+	svc.SetBaseURL(server.URL)
+
+	if err := svc.Check(context.Background()); err != nil {
+		t.Fatalf("sin releases no es un error: %v", err)
+	}
+	st := svc.Status()
+	if st.LastError != "" || st.HasUpdate || st.LastChecked.IsZero() {
+		t.Errorf("estado: %+v", st)
+	}
+}
+
 func TestService_Check_RecordsLastErrorOn500(t *testing.T) {
 	// Cuando GitHub devuelve un 5xx (o un 403 por rate-limit), el
 	// Service debe retornar error Y dejar LastError seteado en el
