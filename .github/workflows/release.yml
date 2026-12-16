@@ -333,7 +333,7 @@ jobs:
 
       - name: Compile installer with Inno Setup
         # El .iss lee las vars vía GetEnv (las /D dan problemas de quoting).
-        uses: Minionguyjpro/Inno-Setup-Action@202dd0c4950ef315b6ba13359998fe120179b147 # v1.2.8
+        uses: Minionguyjpro/Inno-Setup-Action@36e43b836ce2c78d21787b1f7183caf85c60ba05 # v1.3.0
         env:
           HUBPLAY_APP_VERSION: ${{ needs.meta.outputs.version }}
           HUBPLAY_SOURCE_DIR: ${{ github.workspace }}\stage\source
