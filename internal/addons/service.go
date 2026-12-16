@@ -71,6 +71,7 @@ type Service struct {
 	avail availability // ¿tiene fuente? (availability.go)
 
 	searchWait time.Duration // ver search.go
+	searches   map[string]cachedCatalog
 }
 
 // imageDir: caché en disco de los pósters (ver images.go).
@@ -92,9 +93,11 @@ func NewService(builtin []string, store Store, fetch Fetcher, imageDir string, l
 		httpClient: streamClient(),
 		imageDir:   imageDir,
 		searchWait: searchWaitDefault,
+		searches:   map[string]cachedCatalog{},
 		avail: availability{
 			queue:   make(chan [2]string, 512),
 			pending: map[string]bool{},
+			now:     map[string]bool{},
 			known:   map[string]availEntry{},
 
 			firstTitle:  map[string]string{},

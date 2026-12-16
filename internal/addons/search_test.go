@@ -77,4 +77,8 @@ func TestSearch_NoEsperaAlAddonLento(t *testing.T) {
 	if len(got) != 1 || got[0].ID != "tt1" {
 		t.Fatalf("lo que llegó a tiempo: %+v", got)
 	}
+	// A medias no se recuerda: la siguiente búsqueda vuelve a preguntar.
+	if _, ok := s.searches["dune"]; ok {
+		t.Error("una búsqueda incompleta no debe quedar guardada")
+	}
 }

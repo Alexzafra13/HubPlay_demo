@@ -36,6 +36,7 @@ type availability struct {
 	once    sync.Once
 	queue   chan [2]string
 	pending map[string]bool
+	now     map[string]bool // comprobándose ya por CheckNow
 	known   map[string]availEntry
 
 	// Enlaces de relleno: el mismo para títulos distintos ("You must sign
@@ -95,6 +96,86 @@ func (s *Service) Availability(typ, id string) (has, known bool) {
 	}
 	s.enqueueAvail(typ, id)
 	return e.has, ok && (e.has || e.noes >= 2)
+}
+
+// Checked dice si el título ya se comprobó alguna vez (aunque un primer
+// "no" aún no lo oculte en Inicio).
+func (s *Service) Checked(typ, id string) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	_, ok := s.avail.known[typ+"|"+id]
+	return ok
+}
+
+// CanCheck: hay algún add-on de fuentes con el que comprobar. Sin
+// ninguno no se sabe nada y Descubrir enseña todo.
+func (s *Service) CanCheck(ctx context.Context) bool {
+	addons, err := s.Addons(ctx)
+	if err != nil {
+		return false
+	}
+	for _, a := range addons {
+		if a.Manifest.HasResource("stream") {
+			return true
+		}
+	}
+	return false
+}
+
+// availNowParallel: al buscar se comprueba en el momento, de dos en dos:
+// HdHub y compañía dan listas vacías con ráfagas.
+const availNowParallel = 2
+
+// CheckNow comprueba ya los títulos que no se han comprobado nunca, hasta
+// que acabe ctx. Lo que quede a medias termina en segundo plano y queda
+// apuntado para la siguiente consulta.
+func (s *Service) CheckNow(ctx context.Context, titles [][2]string) {
+	sem := make(chan struct{}, availNowParallel)
+	var wg sync.WaitGroup
+launch:
+	for _, t := range titles {
+		key := t[0] + "|" + t[1]
+		s.mu.Lock()
+		_, known := s.avail.known[key]
+		busy := s.avail.now[key]
+		if !known && !busy {
+			s.avail.now[key] = true
+		}
+		s.mu.Unlock()
+		if known || busy {
+			continue
+		}
+		select {
+		case sem <- struct{}{}:
+		case <-ctx.Done():
+			s.mu.Lock()
+			delete(s.avail.now, key)
+			s.mu.Unlock()
+			break launch
+		}
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			defer func() { <-sem }()
+			// Su propio plazo: si la búsqueda acaba antes, el resultado
+			// sirve igual para la siguiente consulta.
+			cctx, cancel := context.WithTimeout(context.Background(), availTimeout)
+			defer cancel()
+			s.checkAvailability(cctx, t[0], t[1])
+			s.mu.Lock()
+			delete(s.avail.now, key)
+			s.mu.Unlock()
+		}()
+	}
+	done := make(chan struct{})
+	go func() {
+		wg.Wait()
+		close(done)
+	}()
+	select {
+	case <-done:
+	case <-ctx.Done():
+	}
 }
 
 // Con s.mu tomado.

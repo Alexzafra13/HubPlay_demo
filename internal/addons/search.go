@@ -16,16 +16,42 @@ const searchWaitDefault = 3 * time.Second
 const SearchSize = 40
 
 // Search busca un texto en los catálogos que lo admiten (extra "search",
-// como "Popular" de Cinemeta), en todos los add-ons a la vez. No se
-// cachea: cada texto es distinto y llenaría la caché de catálogos.
+// como "Popular" de Cinemeta), en todos los add-ons a la vez. Se recuerda
+// un rato por texto: la web vuelve a pedirla mientras comprueba fuentes.
 func (s *Service) Search(ctx context.Context, query string) ([]MetaPreview, error) {
 	query = strings.TrimSpace(query)
 	if query == "" {
 		return nil, nil
 	}
+	key := strings.ToLower(query)
+	s.mu.Lock()
+	hit, ok := s.searches[key]
+	s.mu.Unlock()
+	if ok && s.now().Sub(hit.at) < searchTTL {
+		return hit.metas, nil
+	}
+	out, complete, err := s.search(ctx, query)
+	if err != nil || !complete {
+		return out, err // a medias (un add-on tardó): no se recuerda
+	}
+	s.mu.Lock()
+	if len(s.searches) >= searchesMax {
+		clear(s.searches)
+	}
+	s.searches[key] = cachedCatalog{metas: out, at: s.now()}
+	s.mu.Unlock()
+	return out, nil
+}
+
+const (
+	searchTTL   = 10 * time.Minute
+	searchesMax = 200
+)
+
+func (s *Service) search(ctx context.Context, query string) ([]MetaPreview, bool, error) {
 	addons, err := s.Addons(ctx)
 	if err != nil {
-		return nil, err
+		return nil, false, err
 	}
 	type job struct {
 		addon Addon
@@ -64,14 +90,16 @@ func (s *Service) Search(ctx context.Context, query string) ([]MetaPreview, erro
 		wg.Wait()
 		close(done)
 	}()
+	complete := false
 	select {
 	case <-done:
+		complete = true
 	case <-time.After(s.searchWait):
 	case <-ctx.Done():
 	}
 	mu.Lock()
 	defer mu.Unlock()
-	return interleave(got, SearchSize), nil
+	return interleave(got, SearchSize), complete, nil
 }
 
 // searchable: admite "search", no exige otro parámetro que no tenemos y

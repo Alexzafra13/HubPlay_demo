@@ -125,3 +125,31 @@ func TestAvailability_UnEnlaceQueSaleEnTodosLosTitulosEsRelleno(t *testing.T) {
 		t.Fatalf("el reproductor no debe probar el relleno: %+v %v", got, err)
 	}
 }
+
+// Al buscar se comprueba en el momento lo que nunca se comprobó; lo ya
+// sabido no se vuelve a pedir.
+func TestCheckNow_CompruebaLoNuevo(t *testing.T) {
+	a, hits := fakeAddon(t, map[string]string{
+		"/manifest.json":         `{"id":"a","name":"A","resources":["stream"],"types":["movie"],"idPrefixes":["tt"]}`,
+		"/stream/movie/tt1.json": `{"streams":[{"url":"https://cdn.example/p.mp4"}]}`,
+		"/stream/movie/tt2.json": `{"streams":[]}`,
+	})
+	s := newTestService([]string{a.URL + "/manifest.json"}, &memStore{})
+	s.avail.once.Do(func() {})
+	titles := [][2]string{{"movie", "tt1"}, {"movie", "tt2"}}
+	if s.Checked("movie", "tt1") {
+		t.Fatal("aún no")
+	}
+	s.CheckNow(context.Background(), titles)
+	if has, known := s.Availability("movie", "tt1"); !has || !known {
+		t.Errorf("tt1 tiene fuente: has=%v known=%v", has, known)
+	}
+	if !s.Checked("movie", "tt2") {
+		t.Error("tt2 comprobado (sin fuente)")
+	}
+	n := len(*hits)
+	s.CheckNow(context.Background(), titles)
+	if len(*hits) != n {
+		t.Error("lo ya comprobado no se vuelve a pedir")
+	}
+}

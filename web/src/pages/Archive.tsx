@@ -15,7 +15,10 @@ export default function Archive() {
   const [params, setParams] = useSearchParams();
   const query = params.get("q") ?? "";
   const search = useDebounce(query.trim(), 350);
-  const { data, isFetching, isError } = useOnlineSearch(search);
+  const { data: found, isFetching, isError } = useOnlineSearch(search);
+  // Solo lo que se puede ver; lo que aún se comprueba llega después.
+  const data = found?.filter((t) => !t.checking);
+  const checking = found?.filter((t) => t.checking).length ?? 0;
 
   const setQuery = (v: string) => {
     const next = new URLSearchParams(params);
@@ -41,6 +44,14 @@ export default function Archive() {
         />
       </label>
 
+      {search && checking > 0 && (
+        <p className="text-sm text-white/60" role="status">
+          {t("archive.checking", {
+            count: checking,
+            defaultValue: "Comprobando fuentes de {{count}} títulos…",
+          })}
+        </p>
+      )}
       {!search ? (
         <EmptyState
           title={t("archive.idleTitle", { defaultValue: "Busca algo que ver" })}
@@ -55,7 +66,7 @@ export default function Archive() {
           description={t("archive.errorDesc", { defaultValue: "Los catálogos no responden. Prueba en un rato." })}
           icon={<SearchIcon strokeWidth={1.5} />}
         />
-      ) : !data ? (
+      ) : !data || (data.length === 0 && checking > 0) ? (
         <ul className={GRID} aria-busy>
           {Array.from({ length: 14 }, (_, i) => (
             <li key={i}>
@@ -63,14 +74,16 @@ export default function Archive() {
             </li>
           ))}
         </ul>
-      ) : data.length === 0 && !isFetching ? (
+      ) : data.length === 0 && !isFetching && checking === 0 ? (
         <EmptyState
-          title={t("archive.noResultsTitle", { defaultValue: "Sin resultados" })}
-          description={t("archive.noResultsDesc", { defaultValue: "Prueba con otro título." })}
+          title={t("archive.noResultsTitle", { defaultValue: "Nada que se pueda ver" })}
+          description={t("archive.noResultsDesc", {
+            defaultValue: "Solo salen los títulos con alguna fuente. Prueba con otro.",
+          })}
           icon={<SearchIcon strokeWidth={1.5} />}
         />
       ) : (
-        <ul className={`${GRID} transition-opacity ${isFetching ? "opacity-60" : ""}`}>
+        <ul className={`${GRID} transition-opacity ${isFetching && checking === 0 ? "opacity-60" : ""}`}>
           {data.map((it) => (
             <li key={`${it.type}:${it.id}`}>
               <OnlineCard title={it} />

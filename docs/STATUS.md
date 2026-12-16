@@ -68,6 +68,10 @@ Camino a 1.0: `docs/ROADMAP.md` → "Versión 1.0".
      remux si la elegida no es la primera, y aviso si la fuente no tiene
      ese idioma; Descubrir no espera más de 3 s a un add-on; MKV con Cues
      incompletos usan los que hay (GOP cerrado, huecos ≤12 s).
+   - Descubrir (2026-12-16): solo títulos con fuente. Al buscar se
+     comprueban en el momento (de 2 en 2, hasta ~6 s); lo que no da
+     tiempo llega como `checking` y la web vuelve a preguntar cada 3 s.
+     Búsquedas completas recordadas 10 min. Sin add-ons de fuentes, todo.
    - Audio local convertido a AAC por segmento: solo cuando el navegador
      no admite el códec (AC3/E-AC3/DTS); a propósito, para saltos exactos.
    - De antes: orden de canales tras "Actualizar canales", admin en el

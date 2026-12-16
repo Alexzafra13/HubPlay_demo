@@ -1972,8 +1972,9 @@
     "idleDesc": "Busca en los catálogos online. Lo que ya tienes sale marcado como tuyo.",
     "errorTitle": "No se pudo buscar",
     "errorDesc": "Los catálogos no responden. Prueba en un rato.",
-    "noResultsTitle": "Sin resultados",
-    "noResultsDesc": "Prueba con otro título."
+    "noResultsTitle": "Nada que se pueda ver",
+    "noResultsDesc": "Solo salen los títulos con alguna fuente. Prueba con otro.",
+    "checking": "Comprobando fuentes de {{count}} títulos…"
   },
   "online": {
     "railTrending": "Tendencias",

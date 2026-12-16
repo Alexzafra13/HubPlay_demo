@@ -533,7 +533,13 @@ paths:
     get:
       tags: [home]
       summary: Search the add-on catalogs that support it (Discover)
-      description: Same `source` local/online as /home. Empty for profiles with a content-rating cap.
+      description: |
+        Same `source` local/online as /home. Empty for profiles with a
+        content-rating cap. Only titles with a playable source (or in your
+        library): titles never checked are checked on the spot (up to ~6 s,
+        two at a time); those not checked in time come last with
+        `checking: true` (not to be shown) and the client asks again.
+        Without any stream add-on, everything is returned.
       parameters:
         - { name: q, in: query, required: true, schema: { type: string } }
         - { name: lang, in: query, schema: { type: string, example: es }, description: "App language (ISO 639-1): title, overview and poster come from TMDb in it when available. Omitted or en: as the add-on gives them" }
@@ -3127,6 +3133,7 @@ components:
         backdrop_url: { type: string }
         source: { type: string, enum: [local, online] }
         local_id: { type: string, description: Local item id when source is local }
+        checking: { type: boolean, description: "Discover only: source not checked yet; not to be shown" }
     AddonSource:
       type: object
       required: [manifest_url, name, resources, builtin]

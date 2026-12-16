@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"net/http"
 	"strconv"
+	"time"
 
 	"hubplay/internal/addons"
 	"hubplay/internal/api/handlers"
@@ -28,6 +29,12 @@ type Discovery interface {
 	ImagePath(ctx context.Context, key string) (string, error)
 	// Availability: ¿tiene fuente? known false si aún no se sabe.
 	Availability(typ, id string) (has, known bool)
+	// Checked: se comprobó alguna vez (un primer "no" aún no es known).
+	Checked(typ, id string) bool
+	// CheckNow comprueba ya lo que nunca se comprobó, hasta que acabe ctx.
+	CheckNow(ctx context.Context, titles [][2]string)
+	// CanCheck: hay add-ons de fuentes con los que comprobar.
+	CanCheck(ctx context.Context) bool
 }
 
 type ExternalIDLookup interface {
@@ -79,6 +86,9 @@ type Title struct {
 	BackdropURL string `json:"backdrop_url,omitempty"`
 	Source      string `json:"source"` // "local" | "online"
 	LocalID     string `json:"local_id,omitempty"`
+	// Checking: solo en Descubrir, aún no se sabe si tiene fuente; la web
+	// no lo enseña y vuelve a preguntar.
+	Checking bool `json:"checking,omitempty"`
 
 	imdb string // para traducirlo
 }
@@ -276,8 +286,12 @@ func (h *Handler) List(w http.ResponseWriter, r *http.Request) {
 	handlers.RespondData(w, http.StatusOK, map[string]any{"items": items, "next": next})
 }
 
+// searchCheckBudget: lo que espera Descubrir a comprobar fuentes; lo que
+// no dé tiempo sale como checking y la web vuelve a preguntar.
+const searchCheckBudget = 6 * time.Second
+
 // Search: GET /addons/search?q= — Descubrir: busca en los add-ons, con la
-// misma etiqueta local/online que Inicio.
+// misma etiqueta local/online que Inicio. Solo lo que tiene fuente.
 func (h *Handler) Search(w http.ResponseWriter, r *http.Request) {
 	claims := auth.GetClaims(r.Context())
 	out := []Title{}
@@ -295,13 +309,47 @@ func (h *Handler) Search(w http.ResponseWriter, r *http.Request) {
 		handlers.HandleServiceError(w, r, err)
 		return
 	}
+	if !h.disc.CanCheck(r.Context()) {
+		// Sin add-ons de fuentes no se puede saber: todo, como Inicio.
+		for _, p := range found {
+			out = append(out, h.title(m, p))
+		}
+		h.localize(r.Context(), r.URL.Query().Get("lang"), out)
+		handlers.RespondData(w, http.StatusOK, out)
+		return
+	}
+	all := make([]Title, 0, len(found))
+	var pend [][2]string
 	for _, p := range found {
-		if t := h.title(m, p); h.listed(t) {
+		t := h.title(m, p)
+		all = append(all, t)
+		if t.Source == "online" && !h.disc.Checked(t.Type, t.ID) {
+			pend = append(pend, [2]string{t.Type, t.ID})
+		}
+	}
+	// Buscar es para ver: lo que nunca se comprobó se comprueba ya (con
+	// plazo); lo que no tiene fuente no sale.
+	if len(pend) > 0 {
+		cctx, cancel := context.WithTimeout(r.Context(), searchCheckBudget)
+		h.disc.CheckNow(cctx, pend)
+		cancel()
+	}
+	var shown []Title
+	for _, t := range all {
+		switch {
+		case t.Source == "local":
+			shown = append(shown, t)
+		case h.disc.Checked(t.Type, t.ID):
+			if has, _ := h.disc.Availability(t.Type, t.ID); has {
+				shown = append(shown, t)
+			}
+		default:
+			t.Checking = true
 			out = append(out, t)
 		}
 	}
-	h.localize(r.Context(), r.URL.Query().Get("lang"), out)
-	handlers.RespondData(w, http.StatusOK, out)
+	h.localize(r.Context(), r.URL.Query().Get("lang"), shown)
+	handlers.RespondData(w, http.StatusOK, append(shown, out...))
 }
 
 type episode struct {

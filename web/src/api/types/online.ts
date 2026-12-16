@@ -16,6 +16,8 @@ export interface OnlineTitle {
   source: OnlineSource;
   /** Item local cuando source es "local". */
   local_id?: string;
+  /** Solo en Descubrir: aún no se sabe si tiene fuente (no se enseña). */
+  checking?: boolean;
 }
 
 export type OnlineRailID = "trending" | "new" | "top";
