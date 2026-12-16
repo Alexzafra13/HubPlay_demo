@@ -6,7 +6,11 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"time"
 )
+
+// searchWaitDefault: lo que se espera a los add-ons al buscar.
+const searchWaitDefault = 3 * time.Second
 
 // SearchSize: una página de resultados; más allá el usuario afina.
 const SearchSize = 40
@@ -37,6 +41,7 @@ func (s *Service) Search(ctx context.Context, query string) ([]MetaPreview, erro
 	}
 
 	got := make([][]MetaPreview, len(jobs))
+	var mu sync.Mutex
 	var wg sync.WaitGroup
 	for i, j := range jobs {
 		wg.Add(1)
@@ -47,10 +52,25 @@ func (s *Service) Search(ctx context.Context, query string) ([]MetaPreview, erro
 				s.logger.Warn("búsqueda sin responder", "catalog", j.cat.ID, "error", err)
 				return
 			}
+			mu.Lock()
 			got[i] = metas
+			mu.Unlock()
 		}()
 	}
-	wg.Wait()
+	// Un add-on lento no frena Descubrir: pasado searchWait vale lo que
+	// haya llegado (el lento acaba en segundo plano y se descarta).
+	done := make(chan struct{})
+	go func() {
+		wg.Wait()
+		close(done)
+	}()
+	select {
+	case <-done:
+	case <-time.After(s.searchWait):
+	case <-ctx.Done():
+	}
+	mu.Lock()
+	defer mu.Unlock()
 	return interleave(got, SearchSize), nil
 }
 

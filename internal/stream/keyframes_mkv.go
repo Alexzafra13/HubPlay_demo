@@ -294,6 +294,18 @@ func mkvCues(path string) (cues []float64, duration float64, err error) {
 	return cues, duration, nil
 }
 
+// mkvMaxCueGap: si los Cues no traen todos los keyframes, se corta solo
+// en los que sí; con huecos mayores los segmentos serían demasiado largos.
+const mkvMaxCueGap = 12.0
+
+func maxCueGap(cues []float64) float64 {
+	gap := 0.0
+	for i := 1; i < len(cues); i++ {
+		gap = max(gap, cues[i]-cues[i-1])
+	}
+	return gap
+}
+
 // mkvSamples: cuántos puntos se comprueban con ffprobe.
 const mkvSamples = 5
 
@@ -321,6 +333,9 @@ func mkvKeyframes(ctx context.Context, ffprobe, path string) (*KeyframeIndex, er
 	}
 	if checked < 3 {
 		return nil, noIndex("GOP más largo que las muestras: no se pudo comprobar")
+	}
+	if gap := maxCueGap(cues); gap > mkvMaxCueGap {
+		return nil, noIndex(fmt.Sprintf("Cues con huecos de %.0f s: los segmentos saldrían largos", gap))
 	}
 	idx := &KeyframeIndex{Points: make([]KeyPoint, len(cues)), MaxPTS: duration}
 	for i, t := range cues {
@@ -380,19 +395,28 @@ func cuesMatchWindow(cues []float64, w *KeyframeIndex) (why string, complete boo
 		i := sort.SearchFloat64s(cues, t-tol)
 		return i < len(cues) && math.Abs(cues[i]-t) <= tol
 	}
-	for _, p := range pts {
-		if !inCues(p.PTS) {
-			return "hay keyframes que no están en los Cues", false
+	// Que falten keyframes en los Cues vale (algunos muxers apuntan uno
+	// de cada varios): solo hay menos sitios donde cortar. Un Cue que no
+	// es keyframe, no.
+	isKey := func(t float64) bool {
+		for _, p := range pts {
+			if math.Abs(p.PTS-t) <= tol {
+				return true
+			}
 		}
+		return false
 	}
-	n := 0
+	matched := 0
 	for _, c := range cues {
 		if c >= first-tol && c <= last+tol {
-			n++
+			if !isKey(c) {
+				return "hay Cues que no son keyframes", false
+			}
+			matched++
 		}
 	}
-	if n != len(pts) {
-		return "hay Cues que no son keyframes", false
+	if matched == 0 || !inCues(first) {
+		return "la muestra no cae en un Cue", false
 	}
 	for _, p := range pts[:len(pts)-1] {
 		if math.Abs(p.Lead-p.PTS) > tol {

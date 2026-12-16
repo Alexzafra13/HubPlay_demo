@@ -69,6 +69,8 @@ type Service struct {
 	httpClient *http.Client // para leer las fuentes; los tests lo cambian
 
 	avail availability // ¿tiene fuente? (availability.go)
+
+	searchWait time.Duration // ver search.go
 }
 
 // imageDir: caché en disco de los pósters (ver images.go).
@@ -89,6 +91,7 @@ func NewService(builtin []string, store Store, fetch Fetcher, imageDir string, l
 		hlsSecret:  newSecret(),
 		httpClient: streamClient(),
 		imageDir:   imageDir,
+		searchWait: searchWaitDefault,
 		avail: availability{
 			queue:   make(chan [2]string, 512),
 			pending: map[string]bool{},

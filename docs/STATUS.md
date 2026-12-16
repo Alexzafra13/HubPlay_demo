@@ -60,9 +60,16 @@ Camino a 1.0: `docs/ROADMAP.md` → "Versión 1.0".
      una fuente caída se recuerda 10 min y el motivo es el real (429 ya no
      sale como "sin rangos"); cerrar el reproductor para la conversión
      (DELETE /addons/hls/{key}); peticiones que van bien, en DEBUG.
-   - Pendiente de lo visto: audio de DirectStream local se convierte a AAC
-     con un ffmpeg por segmento (~28 % CPU); copiarlo si el cliente lo
-     admite o un ffmpeg por sesión.
+   - Medido después (2026-12-16): CPU en reposo 1,9 % (antes ~125 %),
+     disco en reposo 0, escaneos solo al arrancar, saltar 11 s (antes 17),
+     al cerrar el reproductor ffmpeg se para en <4 s.
+   - Arreglado el 2026-12-16: el idioma de audio elegido se ignoraba en
+     fuentes directas (MP4 H.264+AAC sonaba con su primera pista): ahora
+     remux si la elegida no es la primera, y aviso si la fuente no tiene
+     ese idioma; Descubrir no espera más de 3 s a un add-on; MKV con Cues
+     incompletos usan los que hay (GOP cerrado, huecos ≤12 s).
+   - Audio local convertido a AAC por segmento: solo cuando el navegador
+     no admite el códec (AC3/E-AC3/DTS); a propósito, para saltos exactos.
    - De antes: orden de canales tras "Actualizar canales", admin en el
      móvil, invitar a un amigo, saltos y pausas largas, series de amigos,
      ffmpeg 8.1 con vídeo real, películas sin match en TMDb y carpetas

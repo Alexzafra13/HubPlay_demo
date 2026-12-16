@@ -98,7 +98,9 @@ func TestCuesMatchWindow(t *testing.T) {
 	}{
 		{"GOP cerrado", []KeyPoint{kp(2, 2), kp(4, 4), kp(6, 5.9)}, true, true},
 		{"GOP abierto", []KeyPoint{kp(2, 2), kp(4, 3.9), kp(6, 6)}, false, false},
-		{"keyframe sin cue", []KeyPoint{kp(2, 2), kp(3, 3), kp(4, 4)}, false, false},
+		// Cues incompletos (uno de cada varios keyframes): vale, se corta
+		// solo en los que hay.
+		{"keyframe sin cue", []KeyPoint{kp(2, 2), kp(3, 3), kp(4, 4)}, true, true},
 		{"cue sin keyframe", []KeyPoint{kp(2, 2), kp(6, 6)}, false, false},
 		{"solo uno: nada que comprobar", []KeyPoint{kp(2, 2)}, true, false},
 	}
@@ -142,5 +144,11 @@ func TestExtractKeyframes_MKVConFFprobe(t *testing.T) {
 	sameIndex(t, full, goldenIndex(t, "hevc.mkv"))
 	if _, method, reason, _ := extractKeyframesHow(ctx, "ffprobe", h264); method != keyframesFromIndex || reason != "" {
 		t.Errorf("x264: método %q, motivo %q", method, reason)
+	}
+}
+
+func TestMaxCueGap(t *testing.T) {
+	if g := maxCueGap([]float64{0, 2, 4, 20, 22}); g != 16 {
+		t.Fatalf("hueco %v", g)
 	}
 }
