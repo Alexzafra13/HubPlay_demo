@@ -2,7 +2,16 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Lock, Plus, Trash2 } from "lucide-react";
 import { AdminCard } from "./AdminCard";
-import { useAddons, useAddAddon, useAddonTorrents, useDeleteAddon, useSetAddonTorrents } from "@/api/hooks";
+import {
+  useAddons,
+  useAddAddon,
+  useAddonTorrents,
+  useDeleteAddon,
+  useSetAddonTorrents,
+  useSetSourceLanguages,
+  useSourceLanguages,
+} from "@/api/hooks";
+import { languageLabel } from "@/components/player/audioTracks";
 import { GlassSwitch } from "@/components/common/GlassToggle";
 import type { AddonSource } from "@/api/types";
 import { Button, EmptyState, Input, Spinner } from "@/components/common";
@@ -68,6 +77,54 @@ function TorrentsSwitch() {
   );
 }
 
+// Idiomas de las fuentes: "solo castellano" (o los que sean). Ninguno
+// marcado: todos. Se comprueba también en las pistas del fichero.
+function LanguagesPicker() {
+  const { t, i18n } = useTranslation();
+  const { data } = useSourceLanguages();
+  const set = useSetSourceLanguages();
+  if (!data) return null;
+  const locale: "es" | "en" = i18n.language?.startsWith("en") ? "en" : "es";
+  const chosen = data.languages;
+  function toggle(code: string) {
+    set.mutate(chosen.includes(code) ? chosen.filter((c) => c !== code) : [...chosen, code]);
+  }
+  return (
+    <div className="flex flex-col gap-2">
+      <div className="flex flex-col gap-1">
+        <span className="text-sm font-medium text-text-primary">{t("admin.addons.langsTitle")}</span>
+        <span className="text-xs text-text-muted">
+          {chosen.length === 0 ? t("admin.addons.langsAll") : t("admin.addons.langsHint")}
+        </span>
+      </div>
+      <div role="group" aria-label={t("admin.addons.langsTitle")} className="flex flex-wrap gap-2">
+        {data.available.map((code) => {
+          const on = chosen.includes(code);
+          return (
+            <button
+              key={code}
+              type="button"
+              aria-pressed={on}
+              disabled={set.isPending}
+              onClick={() => toggle(code)}
+              className={`rounded-full px-3 py-1 text-xs font-medium transition-colors ${
+                on ? "bg-accent text-black" : "bg-white/[0.08] text-text-secondary hover:bg-white/[0.14]"
+              }`}
+            >
+              {languageLabel(code, locale)}
+            </button>
+          );
+        })}
+      </div>
+      {set.error && (
+        <span role="alert" className="text-xs text-error">
+          {set.error.message}
+        </span>
+      )}
+    </div>
+  );
+}
+
 export function AddonsPanel() {
   const { t } = useTranslation();
   const { data, isLoading, error } = useAddons();
@@ -125,6 +182,7 @@ export function AddonsPanel() {
       {data && (
         <div className="flex flex-col gap-4">
           <TorrentsSwitch />
+          <LanguagesPicker />
           <ul className="divide-y divide-border rounded-(--radius-sm) border border-border">
             {data.map((src) => (
               <li key={src.manifest_url} className="flex items-center gap-3 px-3 py-2">

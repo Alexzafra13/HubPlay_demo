@@ -23,6 +23,8 @@ type fakeStreamer struct {
 	cands    []addons.Candidate
 	torrents map[string]addons.TorrentRef
 	limited  []addons.Limited
+	langs    []string
+	wrong    *[]string
 }
 
 func (f fakeStreamer) Streams(context.Context, string, string) ([]addons.Candidate, error) {
@@ -38,6 +40,12 @@ func (f fakeStreamer) Source(context.Context, string) (*addons.HTTPSource, error
 	return &addons.HTTPSource{}, nil
 }
 func (f fakeStreamer) Limited() []addons.Limited { return f.limited }
+func (f fakeStreamer) Languages() []string        { return f.langs }
+func (f fakeStreamer) WrongLanguage(key string) {
+	if f.wrong != nil {
+		*f.wrong = append(*f.wrong, key)
+	}
+}
 func (f fakeStreamer) Torrent(key string) (addons.TorrentRef, bool) {
 	ref, ok := f.torrents[key]
 	return ref, ok
@@ -392,5 +400,42 @@ func TestStreams_DiceQuienLimita(t *testing.T) {
 	r.ServeHTTP(rec, req)
 	if !strings.Contains(rec.Body.String(), `"limited":[{"addon":"Torrentio","retry_in":30}]`) {
 		t.Fatalf("%s", rec.Body)
+	}
+}
+
+// Con "solo castellano" en el servidor, una fuente que dice "Español" y
+// trae solo inglés falla (la web pasa a la siguiente) y no vuelve a salir.
+func TestPlay_IdiomaComprobadoEnLasPistas(t *testing.T) {
+	log := slog.New(slog.NewTextHandler(io.Discard, nil))
+	eng := []torrentstream.AudioTrack{{Index: 0, Language: "eng"}}
+	cases := []struct {
+		name   string
+		langs  []string
+		audio  []torrentstream.AudioTrack
+		code   int
+		wrong  bool
+		stopHL bool
+	}{
+		{"solo inglés con castellano pedido", []string{"spa"}, eng, 422, true, true},
+		{"tiene castellano", []string{"spa"}, []torrentstream.AudioTrack{{Index: 0, Language: "eng"}, {Index: 1, Language: "es"}}, 200, false, false},
+		{"pistas sin etiqueta: vale", []string{"spa"}, []torrentstream.AudioTrack{{Index: 0}}, 200, false, false},
+		{"sin idiomas elegidos", nil, eng, 200, false, false},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			var wrong, stopped []string
+			st := fakeStreamer{langs: c.langs, wrong: &wrong}
+			p := NewPlayer(st, fakeVOD{res: torrentstream.PlayResult{Mode: torrentstream.PlayRemux, HLS: true, Audio: c.audio}, stopped: &stopped}, fakeUsers{}, log)
+			rec := play(t, p)
+			if rec.Code != c.code {
+				t.Fatalf("%d %s", rec.Code, rec.Body)
+			}
+			if c.wrong && (len(wrong) != 1 || !strings.Contains(rec.Body.String(), "WRONG_LANGUAGE") || !strings.Contains(rec.Body.String(), "eng")) {
+				t.Fatalf("no se apuntó: %v %s", wrong, rec.Body)
+			}
+			if c.stopHL != (len(stopped) == 1) {
+				t.Errorf("conversión parada: %v", stopped)
+			}
+		})
 	}
 }

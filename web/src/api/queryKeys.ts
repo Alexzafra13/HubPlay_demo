@@ -21,6 +21,7 @@ export const queryKeys = {
   corsOrigins: ["admin", "cors-origins"] as const,
   addons: ["admin", "addons"] as const,
   addonTorrents: ["admin", "addon-torrents"] as const,
+  sourceLanguages: ["admin", "source-languages"] as const,
   auditLog: (params: Record<string, unknown>) =>
     ["admin", "audit-log", params] as const,
   auditEventTypes: ["admin", "audit-log", "types"] as const,

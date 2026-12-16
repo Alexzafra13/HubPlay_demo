@@ -121,6 +121,9 @@ func (s *Service) Torrent(key string) (TorrentRef, bool) {
 
 // usable dice si se ofrece la fuente. Con s.mu tomado.
 func (s *Service) usable(st Stream, title string) bool {
+	if !s.wantedLang(st) {
+		return false
+	}
 	if st.Torrent() {
 		n := seeders(st)
 		return s.torrents && (n < 0 || n >= minSeeders)

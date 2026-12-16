@@ -166,6 +166,8 @@ func mountAdminSystem(r chi.Router, deps Dependencies) {
 			r.Delete("/addons", addonsHandler.Delete)
 			r.Get("/addons/torrents", addonsHandler.Torrents)
 			r.Put("/addons/torrents", addonsHandler.SetTorrents)
+			r.Get("/addons/languages", addonsHandler.Languages)
+			r.Put("/addons/languages", addonsHandler.SetLanguages)
 		}
 
 		// DB backup / restore + DB driver swap + restart.

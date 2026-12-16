@@ -14,6 +14,7 @@ import (
 
 type fakeAddonSources struct {
 	added, removed string
+	langs          []string
 }
 
 func (f *fakeAddonSources) Sources(context.Context) ([]addons.Source, error) {
@@ -27,6 +28,16 @@ func (f *fakeAddonSources) Add(_ context.Context, u string) (addons.Source, erro
 	return addons.Source{ManifestURL: u, Name: "Fuente"}, nil
 }
 func (f *fakeAddonSources) Remove(_ context.Context, u string) error { f.removed = u; return nil }
+func (f *fakeAddonSources) Languages() []string                     { return f.langs }
+func (f *fakeAddonSources) SetLanguages(_ context.Context, l []string) ([]string, error) {
+	for _, x := range l {
+		if x == "xx" {
+			return nil, domain.NewInvalidInput("INVALID_LANGUAGE", "no")
+		}
+	}
+	f.langs = l
+	return l, nil
+}
 
 func TestAddonsHandler(t *testing.T) {
 	f := &fakeAddonSources{}
@@ -88,5 +99,21 @@ func TestAddonsHandler_Torrents(t *testing.T) {
 	h.SetTorrents(rec, httptest.NewRequest(http.MethodPut, "/", strings.NewReader(`{"enabled":false}`)))
 	if rec.Code != 403 || !sw.st.Enabled {
 		t.Fatalf("yaml: %d %s", rec.Code, rec.Body)
+	}
+}
+
+// "Solo castellano" (o cualquier otro) se guarda desde el panel.
+func TestAddonsHandler_Languages(t *testing.T) {
+	f := &fakeAddonSources{}
+	h := NewAddonsHandler(f, nil)
+	rec := httptest.NewRecorder()
+	h.SetLanguages(rec, httptest.NewRequest(http.MethodPut, "/", strings.NewReader(`{"languages":["spa"]}`)))
+	if rec.Code != 200 || !strings.Contains(rec.Body.String(), `"languages":["spa"]`) || !strings.Contains(rec.Body.String(), `"available":[`) {
+		t.Fatalf("%d %s", rec.Code, rec.Body)
+	}
+	rec = httptest.NewRecorder()
+	h.SetLanguages(rec, httptest.NewRequest(http.MethodPut, "/", strings.NewReader(`{"languages":["xx"]}`)))
+	if rec.Code != 400 {
+		t.Fatalf("idioma raro: %d", rec.Code)
 	}
 }

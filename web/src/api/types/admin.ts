@@ -257,6 +257,12 @@ export interface AddonSource {
   torrent_engine?: boolean;
 }
 
+/** Idiomas de audio de las fuentes que se ofrecen (vacío: todos). */
+export interface SourceLanguages {
+  languages: string[];
+  available: string[];
+}
+
 /** El motor para los torrents de los add-ons. */
 export interface TorrentSwitch {
   enabled: boolean;

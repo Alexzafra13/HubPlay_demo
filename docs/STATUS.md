@@ -135,7 +135,11 @@ Camino a 1.0: `docs/ROADMAP.md` → "Versión 1.0".
      la ráfaga de comprobaciones de una búsqueda: ya no se comprueba al
      buscar; las de Inicio, una por segundo y 12 por add-on cada 10 min;
      lista de fuentes recordada 10 min; un 429 pausa el add-on hasta su
-     siguiente ventana y la web dice "limitando, reintenta". Probar: arranque y
+     siguiente ventana y la web dice "limitando, reintenta". Prueba de
+     las 23:00: "Español" en una fuente solo en inglés (el texto miente):
+     ahora Admin → Fuentes → Idiomas de las fuentes (p. ej. solo
+     castellano) filtra por texto y, al prepararla, por las pistas reales;
+     torrent sin pares falla a los 20 s, no a los 60. Probar: arranque y
      saltos de un torrent, y que Admin → Fuentes diga "Debrid"/"Solo da
      torrents". Add-ons de subtítulos sin usar.
    - Add-ons probados: HdHub va (.mkv y .m3u8) pero falla a ratos;

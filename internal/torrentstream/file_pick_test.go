@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/anacrolix/torrent/bencode"
 	"github.com/anacrolix/torrent/metainfo"
@@ -89,5 +90,38 @@ func TestGetOrStartFile_NoSpace(t *testing.T) {
 	}
 	if n := m.activeCount(); n != 0 {
 		t.Errorf("a session was left behind: %d", n)
+	}
+}
+
+// Un torrent sin pares no da el principio del fichero: se avisa pronto en
+// vez de dejar a ffprobe un minuto esperando.
+func TestSessionReady_SinParesAvisa(t *testing.T) {
+	m := newTestManager(t, Options{AllowPrivateUpstreams: true})
+	s, err := m.GetOrStartFile(context.Background(), packTorrent(t, t.TempDir()), FileSpec{Index: 0})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 200*time.Millisecond)
+	defer cancel()
+	if err := s.Ready(ctx); !errors.Is(err, ErrNoPeers) {
+		t.Fatalf("got %v want ErrNoPeers", err)
+	}
+}
+
+// Con los datos, Ready vuelve en seguida.
+func TestSessionReady_ConDatos(t *testing.T) {
+	m := newTestManager(t, Options{AllowPrivateUpstreams: true})
+	uri := packTorrent(t, m.opts.DataDir) // los ficheros ya en el scratch
+	s, err := m.GetOrStartFile(context.Background(), uri, FileSpec{Index: 0})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.torrent.VerifyDataContext(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	if err := s.Ready(ctx); err != nil {
+		t.Fatal(err)
 	}
 }

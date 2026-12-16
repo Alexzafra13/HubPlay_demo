@@ -1,7 +1,27 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "../client";
 import { queryKeys } from "../queryKeys";
-import type { AddonSource, TorrentSwitch } from "../types";
+import type { AddonSource, SourceLanguages, TorrentSwitch } from "../types";
+
+export function useSourceLanguages() {
+  return useQuery<SourceLanguages>({
+    queryKey: queryKeys.sourceLanguages,
+    queryFn: () => api.getSourceLanguages(),
+  });
+}
+
+export function useSetSourceLanguages() {
+  const qc = useQueryClient();
+  return useMutation<SourceLanguages, Error, string[]>({
+    mutationFn: (langs) => api.setSourceLanguages(langs),
+    onSuccess: (st) => {
+      qc.setQueryData(queryKeys.sourceLanguages, st);
+      // Lo que tiene fuente cambia con los idiomas.
+      void qc.invalidateQueries({ queryKey: ["online"] });
+      void qc.invalidateQueries({ queryKey: ["home"] });
+    },
+  });
+}
 
 export function useAddonTorrents() {
   return useQuery<TorrentSwitch>({

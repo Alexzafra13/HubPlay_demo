@@ -14,6 +14,8 @@ vi.mock("@/api/client", () => ({
     deleteAddon: vi.fn(),
     getAddonTorrents: vi.fn(),
     setAddonTorrents: vi.fn(),
+    getSourceLanguages: vi.fn(),
+    setSourceLanguages: vi.fn(),
   },
 }));
 
@@ -25,6 +27,7 @@ function wrap(ui: React.ReactNode) {
 beforeEach(() => {
   vi.clearAllMocks();
   vi.mocked(api.getAddonTorrents).mockResolvedValue({ enabled: false, locked: false });
+  vi.mocked(api.getSourceLanguages).mockResolvedValue({ languages: [], available: ["spa", "eng"] });
   vi.mocked(api.listAddons).mockResolvedValue([
     {
       manifest_url: "https://v3-cinemeta.strem.io/manifest.json",
@@ -115,5 +118,15 @@ describe("AddonsPanel", () => {
     vi.mocked(api.getAddonTorrents).mockResolvedValue({ enabled: true, locked: true });
     render(wrap(<AddonsPanel />));
     expect(await screen.findByRole("switch", { name: /Ver torrents en el servidor|Play torrents on the server/ })).toBeDisabled();
+  });
+  it("se elige ver solo fuentes en castellano", async () => {
+    vi.mocked(api.setSourceLanguages).mockResolvedValue({ languages: ["spa"], available: ["spa", "eng"] });
+    const user = userEvent.setup();
+    render(wrap(<AddonsPanel />));
+    const es = await screen.findByRole("button", { name: /Español|Spanish/ });
+    expect(es).toHaveAttribute("aria-pressed", "false");
+    await user.click(es);
+    expect(api.setSourceLanguages).toHaveBeenCalledWith(["spa"]);
+    expect(await screen.findByRole("button", { name: /Español|Spanish/ })).toHaveAttribute("aria-pressed", "true");
   });
 });

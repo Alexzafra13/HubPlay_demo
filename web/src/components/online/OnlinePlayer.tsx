@@ -146,7 +146,8 @@ export function OnlinePlayer({
           heavyRef.current = [...heavyRef.current, key];
           setHeavy(heavyRef.current);
         }
-        next(idx, startReq, forceReq, "caida");
+        // Sin los idiomas que quiere el servidor: el log lo dice aparte.
+        next(idx, startReq, forceReq, e instanceof ApiError && e.code === "WRONG_LANGUAGE" ? "idioma" : "caida");
       });
     return () => {
       cancelled = true;

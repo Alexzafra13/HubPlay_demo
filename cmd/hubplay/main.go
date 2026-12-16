@@ -226,6 +226,7 @@ func run(configPath string) error {
 
 	// ═══ Add-ons Stremio ═══
 	addonsSvc, addonsVOD := buildAddons(cfg, repos, streamManager, lc, logger)
+	addonsSvc.UseLanguages(ctx, repos.Settings) // idiomas de las fuentes (Admin → Fuentes)
 	// Los torrents de los add-ons (Torrentio sin debrid), con el motor que
 	// se enciende desde Admin → Fuentes.
 	torrentSwitch := buildTorrentSwitch(ctx, cfg, eventBus, torrentDeps.Manager, repos.Settings,

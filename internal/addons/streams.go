@@ -87,8 +87,15 @@ func (s *Service) Streams(ctx context.Context, typ, id string) ([]Candidate, err
 				continue
 			}
 			seen[sid] = true
+			key := s.registerStream(st)
+			s.mu.Lock()
+			wrong := s.wrongLang[key]
+			s.mu.Unlock()
+			if wrong {
+				continue
+			}
 			c := Candidate{
-				Key:      s.registerStream(st),
+				Key:      key,
 				Addon:    addons[i].Manifest.Name,
 				Label:    streamLabel(st),
 				WebReady: st.BehaviorHints == nil || !st.BehaviorHints.NotWebReady,
@@ -168,6 +175,7 @@ func (s *Service) registerStream(st Stream) string {
 				delete(s.sources, k)
 				delete(s.hls, k)
 				delete(s.badSources, k)
+				delete(s.wrongLang, k)
 			}
 		}
 	}

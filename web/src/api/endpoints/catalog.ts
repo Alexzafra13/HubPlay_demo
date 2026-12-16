@@ -263,8 +263,8 @@ export function catalogApi(h: Http) {
     // keepalive: sale aunque la página se esté cerrando (pagehide).
     addonStop: (session: string) => h.del(`/addons/hls/${encodeURIComponent(session)}`, { keepalive: true }),
     // Sin reintentos: un 502 quiere decir "prueba la siguiente fuente" y
-    // el cliente la pedía 3 veces. Un torrent tarda hasta 90 s en
-    // arrancar en el servidor (metadatos y primeras piezas).
+    // el cliente la pedía 3 veces. Un torrent tarda hasta 50 s en
+    // arrancar en el servidor (metadatos, primeras piezas y análisis).
     addonPlay: (
       key: string,
       opts: { audio?: number; lang?: string; start?: number; reencode?: 1; why?: string } = {},
@@ -272,7 +272,7 @@ export function catalogApi(h: Http) {
     ) =>
       h.get<AddonPlay>(`/addons/play/${encodeURIComponent(key)}`, opts, {
         retry: false,
-        ...(torrent ? { timeoutMs: 100_000 } : {}),
+        ...(torrent ? { timeoutMs: 60_000 } : {}),
       }),
     getHomeLayout: () => h.get<HomeLayout>("/me/home/layout"),
     putHomeLayout: (layout: HomeLayout) => h.put<HomeLayout>("/me/home/layout", layout),

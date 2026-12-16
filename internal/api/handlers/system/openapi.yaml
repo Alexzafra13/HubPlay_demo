@@ -884,6 +884,54 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/ErrorEnvelope" }
 
+  /admin/system/addons/languages:
+    get:
+      tags: [addons]
+      summary: Audio languages of the sources offered (admin)
+      description: |
+        Only sources whose text names one of these languages (or "multi")
+        are offered; when a prepared source turns out to have none of them
+        in its audio tracks, it fails with 422 `WRONG_LANGUAGE` and is not
+        offered again. Empty list: every language.
+      responses:
+        "200":
+          description: Chosen and available languages
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { $ref: "#/components/schemas/SourceLanguages" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+    put:
+      tags: [addons]
+      summary: Choose the audio languages of the sources (admin)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [languages]
+              properties:
+                languages:
+                  type: array
+                  items: { type: string, example: spa }
+      responses:
+        "200":
+          description: Saved
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { $ref: "#/components/schemas/SourceLanguages" }
+        "400":
+          description: Unknown language
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ErrorEnvelope" }
+
   /admin/system/addons/torrents:
     get:
       tags: [addons]
@@ -3194,6 +3242,17 @@ components:
         source: { type: string, enum: [local, online] }
         local_id: { type: string, description: Local item id when source is local }
         checking: { type: boolean, description: "Discover only: source not checked yet; not to be shown" }
+    SourceLanguages:
+      type: object
+      required: [languages, available]
+      properties:
+        languages:
+          type: array
+          items: { type: string, example: spa }
+          description: ISO 639-2 codes; empty means every language
+        available:
+          type: array
+          items: { type: string }
     TorrentSwitch:
       type: object
       required: [enabled, locked]

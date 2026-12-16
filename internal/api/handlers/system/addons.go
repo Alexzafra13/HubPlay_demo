@@ -15,6 +15,8 @@ type AddonSources interface {
 	Sources(ctx context.Context) ([]addons.Source, error)
 	Add(ctx context.Context, manifestURL string) (addons.Source, error)
 	Remove(ctx context.Context, manifestURL string) error
+	Languages() []string
+	SetLanguages(ctx context.Context, langs []string) ([]string, error)
 }
 
 // TorrentSwitch: el motor para los torrents de los add-ons.
@@ -30,6 +32,8 @@ type TorrentSwitch interface {
 //	DELETE /admin/system/addons?manifest_url=...
 //	GET    /admin/system/addons/torrents
 //	PUT    /admin/system/addons/torrents        {"enabled": true}
+//	GET    /admin/system/addons/languages
+//	PUT    /admin/system/addons/languages       {"languages": ["spa"]}
 type AddonsHandler struct {
 	svc AddonSources
 	sw  TorrentSwitch // nil: sin interruptor
@@ -37,6 +41,34 @@ type AddonsHandler struct {
 
 func NewAddonsHandler(svc AddonSources, sw TorrentSwitch) *AddonsHandler {
 	return &AddonsHandler{svc: svc, sw: sw}
+}
+
+type languagesResponse struct {
+	Languages []string `json:"languages"` // vacío: todos
+	Available []string `json:"available"`
+}
+
+// Languages: los idiomas de las fuentes que se ofrecen.
+func (h *AddonsHandler) Languages(w http.ResponseWriter, r *http.Request) {
+	handlers.RespondJSON(w, http.StatusOK, map[string]any{"data": languagesResponse{
+		Languages: h.svc.Languages(), Available: addons.SourceLanguages}})
+}
+
+// SetLanguages: solo fuentes en estos idiomas ([] = todas).
+func (h *AddonsHandler) SetLanguages(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Languages []string `json:"languages"`
+	}
+	if err := handlers.DecodeJSON(w, r, &req); err != nil {
+		handlers.RespondError(w, r, http.StatusBadRequest, "BAD_BODY", err.Error())
+		return
+	}
+	got, err := h.svc.SetLanguages(r.Context(), req.Languages)
+	if err != nil {
+		handlers.HandleServiceError(w, r, err)
+		return
+	}
+	handlers.RespondJSON(w, http.StatusOK, map[string]any{"data": languagesResponse{Languages: got, Available: addons.SourceLanguages}})
 }
 
 // Torrents: si el servidor ve los torrents de los add-ons.

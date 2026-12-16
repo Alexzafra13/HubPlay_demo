@@ -28,6 +28,10 @@ type Streamer interface {
 	Source(ctx context.Context, key string) (*addons.HTTPSource, error)
 	Torrent(key string) (addons.TorrentRef, bool)
 	Limited() []addons.Limited
+	// Languages: los idiomas de fuente que quiere el servidor (vacío: todos).
+	Languages() []string
+	// WrongLanguage: la fuente no los tenía; no se vuelve a ofrecer.
+	WrongLanguage(key string)
 	HLS(ctx context.Context, key, ref, rng string) (*addons.HLSResponse, error)
 }
 
@@ -47,8 +51,18 @@ func (e engine) Open(ctx context.Context, ref addons.TorrentRef) (torrentstream.
 	if m == nil {
 		return nil, addons.ErrNoStream // se apagó después de dar la lista
 	}
-	sess, err := m.GetOrStartFile(ctx, ref.Magnet, torrentstream.FileSpec{Index: ref.FileIdx, Name: ref.FileName})
+	mctx, cancel := context.WithTimeout(ctx, torrentStartWait)
+	defer cancel()
+	sess, err := m.GetOrStartFile(mctx, ref.Magnet, torrentstream.FileSpec{Index: ref.FileIdx, Name: ref.FileName})
+	if errors.Is(err, context.DeadlineExceeded) && ctx.Err() == nil {
+		return nil, torrentstream.ErrNoPeers // ni los metadatos
+	}
 	if err != nil {
+		return nil, err
+	}
+	rctx, rcancel := context.WithTimeout(ctx, torrentStartWait)
+	defer rcancel()
+	if err := sess.Ready(rctx); err != nil {
 		return nil, err
 	}
 	return sess, nil
@@ -56,7 +70,11 @@ func (e engine) Open(ctx context.Context, ref addons.TorrentRef) (torrentstream.
 
 // torrentWait: lo que puede tardar en arrancar un torrent (metadatos y
 // primeras piezas, más el análisis). La web espera algo más.
-const torrentWait = 90 * time.Second
+const torrentWait = 50 * time.Second
+
+// torrentStartWait: metadatos y primer trozo del fichero, cada uno. Con
+// pares llegan en segundos; sin ellos se esperaban 60 s por cada fuente.
+const torrentStartWait = 20 * time.Second
 
 // VOD: lo que se usa del transmux (directo / remux / recodificar).
 type VOD interface {
@@ -237,6 +255,32 @@ func (a audioChoice) ChooseAudio(tracks []torrentstream.AudioTrack) int {
 	return 0
 }
 
+// hasLanguage: alguna pista es de los idiomas pedidos. Sin pistas
+// etiquetadas no se sabe y vale (manda lo que dice el texto).
+func hasLanguage(tracks []torrentstream.AudioTrack, want []string) bool {
+	known := trackLanguages(tracks)
+	if len(known) == 0 {
+		return true
+	}
+	for _, l := range known {
+		if slices.Contains(want, l) {
+			return true
+		}
+	}
+	return false
+}
+
+// trackLanguages: los idiomas conocidos de las pistas, normalizados.
+func trackLanguages(tracks []torrentstream.AudioTrack) []string {
+	out := []string{}
+	for _, t := range tracks {
+		if l := normLang(t.Language); l != "" && l != "und" && !slices.Contains(out, l) {
+			out = append(out, l)
+		}
+	}
+	return out
+}
+
 // normLang: "es", "es-ES", "spa" y "spa-419" son lo mismo (como
 // normaliseLanguage en la web).
 func normLang(code string) string {
@@ -318,6 +362,19 @@ func (p *Player) Play(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		p.logger.Info("fuente no preparada", "error", err)
 		handlers.RespondError(w, r, http.StatusBadGateway, "SOURCE_FAILED", "no se pudo preparar la fuente")
+		return
+	}
+	// El texto de la fuente puede decir "Español" y el fichero traer solo
+	// inglés: con idiomas elegidos en el servidor, mandan las pistas.
+	if want := p.st.Languages(); len(want) > 0 && !hasLanguage(res.Audio, want) {
+		if res.HLS {
+			p.vod.Stop(res.InfoHash)
+		}
+		p.st.WrongLanguage(key)
+		has := trackLanguages(res.Audio)
+		p.logger.Info("fuente sin los idiomas elegidos", "key", key, "quiero", want, "tiene", has)
+		handlers.RespondError(w, r, http.StatusUnprocessableEntity, "WRONG_LANGUAGE",
+			"esta fuente solo tiene: "+strings.Join(has, ", "))
 		return
 	}
 	switch {

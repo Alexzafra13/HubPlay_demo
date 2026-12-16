@@ -86,6 +86,11 @@ type Service struct {
 	limits       map[string]*addonLimit
 	streamsCache map[string]cachedStreams
 	checkGap     time.Duration
+
+	// languages.go
+	langStore LangStore
+	langs     []string
+	wrongLang map[string]bool // clave → sin los idiomas elegidos (visto al prepararla)
 }
 
 // imageDir: caché en disco de los pósters (ver images.go).
@@ -115,6 +120,7 @@ func NewService(builtin []string, store Store, fetch Fetcher, imageDir string, l
 		limits:       map[string]*addonLimit{},
 		streamsCache: map[string]cachedStreams{},
 		checkGap:     checkGapDefault,
+		wrongLang:    map[string]bool{},
 		avail: availability{
 			queue:   make(chan [2]string, 512),
 			pending: map[string]bool{},
