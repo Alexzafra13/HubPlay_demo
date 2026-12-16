@@ -1599,6 +1599,7 @@
       "torrentsHint": "Para add-ons que solo dan torrents (Torrentio sin debrid): el servidor los baja mientras los ves. Arrancan más despacio que un enlace y tu IP queda a la vista de quien comparte el torrent: úsalo detrás de una VPN.",
       "torrentsLocked": "Encendido en el fichero de configuración (torrent.enabled).",
       "torrentsConfirm": "El servidor bajará los torrents y tu IP de casa quedará a la vista de quien los comparte. Bajar contenido con derechos puede ser ilegal donde vives. ¿Encender?",
+      "langSpa": "Castellano",
       "langsTitle": "Idiomas de las fuentes",
       "langsAll": "Se ofrecen todas, en cualquier idioma. Marca uno o varios para ver solo esos.",
       "langsHint": "Solo se ofrecen fuentes en estos idiomas. Si al abrirla el fichero no trae ninguno, se pasa a la siguiente.",

@@ -2,6 +2,7 @@ package addons
 
 import (
 	"context"
+	"strings"
 	"testing"
 
 	"hubplay/internal/domain"
@@ -53,5 +54,24 @@ func TestLanguages_SoloLosElegidos(t *testing.T) {
 	}
 	if _, err := s.SetLanguages(context.Background(), []string{"klingon"}); err == nil {
 		t.Error("idioma no admitido aceptado")
+	}
+}
+
+// El texto distingue castellano de latino: "Español Latino" y 🇲🇽 son
+// latino; "Castellano", 🇪🇸 o los dos, castellano (y latino).
+func TestStreamLangs_CastellanoYLatino(t *testing.T) {
+	cases := map[string]string{
+		"Peli 1080p Español Latino": "lat",
+		"Peli 🇲🇽":                   "lat",
+		"Peli Castellano":           "spa",
+		"Peli 🇪🇸":                   "spa",
+		"Peli Spanish":              "spa",
+		"Peli Castellano + Latino":  "spa,lat",
+		"Peli 🇪🇸 / 🇲🇽":              "spa,lat",
+	}
+	for title, want := range cases {
+		if got := strings.Join(streamLangs(Stream{Title: title}), ","); got != want {
+			t.Errorf("%q: %s want %s", title, got, want)
+		}
 	}
 }

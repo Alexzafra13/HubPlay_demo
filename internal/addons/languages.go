@@ -21,8 +21,9 @@ type LangStore interface {
 
 const langsKey = "addons.languages"
 
-// SourceLanguages: los que se pueden elegir (ISO 639-2, como streamLangs).
-var SourceLanguages = []string{"spa", "eng", "fre", "ita", "ger", "por", "jpn", "kor", "rus", "hin"}
+// SourceLanguages: los que se pueden elegir (ISO 639-2, como streamLangs;
+// "spa" es castellano y "lat" español latino).
+var SourceLanguages = []string{"spa", "lat", "eng", "fre", "ita", "ger", "por", "jpn", "kor", "rus", "hin"}
 
 // UseLanguages carga la elección guardada.
 func (s *Service) UseLanguages(ctx context.Context, store LangStore) {

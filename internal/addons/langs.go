@@ -9,8 +9,11 @@ import (
 // Los add-ons no tienen un campo de idioma: lo dicen en el texto
 // ("Hindi, English", "Castellano", "🇪🇸", "MULTI"). Se buscan palabras
 // enteras para que "esp" no salte dentro de otra.
+// "lat" es el español latino (no es ISO 639-2: en los ficheros los dos son
+// "spa"); castellano y latino se eligen por separado.
 var langWords = map[string]string{
-	"castellano": "spa", "español": "spa", "espanol": "spa", "spanish": "spa", "spa": "spa", "esp": "spa", "latino": "spa",
+	"castellano": "spa", "español": "spa", "espanol": "spa", "spanish": "spa", "spa": "spa", "esp": "spa",
+	"latino": "lat", "latina": "lat", "latam": "lat", "lat": "lat",
 	"english": "eng", "eng": "eng",
 	"hindi": "hin", "hin": "hin",
 	"french": "fre", "français": "fre", "francais": "fre", "truefrench": "fre", "vff": "fre", "fre": "fre", "fra": "fre",
@@ -25,7 +28,7 @@ var langWords = map[string]string{
 }
 
 var langFlags = map[string]string{
-	"🇪🇸": "spa", "🇲🇽": "spa", "🇬🇧": "eng", "🇺🇸": "eng", "🇮🇳": "hin", "🇫🇷": "fre",
+	"🇪🇸": "spa", "🇲🇽": "lat", "🇦🇷": "lat", "🇬🇧": "eng", "🇺🇸": "eng", "🇮🇳": "hin", "🇫🇷": "fre",
 	"🇮🇹": "ita", "🇩🇪": "ger", "🇵🇹": "por", "🇧🇷": "por", "🇯🇵": "jpn", "🇰🇷": "kor", "🇷🇺": "rus",
 }
 
@@ -36,14 +39,10 @@ func streamLangs(st Stream) []string {
 	if st.BehaviorHints != nil {
 		text += "\n" + st.BehaviorHints.Filename
 	}
-	type hit struct {
-		at   int
-		lang string
-	}
-	var hits []hit
+	var hits []langHit
 	for flag, l := range langFlags {
 		if i := strings.Index(text, flag); i >= 0 {
-			hits = append(hits, hit{i, l})
+			hits = append(hits, langHit{i, l})
 		}
 	}
 	low := strings.ToLower(text)
@@ -57,10 +56,21 @@ func streamLangs(st Stream) []string {
 		}
 		if start >= 0 {
 			if l, ok := langWords[low[start:i]]; ok {
-				hits = append(hits, hit{start, l})
+				hits = append(hits, langHit{start, l})
 			}
 			start = -1
 		}
+	}
+	// "Español latino" es latino, no castellano: el "español" suelto va con
+	// el latino salvo que algo diga castellano (la palabra o 🇪🇸).
+	if hasLang(hits, "lat") && !strings.Contains(low, "castellano") && !strings.Contains(text, "🇪🇸") {
+		kept := hits[:0]
+		for _, h := range hits {
+			if h.lang != "spa" {
+				kept = append(kept, h)
+			}
+		}
+		hits = kept
 	}
 	// Orden de aparición: el primero suele ser el principal.
 	sort.SliceStable(hits, func(i, j int) bool { return hits[i].at < hits[j].at })
@@ -73,4 +83,18 @@ func streamLangs(st Stream) []string {
 		}
 	}
 	return out
+}
+
+type langHit struct {
+	at   int
+	lang string
+}
+
+func hasLang(hits []langHit, l string) bool {
+	for _, h := range hits {
+		if h.lang == l {
+			return true
+		}
+	}
+	return false
 }

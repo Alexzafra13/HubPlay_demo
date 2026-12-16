@@ -139,7 +139,9 @@ Camino a 1.0: `docs/ROADMAP.md` → "Versión 1.0".
      las 23:00: "Español" en una fuente solo en inglés (el texto miente):
      ahora Admin → Fuentes → Idiomas de las fuentes (p. ej. solo
      castellano) filtra por texto y, al prepararla, por las pistas reales;
-     torrent sin pares falla a los 20 s, no a los 60. Probar: arranque y
+     torrent sin pares falla a los 20 s, no a los 60. Castellano y latino
+     se eligen aparte (por texto y por pistas; una pista "spa" sin más
+     cuenta como castellano). Probar: arranque y
      saltos de un torrent, y que Admin → Fuentes diga "Debrid"/"Solo da
      torrents". Add-ons de subtítulos sin usar.
    - Add-ons probados: HdHub va (.mkv y .m3u8) pero falla a ratos;

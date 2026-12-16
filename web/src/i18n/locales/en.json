@@ -1599,6 +1599,7 @@
       "torrentsHint": "For add-ons that only give torrents (Torrentio without a debrid): the server downloads them while you watch. They start slower than a link and your IP is visible to whoever shares the torrent: use it behind a VPN.",
       "torrentsLocked": "Turned on in the configuration file (torrent.enabled).",
       "torrentsConfirm": "The server will download torrents and your home IP will be visible to whoever shares them. Downloading copyrighted content may be illegal where you live. Turn on?",
+      "langSpa": "Castilian Spanish",
       "langsTitle": "Source languages",
       "langsAll": "All sources are offered, in any language. Pick one or more to see only those.",
       "langsHint": "Only sources in these languages are offered. If the file turns out to have none of them, the next one is tried.",

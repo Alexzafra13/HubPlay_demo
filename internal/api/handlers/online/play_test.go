@@ -439,3 +439,40 @@ func TestPlay_IdiomaComprobadoEnLasPistas(t *testing.T) {
 		})
 	}
 }
+
+// Castellano y latino son dos idiomas: con las dos pistas suena la
+// pedida; una pista "es-419" o titulada "Latino" es latina.
+func TestTrackLang_CastellanoYLatino(t *testing.T) {
+	cases := map[string]torrentstream.AudioTrack{
+		"spa": {Language: "spa"},
+		"lat": {Language: "es-419"},
+	}
+	for want, tr := range cases {
+		if got := trackLang(tr); got != want {
+			t.Errorf("%+v: %s want %s", tr, got, want)
+		}
+	}
+	for _, tr := range []torrentstream.AudioTrack{{Language: "spa", Title: "Latino"}, {Language: "spa-MX"}} {
+		if trackLang(tr) != "lat" {
+			t.Errorf("%+v debería ser latino", tr)
+		}
+	}
+	if trackLang(torrentstream.AudioTrack{Language: "es-ES", Title: "Castellano"}) != "spa" {
+		t.Error("es-ES es castellano")
+	}
+	dual := []torrentstream.AudioTrack{{Index: 0, Language: "spa", Title: "Latino"}, {Index: 1, Language: "spa", Title: "Castellano"}, {Index: 2, Language: "eng"}}
+	if got := (audioChoice{want: -1, lang: "es"}).ChooseAudio(dual); got != 1 {
+		t.Errorf("castellano pedido: pista %d", got)
+	}
+	if got := (audioChoice{want: -1, lang: "lat"}).ChooseAudio(dual); got != 0 {
+		t.Errorf("latino pedido: pista %d", got)
+	}
+	// Solo latino e inglés: con castellano pedido, mejor latino que inglés.
+	if got := (audioChoice{want: -1, lang: "spa"}).ChooseAudio(dual[:1:1]); got != 0 {
+		t.Errorf("sin castellano: pista %d", got)
+	}
+	// Solo castellano en el servidor: un fichero solo latino no vale.
+	if hasLanguage(dual[:1], []string{"spa"}) || !hasLanguage(dual[:1], []string{"lat"}) {
+		t.Error("filtro por pistas")
+	}
+}

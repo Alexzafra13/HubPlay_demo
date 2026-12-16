@@ -239,10 +239,18 @@ func (a audioChoice) ChooseAudio(tracks []torrentstream.AudioTrack) int {
 	if a.want >= 0 {
 		return a.want
 	}
-	// El idioma de la app; si el fichero no lo tiene, inglés.
-	for _, want := range []string{normLang(a.lang), "eng"} {
+	// El idioma de la app; si el fichero no lo tiene, inglés. Castellano y
+	// latino: el pedido y, si no está, el otro antes que el inglés.
+	order := []string{normLang(a.lang), "eng"}
+	switch order[0] {
+	case "spa":
+		order = []string{"spa", "lat", "eng"}
+	case "lat":
+		order = []string{"lat", "spa", "eng"}
+	}
+	for _, want := range order {
 		for _, t := range tracks {
-			if want != "" && normLang(t.Language) == want {
+			if want != "" && trackLang(t) == want {
 				return t.Index
 			}
 		}
@@ -270,11 +278,29 @@ func hasLanguage(tracks []torrentstream.AudioTrack, want []string) bool {
 	return false
 }
 
+// latinoTitle: el título de una pista latina ("Latino", "Español Latam").
+var latinoTitle = regexp.MustCompile(`(?i)\b(latino|latina|latam|lat)\b`)
+
+// trackLang: el idioma de la pista como lo eligen las fuentes: "lat" para
+// el español latino (etiqueta con región que no es España, "es-419",
+// "spa-MX", o el título lo dice); el resto, normalizado.
+func trackLang(t torrentstream.AudioTrack) string {
+	l := normLang(t.Language)
+	if l != "spa" {
+		return l
+	}
+	_, region, _ := strings.Cut(strings.ToLower(strings.ReplaceAll(t.Language, "_", "-")), "-")
+	if region != "" && region != "es" || latinoTitle.MatchString(t.Title) {
+		return "lat"
+	}
+	return "spa"
+}
+
 // trackLanguages: los idiomas conocidos de las pistas, normalizados.
 func trackLanguages(tracks []torrentstream.AudioTrack) []string {
 	out := []string{}
 	for _, t := range tracks {
-		if l := normLang(t.Language); l != "" && l != "und" && !slices.Contains(out, l) {
+		if l := trackLang(t); l != "" && l != "und" && !slices.Contains(out, l) {
 			out = append(out, l)
 		}
 	}

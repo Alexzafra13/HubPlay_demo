@@ -111,7 +111,7 @@ function LanguagesPicker() {
                 on ? "bg-accent text-black" : "bg-white/[0.08] text-text-secondary hover:bg-white/[0.14]"
               }`}
             >
-              {languageLabel(code, locale)}
+              {code === "spa" ? t("admin.addons.langSpa") : languageLabel(code, locale)}
             </button>
           );
         })}
