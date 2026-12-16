@@ -78,6 +78,8 @@ export interface StreamCandidate {
   web_ready: boolean;
   /** Idiomas de audio que cita la fuente (ISO 639-2; "mul" = varios). */
   langs?: string[];
+  /** Se ve con el motor BitTorrent del servidor: tarda más en arrancar. */
+  torrent?: boolean;
 }
 
 export interface AddonPlay {

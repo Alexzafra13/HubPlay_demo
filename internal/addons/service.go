@@ -29,6 +29,10 @@ type Source struct {
 	Builtin     bool     `json:"builtin"`
 	// Error: el manifest no respondió en la última consulta.
 	Error string `json:"error,omitempty"`
+	// Kind: KindDebrid o KindTorrents ("" = enlaces normales o no se sabe).
+	Kind string `json:"kind,omitempty"`
+	// TorrentEngine: este servidor ve los torrents (torrent.enabled).
+	TorrentEngine bool `json:"torrent_engine"`
 }
 
 // Addon: un add-on con su manifest cargado, listo para pedirle cosas.
@@ -74,6 +78,9 @@ type Service struct {
 	searchWait time.Duration // ver search.go
 	searches   map[string]cachedCatalog
 	searching  map[string]*searchRun
+
+	torrents bool                 // hay motor BitTorrent (torrents.go)
+	kinds    map[string]kindEntry // qué da cada add-on, por su URL
 }
 
 // imageDir: caché en disco de los pósters (ver images.go).
@@ -98,6 +105,7 @@ func NewService(builtin []string, store Store, fetch Fetcher, imageDir string, l
 		searchWait: searchWaitDefault,
 		searches:   map[string]cachedCatalog{},
 		searching:  map[string]*searchRun{},
+		kinds:      map[string]kindEntry{},
 		avail: availability{
 			queue:   make(chan [2]string, 512),
 			pending: map[string]bool{},
@@ -153,10 +161,14 @@ func (s *Service) Sources(ctx context.Context) ([]Source, error) {
 	if err != nil {
 		return nil, err
 	}
-	out := make([]Source, 0, len(urls))
+	s.mu.Lock()
+	engine := s.torrents
+	s.mu.Unlock()
+	out := make([]Source, len(urls))
+	var wg sync.WaitGroup
 	for i, u := range urls {
-		src := Source{ManifestURL: u, Builtin: i < len(s.builtin), Resources: []string{}}
-		m, _, err := s.manifest(ctx, u)
+		src := Source{ManifestURL: u, Builtin: i < len(s.builtin), Resources: []string{}, TorrentEngine: engine}
+		m, c, err := s.manifest(ctx, u)
 		if err != nil {
 			src.Error = err.Error()
 		} else {
@@ -165,8 +177,13 @@ func (s *Service) Sources(ctx context.Context) ([]Source, error) {
 				src.Resources = append(src.Resources, r.Name)
 			}
 		}
-		out = append(out, src)
+		out[i] = src
+		if err == nil {
+			// A la vez: lo que no se sabe aún cuesta una petición al add-on.
+			wg.Go(func() { out[i].Kind = s.kind(ctx, Addon{ManifestURL: u, Manifest: m, Client: c}) })
+		}
 	}
+	wg.Wait()
 	return out, nil
 }
 
@@ -204,6 +221,12 @@ func (s *Service) Add(ctx context.Context, manifestURL string) (Source, error) {
 	for _, r := range m.Resources {
 		src.Resources = append(src.Resources, r.Name)
 	}
+	// Se sabe ya si da solo torrents: el admin se entera al pegarla.
+	_, c, _ := s.manifest(ctx, manifestURL)
+	src.Kind = s.kind(ctx, Addon{ManifestURL: manifestURL, Manifest: m, Client: c})
+	s.mu.Lock()
+	src.TorrentEngine = s.torrents
+	s.mu.Unlock()
 	s.logger.Info("addon añadido", "name", m.Name, "id", m.ID)
 	return src, nil
 }

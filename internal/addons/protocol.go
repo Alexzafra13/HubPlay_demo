@@ -167,9 +167,11 @@ type Video struct {
 // Stream es una fuente de reproducción. Solo una de URL, InfoHash,
 // YtID o ExternalURL viene rellena.
 type Stream struct {
-	URL           string         `json:"url,omitempty"`
-	InfoHash      string         `json:"infoHash,omitempty"`
-	FileIdx       *int           `json:"fileIdx,omitempty"`
+	URL      string `json:"url,omitempty"`
+	InfoHash string `json:"infoHash,omitempty"`
+	FileIdx  *int   `json:"fileIdx,omitempty"`
+	// Sources: trackers del torrent ("tracker:udp://...") y "dht:<hash>".
+	Sources       []string       `json:"sources,omitempty"`
 	YtID          string         `json:"ytId,omitempty"`
 	ExternalURL   string         `json:"externalUrl,omitempty"`
 	Name          string         `json:"name,omitempty"`
@@ -200,8 +202,8 @@ func (s Stream) requestHeaders() map[string]string {
 	return s.BehaviorHints.ProxyHeaders.Request
 }
 
-// Playable dice si la fuente es un enlace HTTP que se puede reproducir.
-// Los magnets (InfoHash), YouTube y los enlaces a otras webs no.
+// Playable dice si la fuente es un enlace HTTP. Los torrents (InfoHash)
+// van aparte (torrents.go); YouTube y los enlaces a otras webs, no.
 func (s Stream) Playable() bool {
 	u := strings.ToLower(s.URL)
 	return strings.HasPrefix(u, "https://") || strings.HasPrefix(u, "http://")

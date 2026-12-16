@@ -1,8 +1,9 @@
-// Package torrentstream is a BitTorrent streaming engine for LEGAL
-// sources: Internet Archive, public-domain / Creative Commons content,
-// and magnets the operator adds and is entitled to use. It deliberately
-// contains NO indexer scraping — the in-app search (search.go) queries
-// legitimate catalogues only.
+// Package torrentstream is a BitTorrent streaming engine: Internet
+// Archive, public-domain / Creative Commons content, magnets the operator
+// adds, and the torrents of the add-ons the operator configures (the
+// online player). It contains NO indexer scraping of its own — the in-app
+// search (search.go) queries legitimate catalogues only. Off by default;
+// it exposes the server's IP to peers (docs/operations/fuentes-online.md).
 //
 // What it does: given a magnet (or an http(s) .torrent URL), it resolves
 // the metadata, picks the main file, and exposes a *sequential* reader so
@@ -19,7 +20,9 @@ import (
 	"fmt"
 	"log/slog"
 	"os"
+	"path"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -27,6 +30,7 @@ import (
 	"github.com/anacrolix/torrent"
 	"github.com/anacrolix/torrent/metainfo"
 
+	"hubplay/internal/diskutil"
 	"hubplay/internal/imaging"
 )
 
@@ -59,6 +63,8 @@ var (
 	// ErrDuplicateDownload: ya hay un job activo para el mismo infohash
 	// (p.ej. magnet y .torrent del mismo contenido). Se mantiene el primero.
 	ErrDuplicateDownload = errors.New("torrentstream: already downloading this torrent")
+	// ErrNoSpace: el fichero no cabe en el disco del scratch.
+	ErrNoSpace = errors.New("torrentstream: not enough disk space")
 )
 
 // Options configures the manager. Zero values are filled with sane
@@ -197,11 +203,66 @@ func New(opts Options, logger *slog.Logger) (*Manager, error) {
 
 // GetOrStart returns the session for uri (magnet or http(s) .torrent),
 // starting it if needed. It blocks until the metadata resolves or
-// MetadataTimeout / ctx fires.
+// MetadataTimeout / ctx fires. Plays the largest file.
 func (m *Manager) GetOrStart(ctx context.Context, uri string) (*Session, error) {
+	return m.GetOrStartFile(ctx, uri, FileSpec{Index: -1})
+}
+
+// FileSpec: qué fichero ver de un torrent con varios (un pack de
+// temporada trae todos los episodios). Name, el que da el add-on, manda:
+// no depende de cómo cuente cada uno los ficheros. Si no casa, Index; sin
+// ninguno de los dos, el mayor.
+type FileSpec struct {
+	Index int // -1: sin índice
+	Name  string
+}
+
+func (f FileSpec) alias() string {
+	if f.Index < 0 && f.Name == "" {
+		return ""
+	}
+	return "#" + strconv.Itoa(f.Index) + "/" + f.Name
+}
+
+// pick: el fichero pedido y su posición en el torrent.
+func (f FileSpec) pick(t *torrent.Torrent) (*torrent.File, int) {
+	files := t.Files()
+	if f.Name != "" {
+		for i, file := range files {
+			if strings.EqualFold(path.Base(file.DisplayPath()), f.Name) {
+				return file, i
+			}
+		}
+	}
+	if f.Index >= 0 && f.Index < len(files) {
+		return files[f.Index], f.Index
+	}
+	best := -1
+	for i, file := range files {
+		if best < 0 || file.Length() > files[best].Length() {
+			best = i
+		}
+	}
+	if best < 0 {
+		return nil, -1
+	}
+	return files[best], best
+}
+
+// diskMargin: lo que se deja libre en el disco del scratch al empezar una
+// sesión; la base de datos y las cachés suelen estar en el mismo.
+const diskMargin = 2 << 30
+
+// freeDisk: los bytes libres en el scratch (seam de tests).
+var freeDisk = diskutil.FreeBytes
+
+// GetOrStartFile: como GetOrStart, viendo el fichero que dice spec. Cada
+// fichero de un torrent es su propia sesión; el torrent se comparte.
+func (m *Manager) GetOrStartFile(ctx context.Context, uri string, spec FileSpec) (*Session, error) {
+	src := uri + spec.alias()
 	// Fast path: this exact src is already streaming — re-join without
 	// re-adding the torrent or waiting on metadata again.
-	if s, ok := m.GetActive(uri); ok {
+	if s, ok := m.GetActive(src); ok {
 		s.touch(m.now())
 		return s, nil
 	}
@@ -228,14 +289,26 @@ func (m *Manager) GetOrStart(ctx context.Context, uri string) (*Session, error) 
 		return nil, ErrMetadataTimeout
 	}
 
+	file, idx := spec.pick(t)
+	if file == nil {
+		m.release(t)
+		return nil, ErrNoFiles
+	}
+	// El fichero mayor es la sesión de siempre (clave = infohash); otro
+	// fichero del mismo torrent, la suya.
+	key := ih
+	if spec.alias() != "" {
+		key = ih + "/" + strconv.Itoa(idx)
+	}
+
 	m.mu.Lock()
-	if s, ok := m.sessions[ih]; ok {
+	if s, ok := m.sessions[key]; ok {
 		s.touch(m.now())
 		// Registra también este src como alias de la sesión: el mismo
 		// contenido puede llegar como magnet y como URL .torrent, y sin
 		// el alias cada GetActive(uri) fallaría y cada GetOrStart
 		// repetiría addTorrent + espera de metadata.
-		m.bySrc[uri] = s
+		m.bySrc[src] = s
 		m.mu.Unlock()
 		m.release(t) // la sesión existente ya tiene su propio holder
 		return s, nil
@@ -247,12 +320,13 @@ func (m *Manager) GetOrStart(ctx context.Context, uri string) (*Session, error) 
 		m.release(t)
 		return nil, ErrTooManySessions
 	}
-
-	file := largestFile(t)
-	if file == nil {
+	// Lo que falta del fichero acaba en el disco: un remux 4K son 60-90
+	// GB, y llenar el disco tumba la base de datos con él.
+	if free, err := freeDisk(filepath.Join(m.opts.DataDir, ".")); err == nil &&
+		file.Length()-file.BytesCompleted()+diskMargin > int64(free) {
 		m.mu.Unlock()
 		m.release(t)
-		return nil, ErrNoFiles
+		return nil, fmt.Errorf("%w: %d MB y quedan %d MB", ErrNoSpace, file.Length()>>20, free>>20)
 	}
 	s := &Session{
 		infoHash:  ih,
@@ -261,8 +335,8 @@ func (m *Manager) GetOrStart(ctx context.Context, uri string) (*Session, error) 
 		readahead: m.opts.Readahead,
 	}
 	s.touch(m.now())
-	m.sessions[ih] = s
-	m.bySrc[uri] = s
+	m.sessions[key] = s
+	m.bySrc[src] = s
 	m.mu.Unlock()
 	m.logger.Info("torrentstream: session started",
 		"infohash", ih, "name", t.Name(), "file", file.DisplayPath(), "bytes", file.Length())
@@ -488,17 +562,6 @@ func (m *Manager) activeCount() int {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	return len(m.sessions)
-}
-
-// largestFile picks the biggest file — the usual "main video" heuristic.
-func largestFile(t *torrent.Torrent) *torrent.File {
-	var best *torrent.File
-	for _, f := range t.Files() {
-		if best == nil || f.Length() > best.Length() {
-			best = f
-		}
-	}
-	return best
 }
 
 // guessContentType maps a filename to a Content-Type for the <video> tag.

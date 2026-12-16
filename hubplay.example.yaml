@@ -136,8 +136,10 @@ addons:
     - "https://v3-cinemeta.strem.io/manifest.json"
 
 torrent:
-  # Motor de streaming BitTorrent (magnets y catálogo de Internet Archive).
-  # La web no lo usa: las fuentes de streaming vienen de los add-ons.
+  # Motor de streaming BitTorrent. Con él, las fuentes torrent de los
+  # add-ons (Torrentio sin debrid) se ven en el reproductor online.
+  # Expone tu IP a los pares: úsalo detrás de una VPN (ver
+  # docs/operations/fuentes-online.md). Con un debrid no hace falta.
   # OFF por defecto: con enabled:false no se arranca el cliente torrent
   # ni se montan las rutas /torrent/*.
   enabled: false

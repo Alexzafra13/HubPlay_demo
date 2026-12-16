@@ -19,6 +19,24 @@ function hostOf(url: string) {
   }
 }
 
+// Qué da la fuente: con Torrentio sin debrid el reproductor no encontraba
+// nada y no se sabía por qué.
+function KindNote({ src }: { src: AddonSource }) {
+  const { t } = useTranslation();
+  if (src.kind === "debrid") {
+    return (
+      <p className="text-xs text-success">
+        {t("admin.addons.kindDebrid", { defaultValue: "Debrid: solo se ofrece lo que el debrid ya tiene" })}
+      </p>
+    );
+  }
+  return src.torrent_engine ? (
+    <p className="text-xs text-text-muted">{t("admin.addons.torrentsEngine")}</p>
+  ) : (
+    <p className="text-xs text-warning">{t("admin.addons.torrentsOff")}</p>
+  );
+}
+
 export function AddonsPanel() {
   const { t } = useTranslation();
   const { data, isLoading, error } = useAddons();
@@ -90,6 +108,7 @@ export function AddonsPanel() {
                       {t("admin.addons.down", { defaultValue: "No responde" })}
                     </p>
                   )}
+                  {!src.error && src.kind && <KindNote src={src} />}
                 </div>
                 {src.builtin ? (
                   <span className="inline-flex shrink-0 items-center gap-1 text-xs text-text-muted">

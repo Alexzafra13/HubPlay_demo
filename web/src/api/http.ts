@@ -26,6 +26,8 @@ interface RequestOptions {
   retry?: boolean;
   /** Cancela la petición (React Query la aborta si ya no hace falta). */
   signal?: AbortSignal;
+  /** Espera a las cabeceras más de lo normal (arrancar un torrent). */
+  timeoutMs?: number;
 }
 
 type Extra = Omit<RequestOptions, "body">;
@@ -36,9 +38,9 @@ type Extra = Omit<RequestOptions, "body">;
 const REQUEST_TIMEOUT_MS = 30_000;
 const MAX_RETRIES = 2;
 
-async function fetchWithTimeout(url: string, init: RequestInit, outer?: AbortSignal): Promise<Response> {
+async function fetchWithTimeout(url: string, init: RequestInit, outer?: AbortSignal, timeoutMs = REQUEST_TIMEOUT_MS): Promise<Response> {
   const controller = new AbortController();
-  const id = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
+  const id = setTimeout(() => controller.abort(), timeoutMs);
   const cancel = () => controller.abort(outer?.reason);
   if (outer?.aborted) cancel();
   outer?.addEventListener("abort", cancel);
@@ -122,7 +124,7 @@ export class Http {
   }
 
   async request<T>(method: string, path: string, options: RequestOptions = {}): Promise<T> {
-    const { params, body, keepalive, raw, retry = true, signal } = options;
+    const { params, body, keepalive, raw, retry = true, signal, timeoutMs } = options;
 
     let url = this.url(path);
     if (params) {
@@ -158,7 +160,7 @@ export class Http {
     let response: Response;
     for (let attempt = 0; ; attempt++) {
       try {
-        response = await fetchWithTimeout(url, init, signal);
+        response = await fetchWithTimeout(url, init, signal, timeoutMs);
         if (response.status < 500 || method !== "GET" || !retry || attempt >= MAX_RETRIES) break;
       } catch (err) {
         if (attempt >= MAX_RETRIES || !retry || signal?.aborted) throw err;
@@ -171,7 +173,7 @@ export class Http {
       // PIN o clave actual errónea: la sesión sigue viva.
       if (err.code === "INVALID_CREDENTIALS") throw err;
       const retry = await this.refresh()
-        .then(() => fetchWithTimeout(url, init, signal))
+        .then(() => fetchWithTimeout(url, init, signal, timeoutMs))
         .catch(() => undefined);
       // Solo es sesión caducada si el refresco falla o el reintento vuelve
       // a dar 401; otro error es el de la propia petición.

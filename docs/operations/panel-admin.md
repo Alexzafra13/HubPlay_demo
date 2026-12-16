@@ -9,7 +9,7 @@ secciones y cada sección tiene un enlace para volver a ella.
 | Panel | **Inicio** | Salud del servidor, quién está viendo algo ahora (y cerrar su sesión), minutos vistos y lo más visto de la semana, tamaño del catálogo. |
 | Contenido | **Bibliotecas** | Añadir, escanear y editar bibliotecas. En las de TV en directo, **Gestionar** abre su página: canales, guía EPG, canales sin guía o con fallos y actualizaciones automáticas. |
 | | **Metadatos** | Claves de TMDb y Fanart.tv, e idioma de los metadatos. Si la imagen trae clave incluida, sale "clave incluida" y no hace falta poner otra. |
-| | **Fuentes** | Add-ons de streaming (protocolo Stremio): pega la URL de su `manifest.json`. Los del fichero de configuración (Cinemeta) no se pueden quitar desde aquí. |
+| | **Fuentes** | Add-ons de streaming (protocolo Stremio): pega la URL de su `manifest.json`. Los del fichero de configuración (Cinemeta) no se pueden quitar desde aquí. Cada fuente dice si da enlaces de un debrid o solo torrents ([fuentes-online.md](fuentes-online.md)). |
 | Personas | **Usuarios** | Crear usuarios y perfiles, rol, edad máxima, acceso temporal, bibliotecas visibles, PIN. Si hay más de un administrador, también qué puede hacer cada uno. |
 | | **Servidores amigos** | Conectar con otros HubPlay con un enlace. Ver [`servidores-amigos.md`](servidores-amigos.md). |
 | Servidor | **Estado** | CPU, memoria, GPU, sesiones, gráficas recientes y almacenamiento. Al final, plegado, el diagnóstico del proceso. |

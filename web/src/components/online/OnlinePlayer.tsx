@@ -26,6 +26,8 @@ import type { AddonPlay } from "@/api/types";
 // Sin datos en este tiempo, la fuente se da por muerta y se pasa a la
 // siguiente: mejor que dejar al usuario mirando un spinner.
 export const STALL_MS = 20_000;
+// Un torrent baja las primeras piezas de pares lentos: más margen.
+export const TORRENT_STALL_MS = 60_000;
 
 type Phase =
   | { kind: "loading" }
@@ -130,9 +132,9 @@ export function OnlinePlayer({
     if (audioReq !== undefined) opts.audio = audioReq;
     if (startReq) opts.start = startReq;
     if (forceReq) opts.reencode = 1;
-    const key = candidates[idx].key;
+    const { key, torrent } = candidates[idx];
     api
-      .addonPlay(key, opts)
+      .addonPlay(key, opts, torrent)
       .then(
         (p) =>
           !cancelled && setPhase({ kind: "trying", idx, play: p, audio: audioReq, start: startReq, force: forceReq, why: whyReq }),
@@ -161,7 +163,7 @@ export function OnlinePlayer({
     const resume = play.start === undefined && !play.sequential ? (startReq ?? 0) : 0;
     const failWhy = (why: string) => () => next(idx, (play.start ?? 0) + video.currentTime || startReq, forceReq, why);
     const fail = failWhy("error");
-    const stall = window.setTimeout(failWhy("atasco"), STALL_MS);
+    const stall = window.setTimeout(failWhy("atasco"), candidates[idx]?.torrent ? TORRENT_STALL_MS : STALL_MS);
     const ok = () => window.clearTimeout(stall);
     const seekResume = () => {
       if (resume > 0) video.currentTime = resume;
@@ -240,7 +242,7 @@ export function OnlinePlayer({
       window.removeEventListener("pagehide", stopSession);
       stopSession();
     };
-  }, [play, idx, next, startReq, forceReq]);
+  }, [play, idx, next, startReq, forceReq, candidates]);
 
   const current = idx >= 0 ? candidates[idx] : undefined;
 

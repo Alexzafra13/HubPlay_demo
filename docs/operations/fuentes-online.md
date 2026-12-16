@@ -1,0 +1,71 @@
+# Fuentes online: debrid y torrents
+
+Las fuentes de streaming son add-ons de Stremio (Admin → Fuentes). Muchos,
+como Torrentio, no dan enlaces sino **torrents**. HubPlay puede verlos de
+dos maneras.
+
+## 1. Con un debrid (recomendado)
+
+Un servicio debrid (Real-Debrid, TorBox, AllDebrid, Premiumize…) baja el
+torrent en sus servidores y da un enlace http. Va como cualquier enlace:
+arranca en 1–2 s, los saltos son inmediatos y tu servidor no comparte
+nada.
+
+1. Entra en la página de configuración del add-on (Torrentio:
+   `https://torrentio.strem.fun/configure`), elige el debrid y pega su
+   clave.
+2. Copia la URL del manifest que genera y pégala en Admin → Fuentes.
+3. La fuente debe salir con el aviso **"Debrid"**. Si sale "Solo da
+   torrents", la URL no lleva el debrid.
+
+HubPlay solo ofrece lo que el debrid ya tiene (`[RD+]`, `[TB+]`…). Lo que
+aún no tiene (`[RD download]`) y los vídeos de aviso de Torrentio
+("descargando", "límite superado") se descartan y se pasa a la siguiente
+fuente.
+
+**La URL del manifest lleva tu clave del debrid: trátala como una
+contraseña.** HubPlay no la enseña (solo el host) ni la escribe en los
+logs.
+
+## 2. Sin debrid: el motor torrent del servidor
+
+Con `torrent.enabled: true` el servidor baja el torrent y lo emite
+mientras baja. Arranca en 10–60 s según los pares, y saltar lejos espera
+a que lleguen esas piezas.
+
+- Se ve el fichero que dice el add-on: en un pack de temporada, el
+  episodio elegido.
+- Usa los trackers que da el add-on y descarta los torrents con menos de
+  3 seeders.
+- Solo baja lo que se ve. Si el fichero no cabe en el disco del
+  `data_dir` (con 2 GB de margen), no empieza: un remux 4K pesa 60–90 GB.
+- Al cerrar, la sesión se suelta a los `idle_timeout` (5 min) y se borra
+  lo bajado.
+- Los enlaces van siempre antes que los torrents en la lista de fuentes.
+
+**Tu IP queda a la vista de todos los pares del torrent**, y bajar
+contenido con derechos puede ser ilegal donde vives. Si lo usas, pon
+HubPlay detrás de una VPN. Con docker-compose y
+[gluetun](https://github.com/qdm12/gluetun) queda así:
+
+```yaml
+services:
+  gluetun:
+    image: qmcgaw/gluetun
+    cap_add: [NET_ADMIN]
+    devices: [/dev/net/tun:/dev/net/tun]
+    environment:
+      - VPN_SERVICE_PROVIDER=...    # el tuyo, ver la wiki de gluetun
+      - FIREWALL_OUTBOUND_SUBNETS=192.168.1.0/24   # tu red de casa
+    ports:
+      - "8096:8096"                 # los puertos de HubPlay pasan aquí
+    restart: unless-stopped
+
+  hubplay:
+    # ... lo de siempre, sin "ports:"
+    network_mode: "service:gluetun"
+    depends_on: [gluetun]
+```
+
+Así todo el tráfico de HubPlay sale por la VPN; si la VPN cae, gluetun
+corta la salida en vez de usar tu IP.

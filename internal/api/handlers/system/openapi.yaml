@@ -643,6 +643,7 @@ paths:
                               type: array
                               items: { type: string, example: "spa" }
                               description: Audio languages named in the source's text (ISO 639-2; "mul" = several), in order of appearance
+                            torrent: { type: boolean, description: "Played by the server's BitTorrent engine (torrent.enabled); slower to start" }
         "403":
           description: Profile with a content-rating cap
           content:
@@ -3146,6 +3147,11 @@ components:
           items: { type: string, example: stream }
         builtin: { type: boolean }
         error: { type: string }
+        kind:
+          type: string
+          enum: [debrid, torrents]
+          description: "debrid: links from a debrid service; torrents: only torrents (infoHash). Omitted for plain links or when unknown"
+        torrent_engine: { type: boolean, description: "This server plays torrents (torrent.enabled)" }
     # ─── Wrappers ────────────────────────────────────────────────────
     ErrorEnvelope:
       type: object

@@ -4,7 +4,7 @@ import { MemoryRouter } from "react-router";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 
 import i18n from "@/i18n";
-import { OnlinePlayer, STALL_MS } from "./OnlinePlayer";
+import { OnlinePlayer, STALL_MS, TORRENT_STALL_MS } from "./OnlinePlayer";
 import { api } from "@/api/client";
 import { ApiError } from "@/api/types";
 
@@ -110,7 +110,7 @@ describe("OnlinePlayer", () => {
 
     act(() => (hlsMock.instances[0] as unknown as { emit: (d: unknown) => void }).emit({ fatal: true, type: "networkError" }));
     await waitFor(() => expect(api.addonPlay).toHaveBeenCalledTimes(2));
-    expect(vi.mocked(api.addonPlay).mock.calls[1]).toEqual(["b", expect.objectContaining({ start: 3600 })]);
+    expect(vi.mocked(api.addonPlay).mock.calls[1]).toEqual(["b", expect.objectContaining({ start: 3600 }), undefined]);
 
     // "b" va directa: el servidor no salta, lo hace el <video>.
     await waitFor(() => expect(video).toHaveAttribute("src", "/s/b"));
@@ -141,7 +141,7 @@ describe("OnlinePlayer", () => {
     renderPlayer();
     fireEvent.click(await screen.findByRole("button", { name: /Convertir igualmente|Convert anyway/ }));
     await waitFor(() => expect(hlsMock.instances).toHaveLength(1));
-    expect(vi.mocked(api.addonPlay).mock.calls.at(-1)).toEqual(["a", expect.objectContaining({ reencode: 1 })]);
+    expect(vi.mocked(api.addonPlay).mock.calls.at(-1)).toEqual(["a", expect.objectContaining({ reencode: 1 }), undefined]);
   });
 
   it("sin fuentes por convertir no ofrece convertir", async () => {
@@ -255,6 +255,26 @@ describe("OnlinePlayer", () => {
       vi.advanceTimersByTime(STALL_MS + 10);
     });
     expect(screen.getByTestId("online-video")).toHaveAttribute("src", "/s/b");
+  });
+
+  it("un torrent tiene más margen para arrancar y se pide esperando más", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    vi.mocked(api.getOnlineStreams).mockResolvedValue({
+      candidates: [{ ...cands[0], torrent: true }, cands[1]],
+    });
+    vi.mocked(api.addonPlay).mockImplementation((key) => Promise.resolve({ mode: "direct", url: `/s/${key}` }));
+    renderPlayer();
+    await waitFor(() => expect(screen.getByTestId("online-video")).toHaveAttribute("src", "/s/a"));
+    expect(vi.mocked(api.addonPlay).mock.calls[0][2]).toBe(true);
+
+    await act(async () => {
+      vi.advanceTimersByTime(STALL_MS + 10);
+    });
+    expect(screen.getByTestId("online-video")).toHaveAttribute("src", "/s/a");
+    await act(async () => {
+      vi.advanceTimersByTime(TORRENT_STALL_MS - STALL_MS);
+    });
+    await waitFor(() => expect(screen.getByTestId("online-video")).toHaveAttribute("src", "/s/b"));
   });
 
   it("sin fuentes lo dice en vez de quedarse cargando", async () => {

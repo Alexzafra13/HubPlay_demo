@@ -262,7 +262,7 @@ func (s *Service) hasStream(ctx context.Context, typ, id string) (has, ok bool) 
 			has := false
 			s.mu.Lock()
 			for _, x := range st {
-				if x.Playable() && s.realStream(x.URL, sid) {
+				if s.usable(x, sid) {
 					has = true
 				}
 			}

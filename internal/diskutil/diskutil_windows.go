@@ -1,22 +1,20 @@
 //go:build windows
 
-package system
+package diskutil
 
 import (
-	"path/filepath"
 	"syscall"
 	"unsafe"
 )
 
-// freeDiskBytes (Windows) — usa GetDiskFreeSpaceExW del kernel32.
-// Devuelve los bytes disponibles para el caller (no la cuota total
-// del filesystem), que es la semántica que el handler espera.
+// FreeBytes (Windows): los bytes libres en el disco del directorio dir,
+// con GetDiskFreeSpaceExW: los disponibles para quien llama, no el total
+// del disco.
 //
 // Llamada manual con syscall en vez de golang.org/x/sys/windows para
 // no añadir una dep transitiva sólo para una sola función. Acepta
 // path absoluto o relativo; convierte a UTF-16 antes de llamar.
-func freeDiskBytes(path string) (uint64, error) {
-	dir := filepath.Dir(path)
+func FreeBytes(dir string) (uint64, error) {
 	if dir == "" {
 		dir = "."
 	}

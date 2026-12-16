@@ -19,8 +19,9 @@ import (
 )
 
 type fakeStreamer struct {
-	err   error
-	cands []addons.Candidate
+	err      error
+	cands    []addons.Candidate
+	torrents map[string]addons.TorrentRef
 }
 
 func (f fakeStreamer) Streams(context.Context, string, string) ([]addons.Candidate, error) {
@@ -34,6 +35,10 @@ func (f fakeStreamer) Source(context.Context, string) (*addons.HTTPSource, error
 		return nil, f.err
 	}
 	return &addons.HTTPSource{}, nil
+}
+func (f fakeStreamer) Torrent(key string) (addons.TorrentRef, bool) {
+	ref, ok := f.torrents[key]
+	return ref, ok
 }
 func (f fakeStreamer) HLS(_ context.Context, key, ref, rng string) (*addons.HLSResponse, error) {
 	if f.err != nil {
@@ -309,5 +314,64 @@ func TestPlay_FuenteDeCorridoLoDice(t *testing.T) {
 	p := NewPlayer(fakeStreamer{}, fakeVOD{res: torrentstream.PlayResult{Mode: torrentstream.PlayRemux, HLS: true, Sequential: true}}, fakeUsers{}, log)
 	if rec := play(t, p); !strings.Contains(rec.Body.String(), `"sequential":true`) {
 		t.Fatalf("%s", rec.Body)
+	}
+}
+
+// fakeTorrents: el motor, con una "sesión" en memoria.
+type fakeTorrents struct {
+	got *addons.TorrentRef
+	err error
+}
+
+type memPlayable struct{ touched *int }
+
+func (memPlayable) InfoHash() string { return "d8d05ebec7303f05a7243986e8c7d0e201b0ac0d" }
+func (memPlayable) FileName() string { return "Peli.mp4" }
+func (memPlayable) Length() int64    { return 4 }
+func (memPlayable) Reader() io.ReadSeekCloser {
+	return struct {
+		io.ReadSeeker
+		io.Closer
+	}{strings.NewReader("peli"), io.NopCloser(nil)}
+}
+func (m memPlayable) Touch() { *m.touched++ }
+
+func (f fakeTorrents) Open(_ context.Context, ref addons.TorrentRef) (torrentstream.Playable, error) {
+	*f.got = ref
+	if f.err != nil {
+		return nil, f.err
+	}
+	n := 0
+	return memPlayable{touched: &n}, nil
+}
+
+// Una fuente torrent (Torrentio sin debrid) se abre con el motor, con su
+// fichero, y pasa por el mismo directo/remux que un enlace; si el motor
+// falla (sin espacio, sin pares) la web pasa a la siguiente.
+func TestPlay_Torrent(t *testing.T) {
+	log := slog.New(slog.NewTextHandler(io.Discard, nil))
+	ref := addons.TorrentRef{Magnet: "magnet:?xt=urn:btih:x", FileIdx: 2, FileName: "Peli.mp4"}
+	st := fakeStreamer{err: errors.New("Source no se usa con torrents"), torrents: map[string]addons.TorrentRef{"k1": ref}}
+
+	var got addons.TorrentRef
+	p := NewPlayer(st, fakeVOD{res: torrentstream.PlayResult{Mode: torrentstream.PlayRemux, HLS: true}}, fakeUsers{}, log)
+	p.SetTorrents(fakeTorrents{got: &got})
+	rec := play(t, p)
+	if rec.Code != 200 || !strings.Contains(rec.Body.String(), `"url":"/api/v1/addons/hls/k1/index.m3u8"`) {
+		t.Fatalf("%d %s", rec.Code, rec.Body)
+	}
+	if got != ref {
+		t.Errorf("el motor no recibió el fichero: %+v", got)
+	}
+
+	p = NewPlayer(st, fakeVOD{}, fakeUsers{}, log)
+	p.SetTorrents(fakeTorrents{got: &got, err: torrentstream.ErrNoSpace})
+	if rec := play(t, p); rec.Code != 502 || !strings.Contains(rec.Body.String(), "SOURCE_FAILED") {
+		t.Fatalf("sin espacio: %d %s", rec.Code, rec.Body)
+	}
+
+	// Sin motor no se ofrece; una clave vieja es desconocida.
+	if rec := play(t, NewPlayer(st, fakeVOD{}, fakeUsers{}, log)); rec.Code != 404 {
+		t.Fatalf("sin motor: %d %s", rec.Code, rec.Body)
 	}
 }

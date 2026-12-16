@@ -31,6 +31,9 @@ type Candidate struct {
 	// Langs: idiomas de audio que dice el texto de la fuente (ISO 639-2,
 	// "mul" = varios); la web pone primero las del idioma elegido.
 	Langs []string `json:"langs"`
+	// Torrent: se ve con el motor BitTorrent del servidor (tarda más en
+	// arrancar que un enlace).
+	Torrent bool `json:"torrent,omitempty"`
 }
 
 var ErrNoStream = errors.New("addon stream unknown")
@@ -38,9 +41,13 @@ var ErrNoStream = errors.New("addon stream unknown")
 // ErrHLS: la fuente es una lista .m3u8; se sirve con Service.HLS.
 var ErrHLS = errors.New("addon stream is hls")
 
+// ErrTorrent: la fuente es un torrent; se ve con el motor (Service.Torrent).
+var ErrTorrent = errors.New("addon stream is a torrent")
+
 // Streams pide /stream a todos los add-ons que lo sirven, a la vez, y
-// devuelve las fuentes HTTP en orden: primero por add-on (el orden de
-// Ajustes), luego en el orden que da cada uno. Uno caído no tapa al resto.
+// devuelve las fuentes en orden: primero los enlaces, por add-on (el
+// orden de Ajustes) y en el orden que da cada uno; luego los torrents,
+// que tardan más en arrancar. Uno caído no tapa al resto.
 func (s *Service) Streams(ctx context.Context, typ, id string) ([]Candidate, error) {
 	addons, err := s.Addons(ctx)
 	if err != nil {
@@ -61,33 +68,54 @@ func (s *Service) Streams(ctx context.Context, typ, id string) ([]Candidate, err
 				return
 			}
 			got[i] = st
+			s.noteKind(a.ManifestURL, st)
 		}()
 	}
 	wg.Wait()
 
-	out := []Candidate{}
+	links, torrents := []Candidate{}, []Candidate{}
 	seen := map[string]bool{}
 	for i, list := range got {
 		for _, st := range list {
 			s.mu.Lock()
-			real := st.Playable() && s.realStream(st.URL, id)
+			ok := s.usable(st, id)
 			s.mu.Unlock()
 			// El mismo enlace con otra etiqueta (u otro add-on) es la misma
 			// fuente: se probaba varias veces la misma caída.
-			if !real || seen[st.URL] {
+			sid := streamID(st)
+			if !ok || seen[sid] {
 				continue
 			}
-			seen[st.URL] = true
-			out = append(out, Candidate{
+			seen[sid] = true
+			c := Candidate{
 				Key:      s.registerStream(st),
 				Addon:    addons[i].Manifest.Name,
 				Label:    streamLabel(st),
 				WebReady: st.BehaviorHints == nil || !st.BehaviorHints.NotWebReady,
 				Langs:    streamLangs(st),
-			})
+				Torrent:  st.Torrent(),
+			}
+			if c.Torrent {
+				torrents = append(torrents, c)
+			} else {
+				links = append(links, c)
+			}
 		}
 	}
-	return out, nil
+	return append(links, torrents...), nil
+}
+
+// streamID: lo que identifica una fuente. Un torrent es su hash y el
+// fichero (cada episodio de un pack es otra fuente).
+func streamID(st Stream) string {
+	if !st.Torrent() {
+		return st.URL
+	}
+	idx := -1
+	if st.FileIdx != nil {
+		idx = *st.FileIdx
+	}
+	return "bt:" + strings.ToLower(st.InfoHash) + ":" + strconv.Itoa(idx)
 }
 
 // streamLabel: "name" suele ser la calidad ("1080p") y "title" el
@@ -129,7 +157,7 @@ type knownStream struct {
 }
 
 func (s *Service) registerStream(st Stream) string {
-	sum := sha256.Sum256([]byte(st.URL))
+	sum := sha256.Sum256([]byte(streamID(st)))
 	key := hex.EncodeToString(sum[:16])
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -170,6 +198,9 @@ func (s *Service) Source(ctx context.Context, key string) (*HTTPSource, error) {
 	s.mu.Unlock()
 	if !ok {
 		return nil, ErrNoStream
+	}
+	if st.Torrent() {
+		return nil, ErrTorrent
 	}
 	if isBad && s.now().Sub(bad.at) < badSourceTTL {
 		return nil, bad.err
@@ -303,6 +334,11 @@ func openHTTPSource(ctx context.Context, client *http.Client, key, rawURL, name 
 		_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 1))
 	}
 	_ = resp.Body.Close()
+	if resp.StatusCode < 400 && isPlaceholderVideo(resp.Request.URL) {
+		// El debrid no puede darla (aún bajándola, límite, cuenta...): el
+		// aviso dice cuál.
+		return nil, fmt.Errorf("fuente %s: vídeo de aviso %s", req.URL.Host, path.Base(resp.Request.URL.Path))
+	}
 	if resp.StatusCode < 400 && isPlaylist(resp.Header.Get("Content-Type")) {
 		return nil, ErrHLS
 	}

@@ -1,0 +1,205 @@
+package addons
+
+import (
+	"context"
+	"net/url"
+	"regexp"
+	"strconv"
+	"strings"
+	"time"
+)
+
+// Torrentio y los add-ons como él dan dos clases de fuente:
+//   - con un servicio debrid configurado en su URL, enlaces http del
+//     debrid, marcados "[RD+]" (ya los tiene: van como cualquier http) o
+//     "[RD download]" (aún no: el enlace da un vídeo de aviso);
+//   - sin debrid, solo torrents (infoHash), que se ven con el motor
+//     BitTorrent del servidor si está encendido (torrent.enabled).
+
+// debridMark: "[RD+]", "[TB download]"... al principio del nombre.
+var debridMark = regexp.MustCompile(`^\[([A-Za-z]{2,3})(\+| download)\]`)
+
+// debrid dice si la fuente es de un debrid y si ya la tiene en caché.
+func debrid(st Stream) (isDebrid, cached bool) {
+	m := debridMark.FindStringSubmatch(strings.TrimSpace(st.Name))
+	if m == nil {
+		return false, false
+	}
+	return true, m[2] == "+"
+}
+
+// placeholderVideo: los vídeos de aviso de Torrentio ("descargando",
+// "límite superado"...), a los que redirige una fuente debrid que no se
+// puede ver. Son un .mp4 de verdad: sin esto se reproducían como la
+// película.
+var placeholderVideo = regexp.MustCompile(`/videos/[a-z_]+_v\d+\.mp4$`)
+
+func isPlaceholderVideo(u *url.URL) bool {
+	return u != nil && placeholderVideo.MatchString(u.Path)
+}
+
+var infoHashRe = regexp.MustCompile(`^[0-9a-fA-F]{40}$`)
+
+// Torrent dice si la fuente es un torrent (infoHash sin enlace).
+func (s Stream) Torrent() bool {
+	return s.URL == "" && infoHashRe.MatchString(s.InfoHash)
+}
+
+// minSeeders: con menos, un torrent no aguanta una película en directo
+// (se queda esperando piezas); el add-on los lista igual.
+const minSeeders = 3
+
+// seedersRe: "👤 253" en el título de Torrentio.
+var seedersRe = regexp.MustCompile(`👤\s*(\d+)`)
+
+// seeders: los que cita la fuente; -1 si no lo dice.
+func seeders(st Stream) int {
+	m := seedersRe.FindStringSubmatch(st.Title + "\n" + st.Description)
+	if m == nil {
+		return -1
+	}
+	n, err := strconv.Atoi(m[1])
+	if err != nil {
+		return -1
+	}
+	return n
+}
+
+// TorrentRef: lo que el motor necesita para ver una fuente torrent.
+type TorrentRef struct {
+	Magnet   string
+	FileIdx  int // -1 si el add-on no lo da
+	FileName string
+}
+
+// magnet con los trackers que da el add-on ("tracker:udp://..."): sin
+// ellos los metadatos llegan solo por DHT y tardan mucho más.
+func magnet(st Stream) string {
+	v := url.Values{}
+	for _, src := range st.Sources {
+		if tr, ok := strings.CutPrefix(src, "tracker:"); ok {
+			v.Add("tr", tr)
+		}
+	}
+	m := "magnet:?xt=urn:btih:" + strings.ToLower(st.InfoHash)
+	if len(v) > 0 {
+		m += "&" + v.Encode()
+	}
+	return m
+}
+
+// EnableTorrents: hay motor BitTorrent; los torrents de los add-ons
+// pasan a ser fuentes.
+func (s *Service) EnableTorrents() {
+	s.mu.Lock()
+	s.torrents = true
+	s.mu.Unlock()
+}
+
+// Torrent: la fuente de esa clave si es un torrent.
+func (s *Service) Torrent(key string) (TorrentRef, bool) {
+	s.mu.Lock()
+	st, ok := s.stream(key)
+	s.mu.Unlock()
+	if !ok || !st.Torrent() {
+		return TorrentRef{}, false
+	}
+	ref := TorrentRef{Magnet: magnet(st), FileIdx: -1}
+	if st.FileIdx != nil {
+		ref.FileIdx = *st.FileIdx
+	}
+	if st.BehaviorHints != nil {
+		ref.FileName = st.BehaviorHints.Filename
+	}
+	return ref, true
+}
+
+// usable dice si se ofrece la fuente. Con s.mu tomado.
+func (s *Service) usable(st Stream, title string) bool {
+	if st.Torrent() {
+		n := seeders(st)
+		return s.torrents && (n < 0 || n >= minSeeders)
+	}
+	if isDebrid, cached := debrid(st); isDebrid && !cached {
+		return false // el debrid aún no la tiene: daría el vídeo de aviso
+	}
+	return st.Playable() && s.realStream(st.URL, title)
+}
+
+// Kinds: qué da cada add-on, para el aviso de Ajustes.
+const (
+	KindDebrid   = "debrid"   // enlaces de un debrid
+	KindTorrents = "torrents" // solo torrents
+)
+
+// kindTTL: lo que vale lo que se vio de un add-on (cambia al cambiar su
+// URL, que es otra entrada).
+const kindTTL = 6 * time.Hour
+
+type kindEntry struct {
+	kind string
+	at   time.Time
+}
+
+// sampleTitle: una película que cualquier add-on de fuentes tiene, para
+// ver qué da uno al añadirlo o al abrir Ajustes.
+const sampleTitle = "tt0816692"
+
+// classify: qué da una lista de fuentes ("" = enlaces normales o nada).
+func classify(list []Stream) string {
+	var http, torrents, debrids int
+	for _, st := range list {
+		switch {
+		case st.Torrent():
+			torrents++
+		case st.Playable():
+			http++
+			if d, _ := debrid(st); d {
+				debrids++
+			}
+		}
+	}
+	switch {
+	case debrids > 0:
+		return KindDebrid
+	case torrents > 0 && http == 0:
+		return KindTorrents
+	}
+	return ""
+}
+
+// noteKind apunta lo que dio un add-on. Una lista vacía no dice nada.
+func (s *Service) noteKind(manifestURL string, list []Stream) {
+	if len(list) == 0 {
+		return
+	}
+	s.mu.Lock()
+	s.kinds[manifestURL] = kindEntry{kind: classify(list), at: s.now()}
+	s.mu.Unlock()
+}
+
+// kind: lo que da el add-on; si no se sabe, lo mira con una película.
+func (s *Service) kind(ctx context.Context, a Addon) string {
+	s.mu.Lock()
+	e, ok := s.kinds[a.ManifestURL]
+	s.mu.Unlock()
+	if ok && s.now().Sub(e.at) < kindTTL {
+		return e.kind
+	}
+	if !a.Manifest.Serves("stream", "movie", sampleTitle) {
+		return ""
+	}
+	ctx, cancel := context.WithTimeout(ctx, 8*time.Second)
+	defer cancel()
+	list, err := a.Client.Streams(ctx, "movie", sampleTitle)
+	kind := ""
+	if err == nil {
+		kind = classify(list)
+	}
+	// También el fallo: un add-on caído hacía esperar 8 s cada vez que se
+	// abría Ajustes.
+	s.mu.Lock()
+	s.kinds[a.ManifestURL] = kindEntry{kind: kind, at: s.now()}
+	s.mu.Unlock()
+	return kind
+}

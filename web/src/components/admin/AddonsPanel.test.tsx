@@ -73,4 +73,21 @@ describe("AddonsPanel", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent("status 404");
     expect(field).toHaveAttribute("aria-invalid", "true");
   });
+  it("avisa de lo que da cada fuente: debrid o solo torrents", async () => {
+    vi.mocked(api.listAddons).mockResolvedValue([
+      { manifest_url: "https://a.example/manifest.json", name: "Torrentio", resources: ["stream"], builtin: false, kind: "torrents" },
+      { manifest_url: "https://b.example/manifest.json", name: "Torrentio RD", resources: ["stream"], builtin: false, kind: "debrid" },
+    ]);
+    render(wrap(<AddonsPanel />));
+    expect(await screen.findByText(/no los reproduce|doesn't play them/)).toBeInTheDocument();
+    expect(screen.getByText(/Debrid:/)).toBeInTheDocument();
+  });
+
+  it("con motor torrent dice que se ven por el servidor", async () => {
+    vi.mocked(api.listAddons).mockResolvedValue([
+      { manifest_url: "https://a.example/manifest.json", name: "Torrentio", resources: ["stream"], builtin: false, kind: "torrents", torrent_engine: true },
+    ]);
+    render(wrap(<AddonsPanel />));
+    expect(await screen.findByText(/motor del servidor|server's engine/)).toBeInTheDocument();
+  });
 });

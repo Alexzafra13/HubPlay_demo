@@ -26,8 +26,32 @@ import (
 type Streamer interface {
 	Streams(ctx context.Context, typ, id string) ([]addons.Candidate, error)
 	Source(ctx context.Context, key string) (*addons.HTTPSource, error)
+	Torrent(key string) (addons.TorrentRef, bool)
 	HLS(ctx context.Context, key, ref, rng string) (*addons.HLSResponse, error)
 }
+
+// Torrents: el motor BitTorrent (torrent.enabled), para las fuentes que
+// son torrents.
+type Torrents interface {
+	Open(ctx context.Context, ref addons.TorrentRef) (torrentstream.Playable, error)
+}
+
+// Engine adapta el motor a Torrents.
+func Engine(m *torrentstream.Manager) Torrents { return engine{m} }
+
+type engine struct{ m *torrentstream.Manager }
+
+func (e engine) Open(ctx context.Context, ref addons.TorrentRef) (torrentstream.Playable, error) {
+	sess, err := e.m.GetOrStartFile(ctx, ref.Magnet, torrentstream.FileSpec{Index: ref.FileIdx, Name: ref.FileName})
+	if err != nil {
+		return nil, err
+	}
+	return sess, nil
+}
+
+// torrentWait: lo que puede tardar en arrancar un torrent (metadatos y
+// primeras piezas, más el análisis). La web espera algo más.
+const torrentWait = 90 * time.Second
 
 // VOD: lo que se usa del transmux (directo / remux / recodificar).
 type VOD interface {
@@ -42,8 +66,9 @@ type VOD interface {
 // Player sirve las fuentes de streaming de los add-ons. La web pide la
 // lista y prueba una tras otra: si una falla, pasa a la siguiente.
 type Player struct {
-	st     Streamer
-	vod    VOD // nil sin ffmpeg: todo va directo
+	st       Streamer
+	vod      VOD      // nil sin ffmpeg: todo va directo
+	torrents Torrents // nil sin torrent.enabled
 	users  UserGetter
 	logger *slog.Logger
 
@@ -56,6 +81,30 @@ type Player struct {
 
 func NewPlayer(st Streamer, vod VOD, users UserGetter, logger *slog.Logger) *Player {
 	return &Player{st: st, vod: vod, users: users, logger: logger.With("module", "online-player"), last: map[string]string{}}
+}
+
+// SetTorrents: con motor BitTorrent, las fuentes torrent se ven.
+func (p *Player) SetTorrents(t Torrents) { p.torrents = t }
+
+// source: la fuente de una clave, enlace o torrent.
+func (p *Player) source(ctx context.Context, key string) (torrentstream.Playable, error) {
+	if ref, ok := p.st.Torrent(key); ok {
+		if p.torrents == nil {
+			return nil, addons.ErrNoStream // sin motor no se ofrecen
+		}
+		return p.torrents.Open(ctx, ref)
+	}
+	src, err := p.st.Source(ctx, key)
+	if err != nil {
+		return nil, err
+	}
+	return src, nil
+}
+
+// sequential: la fuente no admite rangos (solo un enlace puede).
+func sequential(src torrentstream.Playable) bool {
+	s, ok := src.(torrentstream.SequentialSource)
+	return ok && s.Sequential()
 }
 
 func (p *Player) allowed(w http.ResponseWriter, r *http.Request) bool {
@@ -112,7 +161,7 @@ type playResponse struct {
 // con su propia sesión de remux) o la del idioma de la app (?lang=), y si
 // no está, la inglesa.
 type audioChoice struct {
-	*addons.HTTPSource
+	torrentstream.Playable
 	key  string
 	want int // -1: por idioma
 	lang string
@@ -123,6 +172,8 @@ type audioChoice struct {
 }
 
 func (a audioChoice) ForceReencode() bool { return a.force }
+
+func (a audioChoice) Sequential() bool { return sequential(a.Playable) }
 
 // ProbeKey: un salto u otra pista es otra sesión, pero la misma fuente;
 // su análisis (ffprobe por la red) se reutiliza.
@@ -202,7 +253,15 @@ func (p *Player) Play(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	key := chi.URLParam(r, "key")
-	src, err := p.st.Source(r.Context(), key)
+	ctx := r.Context()
+	if _, ok := p.st.Torrent(key); ok {
+		// Metadatos, primeras piezas y análisis: más que el límite de 30 s.
+		_ = http.NewResponseController(w).SetWriteDeadline(time.Now().Add(torrentWait + 10*time.Second))
+		var cancel context.CancelFunc
+		ctx, cancel = context.WithTimeout(ctx, torrentWait)
+		defer cancel()
+	}
+	src, err := p.source(ctx, key)
 	if errors.Is(err, addons.ErrNoStream) {
 		handlers.RespondError(w, r, http.StatusNotFound, "NO_STREAM", "fuente desconocida")
 		return
@@ -219,7 +278,7 @@ func (p *Player) Play(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	direct := playResponse{Mode: "direct", URL: "/api/v1/addons/stream/" + key}
-	if p.vod == nil && src.Sequential() {
+	if p.vod == nil && sequential(src) {
 		// Sin ffmpeg no hay cómo servirla: el directo exige rangos.
 		handlers.RespondError(w, r, http.StatusBadGateway, "SOURCE_FAILED", "fuente sin rangos y sin ffmpeg")
 		return
@@ -232,12 +291,12 @@ func (p *Player) Play(w http.ResponseWriter, r *http.Request) {
 	if v, err := strconv.Atoi(r.URL.Query().Get("audio")); err == nil && v >= 0 {
 		want = v
 	}
-	choice := audioChoice{HTTPSource: src, key: key, want: want, lang: r.URL.Query().Get("lang"),
+	choice := audioChoice{Playable: src, key: key, want: want, lang: r.URL.Query().Get("lang"),
 		force: r.URL.Query().Get("reencode") == "1"}
 	if v, err := strconv.ParseFloat(r.URL.Query().Get("start"), 64); err == nil && v > 0 {
 		choice.start = math.Floor(v) // segundos enteros: misma sesión para el mismo salto
 	}
-	res, err := p.vod.Prepare(r.Context(), choice)
+	res, err := p.vod.Prepare(ctx, choice)
 	if err == nil {
 		// Qué se pidió y qué suena: con un idioma que la fuente no tiene se
 		// usa otro (inglés) y desde el log no se veía.
@@ -289,11 +348,12 @@ func (p *Player) Stream(w http.ResponseWriter, r *http.Request) {
 	if !p.allowed(w, r) {
 		return
 	}
-	src, err := p.st.Source(r.Context(), chi.URLParam(r, "key"))
+	src, err := p.source(r.Context(), chi.URLParam(r, "key"))
 	if err != nil {
 		handlers.RespondError(w, r, http.StatusNotFound, "NO_STREAM", "fuente no disponible")
 		return
 	}
+	src.Touch()
 	reader := src.Reader()
 	defer reader.Close() //nolint:errcheck
 	http.ServeContent(w, r, src.FileName(), time.Time{}, reader)

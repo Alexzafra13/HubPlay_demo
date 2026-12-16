@@ -251,6 +251,10 @@ export interface AddonSource {
   builtin: boolean;
   /** El manifest no respondió en la última consulta. */
   error?: string;
+  /** debrid: da enlaces de un debrid; torrents: solo torrents. */
+  kind?: "debrid" | "torrents";
+  /** Este servidor ve los torrents (torrent.enabled). */
+  torrent_engine?: boolean;
 }
 
 export interface CorsOriginsListResponse {
