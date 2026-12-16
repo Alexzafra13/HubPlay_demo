@@ -419,8 +419,13 @@ so seeks landed in the wrong place. Remux sessions therefore use real
 cuts and independent segments (`internal/stream/keyframes.go`,
 `segplan.go`, `remux.go`):
 
-1. **Keyframe index**: `ffprobe -select_streams V:0 -show_entries
-   packet=pts_time,flags` (demux only, packets in decode order). Per
+1. **Keyframe index**: from the container's own index when it has one
+   (`keyframes_mp4.go`: the moov sample tables stts/ctts/stss plus the
+   edit list, exact including Lead; `keyframes_mkv.go`: the Matroska Cues,
+   accepted only if 5 short ffprobe windows show closed GOPs and no
+   missing keyframe — x265 open GOP falls through). Otherwise
+   `ffprobe -select_streams V:0 -show_entries packet=pts_time,flags`
+   over the whole file (demux only, packets in decode order). Per
    keyframe it stores `PTS` and `Lead` — the earliest display time of its
    decode-order group (lower than PTS for open-GOP leading/RASL
    pictures). Cached on disk (`<cache>/keyframes/<sha1(path|size|mtime)>.json`)
