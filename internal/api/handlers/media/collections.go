@@ -94,8 +94,8 @@ const collectionImagesSubdir = "collection-images"
 func (h *CollectionHandler) List(w http.ResponseWriter, r *http.Request) {
 	rows, err := h.collections.List(r.Context())
 	if err != nil {
-		h.logger.Error("list collections", "error", err)
-		handlers.RespondError(w, r, http.StatusInternalServerError, "INTERNAL_ERROR", "list collections failed")
+		handlers.HandleServiceError(w, r, err) // cancelado por el cliente: sin 500
+
 		return
 	}
 	out := make([]map[string]any, 0, len(rows))

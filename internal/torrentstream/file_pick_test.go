@@ -125,3 +125,21 @@ func TestSessionReady_ConDatos(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+// Lo que dejó un reinicio en el scratch se borra al arrancar; la carpeta
+// de las conversiones (del VOD) no.
+func TestNew_BorraRestos(t *testing.T) {
+	dir := t.TempDir()
+	for _, d := range []string{"Peli.2026", "transcode"} {
+		if err := os.MkdirAll(filepath.Join(dir, d), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	_ = newTestManager(t, Options{DataDir: dir})
+	if _, err := os.Stat(filepath.Join(dir, "Peli.2026")); !os.IsNotExist(err) {
+		t.Error("quedó el resto")
+	}
+	if _, err := os.Stat(filepath.Join(dir, "transcode")); err != nil {
+		t.Error("borró la carpeta del VOD")
+	}
+}

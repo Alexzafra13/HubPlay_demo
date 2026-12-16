@@ -115,6 +115,11 @@ Camino a 1.0: `docs/ROADMAP.md` → "Versión 1.0".
    `addons`. Falta:
    - "Seguir viendo", subtítulos, botón "Reproducir" de una serie e
      indicador de carga tras saltar a lo no convertido.
+   - Ideas de Stremio: siguiente episodio con la misma release
+     (`behaviorHints.bingeGroup`), recordar la fuente que funcionó,
+     add-on de subtítulos (OpenSubtitles). Torrents: el disco se llena si
+     se ve entero (baja todo el fichero); un búfer limitado exige otro
+     almacenamiento de anacrolix.
    - Probado en el servidor (2026-12-16): sin recodificar (copy), ffmpeg
      19–28 % de CPU; arrancar 8 s, saltar 18,6 s (lento, mirar). Bajaba la
      fuente a toda velocidad (5,3 GB en 90 s) y dejaba la película entera
@@ -141,7 +146,12 @@ Camino a 1.0: `docs/ROADMAP.md` → "Versión 1.0".
      castellano) filtra por texto y, al prepararla, por las pistas reales;
      torrent sin pares falla a los 20 s, no a los 60. Castellano y latino
      se eligen aparte (por texto y por pistas; una pista "spa" sin más
-     cuenta como castellano). Probar: arranque y
+     cuenta como castellano). Prueba de las 00:33: 8 de 10 fuentes caían
+     (sin pares, sin disco): ahora los torrents van por seeders, los que
+     no caben en disco no se ofrecen y la web dice por qué saltó una;
+     al recargar, el manifest cancelado se recordaba como caído (70
+     avisos) y /collections y /me/home/* daban 500: arreglado (499).
+     Al arrancar se borran transcodificaciones y torrents viejos. Probar: arranque y
      saltos de un torrent, y que Admin → Fuentes diga "Debrid"/"Solo da
      torrents". Add-ons de subtítulos sin usar.
    - Add-ons probados: HdHub va (.mkv y .m3u8) pero falla a ratos;

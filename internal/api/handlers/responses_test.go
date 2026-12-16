@@ -349,3 +349,22 @@ func TestHandleServiceError_ClienteDesconectadoNoEsError(t *testing.T) {
 		t.Errorf("corte del cliente como ERROR:\n%s", logs.String())
 	}
 }
+
+// Al recargar, /me/home/recommended y /collections daban 500 y ERROR: el
+// error llega envuelto (NewInternal) y es solo el cliente cancelando.
+func TestHandleServiceError_CancelEnvueltoNoEs500(t *testing.T) {
+	logs := captureSlog(t)
+	for _, err := range []error{
+		domain.NewInternal(fmt.Errorf("recommended seeds: %w", context.Canceled)),
+		fmt.Errorf("list collections: %w", context.Canceled),
+	} {
+		rec := httptest.NewRecorder()
+		HandleServiceError(rec, httptest.NewRequest(http.MethodGet, "/api/v1/me/home/recommended", nil), err)
+		if rec.Code != StatusClientClosedRequest {
+			t.Errorf("%v: status %d", err, rec.Code)
+		}
+	}
+	if strings.Contains(logs.String(), "level=ERROR") {
+		t.Errorf("corte del cliente como ERROR:\n%s", logs.String())
+	}
+}

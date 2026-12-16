@@ -166,6 +166,12 @@ func New(opts Options, logger *slog.Logger) (*Manager, error) {
 	if err := os.MkdirAll(opts.DataDir, 0o755); err != nil {
 		return nil, fmt.Errorf("torrentstream: create data dir: %w", err)
 	}
+	// Al arrancar no hay sesiones ni descargas: lo que quede es de antes de
+	// un reinicio (717 MB en el servidor). "transcode" es del VOD, que se
+	// limpia solo.
+	if n := purgeScratch(opts.DataDir); n > 0 {
+		logger.Info("torrentstream: restos de antes borrados", "entradas", n)
+	}
 
 	cfg := torrent.NewDefaultClientConfig()
 	cfg.DataDir = opts.DataDir
@@ -394,6 +400,23 @@ func (m *Manager) scratchPath(name string) string {
 		return ""
 	}
 	return p
+}
+
+func purgeScratch(dir string) int {
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return 0
+	}
+	n := 0
+	for _, e := range entries {
+		if e.Name() == "transcode" {
+			continue
+		}
+		if os.RemoveAll(filepath.Join(dir, e.Name())) == nil {
+			n++
+		}
+	}
+	return n
 }
 
 func (m *Manager) addTorrent(uri string) (*torrent.Torrent, error) {

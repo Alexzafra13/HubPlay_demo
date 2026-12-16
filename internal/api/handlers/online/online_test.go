@@ -18,14 +18,14 @@ import (
 )
 
 type fakeDisc struct {
-	rails       []addons.Rail
-	found       []addons.MetaPreview
-	avail       map[string]bool
-	meta        addons.Meta
-	lists       []addons.List
-	page        []addons.MetaPreview
-	paged       bool
-	asked       *[]string // lo pedido a ListPage
+	rails []addons.Rail
+	found []addons.MetaPreview
+	avail map[string]bool
+	meta  addons.Meta
+	lists []addons.List
+	page  []addons.MetaPreview
+	paged bool
+	asked *[]string // lo pedido a ListPage
 }
 
 // avail: "id" → tiene fuente; lo que no está, no se sabe aún.

@@ -289,6 +289,20 @@ describe("OnlinePlayer", () => {
     await waitFor(() => expect(screen.getByTestId("online-video")).toHaveAttribute("src", "/s/a"));
   });
 
+  it("dice por qué saltó la fuente anterior (sin pares) hasta que la nueva carga", async () => {
+    vi.mocked(api.getOnlineStreams).mockResolvedValue({ candidates: cands.slice(0, 2) });
+    vi.mocked(api.addonPlay).mockImplementation((key) =>
+      key === "a"
+        ? Promise.reject(new ApiError(502, { error: { code: "SOURCE_FAILED", message: "torrentstream: sin pares: no llega nada del fichero" } }))
+        : Promise.resolve({ mode: "direct", url: `/s/${key}` }),
+    );
+    renderPlayer();
+    await waitFor(() => expect(screen.getByTestId("online-video")).toHaveAttribute("src", "/s/b"));
+    expect(screen.getByText(/no tenía pares|had no peers/)).toBeInTheDocument();
+    fireEvent(screen.getByTestId("online-video"), new Event("loadeddata"));
+    await waitFor(() => expect(screen.queryByText(/no tenía pares|had no peers/)).toBeNull());
+  });
+
   it("sin fuentes lo dice en vez de quedarse cargando", async () => {
     vi.mocked(api.getOnlineStreams).mockResolvedValue({ candidates: [] });
     renderPlayer();

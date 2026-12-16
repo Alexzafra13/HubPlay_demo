@@ -65,6 +65,35 @@ func seeders(st Stream) int {
 	return n
 }
 
+// sizeRe: "💾 58.22 GB" en el título de Torrentio.
+var sizeRe = regexp.MustCompile(`💾\s*([\d.]+)\s*(KB|MB|GB|TB)`)
+
+// torrentSize: el tamaño que cita la fuente, en bytes; -1 si no lo dice.
+func torrentSize(st Stream) int64 {
+	m := sizeRe.FindStringSubmatch(st.Title + "\n" + st.Description)
+	if m == nil {
+		return -1
+	}
+	v, err := strconv.ParseFloat(m[1], 64)
+	if err != nil {
+		return -1
+	}
+	mult := map[string]float64{"KB": 1 << 10, "MB": 1 << 20, "GB": 1 << 30, "TB": 1 << 40}[m[2]]
+	return int64(v * mult)
+}
+
+// torrentDiskMargin: lo que el motor deja libre al empezar (el mismo
+// margen que torrentstream).
+const torrentDiskMargin = 2 << 30
+
+// SetTorrentDisk: los bytes libres donde baja el motor. Los torrents que
+// no caben no se ofrecen: fallaban al darles (58 GB con 25 libres).
+func (s *Service) SetTorrentDisk(free func() (int64, error)) {
+	s.mu.Lock()
+	s.torrentFree = free
+	s.mu.Unlock()
+}
+
 // TorrentRef: lo que el motor necesita para ver una fuente torrent.
 type TorrentRef struct {
 	Magnet   string
@@ -126,7 +155,15 @@ func (s *Service) usable(st Stream, title string) bool {
 	}
 	if st.Torrent() {
 		n := seeders(st)
-		return s.torrents && (n < 0 || n >= minSeeders)
+		if !s.torrents || n >= 0 && n < minSeeders {
+			return false
+		}
+		if size := torrentSize(st); size > 0 && s.torrentFree != nil {
+			if free, err := s.torrentFree(); err == nil && size+torrentDiskMargin > free {
+				return false
+			}
+		}
+		return true
 	}
 	if isDebrid, cached := debrid(st); isDebrid && !cached {
 		return false // el debrid aún no la tiene: daría el vídeo de aviso

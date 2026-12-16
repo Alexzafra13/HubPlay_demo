@@ -191,3 +191,25 @@ func TestStreamClient_UserAgent(t *testing.T) {
 		t.Errorf("user agents: %v", got)
 	}
 }
+
+// Los torrents van por seeders (los que tienen más gente arrancan y no se
+// quedan sin pares) y los que no caben en el disco no se ofrecen.
+func TestStreams_TorrentsPorSeedersYQueQuepan(t *testing.T) {
+	srv, _ := fakeAddon(t, map[string]string{
+		"/manifest.json": `{"id":"t","name":"Torrentio","resources":["stream"],"types":["movie"]}`,
+		"/stream/movie/tt1.json": `{"streams":[
+			{"name":"4k","title":"Remux\n👤 900 💾 58.22 GB","infoHash":"` + ih1 + `"},
+			{"name":"1080p","title":"A\n👤 12 💾 2.1 GB","infoHash":"` + ih2 + `"},
+			{"name":"1080p","title":"B\n👤 300 💾 4 GB","infoHash":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}]}`,
+	})
+	s := newTestService([]string{srv.URL + "/manifest.json"}, &memStore{})
+	s.SetTorrents(true)
+	s.SetTorrentDisk(func() (int64, error) { return 25 << 30, nil })
+	got, err := s.Streams(context.Background(), "movie", "tt1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 2 || !strings.HasPrefix(got[0].Label, "1080p · B") || !strings.HasPrefix(got[1].Label, "1080p · A") {
+		t.Fatalf("quería B (300) y A (12), sin el de 58 GB: %+v", got)
+	}
+}

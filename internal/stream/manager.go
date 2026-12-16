@@ -204,6 +204,10 @@ func NewManager(deps Deps) *Manager {
 	m.bus = deps.EventBus
 	m.forceDirectPlayLookup = deps.ForceDirectPlayLookup
 
+	// Al arrancar no hay sesiones: lo que quede es de antes de un reinicio.
+	if n := m.transcoder.PurgeStale(); n > 0 {
+		logger.Info("transcodificaciones viejas borradas", "carpetas", n)
+	}
 	go m.cleanupLoop()
 	return m
 }

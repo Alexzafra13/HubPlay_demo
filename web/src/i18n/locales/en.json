@@ -2002,6 +2002,8 @@
     "specials": "Specials",
     "play": "Play",
     "playEpisode": "Play episode {{n}}",
+    "skippedNoPeers": "The previous source had no peers; trying the next one.",
+    "skippedLang": "The previous source was not in your language ({{detail}}); trying the next one.",
     "sourceOf": "Source {{n}} of {{total}}",
     "nextSource": "Another source",
     "searching": "Looking for sources…",

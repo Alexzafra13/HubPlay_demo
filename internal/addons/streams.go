@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"net/url"
 	"path"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -34,6 +35,8 @@ type Candidate struct {
 	// Torrent: se ve con el motor BitTorrent del servidor (tarda más en
 	// arrancar que un enlace).
 	Torrent bool `json:"torrent,omitempty"`
+
+	seeders int // para ordenar los torrents
 }
 
 var ErrNoStream = errors.New("addon stream unknown")
@@ -101,6 +104,7 @@ func (s *Service) Streams(ctx context.Context, typ, id string) ([]Candidate, err
 				WebReady: st.BehaviorHints == nil || !st.BehaviorHints.NotWebReady,
 				Langs:    streamLangs(st),
 				Torrent:  st.Torrent(),
+				seeders:  seeders(st),
 			}
 			if c.Torrent {
 				torrents = append(torrents, c)
@@ -109,6 +113,9 @@ func (s *Service) Streams(ctx context.Context, typ, id string) ([]Candidate, err
 			}
 		}
 	}
+	// Los torrents con más gente arrancan antes y no se quedan sin pares
+	// a mitad (5 de 10 caían sin pares). Torrentio los da por calidad.
+	slices.SortStableFunc(torrents, func(a, b Candidate) int { return b.seeders - a.seeders })
 	return append(links, torrents...), nil
 }
 

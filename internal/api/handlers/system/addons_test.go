@@ -28,7 +28,7 @@ func (f *fakeAddonSources) Add(_ context.Context, u string) (addons.Source, erro
 	return addons.Source{ManifestURL: u, Name: "Fuente"}, nil
 }
 func (f *fakeAddonSources) Remove(_ context.Context, u string) error { f.removed = u; return nil }
-func (f *fakeAddonSources) Languages() []string                     { return f.langs }
+func (f *fakeAddonSources) Languages() []string                      { return f.langs }
 func (f *fakeAddonSources) SetLanguages(_ context.Context, l []string) ([]string, error) {
 	for _, x := range l {
 		if x == "xx" {

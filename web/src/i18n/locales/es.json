@@ -2002,6 +2002,8 @@
     "specials": "Especiales",
     "play": "Reproducir",
     "playEpisode": "Reproducir episodio {{n}}",
+    "skippedNoPeers": "La fuente anterior no tenía pares; probando la siguiente.",
+    "skippedLang": "La fuente anterior no estaba en tu idioma ({{detail}}); probando la siguiente.",
     "sourceOf": "Fuente {{n}} de {{total}}",
     "nextSource": "Otra fuente",
     "searching": "Buscando fuentes…",

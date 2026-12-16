@@ -79,8 +79,9 @@ type Service struct {
 	searches   map[string]cachedCatalog
 	searching  map[string]*searchRun
 
-	torrents bool                 // hay motor BitTorrent (torrents.go)
-	kinds    map[string]kindEntry // qué da cada add-on, por su URL
+	torrents    bool                  // hay motor BitTorrent (torrents.go)
+	torrentFree func() (int64, error) // bytes libres donde baja el motor
+	kinds       map[string]kindEntry  // qué da cada add-on, por su URL
 
 	// ratelimit.go
 	limits       map[string]*addonLimit
@@ -150,6 +151,12 @@ func (s *Service) manifest(ctx context.Context, manifestURL string) (Manifest, *
 		return hit.m, c, hit.err
 	}
 	m, err := c.Manifest(ctx)
+	if ctx.Err() != nil {
+		// Lo canceló quien preguntaba (recargar la web): no dice nada del
+		// add-on. Recordarlo un minuto daba "sin responder" a todo, ~70
+		// avisos en 2 min, y lo volvía a pedir a cada petición.
+		return Manifest{}, c, ctx.Err()
+	}
 	s.mu.Lock()
 	s.cache[manifestURL] = cached{m: m, err: err, at: s.now()}
 	s.mu.Unlock()
@@ -264,6 +271,9 @@ func (s *Service) Addons(ctx context.Context) ([]Addon, error) {
 	out := make([]Addon, 0, len(urls))
 	for _, u := range urls {
 		m, c, err := s.manifest(ctx, u)
+		if ctx.Err() != nil {
+			return nil, ctx.Err()
+		}
 		if err != nil {
 			s.logger.Warn("addon sin responder", "error", err) // el error ya cita el host
 			continue

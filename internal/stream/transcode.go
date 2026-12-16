@@ -12,6 +12,8 @@ import (
 	"sync"
 	"time"
 
+	"github.com/google/uuid"
+
 	"hubplay/internal/procutil"
 )
 
@@ -158,6 +160,38 @@ func NewTranscoder(cfg TranscoderConfig) *Transcoder {
 		libx264Preset:    libx264Preset,
 		logger:           cfg.Logger.With("module", "transcoder"),
 	}
+}
+
+// PurgeStale borra las carpetas de sesión que quedaron de antes (un
+// reinicio no deja que cada sesión borre la suya): en el servidor había
+// ~870 MB de transcodificaciones de otros días. Solo las que tienen forma
+// de sesión (usuario_item_perfil_audio_sub, con el usuario como UUID):
+// en la misma carpeta viven las demás cachés.
+func (t *Transcoder) PurgeStale() int {
+	entries, err := os.ReadDir(t.baseDir)
+	if err != nil {
+		return 0
+	}
+	n := 0
+	for _, e := range entries {
+		if !e.IsDir() || !isSessionDir(e.Name()) {
+			continue
+		}
+		if os.RemoveAll(filepath.Join(t.baseDir, e.Name())) == nil {
+			n++
+		}
+	}
+	return n
+}
+
+// isSessionDir: el nombre de sessionDirName (o el viejo, con ':').
+func isSessionDir(name string) bool {
+	parts := strings.FieldsFunc(name, func(r rune) bool { return r == '_' || r == ':' })
+	if len(parts) < 3 {
+		return false
+	}
+	_, err := uuid.Parse(parts[0])
+	return err == nil
 }
 
 // sessionDirName convierte la clave de sesión (user:item:profile:audio:sub)

@@ -43,8 +43,8 @@ func (h *HomeHandler) Trending(w http.ResponseWriter, r *http.Request) {
 
 	rows, err := h.home.Trending(r.Context(), claims.UserID, 7, innerLimit)
 	if err != nil {
-		log.Error("trending query", "error", err)
-		handlers.RespondError(w, r, http.StatusInternalServerError, "INTERNAL_ERROR", "failed to load trending")
+		// Al recargar la página el cliente cancela: eso no es un 500.
+		handlers.HandleServiceError(w, r, err)
 		return
 	}
 
@@ -174,8 +174,8 @@ func (h *HomeHandler) Recommended(w http.ResponseWriter, r *http.Request) {
 
 	rows, err := h.home.Recommended(r.Context(), claims.UserID, innerLimit)
 	if err != nil {
-		log.Error("recommended query", "error", err)
-		handlers.RespondError(w, r, http.StatusInternalServerError, "INTERNAL_ERROR", "failed to load recommended")
+		// Al recargar la página el cliente cancela: eso no es un 500.
+		handlers.HandleServiceError(w, r, err)
 		return
 	}
 
@@ -284,8 +284,8 @@ func (h *HomeHandler) LiveNow(w http.ResponseWriter, r *http.Request) {
 
 	rows, err := h.home.LiveNow(r.Context(), claims.UserID, limit)
 	if err != nil {
-		h.logger.Error("live now query", "error", err)
-		handlers.RespondError(w, r, http.StatusInternalServerError, "INTERNAL_ERROR", "failed to load live now")
+		// Al recargar la página el cliente cancela: eso no es un 500.
+		handlers.HandleServiceError(w, r, err)
 		return
 	}
 
@@ -387,9 +387,8 @@ func (h *HomeHandler) BecauseYouWatched(w http.ResponseWriter, r *http.Request) 
 
 	result, err := h.home.BecauseYouWatched(r.Context(), claims.UserID, innerLimit)
 	if err != nil {
-		h.logger.Error("because-you-watched query", "error", err)
-		handlers.RespondError(w, r, http.StatusInternalServerError, "INTERNAL_ERROR",
-			"failed to load recommendations")
+		// Al recargar la página el cliente cancela: eso no es un 500.
+		handlers.HandleServiceError(w, r, err)
 		return
 	}
 

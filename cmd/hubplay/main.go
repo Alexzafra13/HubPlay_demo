@@ -21,6 +21,7 @@ import (
 	"hubplay/internal/auth"
 	"hubplay/internal/config"
 	"hubplay/internal/db"
+	"hubplay/internal/diskutil"
 	"hubplay/internal/event"
 	"hubplay/internal/imaging/pathmap"
 	"hubplay/internal/iptv"
@@ -231,6 +232,11 @@ func run(configPath string) error {
 	// se enciende desde Admin → Fuentes.
 	torrentSwitch := buildTorrentSwitch(ctx, cfg, eventBus, torrentDeps.Manager, repos.Settings,
 		addonsSvc.SetTorrents, lc, logger)
+	torrentDir := torrentOptions(cfg, eventBus).DataDir
+	addonsSvc.SetTorrentDisk(func() (int64, error) {
+		free, err := diskutil.FreeBytes(torrentDir)
+		return int64(free), err //nolint:gosec // bytes libres de un disco: caben en int64
+	})
 
 	// ═══ Setup y federación ═══
 	setupService := setup.NewService(cfg, configPath, logger)

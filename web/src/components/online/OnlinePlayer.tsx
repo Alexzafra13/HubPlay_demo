@@ -92,6 +92,9 @@ export function OnlinePlayer({
   // ofrecen al final. Ref para que next no cambie (y no reenganche el
   // vídeo) cada vez que se apunta una.
   const [heavy, setHeavy] = useState<string[]>([]);
+  // Por qué se saltó la fuente anterior (sin pares, otro idioma): sin
+  // esto parecía que la web no hacía nada durante 20 s.
+  const [skipNote, setSkipNote] = useState<string | null>(null);
   const heavyRef = useRef<string[]>([]);
 
   // Pasa a la siguiente fuente (o se acaba la lista). at: el punto de la
@@ -146,13 +149,17 @@ export function OnlinePlayer({
           heavyRef.current = [...heavyRef.current, key];
           setHeavy(heavyRef.current);
         }
+        const wrongLang = e instanceof ApiError && e.code === "WRONG_LANGUAGE";
+        if (wrongLang) setSkipNote(t("online.skippedLang", { detail: e.message }));
+        else if (e instanceof ApiError && /sin pares/.test(e.message)) setSkipNote(t("online.skippedNoPeers"));
+        else setSkipNote(null);
         // Sin los idiomas que quiere el servidor: el log lo dice aparte.
-        next(idx, startReq, forceReq, e instanceof ApiError && e.code === "WRONG_LANGUAGE" ? "idioma" : "caida");
+        next(idx, startReq, forceReq, wrongLang ? "idioma" : "caida");
       });
     return () => {
       cancelled = true;
     };
-  }, [idx, play, audioReq, startReq, forceReq, whyReq, candidates, next]);
+  }, [idx, play, audioReq, startReq, forceReq, whyReq, candidates, next, t]);
 
   // 2) Engancharla al <video>; cualquier fallo o un atasco → la siguiente.
   useEffect(() => {
@@ -166,7 +173,10 @@ export function OnlinePlayer({
     const failWhy = (why: string) => () => next(idx, (play.start ?? 0) + video.currentTime || startReq, forceReq, why);
     const fail = failWhy("error");
     const stall = window.setTimeout(failWhy("atasco"), candidates[idx]?.torrent ? TORRENT_STALL_MS : STALL_MS);
-    const ok = () => window.clearTimeout(stall);
+    const ok = () => {
+      window.clearTimeout(stall);
+      setSkipNote(null);
+    };
     const seekResume = () => {
       if (resume > 0) video.currentTime = resume;
     };
@@ -402,6 +412,11 @@ export function OnlinePlayer({
             lang: languageLabel(wantLang, locale),
             defaultValue: `Esta fuente no tiene audio en ${languageLabel(wantLang, locale)}`,
           })}
+        </p>
+      )}
+      {skipNote && (
+        <p className="min-w-0 truncate text-xs font-medium text-amber-300" role="status">
+          {skipNote}
         </p>
       )}
       <p className="hidden min-w-0 truncate text-xs text-white/70 sm:block" aria-live="polite">
