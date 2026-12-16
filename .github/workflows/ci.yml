@@ -169,7 +169,8 @@ jobs:
     # testutil.SkipIfPostgres — that's documented per-test where used.
     services:
       postgres:
-        image: postgres:16-alpine
+        # Del espejo de Google: Docker Hub limita a los runners (429).
+        image: mirror.gcr.io/library/postgres:16-alpine
         env:
           POSTGRES_PASSWORD: test
           POSTGRES_DB: postgres
