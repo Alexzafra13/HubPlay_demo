@@ -32,8 +32,10 @@ logs.
 Admin → Fuentes → **"Ver torrents en el servidor"**: al encenderlo el
 servidor baja el torrent y lo emite mientras baja. Va al momento, sin
 reiniciar, y se recuerda. (Con `torrent.enabled: true` en el yaml queda
-encendido siempre y el interruptor no se puede apagar.) Arranca en 10–60 s según los pares, y saltar lejos espera
-a que lleguen esas piezas.
+encendido siempre y el interruptor no se puede apagar.)
+
+Arranca en 10–60 s según los pares, y saltar lejos espera a que lleguen
+esas piezas.
 
 - Se ve el fichero que dice el add-on: en un pack de temporada, el
   episodio elegido.
