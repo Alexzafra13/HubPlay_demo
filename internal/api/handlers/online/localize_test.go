@@ -33,7 +33,17 @@ func (f *fakeFinder) FindByIMDb(_ context.Context, imdb string, typ provider.Ite
 }
 
 func (f *fakeFinder) Details(_ context.Context, id string, _ provider.ItemType, lang string) (*provider.Localized, error) {
-	return &provider.Localized{ExternalID: id, Title: "Origen", Genres: []string{"Acción", "Ciencia ficción"}}, nil
+	return &provider.Localized{ExternalID: id, Title: "Origen", Genres: []string{"Acción", "Ciencia ficción"},
+		Cast:    []provider.CastMember{{Name: "Leonardo DiCaprio", Character: "Cobb", PhotoURL: "https://image.tmdb.org/l.jpg"}},
+		Related: []provider.RelatedTitle{{TMDbID: "157336", Title: "Interstellar", PosterURL: "https://image.tmdb.org/i.jpg", Year: 2014}},
+	}, nil
+}
+
+func (f *fakeFinder) IMDbID(_ context.Context, id string, _ provider.ItemType) (string, error) {
+	if id == "157336" {
+		return "tt1375666", nil
+	}
+	return "", nil
 }
 
 type fakeTr struct{ f *fakeFinder }
@@ -90,5 +100,49 @@ func TestMeta_FichaConGenerosTraducidos(t *testing.T) {
 	}
 	if body.Data.Title.Title != "Origen" || body.Data.Title.Overview != "A thief…" || len(body.Data.Genres) != 2 || body.Data.Genres[0] != "Acción" {
 		t.Errorf("ficha: %+v", body.Data)
+	}
+}
+
+func metaReq(t *testing.T, h *Handler, id, query string) *httptest.ResponseRecorder {
+	t.Helper()
+	req := httptest.NewRequest(http.MethodGet, "/addons/meta/movie/"+id+query, nil)
+	rc := chi.NewRouteContext()
+	rc.URLParams.Add("type", "movie")
+	rc.URLParams.Add("id", id)
+	ctx := context.WithValue(req.Context(), chi.RouteCtxKey, rc)
+	req = req.WithContext(auth.WithClaims(ctx, &auth.Claims{UserID: "u1"}))
+	rec := httptest.NewRecorder()
+	h.Meta(rec, req)
+	return rec
+}
+
+// Como la ficha local: reparto con foto y relacionadas de TMDb, también
+// en inglés. Una relacionada abre su ficha con su id de TMDb, que se
+// traduce a IMDb (Cinemeta y las fuentes solo entienden ese).
+func TestMeta_RepartoYRelacionadas(t *testing.T) {
+	disc := fakeDisc{meta: addons.Meta{MetaPreview: addons.MetaPreview{ID: "tt1375666", Type: "movie", Name: "Inception"}}}
+	h := NewHandler(disc, fakeTr{&fakeFinder{}}, fakeExt{}, fakeItems{}, fakeLibs{}, fakeUsers{}, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	rec := metaReq(t, h, "tt1375666", "?lang=en")
+	var body struct {
+		Data struct {
+			People  []person `json:"people"`
+			Related []Title  `json:"related"`
+		} `json:"data"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
+		t.Fatal(rec.Body.String())
+	}
+	if len(body.Data.People) != 1 || body.Data.People[0].Character != "Cobb" || body.Data.People[0].PhotoURL != "/api/v1/addons/image/k" {
+		t.Errorf("reparto: %+v", body.Data.People)
+	}
+	if len(body.Data.Related) != 1 || body.Data.Related[0].ID != "tmdb:157336" || body.Data.Related[0].Year != 2014 {
+		t.Errorf("relacionadas: %+v", body.Data.Related)
+	}
+
+	if rec := metaReq(t, h, "tmdb:157336", ""); rec.Code != 200 {
+		t.Errorf("abrir una relacionada: %d %s", rec.Code, rec.Body)
+	}
+	if rec := metaReq(t, h, "tmdb:999", ""); rec.Code != 404 {
+		t.Errorf("sin IMDb: %d", rec.Code)
 	}
 }

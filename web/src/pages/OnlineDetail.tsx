@@ -4,9 +4,10 @@ import { useTranslation } from "react-i18next";
 import { Folder, Play } from "lucide-react";
 import { useOnlineMeta, useUserPreference } from "@/api/hooks";
 import { useOnlineStreams } from "@/api/hooks/online";
-import { EmptyState, Skeleton } from "@/components/common";
+import { EmptyState, HorizontalScroller, Skeleton } from "@/components/common";
+import { CastChip } from "@/components/media/CastChip";
 import { GlassSelect } from "@/components/common/GlassSelect";
-import { OnlinePlayer, SourceBadge, TitleLogo, onlineHref } from "@/components/online";
+import { OnlineCard, OnlinePlayer, SourceBadge, TitleLogo, onlineHref } from "@/components/online";
 import { sourceLanguages, useAudioLang } from "@/components/online/audioLang";
 import { languageLabel } from "@/components/player/audioTracks";
 import { DetailHero, HeroPlayButton } from "@/components/media/DetailHero";
@@ -25,7 +26,9 @@ export default function OnlineDetail() {
   const online = data?.title.source === "online";
   // Las fuentes de la película se piden ya: dicen qué idiomas hay y si
   // hay algo que ver; el reproductor reutiliza la misma lista.
-  const streams = useOnlineStreams(type, id, online && type === "movie");
+  // Con el id de la ficha: una relacionada llega como "tmdb:N" y las
+  // fuentes solo entienden el de IMDb.
+  const streams = useOnlineStreams(type, data?.title.id ?? id, online && type === "movie");
   const appLang = normaliseLanguage(useAudioLang());
   const [langSel, setLang] = useState<string | null>(null);
   // Solo los idiomas que citan las fuentes: ofrecer "Español" sin ninguna
@@ -167,7 +170,7 @@ export default function OnlineDetail() {
                 {t("itemDetail.directedBy", { name: data.director?.join(", ") })}
               </p>
             )}
-            {(data.cast?.length ?? 0) > 0 && (
+            {(data.people?.length ?? 0) === 0 && (data.cast?.length ?? 0) > 0 && (
               <p className="text-sm text-white/70">
                 <span className="text-white/50">{t("online.cast", { defaultValue: "Reparto" })}:</span>{" "}
                 {data.cast?.slice(0, 6).join(", ")}
@@ -178,6 +181,26 @@ export default function OnlineDetail() {
       />
 
       <div className="flex max-w-5xl flex-col gap-8 px-6 pb-12 sm:px-10 lg:px-16">
+        {(data.people?.length ?? 0) > 0 && (
+          <section>
+            <h2 className="mb-3 text-lg font-semibold text-text-primary">{t("itemDetail.cast")}</h2>
+            <HorizontalScroller
+              ariaLabel={t("itemDetail.cast")}
+              className="-mx-6 sm:mx-0"
+              innerClassName="flex w-max gap-3 px-6 sm:px-0"
+              paddingClassName="py-2"
+            >
+              {data.people?.map((p, i) => (
+                <CastChip
+                  key={`${p.name}-${i}`}
+                  linked={false}
+                  person={{ id: p.name, name: p.name, role: "actor", character: p.character, image_url: p.photo_url, sort_order: i }}
+                />
+              ))}
+            </HorizontalScroller>
+          </section>
+        )}
+
         {current != null && (
           <section className="flex flex-col gap-4">
             <div className="flex items-center justify-between gap-3">
@@ -223,6 +246,23 @@ export default function OnlineDetail() {
                 </li>
               ))}
             </ol>
+          </section>
+        )}
+        {(data.related?.length ?? 0) > 0 && (
+          <section>
+            <h2 className="mb-3 text-lg font-semibold text-text-primary">{t("itemDetail.recommendations")}</h2>
+            <HorizontalScroller
+              ariaLabel={t("itemDetail.recommendations")}
+              className="-mx-6 sm:mx-0"
+              innerClassName="flex w-max gap-4 px-6 sm:px-0"
+              paddingClassName="py-2"
+            >
+              {data.related?.map((r) => (
+                <div key={`${r.type}:${r.id}`} className="w-[140px] shrink-0">
+                  <OnlineCard title={r} />
+                </div>
+              ))}
+            </HorizontalScroller>
           </section>
         )}
       </div>

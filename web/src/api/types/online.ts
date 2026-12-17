@@ -115,6 +115,10 @@ export interface OnlineMeta {
   title: OnlineTitle;
   /** Tráiler de la portada: TMDb en el idioma de la app, si no Cinemeta. */
   trailer?: { site: string; key: string } | null;
+  /** Reparto con foto (TMDb); sin TMDb, solo los nombres de `cast`. */
+  people?: { name: string; character?: string; photo_url?: string }[];
+  /** Parecidas (TMDb); id "tmdb:N" o el de tu biblioteca si la tienes. */
+  related?: OnlineTitle[];
   genres?: string[];
   runtime?: string;
   cast?: string[];

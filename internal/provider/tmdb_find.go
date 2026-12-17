@@ -18,6 +18,25 @@ type Localized struct {
 	// inglés (solo con Details), como en la ficha local.
 	TrailerKey  string
 	TrailerSite string
+	// Cast y Related: reparto con foto y títulos parecidos (solo con
+	// Details), como la ficha local.
+	Cast    []CastMember
+	Related []RelatedTitle
+}
+
+type CastMember struct {
+	Name      string
+	Character string
+	PhotoURL  string
+}
+
+// RelatedTitle: un título de TMDb (sin id de IMDb: se resuelve al abrirlo).
+type RelatedTitle struct {
+	TMDbID      string
+	Title       string
+	PosterURL   string
+	BackdropURL string
+	Year        int
 }
 
 // IMDbFinder: proveedores que resuelven un id de IMDb en un idioma
@@ -25,6 +44,8 @@ type Localized struct {
 type IMDbFinder interface {
 	FindByIMDb(ctx context.Context, imdbID string, itemType ItemType, lang string) (*Localized, error)
 	Details(ctx context.Context, externalID string, itemType ItemType, lang string) (*Localized, error)
+	// IMDbID: el id de IMDb de un título de TMDb ("" si no tiene).
+	IMDbID(ctx context.Context, externalID string, itemType ItemType) (string, error)
 }
 
 func (t *TMDbProvider) language(lang string) string {
@@ -74,10 +95,28 @@ func (t *TMDbProvider) Details(ctx context.Context, externalID string, itemType 
 		Videos struct {
 			Results []tmdbVideo `json:"results"`
 		} `json:"videos"`
+		Credits struct {
+			Cast []struct {
+				Name        string `json:"name"`
+				Character   string `json:"character"`
+				ProfilePath string `json:"profile_path"`
+			} `json:"cast"`
+		} `json:"credits"`
+		Recommendations struct {
+			Results []struct {
+				ID           int    `json:"id"`
+				Title        string `json:"title"`
+				Name         string `json:"name"`
+				PosterPath   string `json:"poster_path"`
+				BackdropPath string `json:"backdrop_path"`
+				ReleaseDate  string `json:"release_date"`
+				FirstAirDate string `json:"first_air_date"`
+			} `json:"results"`
+		} `json:"recommendations"`
 	}
 	params := url.Values{
 		"language":               {t.language(lang)},
-		"append_to_response":     {"videos"},
+		"append_to_response":     {"videos,credits,recommendations"},
 		"include_video_language": {videoLanguages(t.language(lang))},
 	}
 	if err := t.get(ctx, "/"+mediaType+"/"+externalID, params, &raw); err != nil {
@@ -96,7 +135,56 @@ func (t *TMDbProvider) Details(ctx context.Context, externalID string, itemType 
 	if v := pickTrailer(raw.Videos.Results, t.language(lang)); v != nil {
 		out.TrailerKey, out.TrailerSite = v.Key, v.Site
 	}
+	for _, c := range raw.Credits.Cast {
+		if len(out.Cast) == maxCast {
+			break
+		}
+		m := CastMember{Name: c.Name, Character: c.Character}
+		if c.ProfilePath != "" {
+			m.PhotoURL = tmdbImageURL + "w185" + c.ProfilePath
+		}
+		out.Cast = append(out.Cast, m)
+	}
+	for _, r := range raw.Recommendations.Results {
+		if len(out.Related) == maxRelated {
+			break
+		}
+		if r.PosterPath == "" {
+			continue // sin póster la fila queda con huecos
+		}
+		rt := RelatedTitle{TMDbID: strconv.Itoa(r.ID), Title: coalesce(r.Title, r.Name),
+			PosterURL: tmdbImageURL + "w342" + r.PosterPath}
+		if r.BackdropPath != "" {
+			rt.BackdropURL = tmdbImageURL + "w1280" + r.BackdropPath
+		}
+		if d := coalesce(r.ReleaseDate, r.FirstAirDate); len(d) >= 4 {
+			rt.Year, _ = strconv.Atoi(d[:4])
+		}
+		out.Related = append(out.Related, rt)
+	}
 	return out, nil
+}
+
+// maxCast y maxRelated: lo que cabe en las filas de la ficha.
+const (
+	maxCast    = 15
+	maxRelated = 20
+)
+
+// IMDbID: /external_ids. Las relacionadas vienen de TMDb y Cinemeta solo
+// entiende ids de IMDb.
+func (t *TMDbProvider) IMDbID(ctx context.Context, externalID string, itemType ItemType) (string, error) {
+	mediaType := "movie"
+	if itemType == ItemSeries {
+		mediaType = "tv"
+	}
+	var raw struct {
+		IMDbID string `json:"imdb_id"`
+	}
+	if err := t.get(ctx, "/"+mediaType+"/"+externalID+"/external_ids", url.Values{}, &raw); err != nil {
+		return "", err
+	}
+	return raw.IMDbID, nil
 }
 
 type tmdbFindHit struct {

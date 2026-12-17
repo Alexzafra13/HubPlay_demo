@@ -326,6 +326,20 @@ func (h *Handler) Search(w http.ResponseWriter, r *http.Request) {
 	handlers.RespondData(w, http.StatusOK, out)
 }
 
+// person: alguien del reparto, con foto de TMDb (por el proxy de imágenes).
+type person struct {
+	Name      string `json:"name"`
+	Character string `json:"character,omitempty"`
+	PhotoURL  string `json:"photo_url,omitempty"`
+}
+
+func yearString(y int) string {
+	if y == 0 {
+		return ""
+	}
+	return strconv.Itoa(y)
+}
+
 type episode struct {
 	ID       string `json:"id"`
 	Season   int    `json:"season"`
@@ -347,6 +361,19 @@ func (h *Handler) Meta(w http.ResponseWriter, r *http.Request) {
 	if claims == nil || h.capped(r.Context(), claims.UserID) {
 		handlers.HandleServiceError(w, r, domain.NewForbidden("Contenido online no disponible en este perfil"))
 		return
+	}
+	// Las relacionadas vienen de TMDb ("tmdb:123"): Cinemeta y las fuentes
+	// solo entienden IMDb, así que se traduce aquí.
+	if tmdbID, ok := strings.CutPrefix(id, "tmdb:"); ok {
+		imdb := ""
+		if f := h.tmdb(); f != nil {
+			imdb, _ = f.IMDbID(r.Context(), tmdbID, itemType(typ))
+		}
+		if imdb == "" {
+			handlers.HandleServiceError(w, r, domain.NewNotFound("title"))
+			return
+		}
+		id = imdb
 	}
 	meta, err := h.disc.Meta(r.Context(), typ, id)
 	if err != nil {
@@ -376,9 +403,19 @@ func (h *Handler) Meta(w http.ResponseWriter, r *http.Request) {
 	if key := meta.TrailerKey(); key != "" {
 		trailer = map[string]string{"site": "YouTube", "key": key}
 	}
+	people, related := []person{}, []Title{}
 	if d := h.details(r.Context(), r.URL.Query().Get("lang"), title); d != nil {
 		if d.TrailerKey != "" {
 			trailer = map[string]string{"site": d.TrailerSite, "key": d.TrailerKey}
+		}
+		for _, c := range d.Cast {
+			people = append(people, person{Name: c.Name, Character: c.Character, PhotoURL: h.imageURL(c.PhotoURL)})
+		}
+		for _, rt := range d.Related {
+			related = append(related, h.title(m, addons.MetaPreview{
+				ID: "tmdb:" + rt.TMDbID, TMDbID: addons.TMDbID(rt.TMDbID), Type: typ, Name: rt.Title,
+				Poster: rt.PosterURL, Background: rt.BackdropURL, ReleaseInfo: yearString(rt.Year),
+			}))
 		}
 		title.Title, title.Overview = d.Title, coalesce(d.Overview, title.Overview)
 		if d.PosterURL != "" {
@@ -390,6 +427,8 @@ func (h *Handler) Meta(w http.ResponseWriter, r *http.Request) {
 	}
 	handlers.RespondJSON(w, http.StatusOK, map[string]any{"data": map[string]any{
 		"trailer":  trailer,
+		"people":   people,
+		"related":  related,
 		"title":    title,
 		"genres":   genres,
 		"runtime":  meta.Runtime,
