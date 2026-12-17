@@ -14,6 +14,10 @@ type Localized struct {
 	Overview   string
 	PosterURL  string
 	Genres     []string // solo con Details
+	// TrailerKey y TrailerSite: el tráiler en ese idioma o, si no, en
+	// inglés (solo con Details), como en la ficha local.
+	TrailerKey  string
+	TrailerSite string
 }
 
 // IMDbFinder: proveedores que resuelven un id de IMDb en un idioma
@@ -67,8 +71,16 @@ func (t *TMDbProvider) Details(ctx context.Context, externalID string, itemType 
 		Genres []struct {
 			Name string `json:"name"`
 		} `json:"genres"`
+		Videos struct {
+			Results []tmdbVideo `json:"results"`
+		} `json:"videos"`
 	}
-	if err := t.get(ctx, "/"+mediaType+"/"+externalID, url.Values{"language": {t.language(lang)}}, &raw); err != nil {
+	params := url.Values{
+		"language":               {t.language(lang)},
+		"append_to_response":     {"videos"},
+		"include_video_language": {videoLanguages(t.language(lang))},
+	}
+	if err := t.get(ctx, "/"+mediaType+"/"+externalID, params, &raw); err != nil {
 		return nil, err
 	}
 	if raw.ID == 0 {
@@ -80,6 +92,9 @@ func (t *TMDbProvider) Details(ctx context.Context, externalID string, itemType 
 	}
 	for _, g := range raw.Genres {
 		out.Genres = append(out.Genres, g.Name)
+	}
+	if v := pickTrailer(raw.Videos.Results, t.language(lang)); v != nil {
+		out.TrailerKey, out.TrailerSite = v.Key, v.Site
 	}
 	return out, nil
 }

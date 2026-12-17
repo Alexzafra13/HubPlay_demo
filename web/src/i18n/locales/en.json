@@ -1977,6 +1977,10 @@
   },
   "archive": {
     "title": "Discover",
+    "subtitle": "Movies and shows from the online catalogs",
+    "clear": "Clear",
+    "resultsFor_one": "1 result for “{{q}}”",
+    "resultsFor_other": "{{count}} results for “{{q}}”",
     "searchLabel": "Search",
     "searchPlaceholder": "Movies and series…",
     "idleTitle": "Find something to watch",

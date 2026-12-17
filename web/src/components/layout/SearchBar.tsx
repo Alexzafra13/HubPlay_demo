@@ -46,6 +46,10 @@ import {
 const FILTER_ROUTES = ["/search", "/live-tv"];
 const FILTER_EXACT = ["/movies", "/series"];
 
+// Descubrir tiene su propio buscador grande: con el de arriba eran dos, y
+// con ?q= el de arriba se abría solo y emborronaba la página.
+const OWN_SEARCH_ROUTES = ["/archive"];
+
 function isFilterRoute(pathname: string): boolean {
   return (
     FILTER_EXACT.includes(pathname) ||
@@ -229,6 +233,8 @@ export function SearchBar() {
     spellCheck: false,
     enterKeyHint: "search" as const,
   };
+
+  if (OWN_SEARCH_ROUTES.includes(pathname)) return null;
 
   return (
     <>

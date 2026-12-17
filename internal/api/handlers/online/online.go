@@ -370,7 +370,16 @@ func (h *Handler) Meta(w http.ResponseWriter, r *http.Request) {
 		})
 	}
 	title, genres := h.title(m, meta.MetaPreview), meta.Genres
+	// Tráiler: el de TMDb en el idioma de la app (o inglés), como en la
+	// ficha local; el de Cinemeta (siempre en inglés) si TMDb no está.
+	var trailer any
+	if key := meta.TrailerKey(); key != "" {
+		trailer = map[string]string{"site": "YouTube", "key": key}
+	}
 	if d := h.details(r.Context(), r.URL.Query().Get("lang"), title); d != nil {
+		if d.TrailerKey != "" {
+			trailer = map[string]string{"site": d.TrailerSite, "key": d.TrailerKey}
+		}
 		title.Title, title.Overview = d.Title, coalesce(d.Overview, title.Overview)
 		if d.PosterURL != "" {
 			title.PosterURL = h.imageURL(d.PosterURL)
@@ -380,6 +389,7 @@ func (h *Handler) Meta(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	handlers.RespondJSON(w, http.StatusOK, map[string]any{"data": map[string]any{
+		"trailer":  trailer,
 		"title":    title,
 		"genres":   genres,
 		"runtime":  meta.Runtime,

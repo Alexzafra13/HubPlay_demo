@@ -113,6 +113,8 @@ interface AddonAudioTrack {
 
 export interface OnlineMeta {
   title: OnlineTitle;
+  /** Tráiler de la portada: TMDb en el idioma de la app, si no Cinemeta. */
+  trailer?: { site: string; key: string } | null;
   genres?: string[];
   runtime?: string;
   cast?: string[];

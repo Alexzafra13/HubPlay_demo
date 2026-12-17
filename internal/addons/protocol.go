@@ -7,6 +7,7 @@ package addons
 import (
 	"encoding/json"
 	"fmt"
+	"regexp"
 	"strings"
 )
 
@@ -149,7 +150,27 @@ type Meta struct {
 	Cast     []string `json:"cast,omitempty"`
 	Director []string `json:"director,omitempty"`
 	Videos   []Video  `json:"videos,omitempty"`
+	// Trailers: vídeos de YouTube (Cinemeta: {"source":"<id>","type":"Trailer"}).
+	Trailers []Trailer `json:"trailers,omitempty"`
 }
+
+type Trailer struct {
+	Source string `json:"source"`
+	Type   string `json:"type"`
+}
+
+// TrailerKey: el primer tráiler de YouTube, o "".
+func (m Meta) TrailerKey() string {
+	for _, t := range m.Trailers {
+		if (t.Type == "" || t.Type == "Trailer") && ytID.MatchString(t.Source) {
+			return t.Source
+		}
+	}
+	return ""
+}
+
+// ytID: un id de vídeo de YouTube (va en la URL del iframe).
+var ytID = regexp.MustCompile(`^[A-Za-z0-9_-]{11}$`)
 
 // Video es un episodio: su id es el que se pide a /stream
 // ("tt0903747:1:1" en Cinemeta).

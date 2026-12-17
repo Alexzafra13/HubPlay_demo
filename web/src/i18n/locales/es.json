@@ -1977,6 +1977,10 @@
   },
   "archive": {
     "title": "Descubrir",
+    "subtitle": "Películas y series de los catálogos online",
+    "clear": "Borrar",
+    "resultsFor_one": "1 resultado para «{{q}}»",
+    "resultsFor_other": "{{count}} resultados para «{{q}}»",
     "searchLabel": "Buscar",
     "searchPlaceholder": "Películas y series…",
     "idleTitle": "Busca algo que ver",

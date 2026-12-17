@@ -116,6 +116,9 @@ func (t *TMDbProvider) GetMetadata(ctx context.Context, externalID string, itemT
 	params := url.Values{
 		"language":           {t.lang},
 		"append_to_response": {"credits,external_ids,videos"},
+		// Sin esto TMDb da solo los vídeos en `language`: una película sin
+		// tráiler en castellano se quedaba sin ninguno.
+		"include_video_language": {videoLanguages(t.lang)},
 	}
 
 	var detail tmdbDetail
@@ -246,7 +249,7 @@ func (t *TMDbProvider) GetMetadata(ctx context.Context, externalID string, itemT
 	// nothing. Same heuristic Plex / Jellyfin apply on their hero
 	// pre-play pickers — callers can store the (key, site) tuple and
 	// embed without a second TMDb hop.
-	if best := pickTrailer(detail.Videos.Results); best != nil {
+	if best := pickTrailer(detail.Videos.Results, t.lang); best != nil {
 		result.TrailerKey = best.Key
 		result.TrailerSite = best.Site
 	}
@@ -443,9 +446,10 @@ func (t *TMDbProvider) GetSeasonMetadata(ctx context.Context, showExternalID str
 //	+50  type=Trailer  vs. Teaser/Clip/Featurette
 //	+20  type=Teaser
 //	+10  type=Clip
-//	matches the language preference: small bonus so a Spanish
-//	trailer wins over a generic English one when both are available.
-func pickTrailer(vids []tmdbVideo) *tmdbVideo {
+//	+200 en el idioma de la instalación: un tráiler en castellano gana a
+//	     uno oficial en inglés; sin él, el inglés.
+func pickTrailer(vids []tmdbVideo, lang string) *tmdbVideo {
+	want := langHead(lang)
 	if len(vids) == 0 {
 		return nil
 	}
@@ -459,6 +463,9 @@ func pickTrailer(vids []tmdbVideo) *tmdbVideo {
 		score := 0
 		if v.Official {
 			score += 100
+		}
+		if want != "" && v.Lang == want {
+			score += 200
 		}
 		switch v.Type {
 		case "Trailer":
@@ -474,6 +481,21 @@ func pickTrailer(vids []tmdbVideo) *tmdbVideo {
 		}
 	}
 	return best
+}
+
+// langHead: "es-ES" → "es" (el idioma de los vídeos de TMDb).
+func langHead(lang string) string {
+	head, _, _ := strings.Cut(strings.ToLower(lang), "-")
+	return head
+}
+
+// videoLanguages: los vídeos que se piden a TMDb: los del idioma, los
+// ingleses y los que no dicen idioma.
+func videoLanguages(lang string) string {
+	if h := langHead(lang); h != "" && h != "en" {
+		return h + ",en,null"
+	}
+	return "en,null"
 }
 
 // ──────────────────── HTTP helpers ────────────────────

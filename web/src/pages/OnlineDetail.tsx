@@ -1,15 +1,21 @@
 import { useMemo, useState } from "react";
 import { Link, useParams } from "react-router";
 import { useTranslation } from "react-i18next";
-import { Folder, Play, Star } from "lucide-react";
-import { useOnlineMeta } from "@/api/hooks";
+import { Folder, Play } from "lucide-react";
+import { useOnlineMeta, useUserPreference } from "@/api/hooks";
 import { useOnlineStreams } from "@/api/hooks/online";
 import { EmptyState, Skeleton } from "@/components/common";
 import { GlassSelect } from "@/components/common/GlassSelect";
 import { OnlinePlayer, SourceBadge, TitleLogo, onlineHref } from "@/components/online";
 import { sourceLanguages, useAudioLang } from "@/components/online/audioLang";
 import { languageLabel } from "@/components/player/audioTracks";
-import { normaliseLanguage } from "@/utils/playbackPrefs";
+import { DetailHero, HeroPlayButton } from "@/components/media/DetailHero";
+import { HeroFacts } from "@/components/media/HeroFacts";
+import { HeroTrailer } from "@/components/media/HeroTrailer";
+import { OverviewWithReadMore } from "@/components/media/heroMeta";
+import { useVibrantColors } from "@/hooks/useVibrantColors";
+import { normaliseLanguage, TRAILERS_ENABLED_PREF_KEY } from "@/utils/playbackPrefs";
+import { buildAuroraStyle } from "./itemDetail/aurora";
 
 // Ficha de un título que viene de un add-on (/online/:type/:id).
 export default function OnlineDetail() {
@@ -43,6 +49,10 @@ export default function OnlineDetail() {
   const current = season ?? seasons[0] ?? null;
   // { id, title } de lo que se está reproduciendo (peli o episodio).
   const [playing, setPlaying] = useState<{ id: string; title: string } | null>(null);
+  // Como en la ficha local: el tráiler sustituye al fondo al empezar.
+  const [trailerActive, setTrailerActive] = useState(false);
+  const [trailersEnabled] = useUserPreference<boolean>(TRAILERS_ENABLED_PREF_KEY, true);
+  const palette = useVibrantColors(data?.title.backdrop_url ?? data?.title.poster_url ?? null);
 
   if (isLoading) {
     return (
@@ -62,97 +72,112 @@ export default function OnlineDetail() {
   }
 
   const title = data.title;
-  const facts = [title.year, data.runtime, ...(data.genres ?? []).slice(0, 3)].filter(Boolean);
   const episodes = data.episodes.filter((e) => e.season === current);
 
-  return (
-    <div className="-mx-4 -mb-4 flex min-h-viewport flex-col bg-bg-base md:-mx-6 md:-mb-6">
-      <section
-        className="relative isolate flex min-h-[60vh] items-end overflow-hidden px-4 pb-8 md:px-12"
-        style={{ marginTop: "calc(var(--topbar-height) * -1)", paddingTop: "calc(var(--topbar-height) + 1.5rem)" }}
-      >
-        {title.backdrop_url && (
-          <img src={title.backdrop_url} alt="" className="absolute inset-0 -z-10 size-full object-cover" />
-        )}
-        <div className="absolute inset-0 -z-10 bg-gradient-to-t from-bg-base via-bg-base/70 to-transparent" />
-        <div className="flex w-full max-w-5xl items-end gap-6">
-          {title.poster_url && (
-            <img
-              src={title.poster_url}
-              alt=""
-              className="hidden w-44 shrink-0 rounded-(--radius-lg) shadow-2xl ring-1 ring-white/10 md:block"
-            />
-          )}
-          <div className="flex min-w-0 flex-col gap-3">
-            <SourceBadge source={title.source} className="self-start" />
-            <TitleLogo key={data.logo_url} logoUrl={data.logo_url} title={title.title} />
-            <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-white/70">
-              {title.rating && (
-                <span className="inline-flex items-center gap-1 text-white">
-                  <Star className="size-3.5 text-warning" fill="currentColor" aria-hidden />
-                  {title.rating}
-                </span>
-              )}
-              {facts.map((f) => (
-                <span key={String(f)}>{f}</span>
-              ))}
-            </p>
-            {title.overview && <p className="max-w-2xl text-sm leading-relaxed text-white/80 md:text-base">{title.overview}</p>}
-            <div className="mt-1 flex flex-wrap gap-3">
-              {/* Local primero: si está en tu biblioteca no se buscan fuentes. */}
-              {online && title.type === "movie" && (
-                <button
-                  type="button"
-                  disabled={noSources}
-                  onClick={() => setPlaying({ id: title.id, title: title.title })}
-                  className="inline-flex items-center gap-2 rounded-full bg-white px-5 py-2.5 text-sm font-semibold text-black transition-colors hover:bg-white/85 disabled:cursor-default disabled:bg-white/30 disabled:text-white/70"
-                >
-                  <Play className="size-4" fill="currentColor" aria-hidden />
-                  {noSources
-                    ? t("online.noSourcesShort", { defaultValue: "Sin fuentes" })
-                    : t("online.play", { defaultValue: "Reproducir" })}
-                </button>
-              )}
-              {online && !noSources && langOptions.length > 0 && (
-                <GlassSelect
-                  value={audioLang}
-                  onChange={setLang}
-                  label={t("online.audioLanguage", { defaultValue: "Idioma del audio" })}
-                  options={langOptions}
-                />
-              )}
-              {title.source === "local" && (
-                <Link
-                  to={onlineHref(title)}
-                  className="inline-flex items-center gap-2 rounded-full bg-white px-5 py-2.5 text-sm font-semibold text-black transition-colors hover:bg-white/85"
-                >
-                  <Folder className="size-4" aria-hidden />
-                  {t("online.openLocal", { defaultValue: "Ver en tu biblioteca" })}
-                </Link>
-              )}
-            </div>
-          </div>
-        </div>
-      </section>
+  // Mismo color de fondo que la ficha local, sacado del fondo (que
+  // llega por /addons/image, del mismo origen: se puede leer).
+  const { detailStyle, auroraBackground } = buildAuroraStyle({
+    vibrant: palette.vibrant ?? undefined,
+    muted: palette.muted ?? undefined,
+    darkVibrant: palette.darkVibrant ?? undefined,
+    lightVibrant: palette.lightVibrant ?? undefined,
+    lightMuted: palette.lightMuted ?? undefined,
+  });
+  const rating = title.rating ? Number.parseFloat(title.rating) : null;
 
-      <div className="flex max-w-5xl flex-col gap-8 px-4 pb-12 md:px-12">
-        {((data.cast?.length ?? 0) > 0 || (data.director?.length ?? 0) > 0) && (
-          <dl className="grid gap-2 text-sm sm:grid-cols-[auto_1fr] sm:gap-x-6">
+  return (
+    <div
+      className="-mx-4 -mb-4 flex min-h-viewport flex-col md:-mx-6 md:-mb-6"
+      style={auroraBackground ? { ...detailStyle, ...auroraBackground } : detailStyle}
+    >
+      <DetailHero
+        backdropUrl={title.backdrop_url ?? title.poster_url ?? null}
+        posterUrl={title.poster_url ?? null}
+        posterAlt={title.title}
+        backdropHidden={trailerActive}
+        trailer={
+          data.trailer && (
+            <HeroTrailer
+              siteKey={data.trailer.site}
+              videoKey={data.trailer.key}
+              userOptedOut={!trailersEnabled}
+              onReveal={() => setTrailerActive(true)}
+              onDismiss={() => setTrailerActive(false)}
+            />
+          )
+        }
+        title={
+          <>
+            <SourceBadge source={title.source} />
+            <TitleLogo key={data.logo_url} logoUrl={data.logo_url} title={title.title} />
+          </>
+        }
+        facts={
+          <HeroFacts
+            date={title.year ? String(title.year) : null}
+            duration={data.runtime ?? null}
+            rating={rating != null && Number.isFinite(rating) ? rating : null}
+            genres={(data.genres ?? []).slice(0, 3)}
+          />
+        }
+        actions={
+          <>
+            {/* Local primero: si está en tu biblioteca no se buscan fuentes. */}
+            {online && title.type === "movie" && (
+              <HeroPlayButton
+                disabled={noSources}
+                onClick={() => setPlaying({ id: title.id, title: title.title })}
+                label={
+                  noSources
+                    ? t("online.noSourcesShort", { defaultValue: "Sin fuentes" })
+                    : t("online.play", { defaultValue: "Reproducir" })
+                }
+              />
+            )}
+            {title.source === "local" && (
+              <Link
+                to={onlineHref(title)}
+                className="inline-flex h-12 flex-1 items-center justify-center gap-2 rounded-full bg-white px-7 text-[15px] font-semibold text-black transition-colors hover:bg-white/85 md:h-11 md:flex-none"
+              >
+                <Folder className="size-4" aria-hidden />
+                {t("online.openLocal", { defaultValue: "Ver en tu biblioteca" })}
+              </Link>
+            )}
+          </>
+        }
+        pickers={
+          online &&
+          !noSources &&
+          langOptions.length > 0 && (
+            <div className="flex justify-center md:justify-start">
+              <GlassSelect
+                value={audioLang}
+                onChange={setLang}
+                label={t("online.audioLanguage", { defaultValue: "Idioma del audio" })}
+                options={langOptions}
+              />
+            </div>
+          )
+        }
+        body={
+          <>
+            <OverviewWithReadMore overview={title.overview} />
             {(data.director?.length ?? 0) > 0 && (
-              <>
-                <dt className="text-text-muted">{t("online.director", { defaultValue: "Dirección" })}</dt>
-                <dd className="text-text-primary">{data.director?.join(", ")}</dd>
-              </>
+              <p className="text-sm text-white/85">
+                {t("itemDetail.directedBy", { name: data.director?.join(", ") })}
+              </p>
             )}
             {(data.cast?.length ?? 0) > 0 && (
-              <>
-                <dt className="text-text-muted">{t("online.cast", { defaultValue: "Reparto" })}</dt>
-                <dd className="text-text-primary">{data.cast?.slice(0, 8).join(", ")}</dd>
-              </>
+              <p className="text-sm text-white/70">
+                <span className="text-white/50">{t("online.cast", { defaultValue: "Reparto" })}:</span>{" "}
+                {data.cast?.slice(0, 6).join(", ")}
+              </p>
             )}
-          </dl>
-        )}
+          </>
+        }
+      />
 
+      <div className="flex max-w-5xl flex-col gap-8 px-6 pb-12 sm:px-10 lg:px-16">
         {current != null && (
           <section className="flex flex-col gap-4">
             <div className="flex items-center justify-between gap-3">

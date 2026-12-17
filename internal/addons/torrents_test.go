@@ -213,3 +213,15 @@ func TestStreams_TorrentsPorSeedersYQueQuepan(t *testing.T) {
 		t.Fatalf("quería B (300) y A (12), sin el de 58 GB: %+v", got)
 	}
 }
+
+// El tráiler de Cinemeta (el primero de YouTube) cuando TMDb no da otro;
+// un id raro no llega al iframe.
+func TestMeta_TrailerKey(t *testing.T) {
+	m := Meta{Trailers: []Trailer{{Source: "x\"><script>", Type: "Trailer"}, {Source: "LY19rHKAaAg", Type: "Trailer"}}}
+	if got := m.TrailerKey(); got != "LY19rHKAaAg" {
+		t.Fatalf("%q", got)
+	}
+	if (Meta{}).TrailerKey() != "" {
+		t.Error("sin tráiler")
+	}
+}

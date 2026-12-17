@@ -92,6 +92,7 @@ type tmdbVideo struct {
 	Type     string `json:"type"` // "Trailer" / "Teaser" / "Clip" / "Featurette"
 	Official bool   `json:"official"`
 	Name     string `json:"name"`
+	Lang     string `json:"iso_639_1"` // idioma del vídeo ("es", "en")
 }
 
 type tmdbSeasonDetail struct {
