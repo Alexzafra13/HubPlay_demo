@@ -1,11 +1,11 @@
 import { useEffect, useRef, useState } from "react";
-import { useTranslation } from "react-i18next";
 import { useOnlineHome, useOnlineListRail } from "@/api/hooks";
-import type { OnlineList, OnlineRailID } from "@/api/types";
+import type { OnlineList } from "@/api/types";
 import { Skeleton } from "@/components/common";
 import { HomeRail } from "@/components/home/HomeRail";
 import { OnlineCard } from "./OnlineCard";
-import { onlineListHref, useListTitle } from "./onlineList";
+import { onlineListHref, useListTitle, useRailTitle } from "./onlineList";
+import { listKey } from "@/components/home/homeSections";
 
 const CARD = "w-[140px] shrink-0 sm:w-[160px] md:w-[180px] lg:w-[200px]";
 
@@ -17,42 +17,32 @@ function SkeletonCards() {
   ));
 }
 
-// Tendencias / Nuevos / Lo más visto y, debajo, una fila por cada lista
-// de los add-ons (GET /home). Sin add-ons de catálogos no pinta nada.
-export function OnlineRails() {
-  const { t } = useTranslation();
-  const { data, isLoading, isError } = useOnlineHome();
+// Las filas online de Inicio, cada una en el sitio que le da el ajuste
+// ("Personalizar inicio"): las de los catálogos (Tendencias, Nuevos, Lo
+// más visto) y las listas de los add-ons y de TMDb.
 
-  const titles: Record<OnlineRailID, string> = {
-    trending: t("online.railTrending", { defaultValue: "Tendencias" }),
-    new: t("online.railNew", { defaultValue: "Nuevos" }),
-    top: t("online.railTop", { defaultValue: "Lo más visto" }),
-  };
-
-  if (isError) return null;
-  if (isLoading) {
-    return (
-      <HomeRail title={titles.trending}>
-        <SkeletonCards />
-      </HomeRail>
-    );
-  }
+/** Una fila de /home (trending | new | top). Sin títulos no pinta nada. */
+export function OnlineRailSection({ id }: { id: string }) {
+  const { data } = useOnlineHome();
+  const title = useRailTitle(id);
+  const rail = data?.rails.find((r) => r.id === id);
+  if (!rail || rail.items.length === 0) return null;
   return (
-    <>
-      {(data?.rails ?? []).map((rail) => (
-        <HomeRail key={rail.id} title={titles[rail.id]}>
-          {rail.items.map((it) => (
-            <div key={it.id} className={CARD}>
-              <OnlineCard title={it} />
-            </div>
-          ))}
-        </HomeRail>
+    <HomeRail title={title}>
+      {rail.items.map((it) => (
+        <div key={it.id} className={CARD}>
+          <OnlineCard title={it} />
+        </div>
       ))}
-      {(data?.lists ?? []).map((l) => (
-        <ListRail key={`${l.addon}/${l.type}/${l.id}`} list={l} />
-      ))}
-    </>
+    </HomeRail>
   );
+}
+
+/** Una lista de /home por su clave (addon/tipo/id). */
+export function OnlineListSection({ listKey: key }: { listKey: string }) {
+  const { data } = useOnlineHome();
+  const list = data?.lists.find((l) => listKey(l) === key);
+  return list ? <ListRail list={list} /> : null;
 }
 
 // Una lista de un add-on: se pide al acercarse a la pantalla, así diez

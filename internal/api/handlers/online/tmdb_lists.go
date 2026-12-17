@@ -2,6 +2,7 @@ package online
 
 import (
 	"context"
+	"regexp"
 	"strings"
 	"unicode"
 
@@ -19,8 +20,30 @@ const tmdbAddon = "tmdb"
 // tmdbPageSize: lo que da TMDb por página (las mezcladas, por cada tipo).
 const tmdbPageSize = 20
 
-// maxPlatforms: filas de plataformas en Inicio.
-const maxPlatforms = 7
+// maxPlatforms: plataformas encendidas de entrada; maxOtherPlatforms, las
+// demás del país, que salen apagadas para encenderlas en el ajuste.
+const (
+	maxPlatforms      = 7
+	maxOtherPlatforms = 12
+)
+
+// regionRe: un país ISO 3166-1 ("ES").
+var regionRe = regexp.MustCompile(`^[A-Z]{2}$`)
+
+// region: el país pedido (?region=) o el de la instalación.
+func (h *Handler) region(c provider.TMDbCatalog, asked string) string {
+	if asked = strings.ToUpper(asked); regionRe.MatchString(asked) {
+		return asked
+	}
+	return c.Region()
+}
+
+// extraVariant: lo que TMDb lista como plataforma y es una variante de
+// otra ("Netflix basic with Ads", "MUBI Amazon Channel").
+func extraVariant(name string) bool {
+	n := normName(name)
+	return strings.Contains(n, "withads") || strings.Contains(n, "channel")
+}
 
 // platformNames: las plataformas que salen si el país las tiene (nombres
 // de TMDb normalizados). Las de otros países salen por su popularidad.
@@ -59,7 +82,7 @@ func listNames(lang string) map[string]string {
 }
 
 // tmdbLists: las filas de TMDb para Inicio; ninguna sin TMDb.
-func (h *Handler) tmdbLists(ctx context.Context, lang string) []addons.List {
+func (h *Handler) tmdbLists(ctx context.Context, lang, askedRegion string) []addons.List {
 	c := h.catalog()
 	if c == nil {
 		return nil
@@ -76,34 +99,44 @@ func (h *Handler) tmdbLists(ctx context.Context, lang string) []addons.List {
 	}
 	ctx, cancel := context.WithTimeout(ctx, localizeTimeout)
 	defer cancel()
-	wps, err := c.WatchProviders(ctx, c.Region())
+	wps, err := c.WatchProviders(ctx, h.region(c, askedRegion))
 	if err != nil {
 		h.logger.Debug("plataformas de TMDb", "error", err)
 		return out
 	}
-	var picked []provider.WatchProvider
+	var picked, others []provider.WatchProvider
 	for _, wp := range wps {
-		if platformNames[normName(wp.Name)] && len(picked) < maxPlatforms {
+		switch {
+		case extraVariant(wp.Name):
+		case platformNames[normName(wp.Name)] && len(picked) < maxPlatforms:
 			picked = append(picked, wp)
+		case len(others) < maxOtherPlatforms:
+			others = append(others, wp)
 		}
 	}
 	if len(picked) == 0 { // otro país: las más conocidas de allí
-		picked = wps[:min(len(wps), maxPlatforms)]
+		n := min(len(others), maxPlatforms)
+		picked, others = others[:n], others[n:]
 	}
 	for _, wp := range picked {
 		out = append(out, mk("all", "provider:"+wp.ID, strings.Replace(names["provider"], "%s", wp.Name, 1)))
+	}
+	for _, wp := range others {
+		l := mk("all", "provider:"+wp.ID, strings.Replace(names["provider"], "%s", wp.Name, 1))
+		l.DefaultHidden = true
+		out = append(out, l)
 	}
 	return out
 }
 
 // tmdbPage: una página de una fila de TMDb, como si fuera de un add-on.
 // skip va de 20 en 20 (una página de TMDb).
-func (h *Handler) tmdbPage(ctx context.Context, typ, id string, skip int, lang string) ([]addons.MetaPreview, bool, error) {
+func (h *Handler) tmdbPage(ctx context.Context, typ, id string, skip int, lang, region string) ([]addons.MetaPreview, bool, error) {
 	c := h.catalog()
 	if c == nil {
 		return nil, false, nil
 	}
-	req := provider.CatalogRequest{Region: c.Region(), Lang: lang, Page: skip/tmdbPageSize + 1}
+	req := provider.CatalogRequest{Region: h.region(c, region), Lang: lang, Page: skip/tmdbPageSize + 1}
 	switch typ {
 	case "movie":
 		req.Media = provider.ItemMovie

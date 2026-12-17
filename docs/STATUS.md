@@ -117,10 +117,11 @@ Camino a 1.0: `docs/ROADMAP.md` → "Versión 1.0".
      indicador de carga tras saltar a lo no convertido.
    - Inicio (2026-12-17): filas de TMDb (tendencias, cines, próximamente,
      "Popular en Netflix/Prime/Disney+/Max/Movistar Plus+/Apple TV+/
-     SkyShowtime" en el país). Sin probar con clave real de TMDb. Falta
-     la 2ª tanda: "Personalizar inicio" con todas las filas (biblioteca,
-     online, add-ons, TMDb), sin las que no tienen contenido, y elegir
-     país y plataformas.
+     SkyShowtime" en el país; las demás plataformas del país, apagadas).
+     "Personalizar inicio" tiene ya todas las filas (biblioteca,
+     recomendaciones, amigos, online, add-ons, TMDb): las que no pueden
+     tener nada salen "Sin contenido" y no se encienden; país elegible
+     (preferencia `home.region`). Sin probar con clave real de TMDb.
    - Ideas de Stremio: siguiente episodio con la misma release
      (`behaviorHints.bingeGroup`), recordar la fuente que funcionó,
      add-on de subtítulos (OpenSubtitles). Torrents: el disco se llena si

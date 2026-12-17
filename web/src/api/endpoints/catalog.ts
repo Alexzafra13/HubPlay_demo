@@ -230,11 +230,12 @@ export function catalogApi(h: Http) {
     // ─── Portada configurable ───
 
     /** Filas online de Inicio (add-ons), con source ya resuelto. */
-    getOnlineHome: (lang: string) => h.get<OnlineHome>("/home", { lang }),
+    /** region: país de las filas de TMDb ("" = el de la instalación). */
+    getOnlineHome: (lang: string, region = "") => h.get<OnlineHome>("/home", { lang, region: region || undefined }),
     /** Una página de una lista de un add-on. skip: el `next` anterior. */
     getOnlineList: (
       list: OnlineListRef,
-      opts: { skip?: number; genre?: string; limit?: number; lang: string },
+      opts: { skip?: number; genre?: string; limit?: number; lang: string; region?: string },
     ) =>
       h.get<OnlineListPage>("/addons/list", {
         addon: list.addon,
@@ -244,6 +245,7 @@ export function catalogApi(h: Http) {
         genre: opts.genre || undefined,
         limit: opts.limit,
         lang: opts.lang,
+        region: opts.region || undefined,
       }),
     /** Descubrir: busca en los catálogos de los add-ons. */
     searchOnline: (q: string, lang: string, signal?: AbortSignal) =>

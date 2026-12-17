@@ -22,6 +22,7 @@ func (f *fakeCatalog) WatchProviders(context.Context, string) ([]provider.WatchP
 	return []provider.WatchProvider{
 		{ID: "8", Name: "Netflix"}, {ID: "1796", Name: "Netflix basic with Ads"},
 		{ID: "119", Name: "Amazon Prime Video"}, {ID: "999", Name: "Plataforma rara"},
+		{ID: "201", Name: "MUBI Amazon Channel"},
 	}, nil
 }
 func (f *fakeCatalog) Catalog(_ context.Context, req provider.CatalogRequest) ([]provider.CatalogTitle, bool, error) {
@@ -50,8 +51,13 @@ func TestHome_FilasDeTMDb(t *testing.T) {
 	var names []string
 	for _, l := range body.Data.Lists {
 		names = append(names, l.Name)
+		if l.DefaultHidden != (l.Name == "Popular en Plataforma rara") {
+			t.Errorf("%s: default_hidden=%v", l.Name, l.DefaultHidden)
+		}
 	}
-	want := "Tendencias de la semana,En cines,Próximamente,Popular en Netflix,Popular en Amazon Prime Video"
+	// La rara sale, apagada, para encenderla en el ajuste; las variantes
+	// ("con anuncios", canales de Amazon), no.
+	want := "Tendencias de la semana,En cines,Próximamente,Popular en Netflix,Popular en Amazon Prime Video,Popular en Plataforma rara"
 	if strings.Join(names, ",") != want {
 		t.Fatalf("filas: %v", names)
 	}
@@ -63,7 +69,7 @@ func TestHome_FilasDeTMDb(t *testing.T) {
 func TestList_FilaDeTMDb(t *testing.T) {
 	cat := &fakeCatalog{}
 	h := NewHandler(fakeDisc{avail: map[string]bool{"tmdb:1": false}}, fakeTr{f: &fakeFinder{}, c: cat}, fakeExt{}, fakeItems{}, fakeLibs{}, fakeUsers{}, slog.New(slog.NewTextHandler(io.Discard, nil)))
-	req := httptest.NewRequest(http.MethodGet, "/addons/list?addon=tmdb&type=all&id=provider:8&skip=20&lang=es", nil)
+	req := httptest.NewRequest(http.MethodGet, "/addons/list?addon=tmdb&type=all&id=provider:8&skip=20&lang=es&region=mx", nil)
 	req = req.WithContext(auth.WithClaims(req.Context(), &auth.Claims{UserID: "u1"}))
 	rec := httptest.NewRecorder()
 	h.List(rec, req)
@@ -82,7 +88,20 @@ func TestList_FilaDeTMDb(t *testing.T) {
 	if body.Data.Next == nil || *body.Data.Next != 40 {
 		t.Errorf("next: %v", body.Data.Next)
 	}
-	if g := cat.got[0]; g.Kind != provider.CatalogProvider || g.Provider != "8" || g.Page != 2 || g.Region != "ES" || g.Media != "" {
+	if g := cat.got[0]; g.Kind != provider.CatalogProvider || g.Provider != "8" || g.Page != 2 || g.Region != "MX" || g.Media != "" {
 		t.Errorf("petición: %+v", g)
+	}
+}
+
+// Sin TMDb ni listas de add-ons, lists va vacía y no null: la web hacía
+// .map sobre null y se rompía Inicio.
+func TestHome_SinListasEsListaVacia(t *testing.T) {
+	h := NewHandler(fakeDisc{}, nil, fakeExt{}, fakeItems{}, fakeLibs{}, fakeUsers{}, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	req := httptest.NewRequest(http.MethodGet, "/home", nil)
+	req = req.WithContext(auth.WithClaims(req.Context(), &auth.Claims{UserID: "u1"}))
+	rec := httptest.NewRecorder()
+	h.Home(rec, req)
+	if !strings.Contains(rec.Body.String(), `"lists":[]`) {
+		t.Fatalf("%s", rec.Body)
 	}
 }

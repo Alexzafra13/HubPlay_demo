@@ -221,7 +221,9 @@ func (h *Handler) Home(w http.ResponseWriter, r *http.Request) {
 	}
 	lang := r.URL.Query().Get("lang")
 	// Las de TMDb primero: tendencias y plataformas de aquí.
-	lists = append(h.tmdbLists(r.Context(), lang), lists...)
+	// []: sin TMDb ni listas, append de dos vacías daba nil y la web
+	// recibía null.
+	lists = append(append([]addons.List{}, h.tmdbLists(r.Context(), lang, r.URL.Query().Get("region"))...), lists...)
 	for _, rl := range rails {
 		items := make([]Title, 0, addons.RailSize)
 		for _, p := range rl.Items {
@@ -237,8 +239,13 @@ func (h *Handler) Home(w http.ResponseWriter, r *http.Request) {
 			out = append(out, rail{ID: rl.ID, Items: items})
 		}
 	}
+	region := ""
+	if c := h.catalog(); c != nil {
+		region = h.region(c, r.URL.Query().Get("region"))
+	}
 	w.Header().Set("Cache-Control", handlers.CacheControlListing)
-	handlers.RespondJSON(w, http.StatusOK, map[string]any{"data": map[string]any{"rails": out, "lists": lists}})
+	// region: el país de las filas de TMDb (el ajuste lo enseña).
+	handlers.RespondJSON(w, http.StatusOK, map[string]any{"data": map[string]any{"rails": out, "lists": lists, "region": region}})
 }
 
 // List: GET /addons/list?addon=&type=&id=&skip=&genre=&limit= — una
@@ -265,7 +272,7 @@ func (h *Handler) List(w http.ResponseWriter, r *http.Request) {
 	var err error
 	tmdb := addon == tmdbAddon
 	if tmdb {
-		page, paged, err = h.tmdbPage(r.Context(), typ, id, skip, q.Get("lang"))
+		page, paged, err = h.tmdbPage(r.Context(), typ, id, skip, q.Get("lang"), q.Get("region"))
 	} else {
 		page, paged, err = h.disc.ListPage(r.Context(), addon, typ, id, skip, q.Get("genre"))
 	}

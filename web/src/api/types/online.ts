@@ -39,11 +39,15 @@ export interface OnlineList {
   genres: string[];
   /** Admite más páginas ("ver todo" sigue cargando). */
   paged: boolean;
+  /** Sale apagada hasta encenderla en "Personalizar inicio". */
+  default_hidden?: boolean;
 }
 
 export interface OnlineHome {
   rails: OnlineRail[];
   lists: OnlineList[];
+  /** País de las filas de TMDb ("" sin TMDb). */
+  region?: string;
 }
 
 export interface OnlineListPage {

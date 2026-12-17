@@ -2,6 +2,7 @@ import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { api } from "../client";
 import { queryKeys } from "../queryKeys";
+import { useUserPreference } from "./preferences";
 import type { OnlineHome, OnlineListPage, OnlineListRef, OnlineMeta, OnlineTitle } from "../types";
 
 // Los textos vienen traducidos al idioma de la app (TMDb, en el servidor).
@@ -9,11 +10,19 @@ function useLang(): string {
   return useTranslation().i18n.language?.split("-")[0] ?? "";
 }
 
+/** País de las filas de TMDb elegido en "Personalizar inicio" ("" = el del servidor). */
+const HOME_REGION_PREF_KEY = "home.region";
+
+export function useHomeRegion() {
+  return useUserPreference<string>(HOME_REGION_PREF_KEY, "");
+}
+
 export function useOnlineHome() {
   const lang = useLang();
+  const [region] = useHomeRegion();
   return useQuery<OnlineHome>({
-    queryKey: queryKeys.onlineHome(lang),
-    queryFn: () => api.getOnlineHome(lang),
+    queryKey: queryKeys.onlineHome(lang, region),
+    queryFn: () => api.getOnlineHome(lang, region),
     // El servidor cachea los catálogos una hora: más a menudo no cambia nada.
     staleTime: 10 * 60_000,
   });
@@ -23,9 +32,10 @@ export function useOnlineHome() {
 // enabled: se pide al acercarse la fila a la pantalla.
 export function useOnlineListRail(list: OnlineListRef, enabled: boolean) {
   const lang = useLang();
+  const [region] = useHomeRegion();
   return useQuery<OnlineListPage>({
-    queryKey: queryKeys.onlineList(list.addon, list.type, list.id, "", lang, "rail"),
-    queryFn: () => api.getOnlineList(list, { limit: 20, lang }),
+    queryKey: queryKeys.onlineList(list.addon, list.type, list.id, "", lang, "rail", region),
+    queryFn: () => api.getOnlineList(list, { limit: 20, lang, region }),
     enabled,
     staleTime: 10 * 60_000,
   });
@@ -34,9 +44,10 @@ export function useOnlineListRail(list: OnlineListRef, enabled: boolean) {
 // "Ver todo": páginas mientras el add-on dé más.
 export function useOnlineListPages(list: OnlineListRef, genre: string) {
   const lang = useLang();
+  const [region] = useHomeRegion();
   return useInfiniteQuery<OnlineListPage>({
-    queryKey: queryKeys.onlineList(list.addon, list.type, list.id, genre, lang, "all"),
-    queryFn: ({ pageParam }) => api.getOnlineList(list, { skip: pageParam as number, genre, lang }),
+    queryKey: queryKeys.onlineList(list.addon, list.type, list.id, genre, lang, "all", region),
+    queryFn: ({ pageParam }) => api.getOnlineList(list, { skip: pageParam as number, genre, lang, region }),
     initialPageParam: 0,
     getNextPageParam: (last) => last.next ?? undefined,
     staleTime: 10 * 60_000,

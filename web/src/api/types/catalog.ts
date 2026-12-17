@@ -303,12 +303,31 @@ export interface StreamSession {
 
 export interface HomeSection {
   id: string;
-  type: "continue_watching" | "next_up" | "trending" | "live_now" | "latest_in_library";
+  type:
+    | "continue_watching"
+    | "next_up"
+    | "trending"
+    | "live_now"
+    | "latest_in_library"
+    | "because_you_watched"
+    | "recommended"
+    | "collections"
+    | "favorite_channels"
+    | "peer_continue_watching"
+    | "peer_recent"
+    /** Una fila de /home (Cinemeta): key = trending | new | top. */
+    | "online_rail"
+    /** Una lista de /home (add-ons, TMDb): key = addon/tipo/id. */
+    | "online_list";
   /** Solo en latest_in_library. */
   library_id?: string;
   /** Lo rellena el servidor; se ignora al guardar. */
   library_name?: string;
+  /** Solo en online_rail y online_list. */
+  key?: string;
   visible: boolean;
+  /** No puede tener nada (TV en directo sin canales). Solo lectura. */
+  unavailable?: boolean;
 }
 
 export interface HomeLayout {

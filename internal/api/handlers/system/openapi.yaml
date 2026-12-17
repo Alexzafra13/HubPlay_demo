@@ -453,6 +453,7 @@ paths:
         rating to filter by).
       parameters:
         - { name: lang, in: query, schema: { type: string, example: es }, description: "App language (ISO 639-1): title, overview and poster come from TMDb in it when available. Omitted or en: as the add-on gives them" }
+        - { name: region, in: query, schema: { type: string, example: ES }, description: "Country (ISO 3166-1) for the TMDb lists; default: the one of the TMDb language" }
       responses:
         "200":
           description: Rails (empty list when no add-on serves catalogs)
@@ -474,23 +475,28 @@ paths:
                             items:
                               type: array
                               items: { $ref: "#/components/schemas/OnlineTitle" }
+                      region: { type: string, description: "Country of the TMDb lists; empty without TMDb" }
                       lists:
                         type: array
                         description: |
-                          The other add-on catalogs (movie or series, no required
-                          extra), in add-on and manifest order, without titles:
-                          clients fetch each one with /addons/list.
+                          First the TMDb lists (addon "tmdb", type "all" when they
+                          mix movies and series: trending, in theaters, upcoming and
+                          "popular on <platform>" for the country), then the other
+                          add-on catalogs (movie or series, no required extra), in
+                          add-on and manifest order, without titles: clients fetch
+                          each one with /addons/list.
                         items:
                           type: object
                           required: [addon, addon_name, type, id, name, genres, paged]
                           properties:
                             addon: { type: string, description: "Add-on key (hash of its manifest URL, which may carry credentials)" }
                             addon_name: { type: string }
-                            type: { type: string, enum: [movie, series] }
+                            type: { type: string, enum: [movie, series, all] }
                             id: { type: string }
                             name: { type: string }
                             genres: { type: array, items: { type: string }, description: "Genre filter options; empty if none" }
                             paged: { type: boolean, description: "The catalog supports skip: more pages can be fetched" }
+                            default_hidden: { type: boolean, description: "Shown off until enabled in the home layout (less known platforms of the country)" }
         "401": { $ref: "#/components/responses/Unauthorized" }
 
   /addons/list:
@@ -499,16 +505,18 @@ paths:
       summary: One page of an add-on catalog (a Home list or its "see all")
       description: |
         Same `source` local/online and filtering of titles without a source as
-        /home. `next` is the `skip` for the following page; it counts what the
+        /home (TMDb lists, addon "tmdb", are ideas of what to watch: not
+        filtered by source; their ids are "tmdb:N"). `next` is the `skip` for the following page; it counts what the
         add-on returned (before filtering), and is null when the catalog has
         no paging or returned nothing.
       parameters:
         - { name: addon, in: query, required: true, schema: { type: string } }
-        - { name: type, in: query, required: true, schema: { type: string, enum: [movie, series] } }
+        - { name: type, in: query, required: true, schema: { type: string, enum: [movie, series, all] } }
         - { name: id, in: query, required: true, schema: { type: string } }
         - { name: skip, in: query, schema: { type: integer, minimum: 0 } }
         - { name: genre, in: query, schema: { type: string }, description: "One of the list's genres" }
         - { name: limit, in: query, schema: { type: integer, minimum: 1 }, description: "Cut the page to this many titles (Home rails use 20)" }
+        - { name: region, in: query, schema: { type: string, example: ES }, description: "TMDb lists: country (ISO 3166-1); default: the one of the TMDb language" }
         - { name: lang, in: query, schema: { type: string, example: es }, description: "App language (ISO 639-1): title, overview and poster come from TMDb in it when available. Omitted or en: as the add-on gives them" }
       responses:
         "200":
@@ -3782,10 +3790,12 @@ components:
         id: { type: string, description: "Stable id for drag-reorder; server synthesises one if the client omits it on PUT" }
         type:
           type: string
-          enum: [continue_watching, next_up, trending, live_now, latest_in_library]
+          enum: [continue_watching, next_up, trending, live_now, latest_in_library, because_you_watched, recommended, collections, favorite_channels, peer_continue_watching, peer_recent, online_rail, online_list]
         library_id: { type: string, format: uuid, description: "Set only when `type=latest_in_library`" }
         library_name: { type: string, description: "Read-only — server resolves from `library_id` on GET, ignored on PUT" }
+        key: { type: string, description: "online_rail: the /home rail id (trending, new, top); online_list: addon/type/id of a /home list. The client adds and removes these; the server stores them as given" }
         visible: { type: boolean }
+        unavailable: { type: boolean, description: "Read-only (GET): the section cannot have content, e.g. live TV rails with no live TV library" }
 
     TrendingItem:
       type: object
