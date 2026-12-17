@@ -31,7 +31,8 @@ export interface OnlineList {
   /** Clave del add-on (no su URL, que puede llevar claves). */
   addon: string;
   addon_name: string;
-  type: "movie" | "series";
+  /** "all": películas y series mezcladas (las filas de TMDb). */
+  type: "movie" | "series" | "all";
   id: string;
   name: string;
   /** Géneros por los que se puede filtrar; vacío si ninguno. */

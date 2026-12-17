@@ -105,6 +105,36 @@ describe("OnlineRails: listas de los add-ons", () => {
   });
 });
 
+describe("OnlineRails: filas de TMDb", () => {
+  it("se titulan con su nombre (mezclan películas y series) y abren la ficha por su id de TMDb", async () => {
+    vi.stubGlobal(
+      "IntersectionObserver",
+      class {
+        cb: IntersectionObserverCallback;
+        constructor(cb: IntersectionObserverCallback) {
+          this.cb = cb;
+        }
+        observe() {
+          this.cb([{ isIntersecting: true } as IntersectionObserverEntry], this as never);
+        }
+        disconnect() {}
+      },
+    );
+    vi.mocked(api.getOnlineHome).mockResolvedValue({
+      rails: [],
+      lists: [{ addon: "tmdb", addon_name: "TMDb", type: "all", id: "provider:8", name: "Popular en Netflix", genres: [], paged: true }],
+    });
+    vi.mocked(api.getOnlineList).mockResolvedValue({
+      items: [{ id: "tmdb:66732", type: "series", title: "Stranger Things", source: "online" }],
+      next: 20,
+    });
+    render(wrap(<OnlineRails />));
+    expect(await screen.findByRole("heading", { name: "Popular en Netflix" })).toBeInTheDocument();
+    expect(await screen.findByTestId("online-card")).toHaveAttribute("href", "/online/series/tmdb%3A66732");
+    vi.unstubAllGlobals();
+  });
+});
+
 describe("OnlineCard", () => {
   it("si el póster no carga, pone la inicial en vez de la imagen rota", async () => {
     const { OnlineCard } = await import("./OnlineCard");

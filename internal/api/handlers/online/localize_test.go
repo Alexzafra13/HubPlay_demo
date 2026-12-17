@@ -46,9 +46,18 @@ func (f *fakeFinder) IMDbID(_ context.Context, id string, _ provider.ItemType) (
 	return "", nil
 }
 
-type fakeTr struct{ f *fakeFinder }
+type fakeTr struct {
+	f *fakeFinder
+	c *fakeCatalog
+}
 
 func (t fakeTr) Localizer() provider.IMDbFinder { return t.f }
+func (t fakeTr) Catalog() provider.TMDbCatalog {
+	if t.c == nil {
+		return nil
+	}
+	return t.c
+}
 
 func TestHome_TextosEnElIdiomaDeLaApp(t *testing.T) {
 	disc := fakeDisc{rails: []addons.Rail{{ID: addons.RailTrending, Items: []addons.MetaPreview{
@@ -56,7 +65,7 @@ func TestHome_TextosEnElIdiomaDeLaApp(t *testing.T) {
 		{ID: "tt0000001", Type: "movie", Name: "Desconocida", Description: "Sin traducir"},
 	}}}}
 	f := &fakeFinder{}
-	h := NewHandler(disc, fakeTr{f}, fakeExt{}, fakeItems{}, fakeLibs{}, fakeUsers{}, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	h := NewHandler(disc, fakeTr{f: f}, fakeExt{}, fakeItems{}, fakeLibs{}, fakeUsers{}, slog.New(slog.NewTextHandler(io.Discard, nil)))
 
 	items := get(t, h, "?lang=es")[0].Items
 	if items[0].Title != "Origen" || items[0].Overview != "Dom Cobb…" || items[0].PosterURL != "/api/v1/addons/image/k" {
@@ -80,7 +89,7 @@ func TestMeta_FichaConGenerosTraducidos(t *testing.T) {
 	disc := fakeDisc{meta: addons.Meta{
 		MetaPreview: addons.MetaPreview{ID: "tt1375666", Type: "movie", Name: "Inception", Description: "A thief…", Genres: []string{"Action", "Sci-Fi"}},
 	}}
-	h := NewHandler(disc, fakeTr{&fakeFinder{}}, fakeExt{}, fakeItems{}, fakeLibs{}, fakeUsers{}, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	h := NewHandler(disc, fakeTr{f: &fakeFinder{}}, fakeExt{}, fakeItems{}, fakeLibs{}, fakeUsers{}, slog.New(slog.NewTextHandler(io.Discard, nil)))
 	req := httptest.NewRequest(http.MethodGet, "/addons/meta/movie/tt1375666?lang=es", nil)
 	rc := chi.NewRouteContext()
 	rc.URLParams.Add("type", "movie")
@@ -121,7 +130,7 @@ func metaReq(t *testing.T, h *Handler, id, query string) *httptest.ResponseRecor
 // traduce a IMDb (Cinemeta y las fuentes solo entienden ese).
 func TestMeta_RepartoYRelacionadas(t *testing.T) {
 	disc := fakeDisc{meta: addons.Meta{MetaPreview: addons.MetaPreview{ID: "tt1375666", Type: "movie", Name: "Inception"}}}
-	h := NewHandler(disc, fakeTr{&fakeFinder{}}, fakeExt{}, fakeItems{}, fakeLibs{}, fakeUsers{}, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	h := NewHandler(disc, fakeTr{f: &fakeFinder{}}, fakeExt{}, fakeItems{}, fakeLibs{}, fakeUsers{}, slog.New(slog.NewTextHandler(io.Discard, nil)))
 	rec := metaReq(t, h, "tt1375666", "?lang=en")
 	var body struct {
 		Data struct {

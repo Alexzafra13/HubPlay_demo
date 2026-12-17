@@ -20,7 +20,7 @@ export default function OnlineListPage() {
   const genre = params.get("genre") ?? "";
   const home = useOnlineHome();
   const list = home.data?.lists.find((l) => l.addon === addon && l.type === type && l.id === id);
-  const title = useListTitle(list ?? { name: "", type: type === "series" ? "series" : "movie" });
+  const title = useListTitle(list ?? { name: "", type: type === "series" ? "series" : "movie", addon });
   const pages = useOnlineListPages({ addon, type, id }, genre);
   const { fetchNextPage, hasNextPage, isFetchingNextPage } = pages;
 

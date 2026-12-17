@@ -56,6 +56,8 @@ type UserGetter interface {
 // hay proveedor que traduzca.
 type Translations interface {
 	Localizer() provider.IMDbFinder
+	// Catalog: listas de TMDb para Inicio (tendencias, plataformas).
+	Catalog() provider.TMDbCatalog
 }
 
 type Handler struct {
@@ -157,7 +159,9 @@ func (h *Handler) title(m *localMatcher, p addons.MetaPreview) Title {
 // listed: lo online sale si tiene fuente o aún no se sabe (se comprueba
 // en segundo plano); lo que tienes en local sale siempre.
 func (h *Handler) listed(t Title) bool {
-	if t.Source == "local" {
+	// Lo de TMDb son ideas de qué ver: sale aunque no haya fuente (y las
+	// fuentes no entienden su id).
+	if t.Source == "local" || strings.HasPrefix(t.ID, "tmdb:") {
 		return true
 	}
 	has, known := h.disc.Availability(t.Type, t.ID)
@@ -216,6 +220,8 @@ func (h *Handler) Home(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	lang := r.URL.Query().Get("lang")
+	// Las de TMDb primero: tendencias y plataformas de aquí.
+	lists = append(h.tmdbLists(r.Context(), lang), lists...)
 	for _, rl := range rails {
 		items := make([]Title, 0, addons.RailSize)
 		for _, p := range rl.Items {
@@ -253,7 +259,16 @@ func (h *Handler) List(w http.ResponseWriter, r *http.Request) {
 		handlers.HandleServiceError(w, r, domain.NewForbidden("Contenido online no disponible en este perfil"))
 		return
 	}
-	page, paged, err := h.disc.ListPage(r.Context(), addon, typ, id, max(skip, 0), q.Get("genre"))
+	skip = max(skip, 0)
+	var page []addons.MetaPreview
+	var paged bool
+	var err error
+	tmdb := addon == tmdbAddon
+	if tmdb {
+		page, paged, err = h.tmdbPage(r.Context(), typ, id, skip, q.Get("lang"))
+	} else {
+		page, paged, err = h.disc.ListPage(r.Context(), addon, typ, id, skip, q.Get("genre"))
+	}
 	if err != nil {
 		handlers.HandleServiceError(w, r, err)
 		return
@@ -276,6 +291,9 @@ func (h *Handler) List(w http.ResponseWriter, r *http.Request) {
 	var next *int
 	if paged && len(page) > 0 {
 		n := skip + len(page)
+		if tmdb {
+			n = skip + tmdbPageSize // una página de TMDb (las mezcladas traen dos)
+		}
 		next = &n
 	}
 	w.Header().Set("Cache-Control", handlers.CacheControlListing)

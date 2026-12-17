@@ -7,8 +7,11 @@ export function onlineListHref(l: OnlineListRef): string {
 
 // "Netflix · Películas": los add-ons suelen dar el mismo nombre a la
 // lista de películas y a la de series.
-export function useListTitle(l: Pick<OnlineList, "name" | "type">): string {
+export function useListTitle(l: Pick<OnlineList, "name" | "type"> & { addon?: string }): string {
   const { t } = useTranslation();
+  // Las de TMDb ya dicen qué son ("Popular en Netflix", "En cines") y
+  // mezclan películas y series.
+  if (l.addon === "tmdb" || l.type === "all") return l.name;
   const type =
     l.type === "series"
       ? t("online.typeSeries", { defaultValue: "Series" })
