@@ -10,22 +10,21 @@ const REASONS: DropReason[] = [
   "few_seeders",
   "no_disk",
   "wrong_language",
+  "dead",
   "unplayable",
 ];
 
 // Por qué no hay ninguna fuente: no es lo mismo que el add-on no tenga
 // el título que tenerlo y quitarlo todo un filtro (un episodio con 47
-// torrents salía "ninguna fuente" con los torrents apagados).
+// torrents salía "ninguna fuente" con los torrents apagados). Lo quitado
+// por idioma no llega aquí: el reproductor pasa solo a otros idiomas.
 export function NoSources({
   streams,
   isAdmin,
-  onAnyLang,
   onRetry,
 }: {
   streams?: OnlineStreams;
   isAdmin: boolean;
-  /** Ver también las que quita el filtro de idiomas. */
-  onAnyLang: () => void;
   onRetry: () => void;
 }) {
   const { t } = useTranslation();
@@ -49,15 +48,6 @@ export function NoSources({
         </>
       )}
       <div className="flex flex-wrap justify-center gap-2">
-        {reasons.includes("language") && (
-          <button
-            type="button"
-            onClick={onAnyLang}
-            className="rounded-full bg-white px-4 py-2 text-sm font-semibold text-black hover:bg-white/85"
-          >
-            {t("online.anyLanguage")}
-          </button>
-        )}
         {failed.length > 0 && (
           <button
             type="button"

@@ -131,6 +131,14 @@ func (s *Service) SetTorrents(on bool) {
 }
 
 // Torrent: la fuente de esa clave si es un torrent.
+// MarkDead: el torrent no arrancó (sin pares). Como un enlace caído, no se
+// vuelve a ofrecer en badSourceTTL: la web reintentaba la misma.
+func (s *Service) MarkDead(key string, err error) {
+	s.mu.Lock()
+	s.badSources[key] = badSource{err: err, at: s.now()}
+	s.mu.Unlock()
+}
+
 func (s *Service) Torrent(key string) (TorrentRef, bool) {
 	s.mu.Lock()
 	st, ok := s.stream(key)
@@ -159,6 +167,7 @@ const (
 	DropNotCached  = "not_cached" // el debrid aún no la tiene
 	DropUnplayable = "unplayable" // sin enlace o vídeo de aviso
 	DropWrongLang  = "wrong_language"
+	DropDead       = "dead" // falló hace poco (sin pares, caída): no se vuelve a probar
 )
 
 // dropReason: "" si se puede ofrecer. anyLang se salta los idiomas

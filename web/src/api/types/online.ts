@@ -84,7 +84,8 @@ export type DropReason =
   | "no_disk"
   | "not_cached"
   | "unplayable"
-  | "wrong_language";
+  | "wrong_language"
+  | "dead";
 
 /** /addons/streams: las fuentes y, si no queda ninguna, por qué. */
 export interface OnlineStreams {

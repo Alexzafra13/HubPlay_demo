@@ -142,6 +142,9 @@ func (s *Service) StreamsReport(ctx context.Context, typ, id string, anyLang boo
 				if s.wrongLang[key] && !anyLang {
 					why = DropWrongLang
 				}
+				if bad, ok := s.badSources[key]; ok && s.now().Sub(bad.at) < badSourceTTL {
+					why = DropDead
+				}
 				s.mu.Unlock()
 				if why == "" {
 					c := Candidate{

@@ -2061,15 +2061,14 @@
       "wrong_language_one": "1 resultó no tener audio en esos idiomas",
       "wrong_language_other": "{{count}} resultaron no tener audio en esos idiomas",
       "unplayable_one": "1 no se puede reproducir",
-      "unplayable_other": "{{count}} no se pueden reproducir"
+      "unplayable_other": "{{count}} no se pueden reproducir",
+      "dead_one": "1 falló hace un momento (sin pares)",
+      "dead_other": "{{count}} fallaron hace un momento (sin pares)"
     },
-    "anyLanguage": "Reproducir en otro idioma",
     "openSources": "Abrir Admin → Fuentes",
-    "noneInLanguage": "Ninguna fuente tiene audio en los idiomas elegidos.",
-    "failedOthersLeft_one": "Las fuentes en tu idioma no han funcionado. Queda 1 en otro idioma.",
-    "failedOthersLeft_other": "Las fuentes en tu idioma no han funcionado. Quedan {{count}} en otros idiomas.",
     "onlyOtherLanguages_one": "No hay audio en los idiomas elegidos: 1 fuente en otro idioma.",
     "onlyOtherLanguages_other": "No hay audio en los idiomas elegidos: {{count}} fuentes en otros idiomas.",
-    "otherLangBadge": "Otro idioma"
+    "otherLangBadge": "Otro idioma",
+    "fallbackOtherLang": "No hay audio en los idiomas elegidos que funcione: va en otro idioma."
   }
 }

@@ -34,6 +34,8 @@ type Streamer interface {
 	Languages() []string
 	// WrongLanguage: la fuente no los tenía; no se vuelve a ofrecer.
 	WrongLanguage(key string)
+	// MarkDead: el torrent no arrancó; no se vuelve a ofrecer un rato.
+	MarkDead(key string, err error)
 	HLS(ctx context.Context, key, ref, rng string) (*addons.HLSResponse, error)
 }
 
@@ -132,8 +134,9 @@ func (w *stallWatch) watch(cancel context.CancelFunc, stall time.Duration) func(
 }
 
 // torrentStartWait: metadatos y primer trozo del fichero, cada uno. Con
-// pares llegan en segundos; sin ellos se esperaban 60 s por cada fuente.
-const torrentStartWait = 20 * time.Second
+// pares llegan en segundos; sin ellos se esperaban 60 s por cada fuente
+// (y 20 s aún era mucho con otras esperando).
+const torrentStartWait = 15 * time.Second
 
 // VOD: lo que se usa del transmux (directo / remux / recodificar).
 type VOD interface {
@@ -426,6 +429,9 @@ func (p *Player) Play(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	why := r.URL.Query().Get("why") // por qué la pide la web (caida, atasco, salto…)
+	if errors.Is(err, torrentstream.ErrNoPeers) {
+		p.st.MarkDead(key, err)
+	}
 	if err != nil {
 		p.logger.Info("fuente no disponible", "key", key, "why", why, "error", err)
 		handlers.RespondError(w, r, http.StatusBadGateway, "SOURCE_FAILED", err.Error())
@@ -472,6 +478,7 @@ func (p *Player) Play(w http.ResponseWriter, r *http.Request) {
 			"pistas", len(res.Audio), "start", res.Start, "de_corrido", res.Sequential)
 	}
 	if errors.Is(err, torrentstream.ErrNoPeers) {
+		p.st.MarkDead(key, err)
 		p.logger.Info("fuente no preparada: el torrent dejó de llegar", "key", key, "sin_datos", p.stall)
 		handlers.RespondError(w, r, http.StatusBadGateway, "SOURCE_FAILED", err.Error())
 		return

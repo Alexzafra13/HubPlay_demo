@@ -716,6 +716,7 @@ paths:
                           not_cached: { type: integer, description: "The debrid service does not have it yet" }
                           unplayable: { type: integer }
                           wrong_language: { type: integer, description: "Its audio tracks had none of the chosen languages" }
+                          dead: { type: integer, description: "Failed a moment ago (no peers, source down): not offered again for 10 minutes" }
                       failed:
                         type: array
                         description: "Add-ons that did not answer (not counting rate limiting)"

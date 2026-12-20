@@ -48,8 +48,11 @@ Camino a 1.0: `docs/ROADMAP.md` → "Versión 1.0".
      codificado (`%253A`) y no había fuentes; las fichas `tmdb:N` daban 404.
      Probado en el servidor: con la regla nueva el 1×1 de "Orgullo y
      prejuicio" deja 1 de 43 (sin pares) y Dexter Resurrection arranca en
-     castellano en 6,6 s. Si fallan las del idioma, el reproductor dice
-     "quedan N en otros idiomas" con el botón. La ficha avisa antes de
+     castellano en 6,6 s. Si no queda ninguna en el idioma que funcione,
+     el reproductor pasa solo a las de otros idiomas y lo dice arriba (con
+     el botón se pulsaba "Reintentar" y se repetía la muerta). Un torrent
+     sin pares no se vuelve a ofrecer en 10 min (`dropped.dead`); se corta
+     a los 15 s (antes 20) sin primer trozo. La ficha avisa antes de
      reproducir si no hay audio en los idiomas elegidos (en series, mira
      el episodio que toca: una petición más a Torrentio al abrir la ficha).
      Las tarjetas dicen "Otro idioma" cuando ya se sabe (ficha abierta o

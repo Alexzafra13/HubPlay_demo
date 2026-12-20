@@ -128,6 +128,16 @@ export function OnlinePlayer({
   // Alguna resultó no tener los idiomas elegidos: si no queda ninguna, se
   // ofrece verla en otro idioma en vez de dejarlo en nada.
   const [wrongLangSeen, setWrongLangSeen] = useState(false);
+  // Sin ninguna en los idiomas elegidos que funcione, se pasa sola a las de
+  // otros idiomas: con un botón se pulsaba "Reintentar" y se volvía a
+  // probar la misma fuente muerta. Lo que suena lo dice el aviso de arriba.
+  const [autoOther, setAutoOther] = useState(false);
+  const otherLeft = (streams.data?.dropped.language ?? 0) > 0 || wrongLangSeen;
+  if (!anyLang && otherLeft && (phase.kind === "none" || phase.kind === "exhausted")) {
+    setAnyLang(true);
+    setAutoOther(true);
+    setPhase({ kind: "loading" });
+  }
   const heavyRef = useRef<string[]>([]);
 
   // Pasa a la siguiente fuente (o se acaba la lista). at: el punto de la
@@ -498,9 +508,9 @@ export function OnlinePlayer({
           })}
         </p>
       )}
-      {skipNote && (
+      {(skipNote || autoOther) && (
         <p className="min-w-0 truncate text-xs font-medium text-amber-300" role="status">
-          {skipNote}
+          {skipNote ?? t("online.fallbackOtherLang")}
         </p>
       )}
       <p className="hidden min-w-0 truncate text-xs text-white/70 sm:block" aria-live="polite">
@@ -635,36 +645,14 @@ export function OnlinePlayer({
               <NoSources
                 streams={streams.data}
                 isAdmin={isAdmin}
-                onAnyLang={() => {
-                  setAnyLang(true);
-                  setPhase({ kind: "loading" });
-                }}
                 onRetry={() => void streams.refetch().then(() => setPhase({ kind: "loading" }))}
               />
             )}
             {phase.kind === "exhausted" && (
               <div className="flex max-w-sm flex-col items-center gap-3 px-6 text-center">
                 <p className="text-sm text-white/80">
-                  {anyLang
-                    ? t("online.allFailed", { defaultValue: "Ninguna fuente ha funcionado." })
-                    : wrongLangSeen
-                      ? t("online.noneInLanguage")
-                      : (streams.data?.dropped.language ?? 0) > 0
-                        ? t("online.failedOthersLeft", { count: streams.data?.dropped.language })
-                        : t("online.allFailed", { defaultValue: "Ninguna fuente ha funcionado." })}
+                  {t("online.allFailed", { defaultValue: "Ninguna fuente ha funcionado." })}
                 </p>
-                {!anyLang && (wrongLangSeen || (streams.data?.dropped.language ?? 0) > 0) && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setAnyLang(true);
-                      setPhase({ kind: "loading" });
-                    }}
-                    className="rounded-full bg-white px-4 py-2 text-sm font-semibold text-black hover:bg-white/85"
-                  >
-                    {t("online.anyLanguage")}
-                  </button>
-                )}
                 {heavy.length > 0 && (
                   <>
                     <p className="text-xs text-white/60">

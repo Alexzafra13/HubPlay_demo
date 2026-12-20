@@ -87,27 +87,38 @@ function renderPlayer(lang?: string) {
 }
 
 describe("OnlinePlayer", () => {
-  it("sin fuentes que ofrecer dice por qué y deja verlas en otros idiomas", async () => {
+  it("sin ninguna en el idioma, pasa sola a las de otros idiomas y lo dice", async () => {
     vi.mocked(api.getOnlineStreams).mockImplementation((_t, _id, anyLang) =>
       Promise.resolve(
-        anyLang
-          ? streamList(cands.slice(0, 1))
-          : streamList([], { found: 47, dropped: { language: 34, torrents_off: 13 } }),
+        anyLang ? streamList(cands.slice(0, 1)) : streamList([], { found: 47, dropped: { language: 34, torrents_off: 13 } }),
       ),
     );
     vi.mocked(api.addonPlay).mockResolvedValue({ mode: "direct", url: "/s/a" });
     renderPlayer();
-    expect(await screen.findByText(/47 fuentes|47 sources/)).toBeInTheDocument();
-    expect(screen.getByText(/34 no están en los idiomas|34 are not in the languages/)).toBeInTheDocument();
-    expect(screen.getByText(/13 son torrents|13 are torrents/)).toBeInTheDocument();
-    expect(screen.queryByText(/Ninguna fuente de streaming|No streaming source/)).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: /otro idioma|another language/ }));
     await waitFor(() => expect(screen.getByTestId("online-video")).toHaveAttribute("src", "/s/a"));
     expect(api.getOnlineStreams).toHaveBeenLastCalledWith("movie", "tt1", true);
     expect(vi.mocked(api.addonPlay).mock.calls[0][1]).toEqual(expect.objectContaining({ any_lang: 1 }));
+    expect(screen.getByText(/va en otro idioma|playing another language/)).toBeInTheDocument();
   });
 
-  it("si todas resultan en otro idioma, ofrece reproducir en otro idioma", async () => {
+  it("si la única en el idioma no tiene pares, sigue sola con las de otros idiomas", async () => {
+    vi.mocked(api.getOnlineStreams).mockImplementation((_t, _id, anyLang) =>
+      Promise.resolve(
+        // El servidor ya no da la muerta (dropped.dead) en la lista nueva.
+        anyLang ? streamList([cands[1]], { dropped: { dead: 1 } }) : streamList([cands[0]], { found: 41, dropped: { language: 40 } }),
+      ),
+    );
+    vi.mocked(api.addonPlay).mockImplementation((key) =>
+      key === "a"
+        ? Promise.reject(new ApiError(502, { error: { code: "SOURCE_FAILED", message: "torrentstream: sin pares: no llega nada del fichero" } }))
+        : Promise.resolve({ mode: "direct", url: `/s/${key}` }),
+    );
+    renderPlayer("spa");
+    await waitFor(() => expect(screen.getByTestId("online-video")).toHaveAttribute("src", "/s/b"));
+    expect(vi.mocked(api.addonPlay).mock.calls.filter((c) => c[0] === "a")).toHaveLength(1);
+  });
+
+  it("si todas resultan en otro idioma, sigue en otro idioma y caduca la lista guardada", async () => {
     vi.mocked(api.getOnlineStreams).mockResolvedValue(streamList(cands.slice(0, 2)));
     vi.mocked(api.addonPlay).mockImplementation((key, opts) =>
       opts?.any_lang
@@ -122,29 +133,8 @@ describe("OnlinePlayer", () => {
         </MemoryRouter>
       </QueryClientProvider>,
     );
-    expect(await screen.findByText(/audio en los idiomas elegidos|audio in the chosen languages/)).toBeInTheDocument();
-    // Al volver a abrirla se pide otra lista: el servidor ya no da esas.
-    expect(qc.getQueryState(["online", "streams", "movie", "tt1"])?.isInvalidated).toBe(true);
-    fireEvent.click(screen.getByRole("button", { name: /otro idioma|another language/ }));
     await waitFor(() => expect(screen.getByTestId("online-video")).toHaveAttribute("src", "/s/a"));
-  });
-
-  it("si la única en el idioma no tiene pares, ofrece las de otros idiomas y prueba la siguiente", async () => {
-    vi.mocked(api.getOnlineStreams).mockImplementation((_t, _id, anyLang) =>
-      Promise.resolve(
-        anyLang ? streamList([cands[0], cands[1]]) : streamList([cands[0]], { found: 43, dropped: { language: 42 } }),
-      ),
-    );
-    vi.mocked(api.addonPlay).mockImplementation((key) =>
-      key === "a"
-        ? Promise.reject(new ApiError(502, { error: { code: "SOURCE_FAILED", message: "torrentstream: sin pares: no llega nada del fichero" } }))
-        : Promise.resolve({ mode: "direct", url: `/s/${key}` }),
-    );
-    renderPlayer("spa");
-    expect(await screen.findByText(/Quedan 42 en otros idiomas|42 are left in other languages/)).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: /otro idioma|another language/ }));
-    await waitFor(() => expect(screen.getByTestId("online-video")).toHaveAttribute("src", "/s/b"));
-    expect(api.getOnlineStreams).toHaveBeenLastCalledWith("movie", "tt1", true);
+    expect(qc.getQueryState(["online", "streams", "movie", "tt1"])?.isInvalidated).toBe(true);
   });
 
   it("si el add-on no lo tiene, lo dice tal cual", async () => {

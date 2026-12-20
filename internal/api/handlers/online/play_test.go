@@ -28,6 +28,13 @@ type fakeStreamer struct {
 	wrong    *[]string
 	report   func(anyLang bool) addons.StreamsResult
 	gotID    *string
+	dead     *[]string
+}
+
+func (f fakeStreamer) MarkDead(key string, _ error) {
+	if f.dead != nil {
+		*f.dead = append(*f.dead, key)
+	}
 }
 
 func (f fakeStreamer) StreamsReport(_ context.Context, _, id string, anyLang bool) (addons.StreamsResult, error) {
@@ -555,7 +562,8 @@ func (stallVOD) Prepare(ctx context.Context, sess torrentstream.Playable) (torre
 func TestPlay_TorrentQueDejaDeLlegar(t *testing.T) {
 	log := slog.New(slog.NewTextHandler(io.Discard, nil))
 	ref := addons.TorrentRef{Magnet: "magnet:?xt=urn:btih:x"}
-	st := fakeStreamer{torrents: map[string]addons.TorrentRef{"k1": ref}}
+	var dead []string
+	st := fakeStreamer{torrents: map[string]addons.TorrentRef{"k1": ref}, dead: &dead}
 	var got addons.TorrentRef
 	p := NewPlayer(st, stallVOD{}, fakeUsers{}, log)
 	p.SetTorrents(fakeTorrents{got: &got})
@@ -564,5 +572,16 @@ func TestPlay_TorrentQueDejaDeLlegar(t *testing.T) {
 	rec := play(t, p)
 	if rec.Code != 502 || !strings.Contains(rec.Body.String(), "sin pares") || time.Since(start) > 5*time.Second {
 		t.Fatalf("%d %s en %v", rec.Code, rec.Body, time.Since(start))
+	}
+	// La web la reintentaba: el servidor ya no la ofrece.
+	if len(dead) != 1 || dead[0] != "k1" {
+		t.Errorf("no se apuntó como muerta: %v", dead)
+	}
+	// Sin pares desde el principio (motor), igual.
+	dead = nil
+	p = NewPlayer(st, stallVOD{}, fakeUsers{}, log)
+	p.SetTorrents(fakeTorrents{got: &got, err: torrentstream.ErrNoPeers})
+	if rec := play(t, p); rec.Code != 502 || len(dead) != 1 {
+		t.Errorf("motor sin pares: %d %v", rec.Code, dead)
 	}
 }

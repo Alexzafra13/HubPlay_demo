@@ -284,3 +284,29 @@ func TestStreamsReport_DicePorQueNoHay(t *testing.T) {
 		t.Fatalf("en otros idiomas: %+v", r)
 	}
 }
+
+// Una fuente muerta (sin pares) no se vuelve a ofrecer un rato, tampoco
+// en otros idiomas: la web la reintentaba una y otra vez.
+func TestStreamsReport_SinLasMuertas(t *testing.T) {
+	a, _ := fakeAddon(t, map[string]string{
+		"/manifest.json": `{"id":"a","name":"A","resources":["stream"],"types":["series"]}`,
+		"/stream/series/tt1:1:1.json": `{"streams":[
+			{"name":"Web","title":"S01E01 ESP","url":"https://cdn.example/es.mkv"},
+			{"name":"Web","title":"S01E01 English","url":"https://cdn.example/en.mkv"}]}`,
+	})
+	s := newTestService([]string{a.URL + "/manifest.json"}, &memStore{})
+	s.langs = []string{"spa"}
+	r, _ := s.StreamsReport(context.Background(), "series", "tt1:1:1", false)
+	if len(r.Candidates) != 1 {
+		t.Fatalf("%+v", r)
+	}
+	s.MarkDead(r.Candidates[0].Key, errors.New("sin pares"))
+	r, _ = s.StreamsReport(context.Background(), "series", "tt1:1:1", false)
+	if len(r.Candidates) != 0 || r.Dropped[DropDead] != 1 {
+		t.Fatalf("la muerta sigue: %+v", r)
+	}
+	r, _ = s.StreamsReport(context.Background(), "series", "tt1:1:1", true)
+	if len(r.Candidates) != 1 || r.Candidates[0].Label != "Web · S01E01 English" {
+		t.Fatalf("en otros idiomas: %+v", r.Candidates)
+	}
+}

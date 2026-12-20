@@ -2061,15 +2061,14 @@
       "wrong_language_one": "1 turned out to have no audio in those languages",
       "wrong_language_other": "{{count}} turned out to have no audio in those languages",
       "unplayable_one": "1 can't be played",
-      "unplayable_other": "{{count}} can't be played"
+      "unplayable_other": "{{count}} can't be played",
+      "dead_one": "1 failed a moment ago (no peers)",
+      "dead_other": "{{count}} failed a moment ago (no peers)"
     },
-    "anyLanguage": "Play in another language",
     "openSources": "Open Admin → Sources",
-    "noneInLanguage": "No source has audio in the chosen languages.",
-    "failedOthersLeft_one": "The sources in your language didn't work. 1 is left in another language.",
-    "failedOthersLeft_other": "The sources in your language didn't work. {{count}} are left in other languages.",
     "onlyOtherLanguages_one": "No audio in the chosen languages: 1 source in another language.",
     "onlyOtherLanguages_other": "No audio in the chosen languages: {{count}} sources in other languages.",
-    "otherLangBadge": "Other language"
+    "otherLangBadge": "Other language",
+    "fallbackOtherLang": "No working audio in the chosen languages: playing another language."
   }
 }
