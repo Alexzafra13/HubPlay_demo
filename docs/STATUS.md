@@ -46,6 +46,14 @@ Camino a 1.0: `docs/ROADMAP.md` → "Versión 1.0".
      que dieron otro idioma no vuelven a salir hasta reiniciar.
      Probar en el servidor. Antes (mismo día): el id del episodio llegaba
      codificado (`%253A`) y no había fuentes; las fichas `tmdb:N` daban 404.
+     Probado en el servidor: con la regla nueva el 1×1 de "Orgullo y
+     prejuicio" deja 1 de 43 (sin pares) y Dexter Resurrection arranca en
+     castellano en 6,6 s. Si fallan las del idioma, el reproductor dice
+     "quedan N en otros idiomas" con el botón. La ficha avisa antes de
+     reproducir si no hay audio en los idiomas elegidos (en series, mira
+     el episodio que toca: una petición más a Torrentio al abrir la ficha).
+     Idea siguiente: marcar en las tarjetas de Inicio lo que ya se sabe
+     que solo está en otro idioma (sin gastar cupo de Torrentio).
      Los subtítulos de los add-ons siguen sin hacer.
    - Vincular la TV escaneando el QR desde `/link` (la cámara exige `https`).
    - TV: importar TDTChannels desde España y que baje la guía.

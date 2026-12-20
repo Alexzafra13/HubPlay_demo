@@ -129,6 +129,24 @@ describe("OnlinePlayer", () => {
     await waitFor(() => expect(screen.getByTestId("online-video")).toHaveAttribute("src", "/s/a"));
   });
 
+  it("si la única en el idioma no tiene pares, ofrece las de otros idiomas y prueba la siguiente", async () => {
+    vi.mocked(api.getOnlineStreams).mockImplementation((_t, _id, anyLang) =>
+      Promise.resolve(
+        anyLang ? streamList([cands[0], cands[1]]) : streamList([cands[0]], { found: 43, dropped: { language: 42 } }),
+      ),
+    );
+    vi.mocked(api.addonPlay).mockImplementation((key) =>
+      key === "a"
+        ? Promise.reject(new ApiError(502, { error: { code: "SOURCE_FAILED", message: "torrentstream: sin pares: no llega nada del fichero" } }))
+        : Promise.resolve({ mode: "direct", url: `/s/${key}` }),
+    );
+    renderPlayer("spa");
+    expect(await screen.findByText(/Quedan 42 en otros idiomas|42 are left in other languages/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /otro idioma|another language/ }));
+    await waitFor(() => expect(screen.getByTestId("online-video")).toHaveAttribute("src", "/s/b"));
+    expect(api.getOnlineStreams).toHaveBeenLastCalledWith("movie", "tt1", true);
+  });
+
   it("si el add-on no lo tiene, lo dice tal cual", async () => {
     vi.mocked(api.getOnlineStreams).mockResolvedValue(streamList([]));
     renderPlayer();

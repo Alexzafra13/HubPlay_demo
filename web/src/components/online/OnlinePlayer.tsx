@@ -645,9 +645,13 @@ export function OnlinePlayer({
             {phase.kind === "exhausted" && (
               <div className="flex max-w-sm flex-col items-center gap-3 px-6 text-center">
                 <p className="text-sm text-white/80">
-                  {!anyLang && wrongLangSeen
-                    ? t("online.noneInLanguage")
-                    : t("online.allFailed", { defaultValue: "Ninguna fuente ha funcionado." })}
+                  {anyLang
+                    ? t("online.allFailed", { defaultValue: "Ninguna fuente ha funcionado." })
+                    : wrongLangSeen
+                      ? t("online.noneInLanguage")
+                      : (streams.data?.dropped.language ?? 0) > 0
+                        ? t("online.failedOthersLeft", { count: streams.data?.dropped.language })
+                        : t("online.allFailed", { defaultValue: "Ninguna fuente ha funcionado." })}
                 </p>
                 {!anyLang && (wrongLangSeen || (streams.data?.dropped.language ?? 0) > 0) && (
                   <button

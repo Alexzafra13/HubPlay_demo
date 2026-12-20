@@ -2065,6 +2065,10 @@
     },
     "anyLanguage": "Reproducir en otro idioma",
     "openSources": "Abrir Admin → Fuentes",
-    "noneInLanguage": "Ninguna fuente tiene audio en los idiomas elegidos."
+    "noneInLanguage": "Ninguna fuente tiene audio en los idiomas elegidos.",
+    "failedOthersLeft_one": "Las fuentes en tu idioma no han funcionado. Queda 1 en otro idioma.",
+    "failedOthersLeft_other": "Las fuentes en tu idioma no han funcionado. Quedan {{count}} en otros idiomas.",
+    "onlyOtherLanguages_one": "No hay audio en los idiomas elegidos: 1 fuente en otro idioma.",
+    "onlyOtherLanguages_other": "No hay audio en los idiomas elegidos: {{count}} fuentes en otros idiomas."
   }
 }

@@ -37,11 +37,21 @@ export default function OnlineDetail() {
   const { type = "", id = "" } = useParams();
   const { data, isLoading, error } = useOnlineMeta(type, id);
   const online = data?.title.source === "online";
-  // Las fuentes de la película se piden ya: dicen qué idiomas hay y si
-  // hay algo que ver; el reproductor reutiliza la misma lista.
-  // Con el id de la ficha: una relacionada llega como "tmdb:N" y las
-  // fuentes solo entienden el de IMDb.
-  const streams = useOnlineStreams(type, data?.title.id ?? id, online && type === "movie");
+  // Las fuentes se piden ya (de la película o del episodio que toca):
+  // dicen qué idiomas hay y si hay algo que ver; el reproductor reutiliza
+  // la misma lista. Con el id de la ficha: una relacionada llega como
+  // "tmdb:N" y las fuentes solo entienden el de IMDb.
+  const progress = useOnlineProgress(type, data?.title.id ?? "", online);
+  const savedEp = progress.data?.episode_id;
+  const nextEp =
+    type === "series" && data && progress.isFetched
+      ? (savedEp && data.episodes.some((e) => e.id === savedEp) ? savedEp : firstEpisode(data.episodes)?.id)
+      : undefined;
+  const streams = useOnlineStreams(
+    type,
+    type === "movie" ? (data?.title.id ?? id) : (nextEp ?? ""),
+    online && (type === "movie" || !!nextEp),
+  );
   const appLang = normaliseLanguage(useAudioLang());
   const [langSel, setLang] = useState<string | null>(null);
   // Solo los idiomas que citan las fuentes: ofrecer "Español" sin ninguna
@@ -58,6 +68,8 @@ export default function OnlineDetail() {
   // otros idiomas).
   const noSources =
     streams.data?.found === 0 && streams.data.limited.length === 0 && streams.data.failed.length === 0;
+  // Hay fuentes, pero ninguna en los idiomas elegidos en el servidor.
+  const otherLangOnly = streams.data?.candidates.length === 0 && (streams.data.dropped.language ?? 0) > 0;
 
   const seasons = useMemo(() => {
     const set = new Set((data?.episodes ?? []).map((e) => e.season));
@@ -70,7 +82,6 @@ export default function OnlineDetail() {
   // release seguir (siguiente episodio).
   const [playing, setPlaying] = useState<Playing | null>(null);
   const qc = useQueryClient();
-  const progress = useOnlineProgress(type, data?.title.id ?? "", online);
   const [params, setParams] = useSearchParams();
   // Desde "Seguir viendo" (?play=1) arranca solo; luego se quita de la URL
   // para que "Atrás" no lo vuelva a lanzar.
@@ -250,17 +261,25 @@ export default function OnlineDetail() {
           </>
         }
         pickers={
-          online &&
-          !noSources &&
-          langOptions.length > 0 && (
-            <div className="flex justify-center md:justify-start">
-              <GlassSelect
-                value={audioLang}
-                onChange={setLang}
-                label={t("online.audioLanguage", { defaultValue: "Idioma del audio" })}
-                options={langOptions}
-              />
-            </div>
+          online && otherLangOnly ? (
+            // De Tendencias y demás filas salen títulos sin fuente en tu
+            // idioma: se avisa antes de darle a reproducir.
+            <p className="text-center text-sm text-white/70 md:text-left">
+              {t("online.onlyOtherLanguages", { count: streams.data?.dropped.language })}
+            </p>
+          ) : (
+            online &&
+            !noSources &&
+            langOptions.length > 0 && (
+              <div className="flex justify-center md:justify-start">
+                <GlassSelect
+                  value={audioLang}
+                  onChange={setLang}
+                  label={t("online.audioLanguage", { defaultValue: "Idioma del audio" })}
+                  options={langOptions}
+                />
+              </div>
+            )
           )
         }
         body={

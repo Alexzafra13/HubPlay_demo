@@ -113,3 +113,17 @@ describe("Ficha online: seguir viendo", () => {
     expect(screen.getByRole("button", { name: /Continuar · T1 · E2|Continue/ })).toBeInTheDocument();
   });
 });
+
+describe("Ficha online: aviso de idioma", () => {
+  it("serie sin audio en los idiomas elegidos: lo avisa con las fuentes del episodio que toca", async () => {
+    vi.mocked(api.getOnlineMeta).mockResolvedValue({
+      title: { id: "tt36475261", type: "series", title: "Orgullo y prejuicio", source: "online" },
+      episodes: [{ id: "tt36475261:1:1", season: 1, episode: 1, title: "Uno" }],
+    } as never);
+    vi.mocked(api.getOnlineProgress).mockResolvedValue(null);
+    vi.mocked(api.getOnlineStreams).mockResolvedValue(streamList([], { found: 43, dropped: { language: 42 } }));
+    renderDetail("/online/series/tt36475261");
+    expect(await screen.findByText(/42 fuentes en otros idiomas|42 sources in other languages/)).toBeInTheDocument();
+    expect(api.getOnlineStreams).toHaveBeenCalledWith("series", "tt36475261:1:1", false);
+  });
+});
