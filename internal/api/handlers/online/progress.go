@@ -111,7 +111,7 @@ func (h *ProgressHandler) Get(w http.ResponseWriter, r *http.Request) {
 		handlers.HandleServiceError(w, r, domain.NewUnauthorized(""))
 		return
 	}
-	p, err := h.store.Get(r.Context(), claims.UserID, chi.URLParam(r, "type"), chi.URLParam(r, "id"))
+	p, err := h.store.Get(r.Context(), claims.UserID, chi.URLParam(r, "type"), pathID(r))
 	if err != nil {
 		handlers.HandleServiceError(w, r, err)
 		return
@@ -181,7 +181,7 @@ func (h *ProgressHandler) Delete(w http.ResponseWriter, r *http.Request) {
 		handlers.HandleServiceError(w, r, domain.NewUnauthorized(""))
 		return
 	}
-	if err := h.store.Delete(r.Context(), claims.UserID, chi.URLParam(r, "type"), chi.URLParam(r, "id")); err != nil {
+	if err := h.store.Delete(r.Context(), claims.UserID, chi.URLParam(r, "type"), pathID(r)); err != nil {
 		handlers.HandleServiceError(w, r, err)
 		return
 	}

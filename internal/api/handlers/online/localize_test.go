@@ -154,4 +154,18 @@ func TestMeta_RepartoYRelacionadas(t *testing.T) {
 	if rec := metaReq(t, h, "tmdb:999", ""); rec.Code != 404 {
 		t.Errorf("sin IMDb: %d", rec.Code)
 	}
+
+	// Como lo manda la web, codificado: "tmdb%3A157336" no se traducía.
+	var asked string
+	disc.metaID = &asked
+	h = NewHandler(disc, fakeTr{f: &fakeFinder{}}, fakeExt{}, fakeItems{}, fakeLibs{}, fakeUsers{}, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	r := chi.NewRouter()
+	r.Get("/addons/meta/{type}/{id}", h.Meta)
+	req := httptest.NewRequest(http.MethodGet, "/addons/meta/movie/tmdb%3A157336", nil)
+	req = req.WithContext(auth.WithClaims(req.Context(), &auth.Claims{UserID: "u1"}))
+	rec = httptest.NewRecorder()
+	r.ServeHTTP(rec, req)
+	if rec.Code != 200 || asked != "tt1375666" {
+		t.Errorf("relacionada codificada: %d %q", rec.Code, asked)
+	}
 }

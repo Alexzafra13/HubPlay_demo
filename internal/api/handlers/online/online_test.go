@@ -18,14 +18,15 @@ import (
 )
 
 type fakeDisc struct {
-	rails []addons.Rail
-	found []addons.MetaPreview
-	avail map[string]bool
-	meta  addons.Meta
-	lists []addons.List
-	page  []addons.MetaPreview
-	paged bool
-	asked *[]string // lo pedido a ListPage
+	rails  []addons.Rail
+	found  []addons.MetaPreview
+	avail  map[string]bool
+	meta   addons.Meta
+	lists  []addons.List
+	page   []addons.MetaPreview
+	paged  bool
+	asked  *[]string // lo pedido a ListPage
+	metaID *string   // lo pedido a Meta
 }
 
 // avail: "id" → tiene fuente; lo que no está, no se sabe aún.
@@ -42,7 +43,10 @@ func (f fakeDisc) ListPage(_ context.Context, addon, typ, id string, skip int, g
 func (f fakeDisc) SearchCached(context.Context, string) ([]addons.MetaPreview, bool, error) {
 	return f.found, false, nil
 }
-func (f fakeDisc) Meta(context.Context, string, string) (addons.Meta, error) {
+func (f fakeDisc) Meta(_ context.Context, _, id string) (addons.Meta, error) {
+	if f.metaID != nil {
+		*f.metaID = id
+	}
 	return f.meta, nil
 }
 func (f fakeDisc) ImageKey(u string) string {

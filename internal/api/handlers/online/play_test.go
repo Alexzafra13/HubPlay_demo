@@ -26,9 +26,13 @@ type fakeStreamer struct {
 	langs    []string
 	wrong    *[]string
 	report   func(anyLang bool) addons.StreamsResult
+	gotID    *string
 }
 
-func (f fakeStreamer) StreamsReport(_ context.Context, _, _ string, anyLang bool) (addons.StreamsResult, error) {
+func (f fakeStreamer) StreamsReport(_ context.Context, _, id string, anyLang bool) (addons.StreamsResult, error) {
+	if f.gotID != nil {
+		*f.gotID = id
+	}
 	if f.report != nil {
 		return f.report(anyLang), nil
 	}
@@ -516,5 +520,20 @@ func TestTrackLang_CastellanoYLatino(t *testing.T) {
 	// Solo castellano en el servidor: un fichero solo latino no vale.
 	if hasLanguage(dual[:1], []string{"spa"}) || !hasLanguage(dual[:1], []string{"lat"}) {
 		t.Error("filtro por pistas")
+	}
+}
+
+// La web codifica el id (encodeURIComponent) y chi da la ruta tal cual:
+// el episodio llegaba al add-on como "tt1%253A1%253A2" y no tenía fuentes.
+func TestStreams_IdDeEpisodioCodificado(t *testing.T) {
+	var got string
+	p := NewPlayer(fakeStreamer{gotID: &got}, nil, fakeUsers{}, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	r := chi.NewRouter()
+	r.Get("/addons/streams/{type}/{id}", p.Streams)
+	req := httptest.NewRequest(http.MethodGet, "/addons/streams/series/tt36475261%3A1%3A2", nil)
+	req = req.WithContext(auth.WithClaims(req.Context(), &auth.Claims{UserID: "u1"}))
+	r.ServeHTTP(httptest.NewRecorder(), req)
+	if got != "tt36475261:1:2" {
+		t.Fatalf("id: %q", got)
 	}
 }

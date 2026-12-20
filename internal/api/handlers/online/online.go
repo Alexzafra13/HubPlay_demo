@@ -378,10 +378,10 @@ type episode struct {
 // Meta: GET /addons/meta/{type}/{id} — la ficha online.
 func (h *Handler) Meta(w http.ResponseWriter, r *http.Request) {
 	typ := handlers.RequireParam(w, r, "type")
-	id := handlers.RequireParam(w, r, "id")
-	if typ == "" || id == "" {
+	if handlers.RequireParam(w, r, "id") == "" || typ == "" {
 		return
 	}
+	id := pathID(r) // "tmdb%3A456" no se reconocía como de TMDb: 404
 	claims := auth.GetClaims(r.Context())
 	if claims == nil || h.capped(r.Context(), claims.UserID) {
 		handlers.HandleServiceError(w, r, domain.NewForbidden("Contenido online no disponible en este perfil"))

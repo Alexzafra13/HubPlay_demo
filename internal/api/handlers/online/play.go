@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"math"
 	"net/http"
+	"net/url"
 	"regexp"
 	"slices"
 	"strconv"
@@ -144,13 +145,24 @@ func (p *Player) allowed(w http.ResponseWriter, r *http.Request) bool {
 	return true
 }
 
+// pathID: el id de la ruta, decodificado. chi lo da tal cual llega
+// (RawPath) y la web lo codifica: "tt1%3A1%3A2" llegaba al add-on como
+// "tt1%253A1%253A2" y ningún episodio tenía fuentes.
+func pathID(r *http.Request) string {
+	v := chi.URLParam(r, "id")
+	if u, err := url.PathUnescape(v); err == nil {
+		return u
+	}
+	return v
+}
+
 // Streams: GET /addons/streams/{type}/{id}. ?any_lang=1 sin el filtro de
 // idiomas (la web lo ofrece si es lo que las quitaba todas).
 func (p *Player) Streams(w http.ResponseWriter, r *http.Request) {
 	if !p.allowed(w, r) {
 		return
 	}
-	res, err := p.st.StreamsReport(r.Context(), chi.URLParam(r, "type"), chi.URLParam(r, "id"),
+	res, err := p.st.StreamsReport(r.Context(), chi.URLParam(r, "type"), pathID(r),
 		r.URL.Query().Get("any_lang") == "1")
 	if err != nil {
 		handlers.HandleServiceError(w, r, err)
