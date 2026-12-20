@@ -198,8 +198,9 @@ Camino a 1.0: `docs/ROADMAP.md` → "Versión 1.0".
 - 4 avisos moderados de glob/minimatch dentro de `workbox-build` (solo
   build); se van cuando workbox suba glob.
 - PRs de Dependabot: todos cerrados a 2026-12-09 (ya cubiertos).
-- Release: `darwin-amd64` se compila en Linux (los Macs de GitHub a veces
-  no se asignan); el instalador de Windows descomprime con 7z.
+- Release: los dos de macOS se compilan en Linux (los Macs de GitHub a
+  menudo no se asignaban y cancelaban la release); el instalador de
+  Windows descomprime con 7z.
 
 ## Pendientes abiertos
 
