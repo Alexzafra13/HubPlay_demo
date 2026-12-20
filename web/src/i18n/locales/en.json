@@ -2069,6 +2069,7 @@
     "failedOthersLeft_one": "The sources in your language didn't work. 1 is left in another language.",
     "failedOthersLeft_other": "The sources in your language didn't work. {{count}} are left in other languages.",
     "onlyOtherLanguages_one": "No audio in the chosen languages: 1 source in another language.",
-    "onlyOtherLanguages_other": "No audio in the chosen languages: {{count}} sources in other languages."
+    "onlyOtherLanguages_other": "No audio in the chosen languages: {{count}} sources in other languages.",
+    "otherLangBadge": "Other language"
   }
 }

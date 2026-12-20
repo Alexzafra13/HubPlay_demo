@@ -148,11 +148,6 @@ func (s *Service) Torrent(key string) (TorrentRef, bool) {
 	return ref, true
 }
 
-// usable dice si se ofrece la fuente. Con s.mu tomado.
-func (s *Service) usable(st Stream, title string) bool {
-	return s.dropReason(st, title, false) == ""
-}
-
 // Por qué no se ofrece una fuente: /addons/streams los cuenta para que la
 // web diga qué pasa en vez de "ninguna fuente" (un episodio con 47
 // torrents salía así con los torrents apagados).

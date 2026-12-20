@@ -16,6 +16,8 @@ export interface OnlineTitle {
   source: OnlineSource;
   /** Item local cuando source es "local". */
   local_id?: string;
+  /** Se sabe que solo hay fuentes en otros idiomas que los elegidos. */
+  other_lang?: boolean;
 }
 
 export type OnlineRailID = "trending" | "new" | "top";

@@ -52,8 +52,11 @@ Camino a 1.0: `docs/ROADMAP.md` → "Versión 1.0".
      "quedan N en otros idiomas" con el botón. La ficha avisa antes de
      reproducir si no hay audio en los idiomas elegidos (en series, mira
      el episodio que toca: una petición más a Torrentio al abrir la ficha).
-     Idea siguiente: marcar en las tarjetas de Inicio lo que ya se sabe
-     que solo está en otro idioma (sin gastar cupo de Torrentio).
+     Las tarjetas dicen "Otro idioma" cuando ya se sabe (ficha abierta o
+     comprobación de fondo; las de TMDb, tras abrir su ficha: se apunta
+     su IMDb en memoria). Lo que solo está en otro idioma ya no se oculta
+     de las filas de los add-ons (con la regla estricta se habría ido casi
+     todo).
      Los subtítulos de los add-ons siguen sin hacer.
    - Vincular la TV escaneando el QR desde `/link` (la cámara exige `https`).
    - TV: importar TDTChannels desde España y que baje la guía.

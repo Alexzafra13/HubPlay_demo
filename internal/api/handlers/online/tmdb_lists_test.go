@@ -105,3 +105,32 @@ func TestHome_SinListasEsListaVacia(t *testing.T) {
 		t.Fatalf("%s", rec.Body)
 	}
 }
+
+// Una tarjeta de TMDb dice "otro idioma" cuando ya se sabe: al abrir su
+// ficha se apunta su IMDb, que es por lo que se sabe de sus fuentes.
+func TestList_OtroIdiomaTrasAbrirLaFicha(t *testing.T) {
+	disc := fakeDisc{other: map[string]bool{"movie|tt0000001": true}}
+	h := NewHandler(disc, fakeTr{f: &fakeFinder{}, c: &fakeCatalog{}}, fakeExt{}, fakeItems{}, fakeLibs{}, fakeUsers{}, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	list := func() []Title {
+		req := httptest.NewRequest(http.MethodGet, "/addons/list?addon=tmdb&type=all&id=trending&lang=es", nil)
+		req = req.WithContext(auth.WithClaims(req.Context(), &auth.Claims{UserID: "u1"}))
+		rec := httptest.NewRecorder()
+		h.List(rec, req)
+		var body struct {
+			Data struct {
+				Items []Title `json:"items"`
+			} `json:"data"`
+		}
+		_ = json.Unmarshal(rec.Body.Bytes(), &body)
+		return body.Data.Items
+	}
+	if items := list(); len(items) == 0 || items[0].OtherLang {
+		t.Fatalf("sin abrir la ficha no se sabe: %+v", items)
+	}
+	if rec := metaReq(t, h, "tmdb:1", ""); rec.Code != 200 {
+		t.Fatalf("ficha: %d", rec.Code)
+	}
+	if items := list(); !items[0].OtherLang || items[1].OtherLang {
+		t.Fatalf("tras abrirla: %+v", items)
+	}
+}

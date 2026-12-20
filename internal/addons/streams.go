@@ -121,6 +121,7 @@ func (s *Service) StreamsReport(ctx context.Context, typ, id string, anyLang boo
 	// matches: por qué cuenta cada ofrecida como del idioma; si luego suena
 	// en otro, el log dice qué marca engañó.
 	var matches []string
+	otherOK := false // alguna quitada por idioma se podría ver
 	for i, list := range got {
 		for _, st := range list {
 			// El mismo enlace con otra etiqueta (u otro add-on) es la misma
@@ -169,6 +170,11 @@ func (s *Service) StreamsReport(ctx context.Context, typ, id string, anyLang boo
 			if !first {
 				continue
 			}
+			if why == DropLanguage && !otherOK {
+				s.mu.Lock()
+				otherOK = s.dropReason(st, id, true) == ""
+				s.mu.Unlock()
+			}
 			res.Dropped[why]++
 			if why == DropLanguage && len(langSamples) < 3 {
 				langSamples = append(langSamples, truncate(streamLabel(st), 80))
@@ -180,6 +186,18 @@ func (s *Service) StreamsReport(ctx context.Context, typ, id string, anyLang boo
 	slices.SortStableFunc(torrents, func(a, b Candidate) int { return b.seeders - a.seeders })
 	res.Candidates = append(links, torrents...)
 	res.Found = len(found)
+	// Lo visto al abrir la ficha vale para la tarjeta ("otro idioma"). Un
+	// "no hay nada" no se apunta: ocultar es cosa de la comprobación de
+	// fondo, que lo exige dos veces.
+	if len(langs) > 0 && !anyLang && (len(res.Candidates) > 0 || otherOK) {
+		title := id
+		if typ == "series" {
+			title, _, _ = strings.Cut(id, ":") // el episodio vale por la serie
+		}
+		s.mu.Lock()
+		s.noteAvail(typ+"|"+title, true, len(res.Candidates) > 0)
+		s.mu.Unlock()
+	}
 	s.logger.Info("fuentes filtradas", "type", typ, "id", id, "found", res.Found,
 		"offered", len(res.Candidates), "dropped", res.Dropped, "langs", langs,
 		"any_lang", anyLang, "lang_samples", langSamples, "match", matches)

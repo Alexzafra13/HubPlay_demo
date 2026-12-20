@@ -43,6 +43,9 @@ func (f *fakeFinder) IMDbID(_ context.Context, id string, _ provider.ItemType) (
 	if id == "157336" {
 		return "tt1375666", nil
 	}
+	if id == "1" {
+		return "tt0000001", nil
+	}
 	return "", nil
 }
 

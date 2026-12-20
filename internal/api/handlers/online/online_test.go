@@ -25,8 +25,9 @@ type fakeDisc struct {
 	lists  []addons.List
 	page   []addons.MetaPreview
 	paged  bool
-	asked  *[]string // lo pedido a ListPage
-	metaID *string   // lo pedido a Meta
+	asked  *[]string       // lo pedido a ListPage
+	metaID *string         // lo pedido a Meta
+	other  map[string]bool // "tipo|id" que solo está en otro idioma
 }
 
 // avail: "id" → tiene fuente; lo que no está, no se sabe aún.
@@ -43,6 +44,7 @@ func (f fakeDisc) ListPage(_ context.Context, addon, typ, id string, skip int, g
 func (f fakeDisc) SearchCached(context.Context, string) ([]addons.MetaPreview, bool, error) {
 	return f.found, false, nil
 }
+func (f fakeDisc) OtherLanguageOnly(typ, id string) bool { return f.other[typ+"|"+id] }
 func (f fakeDisc) Meta(_ context.Context, _, id string) (addons.Meta, error) {
 	if f.metaID != nil {
 		*f.metaID = id

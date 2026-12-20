@@ -3334,6 +3334,7 @@ components:
         backdrop_url: { type: string }
         source: { type: string, enum: [local, online] }
         local_id: { type: string, description: Local item id when source is local }
+        other_lang: { type: boolean, description: "Known to have sources only in languages other than the ones chosen in Admin → Sources" }
         checking: { type: boolean, description: "Discover only: source not checked yet; not to be shown" }
     OnlineProgress:
       type: object

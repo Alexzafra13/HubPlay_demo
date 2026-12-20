@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"hubplay/internal/addons"
@@ -34,6 +35,8 @@ type Discovery interface {
 	ImagePath(ctx context.Context, key string) (string, error)
 	// Availability: ¿tiene fuente? known false si aún no se sabe.
 	Availability(typ, id string) (has, known bool)
+	// OtherLanguageOnly: se sabe que solo la hay en otros idiomas.
+	OtherLanguageOnly(typ, id string) bool
 }
 
 type ExternalIDLookup interface {
@@ -68,10 +71,42 @@ type Handler struct {
 	libs   LibraryLister
 	users  UserGetter
 	logger *slog.Logger
+
+	// tmdbIMDb: el IMDb de cada "tmdb:N" que se abrió. Lo que se sabe de
+	// sus fuentes va por IMDb; con esto la tarjeta de TMDb también lo dice.
+	mu       sync.Mutex
+	tmdbIMDb map[string]string
+}
+
+// tmdbIMDbMax: a partir de aquí se olvida todo (se vuelve a saber al
+// abrir cada ficha).
+const tmdbIMDbMax = 5000
+
+func (h *Handler) noteIMDb(tmdbID, imdb string) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if len(h.tmdbIMDb) >= tmdbIMDbMax {
+		clear(h.tmdbIMDb)
+	}
+	h.tmdbIMDb[tmdbID] = imdb
+}
+
+// otherLang: se sabe que el título solo tiene fuentes en otro idioma.
+func (h *Handler) otherLang(typ, id string) bool {
+	if tmdbID, ok := strings.CutPrefix(id, "tmdb:"); ok {
+		h.mu.Lock()
+		id = h.tmdbIMDb[tmdbID]
+		h.mu.Unlock()
+		if id == "" {
+			return false
+		}
+	}
+	return h.disc.OtherLanguageOnly(typ, id)
 }
 
 func NewHandler(d Discovery, tr Translations, ext ExternalIDLookup, items ItemGetter, libs LibraryLister, users UserGetter, logger *slog.Logger) *Handler {
-	return &Handler{disc: d, tr: tr, extIDs: ext, items: items, libs: libs, users: users, logger: logger.With("module", "online")}
+	return &Handler{disc: d, tr: tr, extIDs: ext, items: items, libs: libs, users: users, logger: logger.With("module", "online"),
+		tmdbIMDb: map[string]string{}}
 }
 
 // Title: un título de una fila. source lo decide el servidor; el
@@ -87,6 +122,9 @@ type Title struct {
 	BackdropURL string `json:"backdrop_url,omitempty"`
 	Source      string `json:"source"` // "local" | "online"
 	LocalID     string `json:"local_id,omitempty"`
+	// OtherLang: se sabe que solo hay fuentes en otros idiomas que los
+	// elegidos (de su ficha o de la comprobación de fondo).
+	OtherLang bool `json:"other_lang,omitempty"`
 
 	imdb string // para traducirlo
 }
@@ -152,6 +190,8 @@ func (h *Handler) title(m *localMatcher, p addons.MetaPreview) Title {
 	t.imdb = imdb
 	if id := m.find(imdb, string(p.TMDbID)); id != "" {
 		t.Source, t.LocalID = "local", id
+	} else {
+		t.OtherLang = h.otherLang(t.Type, t.ID)
 	}
 	return t
 }
@@ -402,6 +442,7 @@ func (h *Handler) Meta(w http.ResponseWriter, r *http.Request) {
 			handlers.HandleServiceError(w, r, domain.NewNotFound("title"))
 			return
 		}
+		h.noteIMDb(tmdbID, imdb)
 		id = imdb
 	}
 	meta, err := h.disc.Meta(r.Context(), typ, id)
