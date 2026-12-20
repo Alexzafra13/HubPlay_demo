@@ -745,12 +745,76 @@ paths:
                               description: Audio languages named in the source's text (ISO 639-2; "mul" = several), in order of appearance
                             torrent: { type: boolean, description: "Played by the server's BitTorrent engine (torrent.enabled); slower to start" }
                             binge_group: { type: string, description: "Release of the source (behaviorHints.bingeGroup): the next episode tries the same one first" }
+                            size: { type: integer, format: int64, description: "Bytes, when the add-on says (behaviorHints.videoSize or its text)" }
+                            seeders: { type: integer, description: "Peers sharing the torrent, when known" }
         "403":
           description: Profile with a content-rating cap
           content:
             application/json:
               schema: { $ref: "#/components/schemas/ErrorEnvelope" }
 
+  /addons/download:
+    post:
+      tags: [stream]
+      summary: Download a source into the library (admin)
+      description: |
+        Only the chosen file of a torrent (the episode of a season pack), with
+        the name the scanner recognises ("Title (Year) [tmdbid-N]"; series go
+        into Season NN, inside the series folder if it is already in the
+        library), then the library is scanned. While downloading, upload is
+        limited (64 KiB/s); when done the torrent is removed and nothing is
+        shared. Links (debrid) are not supported yet.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [type, id, key]
+              properties:
+                type: { type: string, enum: [movie, series] }
+                id: { type: string, example: "tt36475261:1:2", description: Movie id, or episode id for series }
+                key: { type: string, description: The source key from /addons/streams }
+      responses:
+        "202":
+          description: Download queued
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { $ref: "#/components/schemas/AddonDownload" }
+        "400": { description: Invalid id }
+        "403": { description: Not an administrator }
+        "409": { description: "TORRENTS_OFF: the torrent engine is off (Admin → Sources)" }
+        "422": { description: "NOT_TORRENT (links are not downloaded yet) or NO_LIBRARY" }
+  /addons/downloads:
+    get:
+      tags: [stream]
+      summary: Downloads from the add-ons and their progress (admin)
+      responses:
+        "200":
+          description: Jobs
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items: { $ref: "#/components/schemas/AddonDownload" }
+        "403": { description: Not an administrator }
+  /addons/downloads/{id}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string } }
+    delete:
+      tags: [stream]
+      summary: Cancel a download, or dismiss a finished one (admin)
+      responses:
+        "204": { description: Removed }
+        "403": { description: Not an administrator }
+        "404": { description: Unknown }
+        "409": { description: "COPYING: it is being copied into the library" }
   /addons/play/{key}:
     parameters:
       - { name: key, in: path, required: true, schema: { type: string } }
@@ -3337,6 +3401,16 @@ components:
         local_id: { type: string, description: Local item id when source is local }
         other_lang: { type: boolean, description: "Known to have sources only in languages other than the ones chosen in Admin → Sources" }
         checking: { type: boolean, description: "Discover only: source not checked yet; not to be shown" }
+    AddonDownload:
+      type: object
+      required: [id, name, status, bytes_done, bytes_total]
+      properties:
+        id: { type: string }
+        name: { type: string, example: "Pride and Prejudice S01E02" }
+        status: { type: string, enum: [queued, downloading, copying, completed, failed] }
+        bytes_done: { type: integer, format: int64 }
+        bytes_total: { type: integer, format: int64 }
+        error: { type: string }
     OnlineProgress:
       type: object
       required: [type, title_id, title, position, duration]

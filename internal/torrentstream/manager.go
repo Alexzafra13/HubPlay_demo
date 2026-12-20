@@ -29,6 +29,7 @@ import (
 
 	"github.com/anacrolix/torrent"
 	"github.com/anacrolix/torrent/metainfo"
+	"golang.org/x/time/rate"
 
 	"hubplay/internal/diskutil"
 	"hubplay/internal/imaging"
@@ -63,6 +64,8 @@ var (
 	// ErrDuplicateDownload: ya hay un job activo para el mismo infohash
 	// (p.ej. magnet y .torrent del mismo contenido). Se mantiene el primero.
 	ErrDuplicateDownload = errors.New("torrentstream: already downloading this torrent")
+	// ErrExists: ya hay un fichero con ese nombre en la biblioteca.
+	ErrExists = errors.New("torrentstream: ya está en la biblioteca")
 	// ErrNoSpace: el fichero no cabe en el disco del scratch.
 	ErrNoSpace = errors.New("torrentstream: not enough disk space")
 )
@@ -87,7 +90,14 @@ type Options struct {
 	// Sink recibe los cambios de estado de las descargas para empujarlos por
 	// SSE. Opcional (nil ⇒ el front cae al fetch puntual).
 	Sink DownloadEventSink
+	// UploadLimit: bytes/s que se sube a otros mientras se baja (por
+	// defecto 64 KiB/s). Sin subir nada muchos pares no envían; con poco
+	// casi no se comparte. Al acabar no se sube nada (Seed false).
+	UploadLimit int64
 }
+
+// defaultUploadLimit: lo justo para que los pares sigan enviando.
+const defaultUploadLimit = 64 << 10
 
 func (o Options) withDefaults() Options {
 	if o.MaxSessions <= 0 {
@@ -107,6 +117,9 @@ func (o Options) withDefaults() Options {
 	}
 	if o.DataDir == "" {
 		o.DataDir = filepath.Join(os.TempDir(), "hubplay-torrent")
+	}
+	if o.UploadLimit <= 0 {
+		o.UploadLimit = defaultUploadLimit
 	}
 	return o
 }
@@ -152,6 +165,17 @@ type Manager struct {
 // efímero). En producción no hace nada.
 var tuneClientConfig = func(*torrent.ClientConfig) {}
 
+// clientConfig: la configuración del cliente BitTorrent.
+func clientConfig(opts Options) *torrent.ClientConfig {
+	cfg := torrent.NewDefaultClientConfig()
+	cfg.DataDir = opts.DataDir
+	cfg.DisableIPv6 = true // many container hosts have no IPv6 socket family
+	cfg.Seed = false       // we are a leech-to-watch client, not a seeder
+	// Burst 0: anacrolix pone el de una petición de un par.
+	cfg.UploadRateLimiter = rate.NewLimiter(rate.Limit(opts.UploadLimit), 0)
+	return cfg
+}
+
 // New builds a Manager and starts its idle reaper. Returns ErrDisabled
 // (and a nil Manager) when opts.Enabled is false so the caller can simply
 // skip wiring the feature.
@@ -173,10 +197,7 @@ func New(opts Options, logger *slog.Logger) (*Manager, error) {
 		logger.Info("torrentstream: restos de antes borrados", "entradas", n)
 	}
 
-	cfg := torrent.NewDefaultClientConfig()
-	cfg.DataDir = opts.DataDir
-	cfg.DisableIPv6 = true // many container hosts have no IPv6 socket family
-	cfg.Seed = false       // we are a leech-to-watch client, not a seeder
+	cfg := clientConfig(opts)
 	tuneClientConfig(cfg)
 
 	client, err := torrent.NewClient(cfg)

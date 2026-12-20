@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { Link, useParams, useSearchParams } from "react-router";
 import { useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
-import { Folder, Play } from "lucide-react";
+import { Download, Folder, Play } from "lucide-react";
 import { useOnlineMeta, useUserPreference } from "@/api/hooks";
 import { useOnlineProgress, useOnlineStreams } from "@/api/hooks/online";
 import { api } from "@/api/client";
@@ -22,6 +22,9 @@ import { OverviewWithReadMore } from "@/components/media/heroMeta";
 import { useVibrantColors } from "@/hooks/useVibrantColors";
 import { normaliseLanguage, TRAILERS_ENABLED_PREF_KEY } from "@/utils/playbackPrefs";
 import { buildAuroraStyle } from "./itemDetail/aurora";
+import { DownloadSheet } from "@/components/online/DownloadSheet";
+import { DownloadProgress } from "@/components/online/DownloadProgress";
+import { useAuthStore } from "@/store/auth";
 
 interface Playing {
   id: string;
@@ -86,6 +89,10 @@ export default function OnlineDetail() {
   // Desde "Seguir viendo" (?play=1) arranca solo; luego se quita de la URL
   // para que "Atrás" no lo vuelva a lanzar.
   const [autoStarted, setAutoStarted] = useState(false);
+  // Descargar a la biblioteca (admin): qué se elige y lo que va bajando.
+  const isAdmin = useAuthStore((s) => s.user?.role === "admin");
+  const [toDownload, setToDownload] = useState<{ id: string; label: string } | null>(null);
+  const [jobIds, setJobIds] = useState<string[]>([]);
   useEffect(() => {
     if (!autoStarted || params.get("play") !== "1") return;
     const next = new URLSearchParams(params);
@@ -249,6 +256,17 @@ export default function OnlineDetail() {
                 {t("online.fromStart", { defaultValue: "Desde el principio" })}
               </button>
             )}
+            {isAdmin && target && (
+              <button
+                type="button"
+                onClick={() => setToDownload({ id: target.id, label: target.title })}
+                aria-label={t("online.downloadToLibrary")}
+                title={t("online.downloadToLibrary")}
+                className="inline-flex size-12 items-center justify-center rounded-full text-white/80 ring-1 ring-white/20 transition-colors hover:bg-white/10 md:size-11"
+              >
+                <Download className="size-5" aria-hidden />
+              </button>
+            )}
             {title.source === "local" && (
               <Link
                 to={onlineHref(title)}
@@ -301,6 +319,7 @@ export default function OnlineDetail() {
       />
 
       <div className="flex max-w-5xl flex-col gap-8 px-6 pb-12 sm:px-10 lg:px-16">
+        <DownloadProgress ids={jobIds} />
         {(data.people?.length ?? 0) > 0 && (
           <section>
             <h2 className="mb-3 text-lg font-semibold text-text-primary">{t("itemDetail.cast")}</h2>
@@ -365,12 +384,22 @@ export default function OnlineDetail() {
                       </span>
                     )}
                   </button>
-                  <div className="min-w-0">
+                  <div className="min-w-0 flex-1">
                     <p className="text-sm font-medium text-text-primary">
                       {e.episode}. {e.title}
                     </p>
                     {e.overview && <p className="mt-1 line-clamp-3 text-xs text-text-muted">{e.overview}</p>}
                   </div>
+                  {isAdmin && title.source === "online" && (
+                    <button
+                      type="button"
+                      onClick={() => setToDownload({ id: e.id, label: `${title.title} · ${episodeLabel(e)}` })}
+                      aria-label={t("online.downloadEpisode", { n: e.episode })}
+                      className="flex size-9 shrink-0 items-center justify-center self-center rounded-full text-text-muted hover:bg-white/10 hover:text-text-primary"
+                    >
+                      <Download className="size-4" aria-hidden />
+                    </button>
+                  )}
                 </li>
               ))}
             </ol>
@@ -394,6 +423,16 @@ export default function OnlineDetail() {
           </section>
         )}
       </div>
+      {toDownload && (
+        <DownloadSheet
+          open
+          type={title.type}
+          id={toDownload.id}
+          label={toDownload.label}
+          onClose={() => setToDownload(null)}
+          onStarted={(job) => setJobIds((ids) => (ids.includes(job) ? ids : [...ids, job]))}
+        />
+      )}
       {playing && (
         <OnlinePlayer
           key={playing.id}

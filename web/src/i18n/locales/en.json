@@ -2069,6 +2069,21 @@
     "onlyOtherLanguages_one": "No audio in the chosen languages: 1 source in another language.",
     "onlyOtherLanguages_other": "No audio in the chosen languages: {{count}} sources in other languages.",
     "otherLangBadge": "Other language",
-    "fallbackOtherLang": "No working audio in the chosen languages: playing another language."
+    "fallbackOtherLang": "No working audio in the chosen languages: playing another language.",
+    "downloadToLibrary": "Download to library",
+    "downloadTitle": "Download to library",
+    "download": "Download",
+    "downloadThis": "Download this source",
+    "downloadEpisode": "Download episode {{n}}",
+    "downloadOnlyTorrents": "Torrents only, for now",
+    "downloadFailed": "The download could not start.",
+    "downloadNote": "It is saved in your library with its name and folder, and shows up when done. While downloading very little is shared with others (64 KB/s); when done, nothing.",
+    "seeders_one": "1 peer",
+    "seeders_other": "{{count}} peers",
+    "downloadsLabel": "Downloads",
+    "downloadError": "Error: {{error}}",
+    "downloadDone": "In your library",
+    "downloadCopying": "Saving to the library…",
+    "downloadCancel": "Cancel the download"
   }
 }

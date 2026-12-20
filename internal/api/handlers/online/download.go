@@ -1,0 +1,273 @@
+package online
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"net/http"
+	"path/filepath"
+	"regexp"
+	"strconv"
+	"strings"
+
+	"github.com/go-chi/chi/v5"
+
+	"hubplay/internal/addons"
+	"hubplay/internal/api/handlers"
+	"hubplay/internal/auth"
+	librarymodel "hubplay/internal/library/model"
+	"hubplay/internal/torrentstream"
+)
+
+// Descargar a la biblioteca desde una fuente de un add-on: solo el fichero
+// (el episodio de un pack), con el nombre y la carpeta que el escáner
+// reconoce a la primera ("Título (Año) [tmdbid-N]"), y escaneo al acabar.
+
+// FileDownloader: el motor BitTorrent de los add-ons.
+type FileDownloader interface {
+	StartFileDownload(src string, ft torrentstream.FileTarget, onDone func(error)) torrentstream.DownloadJob
+	Downloads() []torrentstream.DownloadJob
+	RemoveDownload(id string) (bool, error)
+}
+
+// LibraryRoots: la carpeta de la biblioteca de películas o series.
+type LibraryRoots interface {
+	Root(ctx context.Context, series bool) (libraryID, dir string, err error)
+	Scan(ctx context.Context, libraryID string) error
+}
+
+type ItemChildren interface {
+	GetChildren(ctx context.Context, parentID string) ([]*librarymodel.Item, error)
+}
+
+// DownloadDeps: lo que hace falta para descargar; sin él no hay rutas.
+type DownloadDeps struct {
+	Torrents interface {
+		Torrent(key string) (addons.TorrentRef, bool)
+	}
+	Engine   func() FileDownloader // nil: el motor está apagado
+	Library  LibraryRoots
+	Children ItemChildren
+}
+
+type downloadRequest struct {
+	Type string `json:"type"` // movie | series
+	ID   string `json:"id"`   // película o episodio ("tt1:1:2")
+	Key  string `json:"key"`  // la fuente
+}
+
+// Download: POST /addons/download. Solo admin: gasta disco y red.
+func (h *Handler) Download(w http.ResponseWriter, r *http.Request) {
+	claims := auth.GetClaims(r.Context())
+	if claims == nil || claims.Role != "admin" {
+		handlers.RespondError(w, r, http.StatusForbidden, "FORBIDDEN", "solo un administrador puede descargar")
+		return
+	}
+	var req downloadRequest
+	if err := handlers.DecodeJSON(w, r, &req); err != nil {
+		handlers.HandleServiceError(w, r, err)
+		return
+	}
+	ep, ok := parseTarget(req.Type, req.ID)
+	if !ok {
+		handlers.RespondError(w, r, http.StatusBadRequest, "INVALID_ID", "id no válido")
+		return
+	}
+	ref, ok := h.dl.Torrents.Torrent(req.Key)
+	if !ok {
+		// Los enlaces (debrid) aún no: solo se descargan torrents.
+		handlers.RespondError(w, r, http.StatusUnprocessableEntity, "NOT_TORRENT", "por ahora solo se descargan torrents")
+		return
+	}
+	eng := h.dl.Engine()
+	if eng == nil {
+		handlers.RespondError(w, r, http.StatusConflict, "TORRENTS_OFF", "el motor de torrents está apagado (Admin → Fuentes)")
+		return
+	}
+	dest, libID, err := h.downloadDest(r.Context(), claims.UserID, ep)
+	if err != nil {
+		h.logger.Info("descarga sin destino", "type", ep.typ, "id", req.ID, "error", err)
+		handlers.RespondError(w, r, http.StatusUnprocessableEntity, "NO_LIBRARY", err.Error())
+		return
+	}
+	job := eng.StartFileDownload(ref.Magnet, torrentstream.FileTarget{
+		Spec: torrentstream.FileSpec{Index: ref.FileIdx, Name: ref.FileName},
+		Dest: dest,
+	}, func(derr error) {
+		if derr != nil {
+			return
+		}
+		// La petición ya acabó: contexto nuevo.
+		if err := h.dl.Library.Scan(context.Background(), libID); err != nil {
+			h.logger.Warn("descarga: escaneo fallido", "library", libID, "error", err)
+		}
+	})
+	h.logger.Info("descarga a la biblioteca", "type", ep.typ, "id", req.ID, "job", job.ID, "name", job.Name)
+	handlers.RespondData(w, http.StatusAccepted, job)
+}
+
+// Downloads: GET /addons/downloads — cómo van (admin).
+func (h *Handler) Downloads(w http.ResponseWriter, r *http.Request) {
+	claims := auth.GetClaims(r.Context())
+	if claims == nil || claims.Role != "admin" {
+		handlers.RespondError(w, r, http.StatusForbidden, "FORBIDDEN", "solo un administrador")
+		return
+	}
+	eng := h.dl.Engine()
+	if eng == nil {
+		handlers.RespondData(w, http.StatusOK, []torrentstream.DownloadJob{})
+		return
+	}
+	handlers.RespondData(w, http.StatusOK, eng.Downloads())
+}
+
+// CancelDownload: DELETE /addons/downloads/{id} (admin).
+func (h *Handler) CancelDownload(w http.ResponseWriter, r *http.Request) {
+	claims := auth.GetClaims(r.Context())
+	if claims == nil || claims.Role != "admin" {
+		handlers.RespondError(w, r, http.StatusForbidden, "FORBIDDEN", "solo un administrador")
+		return
+	}
+	eng := h.dl.Engine()
+	if eng == nil {
+		handlers.RespondError(w, r, http.StatusNotFound, "NOT_FOUND", "no existe")
+		return
+	}
+	found, err := eng.RemoveDownload(chi.URLParam(r, "id"))
+	if errors.Is(err, torrentstream.ErrDownloadActive) {
+		handlers.RespondError(w, r, http.StatusConflict, "COPYING", "está copiando a la biblioteca")
+		return
+	}
+	if err != nil || !found {
+		handlers.RespondError(w, r, http.StatusNotFound, "NOT_FOUND", "no existe")
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// target: qué se descarga. En series, el episodio.
+type target struct {
+	typ             string
+	id              string // película o serie
+	season, episode int
+}
+
+func parseTarget(typ, id string) (target, bool) {
+	if !idRe.MatchString(id) {
+		return target{}, false
+	}
+	switch typ {
+	case "movie":
+		return target{typ: typ, id: id}, !strings.Contains(id, ":")
+	case "series":
+		parts := strings.Split(id, ":")
+		if len(parts) != 3 {
+			return target{}, false
+		}
+		s, err1 := strconv.Atoi(parts[1])
+		e, err2 := strconv.Atoi(parts[2])
+		if err1 != nil || err2 != nil || s < 0 || e < 1 {
+			return target{}, false
+		}
+		return target{typ: typ, id: parts[0], season: s, episode: e}, true
+	}
+	return target{}, false
+}
+
+var idRe = regexp.MustCompile(`^[A-Za-z0-9:._-]{1,80}$`)
+
+// downloadDest: la ruta (sin extensión) donde queda el fichero.
+//   - Película: <biblioteca>/Título (Año) [tmdbid-N]/Título (Año) [tmdbid-N]
+//   - Serie: <carpeta de la serie>/Season 01/Título S01E02; si la serie ya
+//     está en la biblioteca, su carpeta (otra crearía la serie dos veces).
+func (h *Handler) downloadDest(ctx context.Context, userID string, t target) (dest, libID string, err error) {
+	meta, err := h.disc.Meta(ctx, t.typ, t.id)
+	if err != nil {
+		return "", "", fmt.Errorf("sin datos del título: %w", err)
+	}
+	name := safeName(meta.Name)
+	if name == "" {
+		return "", "", errors.New("el título no tiene nombre")
+	}
+	folder := name
+	if y := leadingYear(meta.ReleaseInfo); y > 0 {
+		folder += " (" + strconv.Itoa(y) + ")"
+	}
+	imdb := meta.IMDbID
+	if imdb == "" && strings.HasPrefix(meta.ID, "tt") {
+		imdb = meta.ID
+	}
+	tmdb := string(meta.TMDbID)
+	if f := h.tmdb(); f != nil && tmdb == "" && imdb != "" {
+		if loc, err := f.FindByIMDb(ctx, imdb, itemType(t.typ), ""); err == nil && loc != nil {
+			tmdb = loc.ExternalID
+		}
+	}
+	if tmdb != "" {
+		folder += " [tmdbid-" + tmdb + "]"
+	}
+	libID, root, err := h.dl.Library.Root(ctx, t.typ == "series")
+	if err != nil {
+		return "", "", err
+	}
+	if t.typ == "movie" {
+		return filepath.Join(root, folder, folder), libID, nil
+	}
+	dir := filepath.Join(root, folder)
+	if local := h.localSeriesDir(ctx, userID, imdb, tmdb); local != "" {
+		dir = local
+	}
+	file := fmt.Sprintf("%s S%02dE%02d", name, t.season, t.episode)
+	return filepath.Join(dir, fmt.Sprintf("Season %02d", t.season), file), libID, nil
+}
+
+// localSeriesDir: la carpeta de la serie si ya está en la biblioteca, por
+// la ruta de uno de sus episodios.
+func (h *Handler) localSeriesDir(ctx context.Context, userID, imdb, tmdb string) string {
+	m, err := h.matcher(ctx, userID)
+	if err != nil {
+		return ""
+	}
+	seriesID := m.find(imdb, tmdb)
+	if seriesID == "" {
+		return ""
+	}
+	seasons, err := h.dl.Children.GetChildren(ctx, seriesID)
+	if err != nil {
+		return ""
+	}
+	for _, season := range seasons {
+		eps, err := h.dl.Children.GetChildren(ctx, season.ID)
+		if err != nil {
+			continue
+		}
+		for _, e := range eps {
+			if e.Path == "" {
+				continue
+			}
+			dir := filepath.Dir(e.Path)
+			if seasonDir.MatchString(filepath.Base(dir)) {
+				dir = filepath.Dir(dir)
+			}
+			return dir
+		}
+	}
+	return ""
+}
+
+// seasonDir: "Season 01", "Temporada 1", "S01" (como el escáner).
+var seasonDir = regexp.MustCompile(`(?i)^(?:season|temporada|saison|staffel)[\s._-]*\d{1,3}$|^s\d{1,3}$`)
+
+// safeName: el título sin lo que no vale en un nombre de fichero (ni "..").
+func safeName(s string) string {
+	s = strings.Map(func(r rune) rune {
+		if strings.ContainsRune(`<>:"/\|?*`, r) || r < 32 {
+			return ' '
+		}
+		return r
+	}, s)
+	return strings.Trim(strings.Join(strings.Fields(s), " "), ". ")
+}
+
+// SetDownloads: con motor y biblioteca, se puede descargar.
+func (h *Handler) SetDownloads(d DownloadDeps) { h.dl = d }

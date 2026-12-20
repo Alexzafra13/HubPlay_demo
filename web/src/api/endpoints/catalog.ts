@@ -18,6 +18,7 @@ import type {
   AddonPlay,
   OnlineMeta,
   OnlineStreams,
+  AddonDownload,
   OnlineProgress,
   OnlineHome,
   OnlineListPage,
@@ -252,6 +253,11 @@ export function catalogApi(h: Http) {
     getOnlineProgress: (type: string, id: string) =>
       h.get<OnlineProgress | null>(`/me/online/progress/${encodeURIComponent(type)}/${encodeURIComponent(id)}`),
     /** keepalive: sale aunque se esté cerrando la página. */
+    /** Descargar una fuente a la biblioteca (admin; solo torrents). */
+    downloadOnline: (req: { type: string; id: string; key: string }) =>
+      h.post<AddonDownload>("/addons/download", req, { retry: false }),
+    getOnlineDownloads: () => h.get<AddonDownload[]>("/addons/downloads"),
+    cancelOnlineDownload: (id: string) => h.del(`/addons/downloads/${encodeURIComponent(id)}`),
     putOnlineProgress: (p: OnlineProgress, keepalive = false) =>
       h.put("/me/online/progress", p, { keepalive, retry: false }),
     deleteOnlineProgress: (type: string, id: string) =>

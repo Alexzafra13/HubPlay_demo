@@ -76,6 +76,16 @@ interface OnlineEpisode {
 }
 
 /** Un add-on en pausa por limitar peticiones (429). */
+/** Descarga a la biblioteca desde una fuente (admin). */
+export interface AddonDownload {
+  id: string;
+  name: string;
+  status: "queued" | "downloading" | "copying" | "completed" | "failed";
+  bytes_done: number;
+  bytes_total: number;
+  error?: string;
+}
+
 /** Por qué no se ofrece una fuente (servidor, Drop*). */
 export type DropReason =
   | "language"
@@ -116,6 +126,10 @@ export interface StreamCandidate {
   torrent?: boolean;
   /** La release (bingeGroup): el siguiente episodio prueba antes la misma. */
   binge_group?: string;
+  /** Bytes, si se sabe. */
+  size?: number;
+  /** Pares del torrent, si se sabe. */
+  seeders?: number;
 }
 
 /** Por dónde va el usuario en un título online ("Seguir viendo"). */

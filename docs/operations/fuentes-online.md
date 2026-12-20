@@ -73,3 +73,21 @@ services:
 
 Así todo el tráfico de HubPlay sale por la VPN; si la VPN cae, gluetun
 corta la salida en vez de usar tu IP.
+
+## 3. Descargar a la biblioteca
+
+En la ficha online, un administrador tiene el botón de descarga (y uno
+por episodio en las series). Lista todas las fuentes, también en otros
+idiomas, con su peso, pares e idioma; por ahora solo se descargan los
+torrents (con el interruptor "Ver torrents en el servidor" encendido).
+
+- Se baja solo el fichero elegido: de un pack de temporada, el episodio.
+- Queda en la carpeta de la biblioteca de películas o de series con el
+  nombre que el escáner reconoce: `Título (Año) [tmdbid-N]/…`; un episodio
+  va a `Season NN`, dentro de la carpeta de la serie si ya la tienes. Al
+  acabar se escanea la biblioteca y la ficha pasa a "En tu biblioteca".
+- Mientras baja se sube a otros como mucho 64 KB/s (sin subir nada muchos
+  pares no envían); al acabar se quita el torrent y no se comparte nada.
+  Tu IP la ve el resto del enjambre mientras baja: para eso, la VPN de
+  arriba.
+- Si ya hay un fichero con ese nombre no se pisa: la descarga falla.

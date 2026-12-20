@@ -76,6 +76,13 @@ Camino a 1.0: `docs/ROADMAP.md` → "Versión 1.0".
    Inicio, junto a la biblioteca, por fecha), "Reanudar" en películas,
    "Continuar · T1 · E2" en series y, al acabar un episodio, el siguiente
    con la misma release (`bingeGroup`). Falta:
+   - Descargar a la biblioteca (2026-12-20, sin probar en el servidor):
+     botón en la ficha online (admin) y por episodio; solo torrents (los
+     enlaces debrid, pendiente). Solo el fichero del episodio, con nombre
+     `Título (Año) [tmdbid-N]` y en la carpeta de la serie si ya está;
+     subida 64 KB/s mientras baja, nada al acabar. Guía:
+     `docs/operations/fuentes-online.md` §3. Falta: temporada entera, y una
+     lista de descargas fuera de la ficha.
    - Subtítulos (add-on OpenSubtitles) e indicador de carga tras saltar
      a lo no convertido; recordar la fuente que funcionó.
    - Torrents: el disco se llena si se ve entero (baja todo el fichero);

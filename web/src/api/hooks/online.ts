@@ -115,3 +115,32 @@ export function useOnlineSearch(q: string) {
     placeholderData: (prev) => prev,
   });
 }
+
+/** Descargas a la biblioteca (admin). Se refresca mientras alguna va. */
+export function useOnlineDownloads(enabled: boolean) {
+  return useQuery({
+    queryKey: queryKeys.onlineDownloads,
+    queryFn: () => api.getOnlineDownloads(),
+    enabled,
+    refetchInterval: (q) =>
+      q.state.data?.some((d) => d.status === "queued" || d.status === "downloading" || d.status === "copying")
+        ? 2000
+        : false,
+  });
+}
+
+export function useStartOnlineDownload() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (req: { type: string; id: string; key: string }) => api.downloadOnline(req),
+    onSuccess: () => void qc.invalidateQueries({ queryKey: queryKeys.onlineDownloads }),
+  });
+}
+
+export function useCancelOnlineDownload() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => api.cancelOnlineDownload(id),
+    onSuccess: () => void qc.invalidateQueries({ queryKey: queryKeys.onlineDownloads }),
+  });
+}

@@ -206,6 +206,8 @@ type BehaviorHints struct {
 	NotWebReady bool   `json:"notWebReady,omitempty"`
 	BingeGroup  string `json:"bingeGroup,omitempty"`
 	Filename    string `json:"filename,omitempty"`
+	// VideoSize: bytes del fichero, si el add-on lo dice.
+	VideoSize int64 `json:"videoSize,omitempty"`
 	// ProxyHeaders: cabeceras que el origen exige (Referer, User-Agent…);
 	// sin ellas muchas fuentes responden 403.
 	ProxyHeaders *ProxyHeaders `json:"proxyHeaders,omitempty"`

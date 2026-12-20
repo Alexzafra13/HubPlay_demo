@@ -61,6 +61,7 @@ type downloadJob struct {
 	snap     DownloadJob
 	src      string
 	infoHash string
+	fileKey  string // FileSpec.alias(): dos episodios del mismo pack son dos jobs
 	finished time.Time
 
 	// ctx/cancel: contexto propio del job (hijo de Manager.dlCtx) para que
@@ -136,7 +137,43 @@ func (m *Manager) StartDownload(src, destDir string, onDone func(error)) Downloa
 	m.mu.Unlock()
 
 	m.publishDownload(j)
-	go m.runDownload(j, src, destDir, onDone)
+	go m.runDownload(j, src, destDir, onDone, nil)
+	return j.get()
+}
+
+// FileTarget: bajar solo un fichero del torrent (el episodio de un pack, la
+// película) y dejarlo en Dest, ruta sin extensión: la pone el fichero. Al
+// acabar no queda nada más (ni el torrent ni el resto del pack).
+type FileTarget struct {
+	Spec FileSpec
+	Dest string
+}
+
+// StartFileDownload: como StartDownload, con un solo fichero y su nombre en
+// la biblioteca (descargar desde una fuente de un add-on).
+func (m *Manager) StartFileDownload(src string, ft FileTarget, onDone func(error)) DownloadJob {
+	key := src + ft.Spec.alias()
+	m.mu.Lock()
+	for _, j := range m.downloads {
+		if j.src == key {
+			if s := j.get(); isActiveDownload(s.Status) {
+				m.mu.Unlock()
+				return s
+			}
+		}
+	}
+	ctx, cancel := context.WithCancel(m.dlCtx)
+	j := &downloadJob{src: key, fileKey: ft.Spec.alias(), ctx: ctx, cancel: cancel, snap: DownloadJob{
+		ID:     uuid.NewString(),
+		Name:   filepath.Base(ft.Dest),
+		Dest:   ft.Dest,
+		Status: DownloadQueued,
+	}}
+	m.downloads[j.snap.ID] = j
+	m.mu.Unlock()
+
+	m.publishDownload(j)
+	go m.runDownload(j, src, "", onDone, &ft)
 	return j.get()
 }
 
@@ -172,7 +209,7 @@ func (m *Manager) claimDownload(j *downloadJob, ih string) (dupOf string) {
 			continue
 		}
 		other.mu.Lock()
-		same := other.infoHash == ih && isActiveDownload(other.snap.Status)
+		same := other.infoHash == ih && other.fileKey == j.fileKey && isActiveDownload(other.snap.Status)
 		other.mu.Unlock()
 		if same {
 			return id
@@ -194,7 +231,7 @@ func (m *Manager) downloadErr(j *downloadJob) error {
 	return j.ctx.Err()
 }
 
-func (m *Manager) runDownload(j *downloadJob, src, destDir string, onDone func(error)) {
+func (m *Manager) runDownload(j *downloadJob, src, destDir string, onDone func(error), ft *FileTarget) {
 	var t *torrent.Torrent
 	defer j.cancel() // libera el ctx hijo en cualquier salida
 
@@ -260,18 +297,40 @@ func (m *Manager) runDownload(j *downloadJob, src, destDir string, onDone func(e
 	}
 
 	total := t.Length()
+	name := t.Name()
+	// done/missing: del torrent entero o solo del fichero pedido.
+	done, missing := t.BytesCompleted, t.BytesMissing
+	var file *torrent.File
+	if ft != nil {
+		file, _ = ft.Spec.pick(t)
+		if file == nil {
+			fail(ErrNoFiles)
+			return
+		}
+		total, name = file.Length(), filepath.Base(ft.Dest)
+		done = file.BytesCompleted
+		missing = func() int64 { return file.Length() - file.BytesCompleted() }
+		// Como al verlo: llenar el disco tumba la base de datos con él.
+		if free, err := freeDisk(filepath.Join(m.opts.DataDir, ".")); err == nil && total+diskMargin > int64(free) {
+			fail(fmt.Errorf("%w: %d MB y quedan %d MB", ErrNoSpace, total>>20, free>>20))
+			return
+		}
+	}
 	if total <= 0 {
 		fail(ErrNoFiles)
 		return
 	}
-	name := t.Name()
 	j.set(func(s *DownloadJob) {
 		s.Name = name
 		s.Status = DownloadDownloading
 		s.BytesTotal = total
 	})
 	m.publishDownload(j)
-	t.DownloadAll()
+	if file != nil {
+		file.Download()
+	} else {
+		t.DownloadAll()
+	}
 
 	tick := time.NewTicker(m.downloadTick)
 	defer tick.Stop()
@@ -282,10 +341,10 @@ func (m *Manager) runDownload(j *downloadJob, src, destDir string, onDone func(e
 			fail(m.downloadErr(j))
 			return
 		case <-tick.C:
-			done := t.BytesCompleted()
+			done := done()
 			j.set(func(s *DownloadJob) { s.BytesDone = done })
 			m.publishDownload(j)
-			if t.BytesMissing() == 0 {
+			if missing() == 0 {
 				goto complete
 			}
 			// T-9: un swarm muerto no avanza nunca; sin este corte el job
@@ -303,7 +362,12 @@ func (m *Manager) runDownload(j *downloadJob, src, destDir string, onDone func(e
 complete:
 	j.set(func(s *DownloadJob) { s.Status = DownloadCopying })
 	m.publishDownload(j)
-	if err := copyFiles(m.opts.DataDir, selectDownloadFiles(t), destDir); err != nil {
+	if ft != nil {
+		err = copyOne(m.opts.DataDir, file.Path(), ft.Dest+strings.ToLower(filepath.Ext(file.Path())))
+	} else {
+		err = copyFiles(m.opts.DataDir, selectDownloadFiles(t), destDir)
+	}
+	if err != nil {
 		fail(fmt.Errorf("copy to library: %w", err))
 		return
 	}
@@ -335,6 +399,25 @@ func copyFiles(dataDir string, paths []string, destDir string) error {
 		}
 	}
 	return nil
+}
+
+// copyOne copia un fichero del scratch a dst (lo decide quien descarga, no
+// el torrent). Va a dst.part y se renombra: el escáner no ve nunca un
+// fichero a medias, y uno que ya existe no se pisa.
+func copyOne(dataDir, rel, dst string) error {
+	src, err := containedPath(dataDir, rel)
+	if err != nil {
+		return err
+	}
+	if _, err := os.Stat(dst); err == nil {
+		return fmt.Errorf("%w: %s", ErrExists, filepath.Base(dst))
+	}
+	part := dst + ".part"
+	if err := copyFile(src, part); err != nil {
+		_ = os.Remove(part)
+		return err
+	}
+	return os.Rename(part, dst)
 }
 
 // containedPath resuelve root/rel y garantiza que el resultado queda

@@ -38,6 +38,20 @@ func (t torrentLibraryTarget) DownloadDir(ctx context.Context, mt torrentstream.
 	return "", "", torrenthandler.ErrNoLibrary
 }
 
+// Root: la carpeta de la biblioteca (no "Descargas": una serie ahí sería
+// la serie "Descargas" para el escáner). Para descargar desde los add-ons.
+func (t torrentLibraryTarget) Root(ctx context.Context, series bool) (string, string, error) {
+	mt := torrentstream.MediaTypeMovie
+	if series {
+		mt = torrentstream.MediaTypeSeries
+	}
+	id, dir, err := t.DownloadDir(ctx, mt)
+	if err != nil {
+		return "", "", err
+	}
+	return id, filepath.Dir(dir), nil
+}
+
 func (t torrentLibraryTarget) Scan(ctx context.Context, libraryID string) error {
 	return t.svc.Scan(ctx, libraryID)
 }

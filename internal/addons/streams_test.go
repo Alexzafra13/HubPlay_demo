@@ -310,3 +310,22 @@ func TestStreamsReport_SinLasMuertas(t *testing.T) {
 		t.Fatalf("en otros idiomas: %+v", r.Candidates)
 	}
 }
+
+// Para elegir qué descargar: el peso (del add-on o de su texto) y los
+// pares de cada fuente.
+func TestStreams_PesoYPares(t *testing.T) {
+	a, _ := fakeAddon(t, map[string]string{
+		"/manifest.json": `{"id":"a","name":"A","resources":["stream"],"types":["movie"]}`,
+		"/stream/movie/tt1.json": `{"streams":[
+			{"name":"Web","title":"1080p","url":"https://cdn.example/a.mkv","behaviorHints":{"videoSize":1500000000}},
+			{"name":"Web","title":"720p 👤 42 💾 1.5 GB","url":"https://cdn.example/b.mkv"}]}`,
+	})
+	s := newTestService([]string{a.URL + "/manifest.json"}, &memStore{})
+	got, err := s.Streams(context.Background(), "movie", "tt1")
+	if err != nil || len(got) != 2 {
+		t.Fatalf("%+v %v", got, err)
+	}
+	if got[0].Size != 1500000000 || got[1].Size != 3<<29 || got[1].Seeders != 42 || got[0].Seeders != 0 {
+		t.Errorf("%+v", got)
+	}
+}

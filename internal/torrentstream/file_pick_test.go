@@ -143,3 +143,77 @@ func TestNew_BorraRestos(t *testing.T) {
 		t.Error("borró la carpeta del VOD")
 	}
 }
+
+// Descargar a la biblioteca desde un add-on: solo el episodio pedido, con
+// el nombre que se le da; nada del resto del pack, ni el torrent, queda.
+func TestStartFileDownload_SoloElEpisodioConSuNombre(t *testing.T) {
+	m := newTestManager(t, Options{AllowPrivateUpstreams: true})
+	m.downloadTick = 20 * time.Millisecond
+	uri := packTorrent(t, m.opts.DataDir) // los datos ya en el scratch: no hacen falta pares
+	lib := t.TempDir()
+	dest := filepath.Join(lib, "Serie (2026) [tmdbid-1]", "Season 01", "Serie S01E01")
+	done := make(chan error, 1)
+	job := m.StartFileDownload(uri, FileTarget{Spec: FileSpec{Index: 0, Name: "Serie.S01E01.mkv"}, Dest: dest}, func(err error) { done <- err })
+
+	go verifyWhenReady(m)
+	select {
+	case err := <-done:
+		if err != nil {
+			t.Fatal(err)
+		}
+	case <-time.After(10 * time.Second):
+		t.Fatalf("no acabó: %+v", m.Downloads())
+	}
+	if fi, err := os.Stat(dest + ".mkv"); err != nil || fi.Size() != 32<<10 {
+		t.Fatalf("en la biblioteca: %v %v", fi, err)
+	}
+	entries, _ := os.ReadDir(filepath.Dir(dest))
+	if len(entries) != 1 {
+		t.Errorf("sobra algo en la carpeta: %v", entries)
+	}
+	if _, err := os.Stat(filepath.Join(m.opts.DataDir, "Serie.S01")); !os.IsNotExist(err) {
+		t.Errorf("el torrent sigue en el scratch: %v", err)
+	}
+	if len(m.client.Torrents()) != 0 {
+		t.Error("el torrent sigue en el cliente")
+	}
+	if job.Status != DownloadQueued {
+		t.Errorf("job: %+v", job)
+	}
+
+	// Otra vez el mismo: ya está, no se pisa.
+	again := make(chan error, 1)
+	uri2 := packTorrent(t, m.opts.DataDir)
+	m.StartFileDownload(uri2, FileTarget{Spec: FileSpec{Index: 0, Name: "Serie.S01E01.mkv"}, Dest: dest}, func(err error) { again <- err })
+	go verifyWhenReady(m)
+	select {
+	case err := <-again:
+		if !errors.Is(err, ErrExists) {
+			t.Fatalf("quería ErrExists: %v", err)
+		}
+	case <-time.After(10 * time.Second):
+		t.Fatal("no acabó la segunda")
+	}
+}
+
+// Se sube poco mientras se baja (pedido: casi no compartir).
+func TestClientConfig_SubidaLimitada(t *testing.T) {
+	cfg := clientConfig(Options{}.withDefaults())
+	if cfg.Seed || cfg.UploadRateLimiter == nil || int64(cfg.UploadRateLimiter.Limit()) != defaultUploadLimit {
+		t.Fatalf("seed=%v limit=%v", cfg.Seed, cfg.UploadRateLimiter.Limit())
+	}
+}
+
+// verifyWhenReady: sin pares, anacrolix no da por bajado lo que ya está en
+// el scratch hasta verificarlo.
+func verifyWhenReady(m *Manager) {
+	for range 100 {
+		for _, tt := range m.client.Torrents() {
+			if tt.Info() != nil {
+				_ = tt.VerifyDataContext(context.Background())
+				return
+			}
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+}

@@ -38,8 +38,12 @@ type Candidate struct {
 	// BingeGroup: la release (behaviorHints.bingeGroup). En el siguiente
 	// episodio se prueba antes la de la misma: mismo idioma y calidad.
 	BingeGroup string `json:"binge_group,omitempty"`
+	// Size: bytes, si se sabe (para elegir qué descargar).
+	Size int64 `json:"size,omitempty"`
+	// Seeders: pares que comparten el torrent, si se sabe.
+	Seeders int `json:"seeders,omitempty"`
 
-	seeders int // para ordenar los torrents
+	seeders int // para ordenar los torrents (-1: no se sabe)
 }
 
 var ErrNoStream = errors.New("addon stream unknown")
@@ -159,6 +163,8 @@ func (s *Service) StreamsReport(ctx context.Context, typ, id string, anyLang boo
 					if st.BehaviorHints != nil {
 						c.BingeGroup = st.BehaviorHints.BingeGroup
 					}
+					c.Size = max(torrentSize(st), 0)
+					c.Seeders = max(c.seeders, 0)
 					if len(langs) > 0 && !anyLang {
 						matches = append(matches, truncate(c.Label, 50)+" → "+langMatch(st, langs))
 					}

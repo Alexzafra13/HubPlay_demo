@@ -76,6 +76,8 @@ type Handler struct {
 	// sus fuentes va por IMDb; con esto la tarjeta de TMDb también lo dice.
 	mu       sync.Mutex
 	tmdbIMDb map[string]string
+
+	dl DownloadDeps // descargar a la biblioteca (SetDownloads)
 }
 
 // tmdbIMDbMax: a partir de aquí se olvida todo (se vuelve a saber al

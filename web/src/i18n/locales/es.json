@@ -2069,6 +2069,21 @@
     "onlyOtherLanguages_one": "No hay audio en los idiomas elegidos: 1 fuente en otro idioma.",
     "onlyOtherLanguages_other": "No hay audio en los idiomas elegidos: {{count}} fuentes en otros idiomas.",
     "otherLangBadge": "Otro idioma",
-    "fallbackOtherLang": "No hay audio en los idiomas elegidos que funcione: va en otro idioma."
+    "fallbackOtherLang": "No hay audio en los idiomas elegidos que funcione: va en otro idioma.",
+    "downloadToLibrary": "Descargar a la biblioteca",
+    "downloadTitle": "Descargar a la biblioteca",
+    "download": "Descargar",
+    "downloadThis": "Descargar esta fuente",
+    "downloadEpisode": "Descargar el episodio {{n}}",
+    "downloadOnlyTorrents": "Solo torrents, por ahora",
+    "downloadFailed": "No se pudo empezar la descarga.",
+    "downloadNote": "Se guarda en tu biblioteca con su nombre y su carpeta, y aparece en cuanto acaba. Mientras baja se comparte muy poco con otros (64 KB/s); al acabar, nada.",
+    "seeders_one": "1 par",
+    "seeders_other": "{{count}} pares",
+    "downloadsLabel": "Descargas",
+    "downloadError": "Error: {{error}}",
+    "downloadDone": "En tu biblioteca",
+    "downloadCopying": "Guardando en la biblioteca…",
+    "downloadCancel": "Cancelar la descarga"
   }
 }

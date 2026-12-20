@@ -68,8 +68,12 @@ func seeders(st Stream) int {
 // sizeRe: "💾 58.22 GB" en el título de Torrentio.
 var sizeRe = regexp.MustCompile(`💾\s*([\d.]+)\s*(KB|MB|GB|TB)`)
 
-// torrentSize: el tamaño que cita la fuente, en bytes; -1 si no lo dice.
+// torrentSize: el tamaño de la fuente en bytes (el del add-on, si no el que
+// cita su texto); -1 si no se sabe.
 func torrentSize(st Stream) int64 {
+	if st.BehaviorHints != nil && st.BehaviorHints.VideoSize > 0 {
+		return st.BehaviorHints.VideoSize
+	}
 	m := sizeRe.FindStringSubmatch(st.Title + "\n" + st.Description)
 	if m == nil {
 		return -1

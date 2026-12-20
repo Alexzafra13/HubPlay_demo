@@ -152,6 +152,23 @@ func mountOnline(r chi.Router, deps Dependencies) {
 	r.Get("/addons/list", h.List)
 	r.Get("/addons/meta/{type}/{id}", h.Meta)
 	r.Get("/addons/image/{key}", h.Image)
+	// Descargar a la biblioteca: con el motor de los add-ons y bibliotecas.
+	if sw := deps.Catalog.AddonsTorrents; sw != nil && deps.Catalog.Libraries != nil {
+		h.SetDownloads(online.DownloadDeps{
+			Torrents: deps.Catalog.Addons,
+			Engine: func() online.FileDownloader {
+				if m := sw.Manager(); m != nil {
+					return m
+				}
+				return nil
+			},
+			Library:  torrentLibraryTarget{svc: deps.Catalog.Libraries},
+			Children: deps.Catalog.Items,
+		})
+		r.Post("/addons/download", h.Download)
+		r.Get("/addons/downloads", h.Downloads)
+		r.Delete("/addons/downloads/{id}", h.CancelDownload)
+	}
 
 	var vod online.VOD
 	if deps.Catalog.AddonsVOD != nil {
