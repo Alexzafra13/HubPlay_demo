@@ -91,3 +91,22 @@ torrents (con el interruptor "Ver torrents en el servidor" encendido).
   Tu IP la ve el resto del enjambre mientras baja: para eso, la VPN de
   arriba.
 - Si ya hay un fichero con ese nombre no se pisa: la descarga falla.
+
+## 4. Si un add-on deja de responder (bloqueos de la operadora)
+
+En España, en horario de fútbol, las operadoras cortan IPs de Cloudflare
+(donde está Torrentio) y devuelven un certificado falso. HubPlay lo
+rechaza, como debe, y lo dice: el reproductor pone "Torrentio no
+responde: el certificado no es válido…" y Admin → Fuentes enseña desde
+cuándo falla y cuándo respondió por última vez. Mientras, se le vuelve a
+preguntar a los 30 s, al minuto y luego cada 5 min, con su último
+manifest bueno.
+
+Para no depender de eso:
+
+- **VPN** (§ de arriba, gluetun): todo lo de HubPlay hacia fuera sale por
+  ella, add-ons y torrents incluidos.
+- **IPv6**: el bloqueo suele ser solo por IPv4 (Torrentio respondía bien
+  por IPv6). Si tu red tiene IPv6, activarlo en Docker (`"ipv6": true` en
+  `/etc/docker/daemon.json` y `enable_ipv6: true` en la red del compose)
+  deja salir por ahí.

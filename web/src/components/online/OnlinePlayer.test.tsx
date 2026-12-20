@@ -137,6 +137,14 @@ describe("OnlinePlayer", () => {
     expect(qc.getQueryState(["online", "streams", "movie", "tt1"])?.isInvalidated).toBe(true);
   });
 
+  it("si no se pudo hablar con el add-on, lo dice (no que no tenga el título)", async () => {
+    vi.mocked(api.getOnlineStreams).mockResolvedValue(streamList([], { found: 0, failed: [{ addon: "Torrentio", reason: "tls" }] }));
+    renderPlayer();
+    expect(await screen.findByText(/Torrentio (no responde|is not answering).*(operadora|ISP)/)).toBeInTheDocument();
+    expect(screen.queryByText(/Ninguna fuente de streaming|No streaming source/)).toBeNull();
+    expect(screen.getByRole("button", { name: /Reintentar|Retry/ })).toBeInTheDocument();
+  });
+
   it("si el add-on no lo tiene, lo dice tal cual", async () => {
     vi.mocked(api.getOnlineStreams).mockResolvedValue(streamList([]));
     renderPlayer();

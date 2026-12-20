@@ -97,6 +97,15 @@ export type DropReason =
   | "wrong_language"
   | "dead";
 
+/** Por qué no responde un add-on (servidor, Fail*). */
+export type FailReason = "tls" | "timeout" | "rate_limited" | "server" | "network" | "other";
+
+interface FailedAddon {
+  /** Su nombre, o el host si nunca dio el manifest. */
+  addon: string;
+  reason: FailReason;
+}
+
 /** /addons/streams: las fuentes y, si no queda ninguna, por qué. */
 export interface OnlineStreams {
   candidates: StreamCandidate[];
@@ -104,8 +113,8 @@ export interface OnlineStreams {
   /** Las que dieron los add-ons; 0 es que no tienen el título. */
   found: number;
   dropped: Partial<Record<DropReason, number>>;
-  /** Add-ons que no respondieron. */
-  failed: string[];
+  /** Add-ons con los que no se pudo hablar, y por qué. */
+  failed: FailedAddon[];
 }
 
 interface LimitedAddon {

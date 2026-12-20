@@ -29,6 +29,8 @@ type Source struct {
 	Builtin     bool     `json:"builtin"`
 	// Error: el manifest no respondió en la última consulta.
 	Error string `json:"error,omitempty"`
+	// Health: último OK y último error (Admin → Fuentes).
+	Health Health `json:"health"`
 	// Kind: KindDebrid o KindTorrents ("" = enlaces normales o no se sabe).
 	Kind string `json:"kind,omitempty"`
 	// TorrentEngine: este servidor ve los torrents (torrent.enabled).
@@ -47,9 +49,10 @@ type Addon struct {
 const manifestTTL = 6 * time.Hour
 
 type cached struct {
-	m   Manifest
-	err error
-	at  time.Time
+	m     Manifest
+	err   error
+	at    time.Time
+	retry time.Time // antes de esto no se vuelve a pedir
 }
 
 type Service struct {
@@ -61,6 +64,7 @@ type Service struct {
 
 	mu        sync.Mutex
 	cache     map[string]cached
+	health    map[string]*addonHealth // por manifest; ver health.go
 	catalogs  map[string]cachedCatalog
 	images    map[string]string // clave → URL entregada
 	badImages map[string]time.Time
@@ -103,6 +107,7 @@ func NewService(builtin []string, store Store, fetch Fetcher, imageDir string, l
 		logger:     logger.With("module", "addons"),
 		now:        time.Now,
 		cache:      map[string]cached{},
+		health:     map[string]*addonHealth{},
 		catalogs:   map[string]cachedCatalog{},
 		images:     map[string]string{},
 		badImages:  map[string]time.Time{},
@@ -133,8 +138,9 @@ func NewService(builtin []string, store Store, fetch Fetcher, imageDir string, l
 	}
 }
 
-// manifest devuelve el manifest cacheado; los fallos también se cachean
-// un rato corto para no martillear un add-on caído.
+// manifest devuelve el manifest cacheado. Si falla se espera cada vez más
+// para volver a pedirlo (30 s, 1 min, 5 min) y, si había uno bueno, se
+// sigue usando: el add-on no desaparece por un corte de un rato.
 func (s *Service) manifest(ctx context.Context, manifestURL string) (Manifest, *Client, error) {
 	c, err := NewClient(manifestURL, s.fetch)
 	if err != nil {
@@ -143,11 +149,7 @@ func (s *Service) manifest(ctx context.Context, manifestURL string) (Manifest, *
 	s.mu.Lock()
 	hit, ok := s.cache[manifestURL]
 	s.mu.Unlock()
-	ttl := manifestTTL
-	if hit.err != nil {
-		ttl = time.Minute
-	}
-	if ok && s.now().Sub(hit.at) < ttl {
+	if ok && s.now().Before(hit.retry) {
 		return hit.m, c, hit.err
 	}
 	m, err := c.Manifest(ctx)
@@ -158,9 +160,21 @@ func (s *Service) manifest(ctx context.Context, manifestURL string) (Manifest, *
 		return Manifest{}, c, ctx.Err()
 	}
 	s.mu.Lock()
-	s.cache[manifestURL] = cached{m: m, err: err, at: s.now()}
-	s.mu.Unlock()
-	return m, c, err
+	defer s.mu.Unlock()
+	now := s.now()
+	if err == nil {
+		s.cache[manifestURL] = cached{m: m, at: now, retry: now.Add(manifestTTL)}
+		s.noteOK(manifestURL)
+		return m, c, nil
+	}
+	wait := backoff(s.noteFail(manifestURL, err))
+	s.logger.Warn("addon sin responder", "error", err, "motivo", failReason(err), "reintento_en", wait) // el error ya cita el host
+	if ok && hit.err == nil {
+		s.cache[manifestURL] = cached{m: hit.m, at: hit.at, retry: now.Add(wait)}
+		return hit.m, c, nil
+	}
+	s.cache[manifestURL] = cached{err: err, at: now, retry: now.Add(wait)}
+	return Manifest{}, c, err
 }
 
 func (s *Service) urls(ctx context.Context) ([]string, error) {
@@ -189,6 +203,9 @@ func (s *Service) Sources(ctx context.Context) ([]Source, error) {
 	for i, u := range urls {
 		src := Source{ManifestURL: u, Builtin: i < len(s.builtin), Resources: []string{}, TorrentEngine: engine}
 		m, c, err := s.manifest(ctx, u)
+		s.mu.Lock()
+		src.Health = s.healthSnapshot(u)
+		s.mu.Unlock()
 		if err != nil {
 			src.Error = err.Error()
 		} else {
@@ -264,21 +281,28 @@ func (s *Service) Remove(ctx context.Context, manifestURL string) error {
 // Addons: los que responden, en orden (yaml primero, luego por alta).
 // Uno caído se salta: el resto de fuentes sigue sirviendo.
 func (s *Service) Addons(ctx context.Context) ([]Addon, error) {
+	out, _, err := s.addonsReport(ctx)
+	return out, err
+}
+
+// addonsReport: como Addons, y los que no dieron el manifest (y por qué).
+func (s *Service) addonsReport(ctx context.Context) ([]Addon, []FailedAddon, error) {
 	urls, err := s.urls(ctx)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	out := make([]Addon, 0, len(urls))
+	failed := []FailedAddon{}
 	for _, u := range urls {
 		m, c, err := s.manifest(ctx, u)
 		if ctx.Err() != nil {
-			return nil, ctx.Err()
+			return nil, nil, ctx.Err()
 		}
 		if err != nil {
-			s.logger.Warn("addon sin responder", "error", err) // el error ya cita el host
+			failed = append(failed, FailedAddon{Addon: addonLabel(u, m), Reason: failReason(err)})
 			continue
 		}
 		out = append(out, Addon{ManifestURL: u, Manifest: m, Client: c})
 	}
-	return out, nil
+	return out, failed, nil
 }

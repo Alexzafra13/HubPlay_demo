@@ -101,6 +101,11 @@ func (s *Service) addonStreams(ctx context.Context, a Addon, typ, id string, bac
 	if s.now().Before(until) {
 		return nil, &RateLimitedError{Addon: a.Manifest.Name, Until: until}
 	}
+	if background && s.downNow(a.ManifestURL) {
+		// Caído hace poco (p. ej. bloqueo de la operadora): las
+		// comprobaciones de fondo no lo martillean; lo pedido a mano sí va.
+		return nil, errAddonDown
+	}
 	if background {
 		l.bg.Lock()
 		defer l.bg.Unlock()

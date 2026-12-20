@@ -125,6 +125,29 @@ function LanguagesPicker() {
   );
 }
 
+// Cómo le va: si falla, desde cuándo y por qué (un bloqueo de la operadora
+// se ve aquí y no como "no hay fuentes"); si no, cuándo respondió.
+function HealthNote({ src }: { src: AddonSource }) {
+  const { t, i18n } = useTranslation();
+  const h = src.health;
+  const when = (iso?: string) =>
+    iso ? new Date(iso).toLocaleString(i18n.language, { dateStyle: "short", timeStyle: "short" }) : "";
+  if (h?.failing || src.error) {
+    return (
+      <div className="text-xs">
+        <p className="text-error [overflow-wrap:anywhere]" title={h?.last_error ?? src.error}>
+          {h?.reason && h.last_error_at
+            ? t("admin.addons.downSince", { when: when(h.last_error_at), reason: t(`online.failReason.${h.reason}`) })
+            : t("admin.addons.down", { defaultValue: "No responde" })}
+        </p>
+        {h?.last_ok && <p className="text-text-muted">{t("admin.addons.lastOk", { when: when(h.last_ok) })}</p>}
+      </div>
+    );
+  }
+  if (!h?.last_ok) return null;
+  return <p className="text-xs text-text-muted">{t("admin.addons.okAt", { when: when(h.last_ok) })}</p>;
+}
+
 export function AddonsPanel() {
   const { t } = useTranslation();
   const { data, isLoading, error } = useAddons();
@@ -193,11 +216,7 @@ export function AddonsPanel() {
                   <p className="text-xs text-text-muted [overflow-wrap:anywhere]">
                     {[hostOf(src.manifest_url), labels(src.resources)].filter(Boolean).join(" · ")}
                   </p>
-                  {src.error && (
-                    <p className="truncate text-xs text-error" title={src.error}>
-                      {t("admin.addons.down", { defaultValue: "No responde" })}
-                    </p>
-                  )}
+                  <HealthNote src={src} />
                   {!src.error && src.kind && <KindNote src={src} />}
                 </div>
                 {src.builtin ? (

@@ -62,8 +62,9 @@ type StreamsResult struct {
 	Found int `json:"found"`
 	// Dropped: las que no se ofrecen, por motivo (Drop*).
 	Dropped map[string]int `json:"dropped"`
-	// Failed: add-ons que no respondieron (los que limitan van en Limited).
-	Failed []string `json:"failed"`
+	// Failed: add-ons que no respondieron y por qué (los que limitan van
+	// en Limited): no es lo mismo que no tener el título.
+	Failed []FailedAddon `json:"failed"`
 }
 
 // Streams: las fuentes que se ofrecen (ver StreamsReport).
@@ -79,13 +80,14 @@ func (s *Service) Streams(ctx context.Context, typ, id string) ([]Candidate, err
 // el filtro de idiomas (la web lo pide a mano y luego /addons/play con
 // any_lang, que no mira las pistas).
 func (s *Service) StreamsReport(ctx context.Context, typ, id string, anyLang bool) (StreamsResult, error) {
-	res := StreamsResult{Candidates: []Candidate{}, Dropped: map[string]int{}, Failed: []string{}}
-	addons, err := s.Addons(ctx)
+	res := StreamsResult{Candidates: []Candidate{}, Dropped: map[string]int{}, Failed: []FailedAddon{}}
+	addons, down, err := s.addonsReport(ctx)
 	if err != nil {
 		return res, err
 	}
+	res.Failed = append(res.Failed, down...)
 	got := make([][]Stream, len(addons))
-	failed := make([]bool, len(addons))
+	failed := make([]string, len(addons)) // motivo, si no respondió
 	var wg sync.WaitGroup
 	for i, a := range addons {
 		if !a.Manifest.Serves("stream", typ, id) {
@@ -98,11 +100,19 @@ func (s *Service) StreamsReport(ctx context.Context, typ, id string, anyLang boo
 			st, err := s.addonStreams(ctx, a, typ, id, false)
 			if err != nil {
 				// Los que limitan ya los dice Limited (y su propio aviso).
-				failed[i] = !errors.Is(err, ErrRateLimited)
+				if !errors.Is(err, ErrRateLimited) && ctx.Err() == nil {
+					failed[i] = failReason(err)
+					s.mu.Lock()
+					s.noteStreamFail(a.ManifestURL, err)
+					s.mu.Unlock()
+				}
 				s.logger.Warn("fuentes sin responder", "addon", a.Manifest.Name, "host", addonHost(a),
-					"type", typ, "id", id, "ms", time.Since(start).Milliseconds(), "error", err)
+					"type", typ, "id", id, "ms", time.Since(start).Milliseconds(), "motivo", failReason(err), "error", err)
 				return
 			}
+			s.mu.Lock()
+			s.noteOK(a.ManifestURL)
+			s.mu.Unlock()
 			s.logger.Info("fuentes del add-on", "addon", a.Manifest.Name, "host", addonHost(a),
 				"type", typ, "id", id, "streams", len(st), "ms", time.Since(start).Milliseconds())
 			got[i] = st
@@ -110,9 +120,9 @@ func (s *Service) StreamsReport(ctx context.Context, typ, id string, anyLang boo
 		}()
 	}
 	wg.Wait()
-	for i, f := range failed {
-		if f {
-			res.Failed = append(res.Failed, addons[i].Manifest.Name)
+	for i, why := range failed {
+		if why != "" {
+			res.Failed = append(res.Failed, FailedAddon{Addon: addons[i].Manifest.Name, Reason: why})
 		}
 	}
 

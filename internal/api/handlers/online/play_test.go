@@ -48,7 +48,7 @@ func (f fakeStreamer) StreamsReport(_ context.Context, _, id string, anyLang boo
 	if c == nil {
 		c = []addons.Candidate{{Key: "k1", Addon: "A", Label: "1080p"}}
 	}
-	return addons.StreamsResult{Candidates: c, Found: len(c), Dropped: map[string]int{}, Failed: []string{}}, nil
+	return addons.StreamsResult{Candidates: c, Found: len(c), Dropped: map[string]int{}, Failed: []addons.FailedAddon{}}, nil
 }
 func (f fakeStreamer) Source(context.Context, string) (*addons.HTTPSource, error) {
 	if f.err != nil {
@@ -469,9 +469,9 @@ func TestStreams_OtrosIdiomas(t *testing.T) {
 	var wrong []string
 	st := fakeStreamer{langs: []string{"spa"}, wrong: &wrong, report: func(anyLang bool) addons.StreamsResult {
 		if anyLang {
-			return addons.StreamsResult{Candidates: []addons.Candidate{{Key: "k1"}}, Found: 1, Dropped: map[string]int{}, Failed: []string{}}
+			return addons.StreamsResult{Candidates: []addons.Candidate{{Key: "k1"}}, Found: 1, Dropped: map[string]int{}, Failed: []addons.FailedAddon{}}
 		}
-		return addons.StreamsResult{Candidates: []addons.Candidate{}, Found: 1, Dropped: map[string]int{addons.DropLanguage: 1}, Failed: []string{}}
+		return addons.StreamsResult{Candidates: []addons.Candidate{}, Found: 1, Dropped: map[string]int{addons.DropLanguage: 1}, Failed: []addons.FailedAddon{}}
 	}}
 	p := NewPlayer(st, fakeVOD{res: torrentstream.PlayResult{Mode: torrentstream.PlayRemux, Audio: []torrentstream.AudioTrack{{Index: 0, Language: "eng"}}}}, fakeUsers{}, log)
 	r := chi.NewRouter()

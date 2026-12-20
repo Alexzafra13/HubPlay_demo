@@ -34,7 +34,15 @@ export function NoSources({
   return (
     <div className="flex max-w-sm flex-col items-center gap-3 px-6 text-center">
       {found === 0 && failed.length > 0 ? (
-        <p className="text-sm text-white/80">{t("online.addonFailed", { addon: failed.join(", ") })}</p>
+        // No se pudo hablar con el add-on: no es que no lo tenga.
+        <div className="flex flex-col gap-1">
+          {failed.map((f) => (
+            <p key={f.addon} className="text-sm text-white/80">
+              {t("online.addonDown", { addon: f.addon, reason: t(`online.failReason.${f.reason}`) })}
+            </p>
+          ))}
+          <p className="text-xs text-white/60">{t("online.tryLater")}</p>
+        </div>
       ) : found === 0 ? (
         <p className="text-sm text-white/80">{t("online.noSources")}</p>
       ) : (

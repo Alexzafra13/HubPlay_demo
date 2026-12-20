@@ -93,6 +93,22 @@ describe("AddonsPanel", () => {
     expect(screen.getByText(/Debrid:/)).toBeInTheDocument();
   });
 
+  it("dice desde cuándo no responde un add-on y por qué, y cuándo respondió", async () => {
+    vi.mocked(api.listAddons).mockResolvedValue([
+      {
+        manifest_url: "https://torrentio.example/manifest.json",
+        name: "Torrentio",
+        resources: ["stream"],
+        builtin: false,
+        error: "tls: failed to verify certificate",
+        health: { failing: true, reason: "tls", last_error_at: "2026-12-20T16:13:00Z", last_ok: "2026-12-20T15:15:00Z" },
+      },
+    ]);
+    render(wrap(<AddonsPanel />));
+    expect(await screen.findByText(/bloqueo de la operadora|ISP blocking/)).toBeInTheDocument();
+    expect(screen.getByText(/Última vez que respondió|Last answered/)).toBeInTheDocument();
+  });
+
   it("con motor torrent dice que se ven por el servidor", async () => {
     vi.mocked(api.listAddons).mockResolvedValue([
       { manifest_url: "https://a.example/manifest.json", name: "Torrentio", resources: ["stream"], builtin: false, kind: "torrents", torrent_engine: true },

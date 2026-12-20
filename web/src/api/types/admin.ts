@@ -1,3 +1,4 @@
+import type { FailReason } from "./online";
 // /health es el chequeo público y debe seguir siendo mínimo; los datos
 // del panel van en /admin/system/stats.
 export interface HealthResponse {
@@ -255,6 +256,14 @@ export interface AddonSource {
   kind?: "debrid" | "torrents";
   /** Este servidor ve los torrents (torrent.enabled). */
   torrent_engine?: boolean;
+  /** Último OK y último error (para ver un bloqueo de la operadora). */
+  health?: {
+    last_ok?: string;
+    last_error?: string;
+    last_error_at?: string;
+    reason?: FailReason;
+    failing: boolean;
+  };
 }
 
 /** Idiomas de audio de las fuentes que se ofrecen (vacío: todos). */

@@ -76,6 +76,14 @@ Camino a 1.0: `docs/ROADMAP.md` → "Versión 1.0".
    Inicio, junto a la biblioteca, por fecha), "Reanudar" en películas,
    "Continuar · T1 · E2" en series y, al acabar un episodio, el siguiente
    con la misma release (`bingeGroup`). Falta:
+   - Add-on caído (2026-12-20, 16:13: la operadora devolvía un
+     certificado falso a Torrentio por IPv4, bloqueo de Cloudflare en
+     horario de fútbol): ahora se dice "no responde" con el motivo (tls,
+     timeout, 429, 5xx, red) en vez de "ninguna fuente", se reintenta a
+     los 30 s, 1 min y cada 5 min con el último manifest bueno, el aviso
+     sale solo al fallar de verdad y Admin → Fuentes dice último OK y
+     último error. Salidas: VPN o IPv6 (guía §4). Proxy solo para add-ons:
+     no hecho (la VPN ya lo cubre todo).
    - Descargar a la biblioteca (2026-12-20, sin probar en el servidor):
      botón en la ficha online (admin) y por episodio; solo torrents (los
      enlaces debrid, pendiente). Solo el fichero del episodio, con nombre

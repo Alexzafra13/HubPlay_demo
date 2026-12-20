@@ -1619,7 +1619,10 @@
       "resCatalog": "Catálogos",
       "resMeta": "Fichas",
       "resStream": "Streaming",
-      "resSubtitles": "Subtítulos"
+      "resSubtitles": "Subtítulos",
+      "downSince": "No responde desde {{when}}: {{reason}}.",
+      "lastOk": "Última vez que respondió: {{when}}.",
+      "okAt": "Respondió: {{when}}."
     }
   },
   "setup": {
@@ -2044,7 +2047,6 @@
     "continueEp": "Continuar · {{ep}}",
     "playEp": "Reproducir · {{ep}}",
     "fromStart": "Desde el principio",
-    "addonFailed": "{{addon}} no ha respondido. Prueba otra vez en un momento.",
     "noneUsable_one": "El add-on tiene 1 fuente, pero no se puede ofrecer:",
     "noneUsable_other": "El add-on tiene {{count}} fuentes, pero ninguna se puede ofrecer:",
     "dropped": {
@@ -2084,6 +2086,16 @@
     "downloadError": "Error: {{error}}",
     "downloadDone": "En tu biblioteca",
     "downloadCopying": "Guardando en la biblioteca…",
-    "downloadCancel": "Cancelar la descarga"
+    "downloadCancel": "Cancelar la descarga",
+    "failReason": {
+      "tls": "el certificado no es válido; puede ser un bloqueo de la operadora (pasa en horario de fútbol)",
+      "timeout": "no contesta a tiempo",
+      "rate_limited": "está limitando las peticiones",
+      "server": "su servidor da error",
+      "network": "no se puede conectar",
+      "other": "da una respuesta no válida"
+    },
+    "addonDown": "{{addon}} no responde: {{reason}}.",
+    "tryLater": "Prueba más tarde; si pasa a menudo, una VPN lo evita (guía de fuentes online)."
   }
 }

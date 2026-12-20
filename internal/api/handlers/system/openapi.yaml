@@ -719,8 +719,12 @@ paths:
                           dead: { type: integer, description: "Failed a moment ago (no peers, source down): not offered again for 10 minutes" }
                       failed:
                         type: array
-                        description: "Add-ons that did not answer (not counting rate limiting)"
-                        items: { type: string }
+                        description: "Add-ons that could not be asked (not counting rate limiting), and why: not the same as not having the title"
+                        items:
+                          type: object
+                          properties:
+                            addon: { type: string, description: "Its name, or its host if it never gave its manifest" }
+                            reason: { type: string, enum: [tls, timeout, rate_limited, server, network, other], description: "tls: certificate not valid (e.g. the ISP intercepting the connection)" }
                       limited:
                         type: array
                         description: "Add-ons paused for rate limiting (429): an empty list then does not mean the title has no sources"
@@ -3459,6 +3463,15 @@ components:
           enum: [debrid, torrents]
           description: "debrid: links from a debrid service; torrents: only torrents (infoHash). Omitted for plain links or when unknown"
         torrent_engine: { type: boolean, description: "This server plays torrents (torrent.enabled)" }
+        health:
+          type: object
+          description: "Last time it answered and last error; a failing add-on is asked again after 30 s, 1 min, then every 5 min, keeping its last good manifest"
+          properties:
+            last_ok: { type: string, format: date-time }
+            last_error: { type: string }
+            last_error_at: { type: string, format: date-time }
+            reason: { type: string, enum: [tls, timeout, rate_limited, server, network, other] }
+            failing: { type: boolean }
     # ─── Wrappers ────────────────────────────────────────────────────
     ErrorEnvelope:
       type: object

@@ -1619,7 +1619,10 @@
       "resCatalog": "Catalogs",
       "resMeta": "Details",
       "resStream": "Streaming",
-      "resSubtitles": "Subtitles"
+      "resSubtitles": "Subtitles",
+      "downSince": "Not answering since {{when}}: {{reason}}.",
+      "lastOk": "Last answered: {{when}}.",
+      "okAt": "Answered: {{when}}."
     }
   },
   "setup": {
@@ -2044,7 +2047,6 @@
     "continueEp": "Continue · {{ep}}",
     "playEp": "Play · {{ep}}",
     "fromStart": "From the start",
-    "addonFailed": "{{addon}} did not answer. Try again in a moment.",
     "noneUsable_one": "The add-on has 1 source, but it can't be offered:",
     "noneUsable_other": "The add-on has {{count}} sources, but none can be offered:",
     "dropped": {
@@ -2084,6 +2086,16 @@
     "downloadError": "Error: {{error}}",
     "downloadDone": "In your library",
     "downloadCopying": "Saving to the library…",
-    "downloadCancel": "Cancel the download"
+    "downloadCancel": "Cancel the download",
+    "failReason": {
+      "tls": "its certificate is not valid; it may be your ISP blocking it (it happens during football matches)",
+      "timeout": "it does not answer in time",
+      "rate_limited": "it is rate limiting requests",
+      "server": "its server returns an error",
+      "network": "it cannot be reached",
+      "other": "it gives an invalid answer"
+    },
+    "addonDown": "{{addon}} is not answering: {{reason}}.",
+    "tryLater": "Try again later; if it happens often, a VPN avoids it (online sources guide)."
   }
 }
