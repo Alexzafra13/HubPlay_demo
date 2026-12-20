@@ -1,3 +1,4 @@
+import type { OnlineStreams, StreamCandidate } from "@/api/types";
 import { describe, it, expect, vi, afterEach } from "vitest";
 import { render, screen } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router";
@@ -6,6 +7,16 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import i18n from "@/i18n";
 import OnlineDetail from "./OnlineDetail";
 import { api } from "@/api/client";
+
+/** La respuesta de /addons/streams con estas fuentes. */
+const streamList = (candidates: StreamCandidate[], extra: Partial<OnlineStreams> = {}): OnlineStreams => ({
+  candidates,
+  limited: [],
+  found: candidates.length,
+  dropped: {},
+  failed: [],
+  ...extra,
+});
 
 vi.mock("@/api/client", () => ({
   api: {
@@ -48,9 +59,7 @@ describe("Ficha online: idioma del audio", () => {
       title: { id: "tt1", type: "movie", title: "Avatar", source: "online" },
       episodes: [],
     } as never);
-    vi.mocked(api.getOnlineStreams).mockResolvedValue({
-      candidates: [{ key: "a", addon: "A", label: "Hindi-English", web_ready: true, langs: ["hin", "eng"] }],
-    });
+    vi.mocked(api.getOnlineStreams).mockResolvedValue(streamList([{ key: "a", addon: "A", label: "Hindi-English", web_ready: true, langs: ["hin", "eng"] }]));
     renderDetail();
     expect(await screen.findByRole("button", { name: /Idioma del audio|Audio language/ })).toHaveTextContent(/Inglés|English/);
     expect(screen.queryByText(/^Español$/)).not.toBeInTheDocument();
@@ -66,7 +75,7 @@ describe("Ficha online: reparto y relacionadas", () => {
       related: [{ id: "tmdb:157336", type: "movie", title: "Interstellar", source: "online", year: 2014 }],
       episodes: [],
     } as never);
-    vi.mocked(api.getOnlineStreams).mockResolvedValue({ candidates: [] });
+    vi.mocked(api.getOnlineStreams).mockResolvedValue(streamList([]));
     renderDetail();
     expect(await screen.findByText("Leonardo DiCaprio")).toBeInTheDocument();
     expect(screen.getByText("Cobb")).toBeInTheDocument();
@@ -81,7 +90,7 @@ describe("Ficha online: seguir viendo", () => {
       title: { id: "tt1", type: "movie", title: "Origen", source: "online" },
       episodes: [],
     } as never);
-    vi.mocked(api.getOnlineStreams).mockResolvedValue({ candidates: [{ key: "a", addon: "A", label: "x", web_ready: true }] });
+    vi.mocked(api.getOnlineStreams).mockResolvedValue(streamList([{ key: "a", addon: "A", label: "x", web_ready: true }]));
     vi.mocked(api.getOnlineProgress).mockResolvedValue({ type: "movie", title_id: "tt1", title: "Origen", position: 3750, duration: 8000 });
     renderDetail();
     expect(await screen.findByRole("button", { name: /Reanudar · 1:02:30|Resume/ })).toBeInTheDocument();

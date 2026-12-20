@@ -97,7 +97,8 @@ export const queryKeys = {
     ["home", "online", "list", addon, type, id, genre, lang, mode, region] as const,
   onlineSearch: (q: string, lang: string) => ["online", "search", q, lang] as const,
   onlineMeta: (type: string, id: string, lang: string) => ["online", "meta", type, id, lang] as const,
-  onlineStreams: (type: string, id: string) => ["online", "streams", type, id] as const,
+  onlineStreams: (type: string, id: string, anyLang = false) =>
+    ["online", "streams", type, id, ...(anyLang ? ["any"] : [])] as const,
   homeRecommended: ["home", "recommended"] as const,
   homeBecauseYouWatched: ["home", "because-you-watched"] as const,
   homeLiveNow: ["home", "live-now"] as const,

@@ -53,8 +53,11 @@ export default function OnlineDetail() {
     const locale = i18n.language?.startsWith("en") ? "en" : "es";
     return cited.map((c) => ({ value: c, label: languageLabel(c, locale) }));
   }, [cited, i18n.language]);
-  // Con un add-on limitando, vacía no es "sin fuentes": el reproductor lo dice.
-  const noSources = streams.data?.candidates.length === 0 && streams.data.limited.length === 0;
+  // "Sin fuentes" solo si el add-on no tiene nada: si limita, no responde
+  // o un filtro las quita todas, el reproductor dice por qué (y ofrece
+  // otros idiomas).
+  const noSources =
+    streams.data?.found === 0 && streams.data.limited.length === 0 && streams.data.failed.length === 0;
 
   const seasons = useMemo(() => {
     const set = new Set((data?.episodes ?? []).map((e) => e.season));

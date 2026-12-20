@@ -1,3 +1,4 @@
+import type { OnlineStreams, StreamCandidate } from "@/api/types";
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter } from "react-router";
@@ -7,6 +8,16 @@ import i18n from "@/i18n";
 import { OnlinePlayer, STALL_MS, TORRENT_STALL_MS } from "./OnlinePlayer";
 import { api } from "@/api/client";
 import { ApiError } from "@/api/types";
+
+/** La respuesta de /addons/streams con estas fuentes. */
+const streamList = (candidates: StreamCandidate[], extra: Partial<OnlineStreams> = {}): OnlineStreams => ({
+  candidates,
+  limited: [],
+  found: candidates.length,
+  dropped: {},
+  failed: [],
+  ...extra,
+});
 
 vi.mock("@/api/client", () => ({
   api: {
@@ -76,8 +87,35 @@ function renderPlayer(lang?: string) {
 }
 
 describe("OnlinePlayer", () => {
+  it("sin fuentes que ofrecer dice por qué y deja verlas en otros idiomas", async () => {
+    vi.mocked(api.getOnlineStreams).mockImplementation((_t, _id, anyLang) =>
+      Promise.resolve(
+        anyLang
+          ? streamList(cands.slice(0, 1))
+          : streamList([], { found: 47, dropped: { language: 34, torrents_off: 13 } }),
+      ),
+    );
+    vi.mocked(api.addonPlay).mockResolvedValue({ mode: "direct", url: "/s/a" });
+    renderPlayer();
+    expect(await screen.findByText(/47 fuentes|47 sources/)).toBeInTheDocument();
+    expect(screen.getByText(/34 no están en los idiomas|34 are not in the languages/)).toBeInTheDocument();
+    expect(screen.getByText(/13 son torrents|13 are torrents/)).toBeInTheDocument();
+    expect(screen.queryByText(/Ninguna fuente de streaming|No streaming source/)).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: /otros idiomas|other languages/ }));
+    await waitFor(() => expect(screen.getByTestId("online-video")).toHaveAttribute("src", "/s/a"));
+    expect(api.getOnlineStreams).toHaveBeenLastCalledWith("movie", "tt1", true);
+    expect(vi.mocked(api.addonPlay).mock.calls[0][1]).toEqual(expect.objectContaining({ any_lang: 1 }));
+  });
+
+  it("si el add-on no lo tiene, lo dice tal cual", async () => {
+    vi.mocked(api.getOnlineStreams).mockResolvedValue(streamList([]));
+    renderPlayer();
+    expect(await screen.findByText(/Ninguna fuente de streaming|No streaming source/)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /otros idiomas|other languages/ })).toBeNull();
+  });
+
   it("si una fuente falla (API o vídeo) pasa a la siguiente y avisa al acabar", async () => {
-    vi.mocked(api.getOnlineStreams).mockResolvedValue({ candidates: cands });
+    vi.mocked(api.getOnlineStreams).mockResolvedValue(streamList(cands));
     vi.mocked(api.addonPlay).mockImplementation((key) =>
       key === "a" ? Promise.reject(new Error("502")) : Promise.resolve({ mode: "direct", url: `/s/${key}` }),
     );
@@ -98,7 +136,7 @@ describe("OnlinePlayer", () => {
   });
 
   it("si la fuente se cae a mitad, la siguiente sigue en el mismo punto", async () => {
-    vi.mocked(api.getOnlineStreams).mockResolvedValue({ candidates: cands });
+    vi.mocked(api.getOnlineStreams).mockResolvedValue(streamList(cands));
     vi.mocked(api.addonPlay).mockImplementation((key) =>
       key === "a"
         ? Promise.resolve({ mode: "hls", url: "/h/a", duration: 7200, start: 3000 })
@@ -121,8 +159,8 @@ describe("OnlinePlayer", () => {
   });
 
   it("Reintentar vuelve a pedir las fuentes (las claves pudieron caducar)", async () => {
-    vi.mocked(api.getOnlineStreams).mockResolvedValueOnce({ candidates: cands.slice(0, 1) });
-    vi.mocked(api.getOnlineStreams).mockResolvedValueOnce({ candidates: [cands[2]] });
+    vi.mocked(api.getOnlineStreams).mockResolvedValueOnce(streamList(cands.slice(0, 1)));
+    vi.mocked(api.getOnlineStreams).mockResolvedValueOnce(streamList([cands[2]]));
     vi.mocked(api.addonPlay).mockImplementation((key) =>
       key === "a" ? Promise.reject(new Error("404")) : Promise.resolve({ mode: "direct", url: `/s/${key}` }),
     );
@@ -133,7 +171,7 @@ describe("OnlinePlayer", () => {
   });
 
   it("sin GPU, si solo quedan fuentes por convertir, ofrece convertir igualmente", async () => {
-    vi.mocked(api.getOnlineStreams).mockResolvedValue({ candidates: cands.slice(0, 2) });
+    vi.mocked(api.getOnlineStreams).mockResolvedValue(streamList(cands.slice(0, 2)));
     vi.mocked(api.addonPlay).mockImplementation((key, opts) => {
       if (key === "a" && opts?.reencode) return Promise.resolve({ mode: "hls", url: "/h/a" });
       if (key === "a") return Promise.reject(new ApiError(422, { error: { code: "NEEDS_TRANSCODE", message: "x" } }));
@@ -146,7 +184,7 @@ describe("OnlinePlayer", () => {
   });
 
   it("sin fuentes por convertir no ofrece convertir", async () => {
-    vi.mocked(api.getOnlineStreams).mockResolvedValue({ candidates: cands.slice(0, 1) });
+    vi.mocked(api.getOnlineStreams).mockResolvedValue(streamList(cands.slice(0, 1)));
     vi.mocked(api.addonPlay).mockRejectedValue(new Error("502"));
     renderPlayer();
     expect(await screen.findByText(/Ninguna fuente ha funcionado|No source worked/)).toBeInTheDocument();
@@ -154,7 +192,7 @@ describe("OnlinePlayer", () => {
   });
 
   it("al cerrar para la conversión del servidor (no la lista del add-on)", async () => {
-    vi.mocked(api.getOnlineStreams).mockResolvedValue({ candidates: cands.slice(0, 1) });
+    vi.mocked(api.getOnlineStreams).mockResolvedValue(streamList(cands.slice(0, 1)));
     vi.mocked(api.addonPlay).mockResolvedValue({ mode: "hls", url: "/api/v1/addons/hls/a1b3600/index.m3u8" });
     const { unmount } = renderPlayer();
     await waitFor(() => expect(hlsMock.instances).toHaveLength(1));
@@ -180,7 +218,7 @@ describe("OnlinePlayer", () => {
   });
 
   it("avisa si la fuente no tiene audio en el idioma elegido", async () => {
-    vi.mocked(api.getOnlineStreams).mockResolvedValue({ candidates: cands.slice(0, 1) });
+    vi.mocked(api.getOnlineStreams).mockResolvedValue(streamList(cands.slice(0, 1)));
     vi.mocked(api.addonPlay).mockResolvedValue({
       mode: "direct",
       url: "/s/a",
@@ -191,7 +229,7 @@ describe("OnlinePlayer", () => {
   });
 
   it("no vuelve a pedir la fuente si cambia el idioma mientras se pide", async () => {
-    vi.mocked(api.getOnlineStreams).mockResolvedValue({ candidates: cands.slice(0, 1) });
+    vi.mocked(api.getOnlineStreams).mockResolvedValue(streamList(cands.slice(0, 1)));
     let resolve: (v: { mode: "direct"; url: string }) => void = () => {};
     vi.mocked(api.addonPlay).mockImplementation(() => new Promise((r) => (resolve = r)));
     const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -211,7 +249,7 @@ describe("OnlinePlayer", () => {
   });
 
   it("fuente de corrido: el salto se queda en lo convertido y no abre otra conversión", async () => {
-    vi.mocked(api.getOnlineStreams).mockResolvedValue({ candidates: cands.slice(0, 1) });
+    vi.mocked(api.getOnlineStreams).mockResolvedValue(streamList(cands.slice(0, 1)));
     vi.mocked(api.addonPlay).mockResolvedValue({ mode: "hls", url: "/api/v1/addons/hls/s1/index.m3u8", duration: 7200, sequential: true });
     renderPlayer();
     await waitFor(() => expect(hlsMock.instances).toHaveLength(1));
@@ -225,12 +263,10 @@ describe("OnlinePlayer", () => {
   });
 
   it("prueba primero las fuentes del idioma elegido en la ficha", async () => {
-    vi.mocked(api.getOnlineStreams).mockResolvedValue({
-      candidates: [
+    vi.mocked(api.getOnlineStreams).mockResolvedValue(streamList([
         { ...cands[0], langs: ["hin", "eng"] },
         { ...cands[1], langs: ["spa"] },
-      ],
-    });
+      ]));
     vi.mocked(api.addonPlay).mockResolvedValue({ mode: "direct", url: "/s/x" });
     renderPlayer("spa");
     await waitFor(() => expect(api.addonPlay).toHaveBeenCalled());
@@ -240,7 +276,7 @@ describe("OnlinePlayer", () => {
 
   it("una fuente que no carga en STALL_MS cuenta como caída", async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
-    vi.mocked(api.getOnlineStreams).mockResolvedValue({ candidates: cands.slice(0, 2) });
+    vi.mocked(api.getOnlineStreams).mockResolvedValue(streamList(cands.slice(0, 2)));
     vi.mocked(api.addonPlay).mockImplementation((key) => Promise.resolve({ mode: "direct", url: `/s/${key}` }));
     renderPlayer();
     await waitFor(() => expect(screen.getByTestId("online-video")).toHaveAttribute("src", "/s/a"));
@@ -260,9 +296,7 @@ describe("OnlinePlayer", () => {
 
   it("un torrent tiene más margen para arrancar y se pide esperando más", async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
-    vi.mocked(api.getOnlineStreams).mockResolvedValue({
-      candidates: [{ ...cands[0], torrent: true }, cands[1]],
-    });
+    vi.mocked(api.getOnlineStreams).mockResolvedValue(streamList([{ ...cands[0], torrent: true }, cands[1]]));
     vi.mocked(api.addonPlay).mockImplementation((key) => Promise.resolve({ mode: "direct", url: `/s/${key}` }));
     renderPlayer();
     await waitFor(() => expect(screen.getByTestId("online-video")).toHaveAttribute("src", "/s/a"));
@@ -280,8 +314,8 @@ describe("OnlinePlayer", () => {
 
   it("si un add-on está limitando no dice 'sin fuentes' y deja reintentar", async () => {
     vi.mocked(api.getOnlineStreams)
-      .mockResolvedValueOnce({ candidates: [], limited: [{ addon: "Torrentio", retry_in: 30 }] })
-      .mockResolvedValueOnce({ candidates: cands.slice(0, 1) });
+      .mockResolvedValueOnce(streamList([], { limited: [{ addon: "Torrentio", retry_in: 30 }] }))
+      .mockResolvedValueOnce(streamList(cands.slice(0, 1)));
     vi.mocked(api.addonPlay).mockImplementation((key) => Promise.resolve({ mode: "direct", url: `/s/${key}` }));
     renderPlayer();
     expect(await screen.findByText(/Torrentio.*(limitando|rate-limiting).*30/)).toBeInTheDocument();
@@ -291,7 +325,7 @@ describe("OnlinePlayer", () => {
   });
 
   it("dice por qué saltó la fuente anterior (sin pares) hasta que la nueva carga", async () => {
-    vi.mocked(api.getOnlineStreams).mockResolvedValue({ candidates: cands.slice(0, 2) });
+    vi.mocked(api.getOnlineStreams).mockResolvedValue(streamList(cands.slice(0, 2)));
     vi.mocked(api.addonPlay).mockImplementation((key) =>
       key === "a"
         ? Promise.reject(new ApiError(502, { error: { code: "SOURCE_FAILED", message: "torrentstream: sin pares: no llega nada del fichero" } }))
@@ -305,7 +339,7 @@ describe("OnlinePlayer", () => {
   });
 
   it("sin fuentes lo dice en vez de quedarse cargando", async () => {
-    vi.mocked(api.getOnlineStreams).mockResolvedValue({ candidates: [] });
+    vi.mocked(api.getOnlineStreams).mockResolvedValue(streamList([]));
     renderPlayer();
     expect(await screen.findByText(/Ninguna fuente de streaming|No streaming source/)).toBeInTheDocument();
   });
@@ -314,7 +348,7 @@ describe("OnlinePlayer", () => {
     // Chrome reciente dice que sabe HLS; su reproductor nativo cortaba la
     // película a los pocos segundos con la lista que va creciendo.
     vi.spyOn(HTMLMediaElement.prototype, "canPlayType").mockReturnValue("maybe");
-    vi.mocked(api.getOnlineStreams).mockResolvedValue({ candidates: cands.slice(0, 2) });
+    vi.mocked(api.getOnlineStreams).mockResolvedValue(streamList(cands.slice(0, 2)));
     vi.mocked(api.addonPlay).mockImplementation((key) =>
       Promise.resolve(key === "a" ? { mode: "hls", url: "/h/a.m3u8" } : { mode: "direct", url: "/s/b" }),
     );
@@ -342,7 +376,7 @@ describe("OnlinePlayer", () => {
   });
 
   it("lleva los controles del reproductor local, no los del navegador", async () => {
-    vi.mocked(api.getOnlineStreams).mockResolvedValue({ candidates: cands.slice(0, 1) });
+    vi.mocked(api.getOnlineStreams).mockResolvedValue(streamList(cands.slice(0, 1)));
     vi.mocked(api.addonPlay).mockResolvedValue({ mode: "direct", url: "/s/a" });
     renderPlayer();
     await waitFor(() => expect(screen.getByTestId("online-video")).toHaveAttribute("src", "/s/a"));
@@ -356,7 +390,7 @@ describe("OnlinePlayer", () => {
 
   it("pide el audio en el idioma de la app y deja cambiar de pista donde iba", async () => {
     await i18n.changeLanguage("es");
-    vi.mocked(api.getOnlineStreams).mockResolvedValue({ candidates: cands.slice(0, 1) });
+    vi.mocked(api.getOnlineStreams).mockResolvedValue(streamList(cands.slice(0, 1)));
     vi.mocked(api.addonPlay).mockImplementation((_key, opts) =>
       Promise.resolve({
         mode: "hls",
@@ -386,7 +420,7 @@ describe("OnlinePlayer", () => {
   });
 
   it("la barra va en tiempo de la película y un salto a lo no convertido pide otra conversión desde ahí", async () => {
-    vi.mocked(api.getOnlineStreams).mockResolvedValue({ candidates: cands.slice(0, 1) });
+    vi.mocked(api.getOnlineStreams).mockResolvedValue(streamList(cands.slice(0, 1)));
     vi.mocked(api.addonPlay).mockImplementation((_key, opts) =>
       Promise.resolve({ mode: "hls", url: `/h/${opts?.start ?? 0}.m3u8`, duration: 8000, start: opts?.start ? opts.start - 2 : undefined }),
     );
@@ -418,7 +452,7 @@ describe("OnlinePlayer", () => {
 
   it("en una lista .m3u8 con varias pistas elige la del idioma, y si no hay, inglés", async () => {
     await i18n.changeLanguage("es");
-    vi.mocked(api.getOnlineStreams).mockResolvedValue({ candidates: cands.slice(0, 1) });
+    vi.mocked(api.getOnlineStreams).mockResolvedValue(streamList(cands.slice(0, 1)));
     vi.mocked(api.addonPlay).mockResolvedValue({ mode: "hls", url: "/h/a.m3u8" });
     renderPlayer();
     await waitFor(() => expect(hlsMock.instances).toHaveLength(1));
@@ -430,12 +464,10 @@ describe("OnlinePlayer", () => {
   });
 
   it("reanuda donde se quedó, prueba antes la misma release, guarda por dónde va y avisa al acabar", async () => {
-    vi.mocked(api.getOnlineStreams).mockResolvedValue({
-      candidates: [
+    vi.mocked(api.getOnlineStreams).mockResolvedValue(streamList([
         { ...cands[0], binge_group: "otra" },
         { ...cands[1], binge_group: "torrentio|1080p|Castellano" },
-      ],
-    });
+      ]));
     vi.mocked(api.addonPlay).mockImplementation((key) => Promise.resolve({ mode: "direct", url: `/s/${key}` }));
     const onEnded = vi.fn();
     const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });

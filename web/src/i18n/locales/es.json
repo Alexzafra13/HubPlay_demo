@@ -2043,6 +2043,27 @@
     "resumeAt": "Reanudar · {{time}}",
     "continueEp": "Continuar · {{ep}}",
     "playEp": "Reproducir · {{ep}}",
-    "fromStart": "Desde el principio"
+    "fromStart": "Desde el principio",
+    "addonFailed": "{{addon}} no ha respondido. Prueba otra vez en un momento.",
+    "noneUsable_one": "El add-on tiene 1 fuente, pero no se puede ofrecer:",
+    "noneUsable_other": "El add-on tiene {{count}} fuentes, pero ninguna se puede ofrecer:",
+    "dropped": {
+      "language_one": "1 no está en los idiomas elegidos en Admin → Fuentes",
+      "language_other": "{{count}} no están en los idiomas elegidos en Admin → Fuentes",
+      "torrents_off_one": "1 es un torrent y ver torrents en el servidor está apagado",
+      "torrents_off_other": "{{count}} son torrents y ver torrents en el servidor está apagado",
+      "not_cached_one": "1 aún no está descargada en el debrid",
+      "not_cached_other": "{{count}} aún no están descargadas en el debrid",
+      "few_seeders_one": "1 torrent sin apenas pares",
+      "few_seeders_other": "{{count}} torrents sin apenas pares",
+      "no_disk_one": "1 torrent no cabe en el disco",
+      "no_disk_other": "{{count}} torrents no caben en el disco",
+      "wrong_language_one": "1 resultó no tener audio en esos idiomas",
+      "wrong_language_other": "{{count}} resultaron no tener audio en esos idiomas",
+      "unplayable_one": "1 no se puede reproducir",
+      "unplayable_other": "{{count}} no se pueden reproducir"
+    },
+    "anyLanguage": "Ver en otros idiomas",
+    "openSources": "Abrir Admin → Fuentes"
   }
 }

@@ -24,7 +24,7 @@ import (
 )
 
 type Streamer interface {
-	Streams(ctx context.Context, typ, id string) ([]addons.Candidate, error)
+	StreamsReport(ctx context.Context, typ, id string, anyLang bool) (addons.StreamsResult, error)
 	Source(ctx context.Context, key string) (*addons.HTTPSource, error)
 	Torrent(key string) (addons.TorrentRef, bool)
 	Limited() []addons.Limited
@@ -144,12 +144,14 @@ func (p *Player) allowed(w http.ResponseWriter, r *http.Request) bool {
 	return true
 }
 
-// Streams: GET /addons/streams/{type}/{id}.
+// Streams: GET /addons/streams/{type}/{id}. ?any_lang=1 sin el filtro de
+// idiomas (la web lo ofrece si es lo que las quitaba todas).
 func (p *Player) Streams(w http.ResponseWriter, r *http.Request) {
 	if !p.allowed(w, r) {
 		return
 	}
-	out, err := p.st.Streams(r.Context(), chi.URLParam(r, "type"), chi.URLParam(r, "id"))
+	res, err := p.st.StreamsReport(r.Context(), chi.URLParam(r, "type"), chi.URLParam(r, "id"),
+		r.URL.Query().Get("any_lang") == "1")
 	if err != nil {
 		handlers.HandleServiceError(w, r, err)
 		return
@@ -157,13 +159,16 @@ func (p *Player) Streams(w http.ResponseWriter, r *http.Request) {
 	if p.vod != nil && !p.vod.ReencodeAuto() {
 		// Sin GPU estas se saltan (o se convierten a mano): al final, para
 		// no gastar segundos analizándolas antes que las que van solas.
-		slices.SortStableFunc(out, func(a, b addons.Candidate) int {
+		slices.SortStableFunc(res.Candidates, func(a, b addons.Candidate) int {
 			return cmpBool(heavy(a.Label), heavy(b.Label))
 		})
 	}
-	// limited: add-ons en pausa por limitar (429); sin ellos la lista puede
-	// salir vacía y no es que el título no tenga fuentes.
-	handlers.RespondJSON(w, http.StatusOK, map[string]any{"data": map[string]any{"candidates": out, "limited": p.st.Limited()}})
+	// limited: add-ons en pausa por limitar (429); found, dropped y failed
+	// dicen por qué la lista sale vacía (no es lo mismo que no lo tengan).
+	handlers.RespondJSON(w, http.StatusOK, map[string]any{"data": map[string]any{
+		"candidates": res.Candidates, "limited": p.st.Limited(),
+		"found": res.Found, "dropped": res.Dropped, "failed": res.Failed,
+	}})
 }
 
 type playResponse struct {
@@ -392,7 +397,8 @@ func (p *Player) Play(w http.ResponseWriter, r *http.Request) {
 	}
 	// El texto de la fuente puede decir "Español" y el fichero traer solo
 	// inglés: con idiomas elegidos en el servidor, mandan las pistas.
-	if want := p.st.Languages(); len(want) > 0 && !hasLanguage(res.Audio, want) {
+	// any_lang: se pidió en otros idiomas a sabiendas.
+	if want := p.st.Languages(); len(want) > 0 && r.URL.Query().Get("any_lang") != "1" && !hasLanguage(res.Audio, want) {
 		if res.HLS {
 			p.vod.Stop(res.InfoHash)
 		}

@@ -25,13 +25,18 @@ type fakeStreamer struct {
 	limited  []addons.Limited
 	langs    []string
 	wrong    *[]string
+	report   func(anyLang bool) addons.StreamsResult
 }
 
-func (f fakeStreamer) Streams(context.Context, string, string) ([]addons.Candidate, error) {
-	if f.cands != nil {
-		return f.cands, nil
+func (f fakeStreamer) StreamsReport(_ context.Context, _, _ string, anyLang bool) (addons.StreamsResult, error) {
+	if f.report != nil {
+		return f.report(anyLang), nil
 	}
-	return []addons.Candidate{{Key: "k1", Addon: "A", Label: "1080p"}}, nil
+	c := f.cands
+	if c == nil {
+		c = []addons.Candidate{{Key: "k1", Addon: "A", Label: "1080p"}}
+	}
+	return addons.StreamsResult{Candidates: c, Found: len(c), Dropped: map[string]int{}, Failed: []string{}}, nil
 }
 func (f fakeStreamer) Source(context.Context, string) (*addons.HTTPSource, error) {
 	if f.err != nil {
@@ -92,9 +97,14 @@ func (f fakeVOD) SegmentPath(string, string) (string, bool) { return "", false }
 
 func play(t *testing.T, p *Player) *httptest.ResponseRecorder {
 	t.Helper()
+	return playURL(t, p, "/addons/play/k1")
+}
+
+func playURL(t *testing.T, p *Player, url string) *httptest.ResponseRecorder {
+	t.Helper()
 	r := chi.NewRouter()
 	r.Get("/addons/play/{key}", p.Play)
-	req := httptest.NewRequest(http.MethodGet, "/addons/play/k1", nil)
+	req := httptest.NewRequest(http.MethodGet, url, nil)
 	req = req.WithContext(auth.WithClaims(req.Context(), &auth.Claims{UserID: "u1"}))
 	rec := httptest.NewRecorder()
 	r.ServeHTTP(rec, req)
@@ -437,6 +447,38 @@ func TestPlay_IdiomaComprobadoEnLasPistas(t *testing.T) {
 				t.Errorf("conversión parada: %v", stopped)
 			}
 		})
+	}
+}
+
+// "Ver en otros idiomas": con any_lang no se miran las pistas, y
+// /addons/streams lo pasa al servicio y dice por qué quitó las demás.
+func TestStreams_OtrosIdiomas(t *testing.T) {
+	log := slog.New(slog.NewTextHandler(io.Discard, nil))
+	var wrong []string
+	st := fakeStreamer{langs: []string{"spa"}, wrong: &wrong, report: func(anyLang bool) addons.StreamsResult {
+		if anyLang {
+			return addons.StreamsResult{Candidates: []addons.Candidate{{Key: "k1"}}, Found: 1, Dropped: map[string]int{}, Failed: []string{}}
+		}
+		return addons.StreamsResult{Candidates: []addons.Candidate{}, Found: 1, Dropped: map[string]int{addons.DropLanguage: 1}, Failed: []string{}}
+	}}
+	p := NewPlayer(st, fakeVOD{res: torrentstream.PlayResult{Mode: torrentstream.PlayRemux, Audio: []torrentstream.AudioTrack{{Index: 0, Language: "eng"}}}}, fakeUsers{}, log)
+	r := chi.NewRouter()
+	r.Get("/addons/streams/{type}/{id}", p.Streams)
+	get := func(url string) string {
+		req := httptest.NewRequest(http.MethodGet, url, nil)
+		req = req.WithContext(auth.WithClaims(req.Context(), &auth.Claims{UserID: "u1"}))
+		rec := httptest.NewRecorder()
+		r.ServeHTTP(rec, req)
+		return rec.Body.String()
+	}
+	if b := get("/addons/streams/series/tt1:1:2"); !strings.Contains(b, `"found":1`) || !strings.Contains(b, `"dropped":{"language":1}`) {
+		t.Fatalf("sin motivo: %s", b)
+	}
+	if b := get("/addons/streams/series/tt1:1:2?any_lang=1"); !strings.Contains(b, `"key":"k1"`) {
+		t.Fatalf("any_lang no llegó: %s", b)
+	}
+	if rec := playURL(t, p, "/addons/play/k1?any_lang=1"); rec.Code != 200 || len(wrong) != 0 {
+		t.Fatalf("any_lang miró las pistas: %d %v %s", rec.Code, wrong, rec.Body)
 	}
 }
 

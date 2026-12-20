@@ -17,8 +17,7 @@ import type {
   MediaStream,
   AddonPlay,
   OnlineMeta,
-  StreamCandidate,
-  LimitedAddon,
+  OnlineStreams,
   OnlineProgress,
   OnlineHome,
   OnlineListPage,
@@ -264,9 +263,11 @@ export function catalogApi(h: Http) {
     getOnlineMeta: (type: string, id: string, lang: string) =>
       h.get<OnlineMeta>(`/addons/meta/${encodeURIComponent(type)}/${encodeURIComponent(id)}`, { lang }),
     /** Fuentes de los add-ons, en el orden en que probarlas. */
-    getOnlineStreams: (type: string, id: string) =>
-      h.get<{ candidates: StreamCandidate[]; limited?: LimitedAddon[] }>(
+    /** anyLang: sin el filtro de idiomas del servidor. */
+    getOnlineStreams: (type: string, id: string, anyLang = false) =>
+      h.get<OnlineStreams>(
         `/addons/streams/${encodeURIComponent(type)}/${encodeURIComponent(id)}`,
+        anyLang ? { any_lang: 1 } : undefined,
       ),
     /** Cómo reproducir una fuente; si falla, se prueba la siguiente. */
     /** audio: pista pedida; lang: idioma preferido si no se pide ninguna;
@@ -279,7 +280,7 @@ export function catalogApi(h: Http) {
     // arrancar en el servidor (metadatos, primeras piezas y análisis).
     addonPlay: (
       key: string,
-      opts: { audio?: number; lang?: string; start?: number; reencode?: 1; why?: string } = {},
+      opts: { audio?: number; lang?: string; start?: number; reencode?: 1; why?: string; any_lang?: 1 } = {},
       torrent = false,
     ) =>
       h.get<AddonPlay>(`/addons/play/${encodeURIComponent(key)}`, opts, {

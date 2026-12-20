@@ -150,25 +150,49 @@ func (s *Service) Torrent(key string) (TorrentRef, bool) {
 
 // usable dice si se ofrece la fuente. Con s.mu tomado.
 func (s *Service) usable(st Stream, title string) bool {
-	if !s.wantedLang(st) {
-		return false
+	return s.dropReason(st, title, false) == ""
+}
+
+// Por qué no se ofrece una fuente: /addons/streams los cuenta para que la
+// web diga qué pasa en vez de "ninguna fuente" (un episodio con 47
+// torrents salía así con los torrents apagados).
+const (
+	DropLanguage   = "language"     // no cita los idiomas elegidos
+	DropTorrents   = "torrents_off" // torrent con el motor apagado
+	DropSeeders    = "few_seeders"
+	DropDisk       = "no_disk"    // no cabe en el disco del scratch
+	DropNotCached  = "not_cached" // el debrid aún no la tiene
+	DropUnplayable = "unplayable" // sin enlace o vídeo de aviso
+	DropWrongLang  = "wrong_language"
+)
+
+// dropReason: "" si se puede ofrecer. anyLang se salta los idiomas
+// elegidos (la web lo pide a mano). Con s.mu tomado.
+func (s *Service) dropReason(st Stream, title string, anyLang bool) string {
+	if !anyLang && !s.wantedLang(st) {
+		return DropLanguage
 	}
 	if st.Torrent() {
-		n := seeders(st)
-		if !s.torrents || n >= 0 && n < minSeeders {
-			return false
+		if !s.torrents {
+			return DropTorrents
+		}
+		if n := seeders(st); n >= 0 && n < minSeeders {
+			return DropSeeders
 		}
 		if size := torrentSize(st); size > 0 && s.torrentFree != nil {
 			if free, err := s.torrentFree(); err == nil && size+torrentDiskMargin > free {
-				return false
+				return DropDisk
 			}
 		}
-		return true
+		return ""
 	}
 	if isDebrid, cached := debrid(st); isDebrid && !cached {
-		return false // el debrid aún no la tiene: daría el vídeo de aviso
+		return DropNotCached // daría el vídeo de aviso
 	}
-	return st.Playable() && s.realStream(st.URL, title)
+	if !st.Playable() || !s.realStream(st.URL, title) {
+		return DropUnplayable
+	}
+	return ""
 }
 
 // Kinds: qué da cada add-on, para el aviso de Ajustes.

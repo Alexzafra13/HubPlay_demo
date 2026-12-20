@@ -74,7 +74,28 @@ interface OnlineEpisode {
 }
 
 /** Un add-on en pausa por limitar peticiones (429). */
-export interface LimitedAddon {
+/** Por qué no se ofrece una fuente (servidor, Drop*). */
+export type DropReason =
+  | "language"
+  | "torrents_off"
+  | "few_seeders"
+  | "no_disk"
+  | "not_cached"
+  | "unplayable"
+  | "wrong_language";
+
+/** /addons/streams: las fuentes y, si no queda ninguna, por qué. */
+export interface OnlineStreams {
+  candidates: StreamCandidate[];
+  limited: LimitedAddon[];
+  /** Las que dieron los add-ons; 0 es que no tienen el título. */
+  found: number;
+  dropped: Partial<Record<DropReason, number>>;
+  /** Add-ons que no respondieron. */
+  failed: string[];
+}
+
+interface LimitedAddon {
   addon: string;
   /** Segundos hasta que se le vuelve a preguntar. */
   retry_in: number;

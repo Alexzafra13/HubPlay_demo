@@ -2043,6 +2043,27 @@
     "resumeAt": "Resume · {{time}}",
     "continueEp": "Continue · {{ep}}",
     "playEp": "Play · {{ep}}",
-    "fromStart": "From the start"
+    "fromStart": "From the start",
+    "addonFailed": "{{addon}} did not answer. Try again in a moment.",
+    "noneUsable_one": "The add-on has 1 source, but it can't be offered:",
+    "noneUsable_other": "The add-on has {{count}} sources, but none can be offered:",
+    "dropped": {
+      "language_one": "1 is not in the languages chosen in Admin → Sources",
+      "language_other": "{{count}} are not in the languages chosen in Admin → Sources",
+      "torrents_off_one": "1 is a torrent and watching torrents on the server is off",
+      "torrents_off_other": "{{count}} are torrents and watching torrents on the server is off",
+      "not_cached_one": "1 is not downloaded in the debrid service yet",
+      "not_cached_other": "{{count}} are not downloaded in the debrid service yet",
+      "few_seeders_one": "1 torrent with hardly any peers",
+      "few_seeders_other": "{{count}} torrents with hardly any peers",
+      "no_disk_one": "1 torrent doesn't fit on the disk",
+      "no_disk_other": "{{count}} torrents don't fit on the disk",
+      "wrong_language_one": "1 turned out to have no audio in those languages",
+      "wrong_language_other": "{{count}} turned out to have no audio in those languages",
+      "unplayable_one": "1 can't be played",
+      "unplayable_other": "{{count}} can't be played"
+    },
+    "anyLanguage": "Show other languages",
+    "openSources": "Open Admin → Sources"
   }
 }

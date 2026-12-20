@@ -15,7 +15,9 @@ import (
 	"hubplay/internal/db"
 )
 
-type memProgress struct{ rows map[string]db.OnlineProgressRow }
+type memProgress struct {
+	rows map[string]db.OnlineProgressRow
+}
 
 func (m *memProgress) Upsert(_ context.Context, p db.OnlineProgressRow) error {
 	m.rows[p.Type+"|"+p.TitleID] = p

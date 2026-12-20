@@ -50,16 +50,38 @@ var ErrHLS = errors.New("addon stream is hls")
 // ErrTorrent: la fuente es un torrent; se ve con el motor (Service.Torrent).
 var ErrTorrent = errors.New("addon stream is a torrent")
 
-// Streams pide /stream a todos los add-ons que lo sirven, a la vez, y
-// devuelve las fuentes en orden: primero los enlaces, por add-on (el
-// orden de Ajustes) y en el orden que da cada uno; luego los torrents,
-// que tardan más en arrancar. Uno caído no tapa al resto.
+// StreamsResult: las fuentes y, si no queda ninguna, por qué.
+type StreamsResult struct {
+	Candidates []Candidate `json:"candidates"`
+	// Found: las que dieron los add-ons, sin repetir; 0 es que no tienen
+	// el título (o no respondieron: Failed).
+	Found int `json:"found"`
+	// Dropped: las que no se ofrecen, por motivo (Drop*).
+	Dropped map[string]int `json:"dropped"`
+	// Failed: add-ons que no respondieron (los que limitan van en Limited).
+	Failed []string `json:"failed"`
+}
+
+// Streams: las fuentes que se ofrecen (ver StreamsReport).
 func (s *Service) Streams(ctx context.Context, typ, id string) ([]Candidate, error) {
+	r, err := s.StreamsReport(ctx, typ, id, false)
+	return r.Candidates, err
+}
+
+// StreamsReport pide /stream a todos los add-ons que lo sirven, a la vez,
+// y devuelve las fuentes en orden: primero los enlaces, por add-on (el
+// orden de Ajustes) y en el orden que da cada uno; luego los torrents,
+// que tardan más en arrancar. Uno caído no tapa al resto. anyLang: sin
+// el filtro de idiomas (la web lo pide a mano y luego /addons/play con
+// any_lang, que no mira las pistas).
+func (s *Service) StreamsReport(ctx context.Context, typ, id string, anyLang bool) (StreamsResult, error) {
+	res := StreamsResult{Candidates: []Candidate{}, Dropped: map[string]int{}, Failed: []string{}}
 	addons, err := s.Addons(ctx)
 	if err != nil {
-		return nil, err
+		return res, err
 	}
 	got := make([][]Stream, len(addons))
+	failed := make([]bool, len(addons))
 	var wg sync.WaitGroup
 	for i, a := range addons {
 		if !a.Manifest.Serves("stream", typ, id) {
@@ -68,61 +90,110 @@ func (s *Service) Streams(ctx context.Context, typ, id string) ([]Candidate, err
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
+			start := time.Now()
 			st, err := s.addonStreams(ctx, a, typ, id, false)
 			if err != nil {
-				s.logger.Warn("fuentes sin responder", "addon", a.Manifest.Name, "error", err)
+				// Los que limitan ya los dice Limited (y su propio aviso).
+				failed[i] = !errors.Is(err, ErrRateLimited)
+				s.logger.Warn("fuentes sin responder", "addon", a.Manifest.Name, "host", addonHost(a),
+					"type", typ, "id", id, "ms", time.Since(start).Milliseconds(), "error", err)
 				return
 			}
+			s.logger.Info("fuentes del add-on", "addon", a.Manifest.Name, "host", addonHost(a),
+				"type", typ, "id", id, "streams", len(st), "ms", time.Since(start).Milliseconds())
 			got[i] = st
 			s.noteKind(a.ManifestURL, st)
 		}()
 	}
 	wg.Wait()
+	for i, f := range failed {
+		if f {
+			res.Failed = append(res.Failed, addons[i].Manifest.Name)
+		}
+	}
 
 	links, torrents := []Candidate{}, []Candidate{}
-	seen := map[string]bool{}
+	seen, found := map[string]bool{}, map[string]bool{} // ofrecidas, vistas
+	var langSamples []string
 	for i, list := range got {
 		for _, st := range list {
-			s.mu.Lock()
-			ok := s.usable(st, id)
-			s.mu.Unlock()
 			// El mismo enlace con otra etiqueta (u otro add-on) es la misma
 			// fuente: se probaba varias veces la misma caída.
 			sid := streamID(st)
-			if !ok || seen[sid] {
+			if seen[sid] {
 				continue
 			}
-			seen[sid] = true
-			key := s.registerStream(st)
+			first := !found[sid]
+			found[sid] = true
 			s.mu.Lock()
-			wrong := s.wrongLang[key]
+			why := s.dropReason(st, id, anyLang)
 			s.mu.Unlock()
-			if wrong {
+			if why == "" {
+				seen[sid] = true
+				key := s.registerStream(st)
+				s.mu.Lock()
+				if s.wrongLang[key] && !anyLang {
+					why = DropWrongLang
+				}
+				s.mu.Unlock()
+				if why == "" {
+					c := Candidate{
+						Key:      key,
+						Addon:    addons[i].Manifest.Name,
+						Label:    streamLabel(st),
+						WebReady: st.BehaviorHints == nil || !st.BehaviorHints.NotWebReady,
+						Langs:    streamLangs(st),
+						Torrent:  st.Torrent(),
+						seeders:  seeders(st),
+					}
+					if st.BehaviorHints != nil {
+						c.BingeGroup = st.BehaviorHints.BingeGroup
+					}
+					if c.Torrent {
+						torrents = append(torrents, c)
+					} else {
+						links = append(links, c)
+					}
+					continue
+				}
+			}
+			if !first {
 				continue
 			}
-			c := Candidate{
-				Key:      key,
-				Addon:    addons[i].Manifest.Name,
-				Label:    streamLabel(st),
-				WebReady: st.BehaviorHints == nil || !st.BehaviorHints.NotWebReady,
-				Langs:    streamLangs(st),
-				Torrent:  st.Torrent(),
-				seeders:  seeders(st),
-			}
-			if st.BehaviorHints != nil {
-				c.BingeGroup = st.BehaviorHints.BingeGroup
-			}
-			if c.Torrent {
-				torrents = append(torrents, c)
-			} else {
-				links = append(links, c)
+			res.Dropped[why]++
+			if why == DropLanguage && len(langSamples) < 3 {
+				langSamples = append(langSamples, truncate(streamLabel(st), 80))
 			}
 		}
 	}
 	// Los torrents con más gente arrancan antes y no se quedan sin pares
 	// a mitad (5 de 10 caían sin pares). Torrentio los da por calidad.
 	slices.SortStableFunc(torrents, func(a, b Candidate) int { return b.seeders - a.seeders })
-	return append(links, torrents...), nil
+	res.Candidates = append(links, torrents...)
+	res.Found = len(found)
+	s.mu.Lock()
+	langs := slices.Clone(s.langs)
+	s.mu.Unlock()
+	s.logger.Info("fuentes filtradas", "type", typ, "id", id, "found", res.Found,
+		"offered", len(res.Candidates), "dropped", res.Dropped, "langs", langs,
+		"any_lang", anyLang, "lang_samples", langSamples)
+	return res, nil
+}
+
+// addonHost: solo el host; la ruta de un add-on configurable lleva su
+// configuración (y la clave del debrid).
+func addonHost(a Addon) string {
+	if u, err := url.Parse(a.ManifestURL); err == nil {
+		return u.Host
+	}
+	return ""
+}
+
+func truncate(s string, n int) string {
+	if utf8.RuneCountInString(s) <= n {
+		return s
+	}
+	return string([]rune(s)[:n]) + "…"
 }
 
 // streamID: lo que identifica una fuente. Un torrent es su hash y el

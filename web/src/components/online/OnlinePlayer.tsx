@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Link } from "react-router";
 import Hls from "hls.js";
 import { SkipForward, X } from "lucide-react";
 import { api } from "@/api/client";
 import { ApiError } from "@/api/types";
 import { useOnlineStreams } from "@/api/hooks/online";
+import { NoSources } from "./NoSources";
 import { useAuthStore } from "@/store/auth";
 import { usePlayerStore } from "@/store/player";
 import { useControlsVisibility } from "@/hooks/useControlsVisibility";
@@ -98,7 +98,10 @@ export function OnlinePlayer({
   // El orden se fija con el idioma al abrir: cambiarlo después no mueve
   // la fuente que suena.
   const [orderLang] = useState(lang);
-  const streams = useOnlineStreams(type, id);
+  // "Ver en otros idiomas": sin el filtro de idiomas del servidor, también
+  // al prepararla (no mira sus pistas).
+  const [anyLang, setAnyLang] = useState(false);
+  const streams = useOnlineStreams(type, id, true, anyLang);
   const candidates = useMemo(() => {
     const byLang = sortByLanguage(streams.data?.candidates ?? [], orderLang);
     // Siguiente episodio: primero la misma release (mismo idioma y calidad).
@@ -155,8 +158,11 @@ export function OnlinePlayer({
     let cancelled = false;
     // El idioma por ref: al llegar los ajustes cambia y volvía a pedir la
     // misma fuente (que ya estaba en camino).
-    const opts: { lang: string; audio?: number; start?: number; reencode?: 1; why?: string } = { lang: langRef.current };
+    const opts: { lang: string; audio?: number; start?: number; reencode?: 1; why?: string; any_lang?: 1 } = {
+      lang: langRef.current,
+    };
     if (whyReq) opts.why = whyReq;
+    if (anyLang) opts.any_lang = 1;
     if (audioReq !== undefined) opts.audio = audioReq;
     if (startReq) opts.start = startReq;
     if (forceReq) opts.reencode = 1;
@@ -183,7 +189,7 @@ export function OnlinePlayer({
     return () => {
       cancelled = true;
     };
-  }, [idx, play, audioReq, startReq, forceReq, whyReq, candidates, next, t]);
+  }, [idx, play, audioReq, startReq, forceReq, whyReq, candidates, next, t, anyLang]);
 
   // 2) Engancharla al <video>; cualquier fallo o un atasco → la siguiente.
   useEffect(() => {
@@ -614,16 +620,15 @@ export function OnlinePlayer({
               </div>
             )}
             {phase.kind === "none" && limited.length === 0 && (
-              <div className="flex max-w-sm flex-col items-center gap-3 px-6 text-center">
-                <p className="text-sm text-white/80">
-                  {t("online.noSources", { defaultValue: "Ninguna fuente de streaming tiene este título." })}
-                </p>
-                {isAdmin && (
-                  <Link to="/admin/sources" className="text-sm text-accent hover:underline">
-                    {t("online.addSource", { defaultValue: "Añadir fuente de streaming" })}
-                  </Link>
-                )}
-              </div>
+              <NoSources
+                streams={streams.data}
+                isAdmin={isAdmin}
+                onAnyLang={() => {
+                  setAnyLang(true);
+                  setPhase({ kind: "loading" });
+                }}
+                onRetry={() => void streams.refetch().then(() => setPhase({ kind: "loading" }))}
+              />
             )}
             {phase.kind === "exhausted" && (
               <div className="flex max-w-sm flex-col items-center gap-3 px-6 text-center">

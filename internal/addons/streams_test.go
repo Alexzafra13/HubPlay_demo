@@ -252,3 +252,35 @@ func TestStreams_LlevaLaRelease(t *testing.T) {
 		t.Fatalf("%+v %v", got, err)
 	}
 }
+
+// Un episodio con torrents y el motor apagado salía "ninguna fuente": el
+// informe dice cuántas dio el add-on y por qué no se ofrece cada una, y
+// en otros idiomas salen las que quitaba el idioma.
+func TestStreamsReport_DicePorQueNoHay(t *testing.T) {
+	hash := func(c string) string { return strings.Repeat(c, 40) }
+	a, _ := fakeAddon(t, map[string]string{
+		"/manifest.json": `{"id":"a","name":"A","resources":["stream"],"types":["series"]}`,
+		"/stream/series/tt1:1:2.json": `{"streams":[
+			{"name":"Torrentio","title":"S01E02 1080p 👤 200 🇪🇸","infoHash":"` + hash("a") + `"},
+			{"name":"Torrentio","title":"S01E02 1080p 👤 90","infoHash":"` + hash("b") + `"},
+			{"name":"[RD download]","title":"S01E02 Castellano","url":"https://cdn.example/x.mkv"},
+			{"name":"Web","title":"S01E02 English","url":"https://cdn.example/en.mkv"},
+			{"name":"Web","title":"S01E02 Castellano","url":"https://cdn.example/es.mkv"}]}`,
+	})
+	s := newTestService([]string{a.URL + "/manifest.json"}, &memStore{})
+	s.langs = []string{"spa"}
+	r, err := s.StreamsReport(context.Background(), "series", "tt1:1:2", false)
+	if err != nil || r.Found != 5 || len(r.Candidates) != 1 {
+		t.Fatalf("%+v %v", r, err)
+	}
+	want := map[string]int{DropTorrents: 1, DropLanguage: 2, DropNotCached: 1}
+	for k, v := range want {
+		if r.Dropped[k] != v {
+			t.Errorf("%s: %d, quiero %d (%v)", k, r.Dropped[k], v, r.Dropped)
+		}
+	}
+	r, _ = s.StreamsReport(context.Background(), "series", "tt1:1:2", true)
+	if len(r.Candidates) != 2 || r.Dropped[DropLanguage] != 0 {
+		t.Fatalf("en otros idiomas: %+v", r)
+	}
+}

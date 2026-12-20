@@ -92,13 +92,11 @@ export function useOnlineMeta(type: string, id: string) {
 
 // La ficha y el reproductor comparten la lista: pedir fuentes a los
 // add-ons tarda segundos.
-export function useOnlineStreams(type: string, id: string, enabled = true) {
+/** anyLang: también las que quita el filtro de idiomas del servidor. */
+export function useOnlineStreams(type: string, id: string, enabled = true, anyLang = false) {
   return useQuery({
-    queryKey: queryKeys.onlineStreams(type, id),
-    queryFn: async () => {
-      const r = await api.getOnlineStreams(type, id);
-      return { candidates: r.candidates, limited: r.limited ?? [] };
-    },
+    queryKey: queryKeys.onlineStreams(type, id, anyLang),
+    queryFn: () => api.getOnlineStreams(type, id, anyLang),
     enabled,
     // Con un add-on limitando la lista está incompleta: no se guarda.
     staleTime: (q) => (q.state.data?.limited.length ? 0 : 10 * 60_000),

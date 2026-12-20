@@ -391,10 +391,14 @@ func (h *Handler) Meta(w http.ResponseWriter, r *http.Request) {
 	// solo entienden IMDb, así que se traduce aquí.
 	if tmdbID, ok := strings.CutPrefix(id, "tmdb:"); ok {
 		imdb := ""
+		var err error
 		if f := h.tmdb(); f != nil {
-			imdb, _ = f.IMDbID(r.Context(), tmdbID, itemType(typ))
+			imdb, err = f.IMDbID(r.Context(), tmdbID, itemType(typ))
 		}
 		if imdb == "" {
+			// Sin esto un 404 no decía si faltaba TMDb, falló o no tiene IMDb.
+			h.logger.Info("ficha tmdb sin id de IMDb", "type", typ, "tmdb", tmdbID,
+				"tmdb_configurado", h.tmdb() != nil, "error", err)
 			handlers.HandleServiceError(w, r, domain.NewNotFound("title"))
 			return
 		}
@@ -402,6 +406,7 @@ func (h *Handler) Meta(w http.ResponseWriter, r *http.Request) {
 	}
 	meta, err := h.disc.Meta(r.Context(), typ, id)
 	if err != nil {
+		h.logger.Info("ficha sin meta", "type", typ, "id", id, "error", err)
 		handlers.HandleServiceError(w, r, err)
 		return
 	}

@@ -681,6 +681,7 @@ paths:
     parameters:
       - { name: type, in: path, required: true, schema: { type: string, enum: [movie, series] } }
       - { name: id, in: path, required: true, schema: { type: string, example: "tt0903747:1:1" }, description: Movie id, or episode id for series }
+      - { name: any_lang, in: query, schema: { type: string, enum: ["1"] }, description: "Skip the server's source-language filter (Admin → Sources); pass it to /addons/play too" }
     get:
       tags: [stream]
       summary: Streaming sources from the add-ons, in the order to try them
@@ -702,6 +703,23 @@ paths:
                   data:
                     type: object
                     properties:
+                      found: { type: integer, description: "Sources the add-ons gave, without repeats; 0 means they do not have it" }
+                      dropped:
+                        type: object
+                        description: "Sources not offered, by reason"
+                        additionalProperties: { type: integer }
+                        properties:
+                          language: { type: integer, description: "Text cites none of the chosen languages (any_lang lists them)" }
+                          torrents_off: { type: integer, description: "Torrent with the server's torrent engine off" }
+                          few_seeders: { type: integer }
+                          no_disk: { type: integer, description: "Does not fit in the scratch disk" }
+                          not_cached: { type: integer, description: "The debrid service does not have it yet" }
+                          unplayable: { type: integer }
+                          wrong_language: { type: integer, description: "Its audio tracks had none of the chosen languages" }
+                      failed:
+                        type: array
+                        description: "Add-ons that did not answer (not counting rate limiting)"
+                        items: { type: string }
                       limited:
                         type: array
                         description: "Add-ons paused for rate limiting (429): an empty list then does not mean the title has no sources"
@@ -739,6 +757,7 @@ paths:
       - { name: lang, in: query, schema: { type: string, example: spa }, description: "Preferred audio language when `audio` is not given (ISO 639-1 or 639-2)" }
       - { name: start, in: query, schema: { type: number, minimum: 0 }, description: "Remux only: start the conversion here (seconds), for a jump past what is converted. It starts on the keyframe before; `start` in the answer says where." }
       - { name: reencode, in: query, schema: { type: string, enum: ["1"] }, description: "Transcode even though the server only does it on request (no GPU): the answer to NEEDS_TRANSCODE" }
+      - { name: any_lang, in: query, schema: { type: string, enum: ["1"] }, description: "The source was listed with any_lang: its audio tracks are not checked against the chosen languages" }
     get:
       tags: [stream]
       summary: How to play one source (direct or HLS remux/transcode)

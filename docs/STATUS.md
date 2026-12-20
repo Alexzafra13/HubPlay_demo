@@ -35,9 +35,15 @@ Camino a 1.0: `docs/ROADMAP.md` → "Versión 1.0".
      textos en español y filas de TMDb (necesita clave de TMDb); arranque
      y saltos de un torrent; que Admin → Fuentes diga "Debrid"/"Solo da
      torrents".
-   - Series con "sin fuentes" en algunos episodios (2026-12-20): pedido el
-     diagnóstico a la sesión del servidor (¿filtro de idioma, 429 de
-     Torrentio o el episodio no existe en el add-on?).
+   - Series con "sin fuentes" (2026-12-20, "Orgullo y prejuicio" 2026,
+     1×2): el id que se pide es bueno (`tt36475261:1:2`; Torrentio da 47,
+     todas torrents, 13 citan castellano o multi). Se quitaban todas sin
+     decir por qué (motor de torrents apagado, debrid sin descargar o
+     idioma). Ahora `/addons/streams` da `found` y `dropped` por motivo, el
+     reproductor lo explica y ofrece "Ver en otros idiomas" (`any_lang`), y
+     el log dice en INFO "fuentes del add-on" (host, id, nº, ms) y "fuentes
+     filtradas" (motivos, idiomas, 3 ejemplos). Mirar en el servidor cuál
+     era el motivo.
    - Vincular la TV escaneando el QR desde `/link` (la cámara exige `https`).
    - TV: importar TDTChannels desde España y que baje la guía.
    - Cristal en móvil y tele reales: emulado sin GPU va a ~8 fps.
