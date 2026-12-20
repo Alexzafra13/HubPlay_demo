@@ -2063,7 +2063,8 @@
       "unplayable_one": "1 no se puede reproducir",
       "unplayable_other": "{{count}} no se pueden reproducir"
     },
-    "anyLanguage": "Ver en otros idiomas",
-    "openSources": "Abrir Admin → Fuentes"
+    "anyLanguage": "Reproducir en otro idioma",
+    "openSources": "Abrir Admin → Fuentes",
+    "noneInLanguage": "Ninguna fuente tiene audio en los idiomas elegidos."
   }
 }

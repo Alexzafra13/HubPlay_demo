@@ -2063,7 +2063,8 @@
       "unplayable_one": "1 can't be played",
       "unplayable_other": "{{count}} can't be played"
     },
-    "anyLanguage": "Show other languages",
-    "openSources": "Open Admin → Sources"
+    "anyLanguage": "Play in another language",
+    "openSources": "Open Admin → Sources",
+    "noneInLanguage": "No source has audio in the chosen languages."
   }
 }

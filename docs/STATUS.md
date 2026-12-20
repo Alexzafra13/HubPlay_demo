@@ -35,13 +35,18 @@ Camino a 1.0: `docs/ROADMAP.md` → "Versión 1.0".
      textos en español y filas de TMDb (necesita clave de TMDb); arranque
      y saltos de un torrent; que Admin → Fuentes diga "Debrid"/"Solo da
      torrents".
-   - Series con "sin fuentes" (arreglado el 2026-12-20): la web codifica
-     el id del episodio y chi lo daba sin decodificar, así que Torrentio
-     recibía `tt…%253A1%253A2`. Las fichas `tmdb:N` daban 404 por lo mismo.
-     Probar en el servidor que un episodio tiene fuentes. Si no queda
-     ninguna, el reproductor dice por qué y ofrece "Ver en otros idiomas";
-     el log lo cuenta en "fuentes del add-on" y "fuentes filtradas". En
-     películas, 48 de 54 se quitan por idioma (solo castellano).
+   - Online, idioma (2026-12-20). En el servidor, un episodio daba 13
+     fuentes "en castellano" y todas sonaban en inglés: la 🇪🇸 venía entre
+     9 banderas (eran subtítulos) o el título decía "MULTI". Ahora solo
+     cuenta lo explícito: una palabra (castellano, spanish, esp…) o la
+     bandera con como mucho otra. El log dice en "fuentes filtradas" por
+     qué vale cada una (`match`). Sin ninguna, o si todas resultan en otro
+     idioma, el reproductor ofrece "Reproducir en otro idioma". Un torrent
+     que deja de llegar se corta a los 15 s sin datos (antes, 50 s). Las
+     que dieron otro idioma no vuelven a salir hasta reiniciar.
+     Probar en el servidor. Antes (mismo día): el id del episodio llegaba
+     codificado (`%253A`) y no había fuentes; las fichas `tmdb:N` daban 404.
+     Los subtítulos de los add-ons siguen sin hacer.
    - Vincular la TV escaneando el QR desde `/link` (la cámara exige `https`).
    - TV: importar TDTChannels desde España y que baje la guía.
    - Cristal en móvil y tele reales: emulado sin GPU va a ~8 fps.

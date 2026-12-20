@@ -1,10 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { useQueryClient } from "@tanstack/react-query";
 import Hls from "hls.js";
 import { SkipForward, X } from "lucide-react";
 import { api } from "@/api/client";
 import { ApiError } from "@/api/types";
 import { useOnlineStreams } from "@/api/hooks/online";
+import { queryKeys } from "@/api/queryKeys";
 import { NoSources } from "./NoSources";
 import { useAuthStore } from "@/store/auth";
 import { usePlayerStore } from "@/store/player";
@@ -101,6 +103,7 @@ export function OnlinePlayer({
   // "Ver en otros idiomas": sin el filtro de idiomas del servidor, también
   // al prepararla (no mira sus pistas).
   const [anyLang, setAnyLang] = useState(false);
+  const qc = useQueryClient();
   const streams = useOnlineStreams(type, id, true, anyLang);
   const candidates = useMemo(() => {
     const byLang = sortByLanguage(streams.data?.candidates ?? [], orderLang);
@@ -122,6 +125,9 @@ export function OnlinePlayer({
   // Por qué se saltó la fuente anterior (sin pares, otro idioma): sin
   // esto parecía que la web no hacía nada durante 20 s.
   const [skipNote, setSkipNote] = useState<string | null>(null);
+  // Alguna resultó no tener los idiomas elegidos: si no queda ninguna, se
+  // ofrece verla en otro idioma en vez de dejarlo en nada.
+  const [wrongLangSeen, setWrongLangSeen] = useState(false);
   const heavyRef = useRef<string[]>([]);
 
   // Pasa a la siguiente fuente (o se acaba la lista). at: el punto de la
@@ -180,7 +186,13 @@ export function OnlinePlayer({
           setHeavy(heavyRef.current);
         }
         const wrongLang = e instanceof ApiError && e.code === "WRONG_LANGUAGE";
-        if (wrongLang) setSkipNote(t("online.skippedLang", { detail: e.message }));
+        if (wrongLang) {
+          setSkipNote(t("online.skippedLang", { detail: e.message }));
+          setWrongLangSeen(true);
+          // El servidor ya no la ofrece; la lista guardada sí: al volver a
+          // abrir se pide otra (sin cambiar la que se está probando).
+          void qc.invalidateQueries({ queryKey: queryKeys.onlineStreams(type, id), refetchType: "none" });
+        }
         else if (e instanceof ApiError && /sin pares/.test(e.message)) setSkipNote(t("online.skippedNoPeers"));
         else setSkipNote(null);
         // Sin los idiomas que quiere el servidor: el log lo dice aparte.
@@ -189,7 +201,7 @@ export function OnlinePlayer({
     return () => {
       cancelled = true;
     };
-  }, [idx, play, audioReq, startReq, forceReq, whyReq, candidates, next, t, anyLang]);
+  }, [idx, play, audioReq, startReq, forceReq, whyReq, candidates, next, t, anyLang, qc, type, id]);
 
   // 2) Engancharla al <video>; cualquier fallo o un atasco → la siguiente.
   useEffect(() => {
@@ -633,8 +645,22 @@ export function OnlinePlayer({
             {phase.kind === "exhausted" && (
               <div className="flex max-w-sm flex-col items-center gap-3 px-6 text-center">
                 <p className="text-sm text-white/80">
-                  {t("online.allFailed", { defaultValue: "Ninguna fuente ha funcionado." })}
+                  {!anyLang && wrongLangSeen
+                    ? t("online.noneInLanguage")
+                    : t("online.allFailed", { defaultValue: "Ninguna fuente ha funcionado." })}
                 </p>
+                {!anyLang && (wrongLangSeen || (streams.data?.dropped.language ?? 0) > 0) && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setAnyLang(true);
+                      setPhase({ kind: "loading" });
+                    }}
+                    className="rounded-full bg-white px-4 py-2 text-sm font-semibold text-black hover:bg-white/85"
+                  >
+                    {t("online.anyLanguage")}
+                  </button>
+                )}
                 {heavy.length > 0 && (
                   <>
                     <p className="text-xs text-white/60">

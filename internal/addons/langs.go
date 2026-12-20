@@ -1,6 +1,7 @@
 package addons
 
 import (
+	"slices"
 	"sort"
 	"strings"
 	"unicode"
@@ -35,14 +36,69 @@ var langFlags = map[string]string{
 // streamLangs: los idiomas de audio que cita la fuente (ISO 639-2, "mul"
 // si dice multi), en el orden en que salen y sin repetir.
 func streamLangs(st Stream) []string {
+	out := []string{}
+	seen := map[string]bool{}
+	for _, h := range langHits(st) {
+		if !seen[h.lang] {
+			seen[h.lang] = true
+			out = append(out, h.lang)
+		}
+	}
+	return out
+}
+
+// maxAudioFlags: con más banderas, la lista de Torrentio es sobre todo de
+// subtítulos (CAKES con 9, 🇪🇸 incluida, solo traía audio inglés).
+const maxAudioFlags = 2
+
+// langMatch: por qué la fuente cuenta como alguno de los idiomas want ("" si
+// no): una palabra ("castellano", "spanish", "esp"...) o su bandera con
+// como mucho otra. "Multi" y las listas largas de banderas no confirman
+// nada: al prepararla salían en inglés.
+func langMatch(st Stream, want []string) string {
+	hits := langHits(st)
+	flags := countFlags(streamText(st))
+	for _, h := range hits {
+		if !slices.Contains(want, h.lang) {
+			continue
+		}
+		if h.word {
+			return "palabra:" + h.token
+		}
+		if flags <= maxAudioFlags {
+			return "bandera:" + h.token
+		}
+	}
+	return ""
+}
+
+func streamText(st Stream) string {
 	text := st.Name + "\n" + st.Title + "\n" + st.Description
 	if st.BehaviorHints != nil {
 		text += "\n" + st.BehaviorHints.Filename
 	}
+	return text
+}
+
+// countFlags: banderas del texto (pares de letras regionales), también
+// las que no están en langFlags.
+func countFlags(text string) int {
+	n := 0
+	for _, r := range text {
+		if r >= 0x1F1E6 && r <= 0x1F1FF {
+			n++
+		}
+	}
+	return n / 2
+}
+
+// langHits: lo que cita el texto, por orden de aparición.
+func langHits(st Stream) []langHit {
+	text := streamText(st)
 	var hits []langHit
 	for flag, l := range langFlags {
 		if i := strings.Index(text, flag); i >= 0 {
-			hits = append(hits, langHit{i, l})
+			hits = append(hits, langHit{at: i, lang: l, token: flag})
 		}
 	}
 	low := strings.ToLower(text)
@@ -56,7 +112,7 @@ func streamLangs(st Stream) []string {
 		}
 		if start >= 0 {
 			if l, ok := langWords[low[start:i]]; ok {
-				hits = append(hits, langHit{start, l})
+				hits = append(hits, langHit{at: start, lang: l, token: low[start:i], word: true})
 			}
 			start = -1
 		}
@@ -74,20 +130,14 @@ func streamLangs(st Stream) []string {
 	}
 	// Orden de aparición: el primero suele ser el principal.
 	sort.SliceStable(hits, func(i, j int) bool { return hits[i].at < hits[j].at })
-	out := []string{}
-	seen := map[string]bool{}
-	for _, h := range hits {
-		if !seen[h.lang] {
-			seen[h.lang] = true
-			out = append(out, h.lang)
-		}
-	}
-	return out
+	return hits
 }
 
 type langHit struct {
-	at   int
-	lang string
+	at    int
+	lang  string
+	token string // la palabra o la bandera
+	word  bool
 }
 
 func hasLang(hits []langHit, l string) bool {

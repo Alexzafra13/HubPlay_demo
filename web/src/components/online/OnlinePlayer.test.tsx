@@ -101,17 +101,39 @@ describe("OnlinePlayer", () => {
     expect(screen.getByText(/34 no están en los idiomas|34 are not in the languages/)).toBeInTheDocument();
     expect(screen.getByText(/13 son torrents|13 are torrents/)).toBeInTheDocument();
     expect(screen.queryByText(/Ninguna fuente de streaming|No streaming source/)).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: /otros idiomas|other languages/ }));
+    fireEvent.click(screen.getByRole("button", { name: /otro idioma|another language/ }));
     await waitFor(() => expect(screen.getByTestId("online-video")).toHaveAttribute("src", "/s/a"));
     expect(api.getOnlineStreams).toHaveBeenLastCalledWith("movie", "tt1", true);
     expect(vi.mocked(api.addonPlay).mock.calls[0][1]).toEqual(expect.objectContaining({ any_lang: 1 }));
+  });
+
+  it("si todas resultan en otro idioma, ofrece reproducir en otro idioma", async () => {
+    vi.mocked(api.getOnlineStreams).mockResolvedValue(streamList(cands.slice(0, 2)));
+    vi.mocked(api.addonPlay).mockImplementation((key, opts) =>
+      opts?.any_lang
+        ? Promise.resolve({ mode: "direct", url: `/s/${key}` })
+        : Promise.reject(new ApiError(422, { error: { code: "WRONG_LANGUAGE", message: "esta fuente solo tiene: eng" } })),
+    );
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <QueryClientProvider client={qc}>
+        <MemoryRouter>
+          <OnlinePlayer type="movie" id="tt1" title="Peli" lang="spa" onClose={() => {}} />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+    expect(await screen.findByText(/audio en los idiomas elegidos|audio in the chosen languages/)).toBeInTheDocument();
+    // Al volver a abrirla se pide otra lista: el servidor ya no da esas.
+    expect(qc.getQueryState(["online", "streams", "movie", "tt1"])?.isInvalidated).toBe(true);
+    fireEvent.click(screen.getByRole("button", { name: /otro idioma|another language/ }));
+    await waitFor(() => expect(screen.getByTestId("online-video")).toHaveAttribute("src", "/s/a"));
   });
 
   it("si el add-on no lo tiene, lo dice tal cual", async () => {
     vi.mocked(api.getOnlineStreams).mockResolvedValue(streamList([]));
     renderPlayer();
     expect(await screen.findByText(/Ninguna fuente de streaming|No streaming source/)).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: /otros idiomas|other languages/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: /otro idioma|another language/ })).toBeNull();
   });
 
   it("si una fuente falla (API o vídeo) pasa a la siguiente y avisa al acabar", async () => {

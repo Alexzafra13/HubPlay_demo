@@ -75,18 +75,10 @@ func (s *Service) SetLanguages(ctx context.Context, langs []string) ([]string, e
 	return clean, nil
 }
 
-// wantedLang: la fuente cita alguno de los idiomas elegidos (o "varios").
-// Con s.mu tomado.
+// wantedLang: la fuente confirma alguno de los idiomas elegidos
+// (langMatch). Con s.mu tomado.
 func (s *Service) wantedLang(st Stream) bool {
-	if len(s.langs) == 0 {
-		return true
-	}
-	for _, l := range streamLangs(st) {
-		if l == "mul" || slices.Contains(s.langs, l) {
-			return true
-		}
-	}
-	return false
+	return len(s.langs) == 0 || langMatch(st, s.langs) != ""
 }
 
 // WrongLanguage: al prepararla, la fuente no tenía ninguno de los idiomas

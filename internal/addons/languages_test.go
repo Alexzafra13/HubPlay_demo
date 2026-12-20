@@ -19,9 +19,10 @@ func (m memLangStore) Get(_ context.Context, k string) (string, error) {
 }
 func (m memLangStore) Set(_ context.Context, k, v string) error { m[k] = v; return nil }
 
-// "Solo castellano": no salen las fuentes en otro idioma (las "multi" sí,
-// pueden traerlo); la que resultó no tenerlo al prepararla, tampoco. Se
-// recuerda al reiniciar.
+// "Solo castellano": no salen las fuentes en otro idioma, ni las que solo
+// dicen "multi" o llevan 🇪🇸 entre muchas banderas (eran subtítulos: al
+// prepararlas sonaban en inglés); la que resultó no tenerlo al
+// prepararla, tampoco. Se recuerda al reiniciar.
 func TestLanguages_SoloLosElegidos(t *testing.T) {
 	srv, _ := fakeAddon(t, map[string]string{
 		"/manifest.json": `{"id":"a","name":"A","resources":["stream"],"types":["movie"]}`,
@@ -29,7 +30,8 @@ func TestLanguages_SoloLosElegidos(t *testing.T) {
 			{"name":"1080p","title":"Peli Castellano","url":"https://cdn.example/es.mkv"},
 			{"name":"1080p","title":"Peli English","url":"https://cdn.example/en.mkv"},
 			{"name":"720p","title":"Peli MULTI","url":"https://cdn.example/multi.mkv"},
-			{"name":"720p","title":"Peli 🇪🇸","url":"https://cdn.example/miente.mkv"}]}`,
+			{"name":"1080p","title":"Peli CAKES | 🇬🇧 / 🇯🇵 / 🇷🇺 / 🇮🇹 / 🇵🇹 / 🇪🇸 / 🇰🇷 / 🇨🇳 / 🇫🇷","url":"https://cdn.example/subs.mkv"},
+			{"name":"720p","title":"Peli 🇪🇸 / 🇬🇧","url":"https://cdn.example/miente.mkv"}]}`,
 	})
 	store := memLangStore{}
 	s := newTestService([]string{srv.URL + "/manifest.json"}, &memStore{})
@@ -38,12 +40,12 @@ func TestLanguages_SoloLosElegidos(t *testing.T) {
 		t.Fatal(err)
 	}
 	got, _ := s.Streams(context.Background(), "movie", "tt1")
-	if len(got) != 3 {
-		t.Fatalf("quería castellano, multi y la de la bandera: %+v", got)
+	if len(got) != 2 || got[0].Label != "1080p · Peli Castellano" || got[1].Label != "720p · Peli 🇪🇸 / 🇬🇧" {
+		t.Fatalf("quería castellano y la dual con 🇪🇸: %+v", got)
 	}
-	s.WrongLanguage(got[2].Key) // al prepararla: solo inglés
+	s.WrongLanguage(got[1].Key) // al prepararla: solo inglés
 	got, _ = s.Streams(context.Background(), "movie", "tt1")
-	if len(got) != 2 {
+	if len(got) != 1 {
 		t.Fatalf("la que mintió sigue saliendo: %+v", got)
 	}
 

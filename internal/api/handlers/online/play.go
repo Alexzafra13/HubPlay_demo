@@ -13,6 +13,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/go-chi/chi/v5"
@@ -73,6 +74,63 @@ func (e engine) Open(ctx context.Context, ref addons.TorrentRef) (torrentstream.
 // primeras piezas, más el análisis). La web espera algo más.
 const torrentWait = 50 * time.Second
 
+// torrentStall: sin un byte nuevo del torrent en este rato, el análisis
+// no va a acabar. Con el primer trozo pero sin más pares, ffprobe
+// esperaba los 50 s enteros.
+const torrentStall = 15 * time.Second
+
+// stallWatch: apunta cuándo llegó el último byte del torrent.
+type stallWatch struct {
+	torrentstream.Playable
+	last    atomic.Int64 // UnixNano
+	stalled atomic.Bool
+}
+
+func newStallWatch(p torrentstream.Playable) *stallWatch {
+	w := &stallWatch{Playable: p}
+	w.last.Store(time.Now().UnixNano())
+	return w
+}
+
+func (w *stallWatch) Reader() io.ReadSeekCloser {
+	return stallReader{w.Playable.Reader(), w}
+}
+
+type stallReader struct {
+	io.ReadSeekCloser
+	w *stallWatch
+}
+
+func (r stallReader) Read(b []byte) (int, error) {
+	n, err := r.ReadSeekCloser.Read(b)
+	if n > 0 {
+		r.w.last.Store(time.Now().UnixNano())
+	}
+	return n, err
+}
+
+// watch cancela si pasa stall sin datos; lo que devuelve lo para.
+func (w *stallWatch) watch(cancel context.CancelFunc, stall time.Duration) func() {
+	done := make(chan struct{})
+	go func() {
+		t := time.NewTicker(min(time.Second, stall/4))
+		defer t.Stop()
+		for {
+			select {
+			case <-done:
+				return
+			case <-t.C:
+				if time.Since(time.Unix(0, w.last.Load())) > stall {
+					w.stalled.Store(true)
+					cancel()
+					return
+				}
+			}
+		}
+	}()
+	return func() { close(done) }
+}
+
 // torrentStartWait: metadatos y primer trozo del fichero, cada uno. Con
 // pares llegan en segundos; sin ellos se esperaban 60 s por cada fuente.
 const torrentStartWait = 20 * time.Second
@@ -95,6 +153,7 @@ type Player struct {
 	torrents Torrents // nil sin torrent.enabled
 	users    UserGetter
 	logger   *slog.Logger
+	stall    time.Duration // torrentStall; los tests lo bajan
 
 	// last: la conversión en curso de cada fuente. Un salto o cambio de
 	// audio abre otra y la vieja seguiría bajando y convirtiendo hasta que
@@ -104,7 +163,7 @@ type Player struct {
 }
 
 func NewPlayer(st Streamer, vod VOD, users UserGetter, logger *slog.Logger) *Player {
-	return &Player{st: st, vod: vod, users: users, logger: logger.With("module", "online-player"), last: map[string]string{}}
+	return &Player{st: st, vod: vod, users: users, logger: logger.With("module", "online-player"), last: map[string]string{}, stall: torrentStall}
 }
 
 // SetTorrents: con motor BitTorrent, las fuentes torrent se ven.
@@ -348,13 +407,14 @@ func (p *Player) Play(w http.ResponseWriter, r *http.Request) {
 	}
 	key := chi.URLParam(r, "key")
 	ctx := r.Context()
-	if _, ok := p.st.Torrent(key); ok {
+	_, isTorrent := p.st.Torrent(key)
+	var cancel context.CancelFunc = func() {}
+	if isTorrent {
 		// Metadatos, primeras piezas y análisis: más que el límite de 30 s.
 		_ = http.NewResponseController(w).SetWriteDeadline(time.Now().Add(torrentWait + 10*time.Second))
-		var cancel context.CancelFunc
 		ctx, cancel = context.WithTimeout(ctx, torrentWait)
-		defer cancel()
 	}
+	defer cancel()
 	src, err := p.source(ctx, key)
 	if errors.Is(err, addons.ErrNoStream) {
 		handlers.RespondError(w, r, http.StatusNotFound, "NO_STREAM", "fuente desconocida")
@@ -390,7 +450,16 @@ func (p *Player) Play(w http.ResponseWriter, r *http.Request) {
 	if v, err := strconv.ParseFloat(r.URL.Query().Get("start"), 64); err == nil && v > 0 {
 		choice.start = math.Floor(v) // segundos enteros: misma sesión para el mismo salto
 	}
+	var watch *stallWatch
+	if isTorrent {
+		watch = newStallWatch(src)
+		choice.Playable = watch
+		defer watch.watch(cancel, p.stall)()
+	}
 	res, err := p.vod.Prepare(ctx, choice)
+	if err != nil && watch != nil && watch.stalled.Load() {
+		err = torrentstream.ErrNoPeers // la web lo dice ("sin pares") y pasa a otra
+	}
 	if err == nil {
 		// Qué se pidió y qué suena: con un idioma que la fuente no tiene se
 		// usa otro (inglés) y desde el log no se veía.
@@ -401,6 +470,11 @@ func (p *Player) Play(w http.ResponseWriter, r *http.Request) {
 		p.logger.Info("fuente preparada", "key", key, "why", why, "mode", res.Mode, "hls", res.HLS,
 			"lang_pedido", choice.lang, "pista", res.AudioIndex, "pista_idioma", lang,
 			"pistas", len(res.Audio), "start", res.Start, "de_corrido", res.Sequential)
+	}
+	if errors.Is(err, torrentstream.ErrNoPeers) {
+		p.logger.Info("fuente no preparada: el torrent dejó de llegar", "key", key, "sin_datos", p.stall)
+		handlers.RespondError(w, r, http.StatusBadGateway, "SOURCE_FAILED", err.Error())
+		return
 	}
 	if err != nil {
 		p.logger.Info("fuente no preparada", "error", err)

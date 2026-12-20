@@ -115,6 +115,12 @@ func (s *Service) StreamsReport(ctx context.Context, typ, id string, anyLang boo
 	links, torrents := []Candidate{}, []Candidate{}
 	seen, found := map[string]bool{}, map[string]bool{} // ofrecidas, vistas
 	var langSamples []string
+	s.mu.Lock()
+	langs := slices.Clone(s.langs)
+	s.mu.Unlock()
+	// matches: por qué cuenta cada ofrecida como del idioma; si luego suena
+	// en otro, el log dice qué marca engañó.
+	var matches []string
 	for i, list := range got {
 		for _, st := range list {
 			// El mismo enlace con otra etiqueta (u otro add-on) es la misma
@@ -149,6 +155,9 @@ func (s *Service) StreamsReport(ctx context.Context, typ, id string, anyLang boo
 					if st.BehaviorHints != nil {
 						c.BingeGroup = st.BehaviorHints.BingeGroup
 					}
+					if len(langs) > 0 && !anyLang {
+						matches = append(matches, truncate(c.Label, 50)+" → "+langMatch(st, langs))
+					}
 					if c.Torrent {
 						torrents = append(torrents, c)
 					} else {
@@ -171,12 +180,9 @@ func (s *Service) StreamsReport(ctx context.Context, typ, id string, anyLang boo
 	slices.SortStableFunc(torrents, func(a, b Candidate) int { return b.seeders - a.seeders })
 	res.Candidates = append(links, torrents...)
 	res.Found = len(found)
-	s.mu.Lock()
-	langs := slices.Clone(s.langs)
-	s.mu.Unlock()
 	s.logger.Info("fuentes filtradas", "type", typ, "id", id, "found", res.Found,
 		"offered", len(res.Candidates), "dropped", res.Dropped, "langs", langs,
-		"any_lang", anyLang, "lang_samples", langSamples)
+		"any_lang", anyLang, "lang_samples", langSamples, "match", matches)
 	return res, nil
 }
 

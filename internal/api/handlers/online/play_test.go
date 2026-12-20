@@ -10,6 +10,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/go-chi/chi/v5"
 
@@ -535,5 +536,33 @@ func TestStreams_IdDeEpisodioCodificado(t *testing.T) {
 	r.ServeHTTP(httptest.NewRecorder(), req)
 	if got != "tt36475261:1:2" {
 		t.Fatalf("id: %q", got)
+	}
+}
+
+// stallVOD lee el principio y se queda esperando más, como ffprobe con un
+// torrent que dejó de llegar.
+type stallVOD struct{ fakeVOD }
+
+func (stallVOD) Prepare(ctx context.Context, sess torrentstream.Playable) (torrentstream.PlayResult, error) {
+	r := sess.Reader()
+	_, _ = r.Read(make([]byte, 2))
+	<-ctx.Done()
+	return torrentstream.PlayResult{}, ctx.Err()
+}
+
+// Un torrent con el primer trozo y luego nada esperaba los 50 s enteros:
+// sin datos un rato, se corta y la web oye "sin pares".
+func TestPlay_TorrentQueDejaDeLlegar(t *testing.T) {
+	log := slog.New(slog.NewTextHandler(io.Discard, nil))
+	ref := addons.TorrentRef{Magnet: "magnet:?xt=urn:btih:x"}
+	st := fakeStreamer{torrents: map[string]addons.TorrentRef{"k1": ref}}
+	var got addons.TorrentRef
+	p := NewPlayer(st, stallVOD{}, fakeUsers{}, log)
+	p.SetTorrents(fakeTorrents{got: &got})
+	p.stall = 100 * time.Millisecond
+	start := time.Now()
+	rec := play(t, p)
+	if rec.Code != 502 || !strings.Contains(rec.Body.String(), "sin pares") || time.Since(start) > 5*time.Second {
+		t.Fatalf("%d %s en %v", rec.Code, rec.Body, time.Since(start))
 	}
 }
