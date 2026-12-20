@@ -457,6 +457,21 @@ type Notification struct {
 	ReadAt    sql.NullTime `json:"read_at"`
 }
 
+type OnlineProgress struct {
+	UserID       string    `json:"user_id"`
+	Type         string    `json:"type"`
+	TitleID      string    `json:"title_id"`
+	EpisodeID    string    `json:"episode_id"`
+	EpisodeLabel string    `json:"episode_label"`
+	Title        string    `json:"title"`
+	PosterUrl    string    `json:"poster_url"`
+	BackdropUrl  string    `json:"backdrop_url"`
+	PositionS    float64   `json:"position_s"`
+	DurationS    float64   `json:"duration_s"`
+	BingeGroup   string    `json:"binge_group"`
+	UpdatedAt    time.Time `json:"updated_at"`
+}
+
 type Person struct {
 	ID        string         `json:"id"`
 	Name      string         `json:"name"`

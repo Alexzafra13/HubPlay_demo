@@ -238,3 +238,17 @@ func TestSource_ErrorConHostYMotivo(t *testing.T) {
 		t.Fatalf("%v", err)
 	}
 }
+
+// Cada fuente lleva su release (bingeGroup) para seguir con la misma en
+// el siguiente episodio.
+func TestStreams_LlevaLaRelease(t *testing.T) {
+	a, _ := fakeAddon(t, map[string]string{
+		"/manifest.json":              `{"id":"a","name":"A","resources":["stream"],"types":["series"]}`,
+		"/stream/series/tt1:1:1.json": `{"streams":[{"name":"1080p","url":"https://cdn.example/e1.mkv","behaviorHints":{"bingeGroup":"torrentio|1080p|Castellano"}}]}`,
+	})
+	s := newTestService([]string{a.URL + "/manifest.json"}, &memStore{})
+	got, err := s.Streams(context.Background(), "series", "tt1:1:1")
+	if err != nil || len(got) != 1 || got[0].BingeGroup != "torrentio|1080p|Castellano" {
+		t.Fatalf("%+v %v", got, err)
+	}
+}

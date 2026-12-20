@@ -1,9 +1,9 @@
-import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
+import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { api } from "../client";
 import { queryKeys } from "../queryKeys";
 import { useUserPreference } from "./preferences";
-import type { OnlineHome, OnlineListPage, OnlineListRef, OnlineMeta, OnlineTitle } from "../types";
+import type { OnlineHome, OnlineListPage, OnlineListRef, OnlineMeta, OnlineProgress, OnlineTitle } from "../types";
 
 // Los textos vienen traducidos al idioma de la app (TMDb, en el servidor).
 function useLang(): string {
@@ -51,6 +51,33 @@ export function useOnlineListPages(list: OnlineListRef, genre: string) {
     initialPageParam: 0,
     getNextPageParam: (last) => last.next ?? undefined,
     staleTime: 10 * 60_000,
+  });
+}
+
+/** "Seguir viendo" online. */
+export function useOnlineContinue() {
+  return useQuery<OnlineProgress[]>({
+    queryKey: queryKeys.onlineContinue,
+    queryFn: () => api.getOnlineContinue(),
+    staleTime: 30_000,
+  });
+}
+
+/** Por dónde va el usuario en este título (null si no lo empezó). */
+export function useOnlineProgress(type: string, id: string, enabled = true) {
+  return useQuery<OnlineProgress | null>({
+    queryKey: queryKeys.onlineProgress(type, id),
+    queryFn: () => api.getOnlineProgress(type, id),
+    enabled: enabled && !!id,
+    staleTime: 0,
+  });
+}
+
+export function useDeleteOnlineProgress() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (p: { type: string; id: string }) => api.deleteOnlineProgress(p.type, p.id),
+    onSuccess: () => void qc.invalidateQueries({ queryKey: queryKeys.onlineContinue }),
   });
 }
 

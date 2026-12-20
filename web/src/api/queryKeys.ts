@@ -91,6 +91,8 @@ export const queryKeys = {
   homeLayout: ["home", "layout"] as const,
   homeTrending: ["home", "trending"] as const,
   onlineHome: (lang: string, region: string) => ["home", "online", lang, region] as const,
+  onlineContinue: ["home", "online-continue"] as const,
+  onlineProgress: (type: string, id: string) => ["online", "progress", type, id] as const,
   onlineList: (addon: string, type: string, id: string, genre: string, lang: string, mode: "rail" | "all", region = "") =>
     ["home", "online", "list", addon, type, id, genre, lang, mode, region] as const,
   onlineSearch: (q: string, lang: string) => ["online", "search", q, lang] as const,

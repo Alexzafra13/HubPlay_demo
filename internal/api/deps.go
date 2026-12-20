@@ -136,6 +136,8 @@ type CatalogDeps struct {
 	// AddonsTorrents: el motor para los torrents de los add-ons, que se
 	// enciende desde Admin → Fuentes; nil en tests.
 	AddonsTorrents *torrentstream.Switch
+	// OnlineProgress: "Seguir viendo" de lo online; nil en tests.
+	OnlineProgress *db.OnlineProgressRepository
 }
 
 // StreamingDeps es el stream manager (transcoding HLS / direct play /

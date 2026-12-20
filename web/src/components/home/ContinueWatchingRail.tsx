@@ -11,6 +11,8 @@ import {
   useRemoveFromContinueWatching,
 } from "@/api/hooks";
 import { Skeleton } from "@/components/common";
+import { useDeleteOnlineProgress, useOnlineContinue } from "@/api/hooks/online";
+import { OnlineContinueCard } from "@/components/online/OnlineContinueCard";
 import { HomeRail } from "./HomeRail";
 import { LandscapeCard } from "./LandscapeCard";
 
@@ -19,6 +21,9 @@ export function ContinueWatchingRail() {
   const { data, isLoading, isError } = useContinueWatching();
   const markPlayed = useMarkPlayed();
   const remove = useRemoveFromContinueWatching();
+  // Lo online (add-ons) va en la misma fila, por fecha con lo local.
+  const online = useOnlineContinue();
+  const removeOnline = useDeleteOnlineProgress();
 
   const handleMarkWatched = (item: MediaItem) => {
     markPlayed.mutate(item.id);
@@ -49,11 +54,26 @@ export function ContinueWatchingRail() {
   }
 
   const items = data ?? [];
-  if (items.length === 0) return null;
+  const onlineItems = online.data ?? [];
+  if (items.length === 0 && onlineItems.length === 0) return null;
+
+  // Una sola fila por fecha: lo último visto primero, sea local u online.
+  type Entry = { at: number; local?: MediaItem; online?: (typeof onlineItems)[number] };
+  const entries: Entry[] = [
+    ...items.map((item, i) => ({ at: Date.parse(item.user_data?.last_played_at ?? "") || -i, local: item })),
+    ...onlineItems.map((o) => ({ at: Date.parse(o.updated_at ?? "") || 0, online: o })),
+  ].sort((a, b) => b.at - a.at);
 
   return (
     <HomeRail title={t("home.continueWatching")}>
-      {items.map((item) => (
+      {entries.map(({ local: item, online: o }) =>
+        o ? (
+          <OnlineContinueCard
+            key={`online:${o.type}:${o.title_id}`}
+            entry={o}
+            onRemove={(e) => removeOnline.mutate({ type: e.type, id: e.title_id })}
+          />
+        ) : item ? (
         // One uniform 16:9 shape for the whole rail — episodes use
         // their per-episode screencap, movies use their thumb_url
         // ("miniatura"), the landscape still TMDb / Fanart ship
@@ -70,7 +90,8 @@ export function ContinueWatchingRail() {
           onMarkWatched={handleMarkWatched}
           onRemove={handleRemove}
         />
-      ))}
+        ) : null,
+      )}
     </HomeRail>
   );
 }

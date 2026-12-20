@@ -21,7 +21,7 @@ import { buildPickerTracksFromDB, languageLabel, type AudioTrack } from "@/compo
 import { PLAYER_GLASS } from "@/components/player/playerGlass";
 import { normaliseLanguage } from "@/utils/playbackPrefs";
 import { sortByLanguage, useAudioLang } from "./audioLang";
-import type { AddonPlay } from "@/api/types";
+import type { AddonPlay, OnlineProgress } from "@/api/types";
 
 // Sin datos en este tiempo, la fuente se da por muerta y se pasa a la
 // siguiente: mejor que dejar al usuario mirando un spinner.
@@ -49,12 +49,22 @@ function pickByLanguage(tracks: { lang: string }[], lang: string): number {
   return -1;
 }
 
+/** Lo que se guarda en "Seguir viendo" (la posición la pone el reproductor). */
+export type ProgressTarget = Omit<OnlineProgress, "position" | "duration" | "binge_group" | "updated_at">;
+
+// Cada cuánto se guarda por dónde va (y al pausar y al cerrar).
+const SAVE_EVERY_MS = 15_000;
+
 export function OnlinePlayer({
   type,
   id,
   title,
   lang: langProp,
   onClose,
+  startAt,
+  preferBinge,
+  progress,
+  onEnded,
 }: {
   type: string;
   /** Id de la película o del episodio ("tt0903747:1:1"). */
@@ -63,6 +73,14 @@ export function OnlinePlayer({
   /** Idioma de audio elegido en la ficha (ISO 639). */
   lang?: string;
   onClose: () => void;
+  /** Reanudar: empezar en este segundo. */
+  startAt?: number;
+  /** La release que se vio en el episodio anterior: se prueba antes. */
+  preferBinge?: string;
+  /** Con él se guarda por dónde va ("Seguir viendo"). */
+  progress?: ProgressTarget;
+  /** Al acabar, con la release que sonaba (siguiente episodio). */
+  onEnded?: (bingeGroup?: string) => void;
 }) {
   const { t, i18n } = useTranslation();
   const isAdmin = useAuthStore((s) => s.user?.role === "admin");
@@ -81,12 +99,18 @@ export function OnlinePlayer({
   // la fuente que suena.
   const [orderLang] = useState(lang);
   const streams = useOnlineStreams(type, id);
-  const candidates = useMemo(() => sortByLanguage(streams.data?.candidates ?? [], orderLang), [streams.data, orderLang]);
+  const candidates = useMemo(() => {
+    const byLang = sortByLanguage(streams.data?.candidates ?? [], orderLang);
+    // Siguiente episodio: primero la misma release (mismo idioma y calidad).
+    if (!preferBinge) return byLang;
+    return [...byLang].sort((a, b) => Number(b.binge_group === preferBinge) - Number(a.binge_group === preferBinge));
+  }, [streams.data, orderLang, preferBinge]);
   const limited = streams.data?.limited ?? [];
   // Mientras carga, la fase sale de la lista: la primera fuente o ninguna.
   let phase = phaseState;
   if (phase.kind === "loading" && streams.isError) phase = { kind: "none" };
-  else if (phase.kind === "loading" && streams.data) phase = candidates.length > 0 ? { kind: "trying", idx: 0 } : { kind: "none" };
+  else if (phase.kind === "loading" && streams.data)
+    phase = candidates.length > 0 ? { kind: "trying", idx: 0, start: startAt && startAt > 1 ? startAt : undefined } : { kind: "none" };
 
   // Fuentes que el servidor (sin GPU) solo convierte si se pide: se
   // ofrecen al final. Ref para que next no cambie (y no reenganche el
@@ -257,6 +281,10 @@ export function OnlinePlayer({
   }, [play, idx, next, startReq, forceReq, candidates]);
 
   const current = idx >= 0 ? candidates[idx] : undefined;
+  const onEndedRef = useRef(onEnded);
+  useEffect(() => {
+    onEndedRef.current = onEnded;
+  }, [onEnded]);
 
   // ─── Controles: los mismos que el reproductor local ────────────────────
   const volume = usePlayerStore((s) => s.volume);
@@ -319,6 +347,44 @@ export function OnlinePlayer({
   // llega hasta lo convertido; la barra va en tiempo de la película.
   const offset = play?.start ?? 0;
   const total = play?.duration;
+
+  // "Seguir viendo": por dónde va, cada poco, al pausar y al cerrar (con
+  // keepalive: la página puede estar cerrándose).
+  const progressRef = useRef({ progress, offset, total, binge: current?.binge_group });
+  useEffect(() => {
+    progressRef.current = { progress, offset, total, binge: current?.binge_group };
+  });
+  useEffect(() => {
+    const video = videoRef.current;
+    if (!video || !play) return;
+    const save = (keepalive = false) => {
+      const { progress: p, offset: off, total: tot, binge } = progressRef.current;
+      if (!p || !(video.currentTime > 0)) return;
+      const duration = tot ?? (Number.isFinite(video.duration) ? video.duration : 0);
+      void api
+        .putOnlineProgress({ ...p, position: off + video.currentTime, duration, binge_group: binge }, keepalive)
+        .catch(() => {});
+    };
+    const timer = window.setInterval(() => {
+      if (!video.paused) save();
+    }, SAVE_EVERY_MS);
+    const onPause = () => save();
+    const onHide = () => save(true);
+    const onEnd = () => {
+      save();
+      onEndedRef.current?.(progressRef.current.binge);
+    };
+    video.addEventListener("pause", onPause);
+    video.addEventListener("ended", onEnd);
+    window.addEventListener("pagehide", onHide);
+    return () => {
+      window.clearInterval(timer);
+      video.removeEventListener("pause", onPause);
+      video.removeEventListener("ended", onEnd);
+      window.removeEventListener("pagehide", onHide);
+      save(true);
+    };
+  }, [play]);
   const seekTo = useCallback(
     (target: number) => {
       const video = videoRef.current;

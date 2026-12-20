@@ -90,6 +90,26 @@ export interface StreamCandidate {
   langs?: string[];
   /** Se ve con el motor BitTorrent del servidor: tarda más en arrancar. */
   torrent?: boolean;
+  /** La release (bingeGroup): el siguiente episodio prueba antes la misma. */
+  binge_group?: string;
+}
+
+/** Por dónde va el usuario en un título online ("Seguir viendo"). */
+export interface OnlineProgress {
+  type: "movie" | "series";
+  title_id: string;
+  /** Series: el episodio que toca ("tt…:T:E"). */
+  episode_id?: string;
+  episode_label?: string;
+  title: string;
+  poster_url?: string;
+  backdrop_url?: string;
+  /** Segundos. */
+  position: number;
+  /** Segundos; 0 si no se sabe. */
+  duration: number;
+  binge_group?: string;
+  updated_at?: string;
 }
 
 export interface AddonPlay {

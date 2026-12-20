@@ -168,4 +168,12 @@ func mountOnline(r chi.Router, deps Dependencies) {
 	r.Get("/addons/hls/{key}/index.m3u8", p.HLSPlaylist)
 	r.Get("/addons/hls/{key}/{segment}", p.HLSSegment)
 	r.Get("/addons/m3u8/{key}/{ref}", p.HLSProxy)
+
+	if deps.Catalog.OnlineProgress != nil {
+		prog := online.NewProgressHandler(deps.Catalog.OnlineProgress, deps.Infra.Logger)
+		r.Get("/me/online/continue", prog.Continue)
+		r.Get("/me/online/progress/{type}/{id}", prog.Get)
+		r.Put("/me/online/progress", prog.Put)
+		r.Delete("/me/online/progress/{type}/{id}", prog.Delete)
+	}
 }

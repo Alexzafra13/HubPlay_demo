@@ -1,9 +1,14 @@
-import { useMemo, useState } from "react";
-import { Link, useParams } from "react-router";
+import { useEffect, useMemo, useState } from "react";
+import { Link, useParams, useSearchParams } from "react-router";
+import { useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { Folder, Play } from "lucide-react";
 import { useOnlineMeta, useUserPreference } from "@/api/hooks";
-import { useOnlineStreams } from "@/api/hooks/online";
+import { useOnlineProgress, useOnlineStreams } from "@/api/hooks/online";
+import { api } from "@/api/client";
+import { queryKeys } from "@/api/queryKeys";
+import type { ProgressTarget } from "@/components/online/OnlinePlayer";
+import { clock, episodeLabel, firstEpisode, nextEpisode } from "@/components/online/episodes";
 import { EmptyState, HorizontalScroller, Skeleton } from "@/components/common";
 import { CastChip } from "@/components/media/CastChip";
 import { GlassSelect } from "@/components/common/GlassSelect";
@@ -17,6 +22,14 @@ import { OverviewWithReadMore } from "@/components/media/heroMeta";
 import { useVibrantColors } from "@/hooks/useVibrantColors";
 import { normaliseLanguage, TRAILERS_ENABLED_PREF_KEY } from "@/utils/playbackPrefs";
 import { buildAuroraStyle } from "./itemDetail/aurora";
+
+interface Playing {
+  id: string;
+  title: string;
+  episodeId?: string;
+  startAt?: number;
+  preferBinge?: string;
+}
 
 // Ficha de un título que viene de un add-on (/online/:type/:id).
 export default function OnlineDetail() {
@@ -50,8 +63,21 @@ export default function OnlineDetail() {
   }, [data]);
   const [season, setSeason] = useState<number | null>(null);
   const current = season ?? seasons[0] ?? null;
-  // { id, title } de lo que se está reproduciendo (peli o episodio).
-  const [playing, setPlaying] = useState<{ id: string; title: string } | null>(null);
+  // Lo que se está reproduciendo (peli o episodio), desde dónde y con qué
+  // release seguir (siguiente episodio).
+  const [playing, setPlaying] = useState<Playing | null>(null);
+  const qc = useQueryClient();
+  const progress = useOnlineProgress(type, data?.title.id ?? "", online);
+  const [params, setParams] = useSearchParams();
+  // Desde "Seguir viendo" (?play=1) arranca solo; luego se quita de la URL
+  // para que "Atrás" no lo vuelva a lanzar.
+  const [autoStarted, setAutoStarted] = useState(false);
+  useEffect(() => {
+    if (!autoStarted || params.get("play") !== "1") return;
+    const next = new URLSearchParams(params);
+    next.delete("play");
+    setParams(next, { replace: true });
+  }, [autoStarted, params, setParams]);
   // Como en la ficha local: el tráiler sustituye al fondo al empezar.
   const [trailerActive, setTrailerActive] = useState(false);
   const [trailersEnabled] = useUserPreference<boolean>(TRAILERS_ENABLED_PREF_KEY, true);
@@ -76,6 +102,68 @@ export default function OnlineDetail() {
 
   const title = data.title;
   const episodes = data.episodes.filter((e) => e.season === current);
+  const saved = progress.data ?? null;
+
+  // Película: reanudar si ya se empezó. Serie: el episodio que toca (o el
+  // primero), reanudado si se quedó a medias.
+  const target: Playing | null = (() => {
+    if (!online) return null;
+    if (title.type === "movie") {
+      return { id: title.id, title: title.title, startAt: saved && saved.position >= 60 ? saved.position : undefined };
+    }
+    const ep = (saved?.episode_id && data.episodes.find((e) => e.id === saved.episode_id)) || firstEpisode(data.episodes);
+    if (!ep) return null;
+    const resume = saved?.episode_id === ep.id && saved.position >= 60 ? saved.position : undefined;
+    return { id: ep.id, title: `${title.title} · ${episodeLabel(ep)}`, episodeId: ep.id, startAt: resume, preferBinge: saved?.binge_group };
+  })();
+  const playLabel = (() => {
+    if (!target) return "";
+    if (title.type === "movie") {
+      return target.startAt
+        ? t("online.resumeAt", { time: clock(target.startAt), defaultValue: `Reanudar · ${clock(target.startAt)}` })
+        : t("online.play", { defaultValue: "Reproducir" });
+    }
+    const ep = data.episodes.find((e) => e.id === target.episodeId);
+    const label = ep ? `T${ep.season} · E${ep.episode}` : "";
+    return saved?.episode_id
+      ? t("online.continueEp", { ep: label, defaultValue: `Continuar · ${label}` })
+      : t("online.playEp", { ep: label, defaultValue: `Reproducir · ${label}` });
+  })();
+  if (params.get("play") === "1" && target && progress.isFetched && !playing && !autoStarted) {
+    setAutoStarted(true);
+    setPlaying(target);
+  }
+
+  const progressFor = (p: Playing): ProgressTarget => {
+    const ep = p.episodeId ? data.episodes.find((e) => e.id === p.episodeId) : undefined;
+    return {
+      type: title.type === "series" ? "series" : "movie",
+      title_id: title.id,
+      episode_id: ep?.id,
+      episode_label: ep ? episodeLabel(ep) : undefined,
+      title: title.title,
+      poster_url: title.poster_url,
+      backdrop_url: title.backdrop_url,
+    };
+  };
+  // Al acabar un episodio, el siguiente con la misma release; al acabar la
+  // serie, fuera de "Seguir viendo".
+  const onEnded = (p: Playing) => (binge?: string) => {
+    if (title.type !== "series" || !p.episodeId) return;
+    const nx = nextEpisode(data.episodes, p.episodeId);
+    if (!nx) {
+      void api.deleteOnlineProgress("series", title.id).catch(() => {});
+      return;
+    }
+    const np: Playing = { id: nx.id, title: `${title.title} · ${episodeLabel(nx)}`, episodeId: nx.id, preferBinge: binge };
+    void api.putOnlineProgress({ ...progressFor(np), position: 0, duration: 0, binge_group: binge }).catch(() => {});
+    setPlaying(np);
+  };
+  const closePlayer = () => {
+    setPlaying(null);
+    void qc.invalidateQueries({ queryKey: queryKeys.onlineProgress(type, title.id) });
+    void qc.invalidateQueries({ queryKey: queryKeys.onlineContinue });
+  };
 
   // Mismo color de fondo que la ficha local, sacado del fondo (que
   // llega por /addons/image, del mismo origen: se puede leer).
@@ -126,16 +214,26 @@ export default function OnlineDetail() {
         actions={
           <>
             {/* Local primero: si está en tu biblioteca no se buscan fuentes. */}
-            {online && title.type === "movie" && (
+            {target && (
               <HeroPlayButton
-                disabled={noSources}
-                onClick={() => setPlaying({ id: title.id, title: title.title })}
+                disabled={title.type === "movie" && noSources}
+                onClick={() => setPlaying(target)}
+                progress={saved && saved.duration > 0 && target.startAt ? (saved.position / saved.duration) * 100 : null}
                 label={
-                  noSources
+                  title.type === "movie" && noSources
                     ? t("online.noSourcesShort", { defaultValue: "Sin fuentes" })
-                    : t("online.play", { defaultValue: "Reproducir" })
+                    : playLabel
                 }
               />
+            )}
+            {target?.startAt && !(title.type === "movie" && noSources) && (
+              <button
+                type="button"
+                onClick={() => setPlaying({ ...target, startAt: undefined })}
+                className="inline-flex h-12 items-center justify-center rounded-full px-5 text-sm font-medium text-white/80 ring-1 ring-white/20 transition-colors hover:bg-white/10 md:h-11"
+              >
+                {t("online.fromStart", { defaultValue: "Desde el principio" })}
+              </button>
             )}
             {title.source === "local" && (
               <Link
@@ -226,7 +324,15 @@ export default function OnlineDetail() {
                   <button
                     type="button"
                     disabled={title.source === "local"}
-                    onClick={() => setPlaying({ id: e.id, title: `${title.title} · ${e.season}x${e.episode} ${e.title}` })}
+                    onClick={() =>
+                      setPlaying({
+                        id: e.id,
+                        title: `${title.title} · ${episodeLabel(e)}`,
+                        episodeId: e.id,
+                        startAt: saved?.episode_id === e.id && saved.position >= 60 ? saved.position : undefined,
+                        preferBinge: saved?.binge_group,
+                      })
+                    }
                     aria-label={t("online.playEpisode", { n: e.episode, defaultValue: `Reproducir episodio ${e.episode}` })}
                     className="group relative aspect-video w-36 shrink-0 overflow-hidden rounded-(--radius-md) bg-bg-elevated disabled:cursor-default sm:w-48"
                   >
@@ -273,7 +379,11 @@ export default function OnlineDetail() {
           id={playing.id}
           title={playing.title}
           lang={audioLang}
-          onClose={() => setPlaying(null)}
+          startAt={playing.startAt}
+          preferBinge={playing.preferBinge}
+          progress={progressFor(playing)}
+          onEnded={onEnded(playing)}
+          onClose={closePlayer}
         />
       )}
     </div>

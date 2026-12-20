@@ -31,139 +31,41 @@ Camino a 1.0: `docs/ROADMAP.md` → "Versión 1.0".
 
 1. **Probar en el servidor real.** La imagen de `main` ya lo trae todo;
    desde la nube no se puede comprobar:
-   - Online: reproducir, saltar y cambiar de fuente con fuentes reales; la
-     CPU (sin GPU no recodifica salvo "Convertir igualmente"); textos en
-     español (necesita clave de TMDb).
-   - Vincular la TV escaneando el QR desde `/link` (arreglado el
-     2026-12-14; la cámara exige `https`).
+   - Online: "Seguir viendo" y siguiente episodio (2026-12-20, abajo);
+     textos en español y filas de TMDb (necesita clave de TMDb); arranque
+     y saltos de un torrent; que Admin → Fuentes diga "Debrid"/"Solo da
+     torrents".
+   - Series con "sin fuentes" en algunos episodios (2026-12-20): pedido el
+     diagnóstico a la sesión del servidor (¿filtro de idioma, 429 de
+     Torrentio o el episodio no existe en el add-on?).
+   - Vincular la TV escaneando el QR desde `/link` (la cámara exige `https`).
    - TV: importar TDTChannels desde España y que baje la guía.
-   - Cristal en móvil y tele reales: emulado sin GPU, cualquier página va
-     a ~8 fps al desplazarse.
-   - En Docker el índice de keyframes y los subtítulos iban a `/keyframes`
-     y `/subtitles` (raíz, sin permiso): el índice no se guardaba y se
-     rehacía la biblioteca entera en cada escaneo (CPU ~125 % en reposo).
-     Arreglado el 2026-12-16 (ahora dentro de `/cache`); en el servidor ya
-     no sale el aviso y el índice se guarda. Falta, tras la primera pasada:
-     CPU en reposo y que el siguiente escaneo no lance ffprobe.
-   - Indexado (2026-12-16): MP4 por su tabla de muestras (exacto, sin leer
-     el vídeo) y MKV por sus Cues si 5 muestras confirman GOP cerrado; el
-     resto, y los MKV de x265 con GOP abierto, leen el fichero entero.
-     En el servidor (957 ficheros: 861 MKV H.264, 67 MP4, 27 MKV HEVC):
-     mediana 0,67 s en MKV H.264 y 0,02 s en MP4; un 5 % de MKV H.264
-     aún lee entero (hasta 2,5 min). El log dice ahora `method` y
-     `reason`: mirar por qué y si se puede evitar. El ffprobe del indexado
-     va con nice 10 e E/S idle.
-   - Arreglado el 2026-12-16 tras probar en el servidor: los escaneos
-     programados se repetían cada 15 min (miraban la fecha de edición,
-     no la del último escaneo); el online analizaba la fuente otra vez en
-     cada salto (17 s): ahora una vez por fuente, falta medir cuánto baja;
-     una fuente caída se recuerda 10 min y el motivo es el real (429 ya no
-     sale como "sin rangos"); cerrar el reproductor para la conversión
-     (DELETE /addons/hls/{key}); peticiones que van bien, en DEBUG.
-   - Medido después (2026-12-16): CPU en reposo 1,9 % (antes ~125 %),
-     disco en reposo 0, escaneos solo al arrancar, saltar 11 s (antes 17),
-     al cerrar el reproductor ffmpeg se para en <4 s.
-   - Arreglado el 2026-12-16: el idioma de audio elegido se ignoraba en
-     fuentes directas (MP4 H.264+AAC sonaba con su primera pista): ahora
-     remux si la elegida no es la primera, y aviso si la fuente no tiene
-     ese idioma; Descubrir no espera más de 3 s a un add-on; MKV con Cues
-     incompletos usan los que hay (GOP cerrado, huecos ≤12 s).
-   - Descubrir (2026-12-16, como Stremio): enseña lo que existe en los
-     catálogos y solo quita lo ya sabido sin fuente; las fuentes se piden
-     al abrir la ficha. Comprobar al buscar gastaba el cupo de Torrentio
-     (30 títulos sin fuente cada 10 min por IP) y luego no dejaba ver.
-   - Prueba del 2026-12-16 15:00 en el servidor, arreglado: el cliente
-     reintentaba 3 veces un 502 de /addons/play (lo hace con todas las GET
-     5xx; play y la búsqueda ya no); el mismo enlace con otra etiqueta era
-     otra fuente; al cerrar la pestaña o la app no se paraba ffmpeg
-     (pagehide + keepalive); la búsqueda devolvía null sin resultados,
-     nunca quedaba recordada si un add-on tardaba, y la web lanzaba varias
-     a la vez (ahora una por texto, cancelable, debounce 600 ms). Log
-     nuevo: "fuente preparada" (idioma pedido, pista, modo),
-     "vod session ready" (probe_ms, keyframe_ms, first_segment_ms) y
-     "búsqueda" (hash del texto, reused, took_ms). Saltar sigue lento (11–
-     21 s): medir con esos tiempos dónde se va. No hay reanudación online
-     ("Seguir viendo" pendiente): el salto a 57:30 lo hizo el usuario.
-   - Prueba del 2026-12-16 15:30: la web abierta seguía con la versión
-     vieja (PWA): ahora al volver a la app busca versión nueva y recarga.
-     Las huellas de audio de las series se comparaban enteras en cada
-     escaneo (4,5 min de un núcleo): temporadas sin cambios se saltan
-     (`/cache/fingerprints/seasons.json`). Búsqueda: comprobaciones en
-     segundo plano y espera de 3 s. Pósters rotos recordados 1 h.
-     Fuentes "sin soporte de rangos" (la mayoría de las caídas): ahora se
-     leen de corrido (siempre HLS, solo se salta dentro de lo convertido,
-     sin menú de audio); probado con ffmpeg real (MKV y MP4 faststart; un
-     MP4 con moov al final sigue fallando y pasa a la siguiente).
-     Prueba del 2026-12-16 16:00: arrancar ~2 s, saltar ~4 s, cada fuente
-     caída una vez. Arreglado: las etiquetas en mayúsculas (LANGUAGE) se
-     leían vacías y pedir castellano caía en la pista 0 (hindi) en vez de
-     inglés; la ficha solo ofrece los idiomas que citan las fuentes. El log
-     dice por qué se pide cada fuente (why: caida, error, atasco, manual,
-     salto, audio) y, si falla, el host y el texto del error.
-     Pendiente: ver con ese log la causa de los "status 400" y de un salto
-     a mitad de película justo al empezar (¿un toque en la barra?);
-     "Seguir viendo" online.
-   - Audio local convertido a AAC por segmento: solo cuando el navegador
-     no admite el códec (AC3/E-AC3/DTS); a propósito, para saltos exactos.
-   - De antes: orden de canales tras "Actualizar canales", admin en el
-     móvil, invitar a un amigo, saltos y pausas largas, series de amigos,
-     ffmpeg 8.1 con vídeo real, películas sin match en TMDb y carpetas
-     `[tmdbid-N]`, series que TMDb renombra, indexación de keyframes en
-     una biblioteca grande, login de iPhone con autorrelleno, Colecciones
-     con sagas reales y `reset-password` dentro de Docker.
+   - Cristal en móvil y tele reales: emulado sin GPU va a ~8 fps.
+   - Tras la primera pasada de indexado: que el siguiente escaneo no lance
+     ffprobe. Un 5 % de MKV H.264 aún lee el fichero entero (hasta 2,5
+     min): el log dice `method` y `reason`, mirar si se puede evitar.
+   - Saltar en online va en 4–21 s según la fuente: medir con el log
+     "vod session ready" dónde se va. Ver la causa de los "status 400".
+   - Medido el 2026-12-16: CPU en reposo 1,9 %, escaneos solo al arrancar,
+     ffmpeg se para en <4 s al cerrar el reproductor.
 2. **Online (add-ons Stremio).** Cómo funciona: `ARCHITECTURE.md` →
-   `addons`. Falta:
-   - "Seguir viendo", subtítulos, botón "Reproducir" de una serie e
-     indicador de carga tras saltar a lo no convertido.
-   - Inicio (2026-12-17): filas de TMDb (tendencias, cines, próximamente,
-     "Popular en Netflix/Prime/Disney+/Max/Movistar Plus+/Apple TV+/
-     SkyShowtime" en el país; las demás plataformas del país, apagadas).
-     "Personalizar inicio" tiene ya todas las filas (biblioteca,
-     recomendaciones, amigos, online, add-ons, TMDb): las que no pueden
-     tener nada salen "Sin contenido" y no se encienden; país elegible
-     (preferencia `home.region`). Sin probar con clave real de TMDb.
-   - Ideas de Stremio: siguiente episodio con la misma release
-     (`behaviorHints.bingeGroup`), recordar la fuente que funcionó,
-     add-on de subtítulos (OpenSubtitles). Torrents: el disco se llena si
-     se ve entero (baja todo el fichero); un búfer limitado exige otro
-     almacenamiento de anacrolix.
-   - Probado en el servidor (2026-12-16): sin recodificar (copy), ffmpeg
-     19–28 % de CPU; arrancar 8 s, saltar 18,6 s (lento, mirar). Bajaba la
-     fuente a toda velocidad (5,3 GB en 90 s) y dejaba la película entera
-     en disco: ahora lee al doble de la reproducción y al arrancar borra
-     las conversiones viejas. Falta: parar la conversión al cerrar el
-     reproductor (hoy sigue hasta 5 min sin uso).
+   `addons`. Hecho el 2026-12-20: "Seguir viendo" online (en la fila de
+   Inicio, junto a la biblioteca, por fecha), "Reanudar" en películas,
+   "Continuar · T1 · E2" en series y, al acabar un episodio, el siguiente
+   con la misma release (`bingeGroup`). Falta:
+   - Subtítulos (add-on OpenSubtitles) e indicador de carga tras saltar
+     a lo no convertido; recordar la fuente que funcionó.
+   - Torrents: el disco se llena si se ve entero (baja todo el fichero);
+     un búfer limitado exige otro almacenamiento de anacrolix.
    - Ocultar y ordenar listas en Admin → Fuentes (con 3 add-ons, 22 filas).
    - Al recodificar no se frena en pausa; el HDR sale sin tonemap.
    - Episodios de series en inglés; "Lo más visto" es "Featured" de
      Cinemeta (no hay datos de lo más visto de verdad).
-   - Torrentio (2026-12-16, sin probar en el servidor): con debrid en su
-     URL solo se ofrece lo que el debrid ya tiene; sin debrid, con el
-     interruptor "Ver torrents en el servidor" de Admin → Fuentes (sin
-     reiniciar), se ven con el motor (episodio exacto de un pack,
-     trackers del add-on, ≥3 seeders, no empieza si no cabe en disco).
-     Guía y VPN: `docs/operations/fuentes-online.md`. En el servidor
-     (22:09) Torrentio daba 403 al User-Agent de Go (arreglado) y 429 a
-     la ráfaga de comprobaciones de una búsqueda: ya no se comprueba al
-     buscar; las de Inicio, una por segundo y 12 por add-on cada 10 min;
-     lista de fuentes recordada 10 min; un 429 pausa el add-on hasta su
-     siguiente ventana y la web dice "limitando, reintenta". Prueba de
-     las 23:00: "Español" en una fuente solo en inglés (el texto miente):
-     ahora Admin → Fuentes → Idiomas de las fuentes (p. ej. solo
-     castellano) filtra por texto y, al prepararla, por las pistas reales;
-     torrent sin pares falla a los 20 s, no a los 60. Castellano y latino
-     se eligen aparte (por texto y por pistas; una pista "spa" sin más
-     cuenta como castellano). Prueba de las 00:33: 8 de 10 fuentes caían
-     (sin pares, sin disco): ahora los torrents van por seeders, los que
-     no caben en disco no se ofrecen y la web dice por qué saltó una;
-     al recargar, el manifest cancelado se recordaba como caído (70
-     avisos) y /collections y /me/home/* daban 500: arreglado (499).
-     Al arrancar se borran transcodificaciones y torrents viejos. Probar: arranque y
-     saltos de un torrent, y que Admin → Fuentes diga "Debrid"/"Solo da
-     torrents". Add-ons de subtítulos sin usar.
+   - Fuentes sin rangos con el moov al final fallan (pasa a la siguiente).
    - Add-ons probados: HdHub va (.mkv y .m3u8) pero falla a ratos;
      PenguPlay pide sesión; Comet y Sootio piden debrid; Nuvio y
      Webstreamr, retirados; el filtro por género del add-on de TMDB da 504.
+     Guía y VPN: `docs/operations/fuentes-online.md`.
 3. **App de TV** (`Hubplay_Demo_Android`): al empezar, pedir que se añada
    ese repo (con escritura) y leer su `docs/memory/project-status.md`. En
    la nube hay que instalar SDK y Gradle (su §2).

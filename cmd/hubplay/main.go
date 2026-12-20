@@ -365,6 +365,7 @@ func run(configPath string) error {
 			Addons:                   addonsSvc,
 			AddonsVOD:                addonsVOD,
 			AddonsTorrents:           torrentSwitch,
+			OnlineProgress:           repos.OnlineProgress,
 		},
 		Streaming: api.StreamingDeps{
 			StreamManager: streamManager,

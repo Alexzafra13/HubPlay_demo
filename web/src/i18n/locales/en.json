@@ -2039,6 +2039,10 @@
     "convertAnyway": "Convert anyway (uses a lot of CPU)",
     "convertAnywayDesc": "Some sources would need converting, and this server has no GPU.",
     "noAudioInLang": "This source has no {{lang}} audio",
-    "sequentialSource": "This source can't skip past what's loaded"
+    "sequentialSource": "This source can't skip past what's loaded",
+    "resumeAt": "Resume · {{time}}",
+    "continueEp": "Continue · {{ep}}",
+    "playEp": "Play · {{ep}}",
+    "fromStart": "From the start"
   }
 }

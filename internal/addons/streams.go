@@ -35,6 +35,9 @@ type Candidate struct {
 	// Torrent: se ve con el motor BitTorrent del servidor (tarda más en
 	// arrancar que un enlace).
 	Torrent bool `json:"torrent,omitempty"`
+	// BingeGroup: la release (behaviorHints.bingeGroup). En el siguiente
+	// episodio se prueba antes la de la misma: mismo idioma y calidad.
+	BingeGroup string `json:"binge_group,omitempty"`
 
 	seeders int // para ordenar los torrents
 }
@@ -105,6 +108,9 @@ func (s *Service) Streams(ctx context.Context, typ, id string) ([]Candidate, err
 				Langs:    streamLangs(st),
 				Torrent:  st.Torrent(),
 				seeders:  seeders(st),
+			}
+			if st.BehaviorHints != nil {
+				c.BingeGroup = st.BehaviorHints.BingeGroup
 			}
 			if c.Torrent {
 				torrents = append(torrents, c)

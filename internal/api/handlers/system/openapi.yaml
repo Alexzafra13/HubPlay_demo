@@ -499,6 +499,71 @@ paths:
                             default_hidden: { type: boolean, description: "Shown off until enabled in the home layout (less known platforms of the country)" }
         "401": { $ref: "#/components/responses/Unauthorized" }
 
+  /me/online/continue:
+    get:
+      tags: [home]
+      summary: Online titles in progress ("Continue watching" for the add-on sources)
+      description: |
+        Latest first, up to 20. A movie appears once watched past 60 s and
+        leaves at 92 %; a series stays with the episode to watch next
+        (position 0 right after finishing the previous one).
+      responses:
+        "200":
+          description: Progress entries
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { type: array, items: { $ref: "#/components/schemas/OnlineProgress" } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+  /me/online/progress:
+    put:
+      tags: [home]
+      summary: Save where the caller is in an online movie or series
+      description: |
+        One entry per title (a series keeps the current episode). A movie at
+        92 % or more is removed instead. Images must be /api/v1/addons/image
+        paths (already cached on disk); anything else is dropped.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/OnlineProgress" }
+      responses:
+        "204": { description: Saved (or removed when finished) }
+        "400":
+          description: Invalid type, id, position or text
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ErrorEnvelope" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+  /me/online/progress/{type}/{id}:
+    parameters:
+      - { name: type, in: path, required: true, schema: { type: string, enum: [movie, series] } }
+      - { name: id, in: path, required: true, schema: { type: string } }
+    get:
+      tags: [home]
+      summary: Progress of one online title (data null when none)
+      responses:
+        "200":
+          description: The entry or null
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    allOf: [{ $ref: "#/components/schemas/OnlineProgress" }]
+                    nullable: true
+        "401": { $ref: "#/components/responses/Unauthorized" }
+    delete:
+      tags: [home]
+      summary: Remove an online title from "Continue watching"
+      responses:
+        "204": { description: Removed (also when it was not there) }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+
   /addons/list:
     get:
       tags: [home]
@@ -660,6 +725,7 @@ paths:
                               items: { type: string, example: "spa" }
                               description: Audio languages named in the source's text (ISO 639-2; "mul" = several), in order of appearance
                             torrent: { type: boolean, description: "Played by the server's BitTorrent engine (torrent.enabled); slower to start" }
+                            binge_group: { type: string, description: "Release of the source (behaviorHints.bingeGroup): the next episode tries the same one first" }
         "403":
           description: Profile with a content-rating cap
           content:
@@ -3250,6 +3316,21 @@ components:
         source: { type: string, enum: [local, online] }
         local_id: { type: string, description: Local item id when source is local }
         checking: { type: boolean, description: "Discover only: source not checked yet; not to be shown" }
+    OnlineProgress:
+      type: object
+      required: [type, title_id, title, position, duration]
+      properties:
+        type: { type: string, enum: [movie, series] }
+        title_id: { type: string, example: tt0903747 }
+        episode_id: { type: string, example: "tt0903747:1:2", description: "Series: the episode to watch" }
+        episode_label: { type: string, example: "T1 · E2 · Cat's in the Bag…" }
+        title: { type: string }
+        poster_url: { type: string }
+        backdrop_url: { type: string }
+        position: { type: number, description: Seconds }
+        duration: { type: number, description: "Seconds; 0 when unknown" }
+        binge_group: { type: string, description: "Release of the source that played (behaviorHints.bingeGroup), to keep it on the next episode" }
+        updated_at: { type: string, format: date-time, description: Read-only }
     SourceLanguages:
       type: object
       required: [languages, available]

@@ -19,6 +19,7 @@ import type {
   OnlineMeta,
   StreamCandidate,
   LimitedAddon,
+  OnlineProgress,
   OnlineHome,
   OnlineListPage,
   OnlineListRef,
@@ -247,6 +248,15 @@ export function catalogApi(h: Http) {
         lang: opts.lang,
         region: opts.region || undefined,
       }),
+    /** "Seguir viendo" online: lo último visto primero. */
+    getOnlineContinue: () => h.get<OnlineProgress[]>("/me/online/continue"),
+    getOnlineProgress: (type: string, id: string) =>
+      h.get<OnlineProgress | null>(`/me/online/progress/${encodeURIComponent(type)}/${encodeURIComponent(id)}`),
+    /** keepalive: sale aunque se esté cerrando la página. */
+    putOnlineProgress: (p: OnlineProgress, keepalive = false) =>
+      h.put("/me/online/progress", p, { keepalive, retry: false }),
+    deleteOnlineProgress: (type: string, id: string) =>
+      h.del(`/me/online/progress/${encodeURIComponent(type)}/${encodeURIComponent(id)}`),
     /** Descubrir: busca en los catálogos de los add-ons. */
     searchOnline: (q: string, lang: string, signal?: AbortSignal) =>
       h.get<OnlineTitle[]>("/addons/search", { q, lang }, { signal }),

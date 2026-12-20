@@ -14,6 +14,7 @@ vi.mock("@/api/client", () => ({
     addonPlay: vi.fn(),
     addonStop: vi.fn().mockResolvedValue(undefined),
     getMyPreferences: vi.fn().mockResolvedValue({}),
+    putOnlineProgress: vi.fn().mockResolvedValue(undefined),
   },
 }));
 
@@ -426,5 +427,47 @@ describe("OnlinePlayer", () => {
     expect(h.audioTrack).toBe(1);
     act(() => h.parsed([{ name: "Hindi", lang: "hi" }, { name: "Tamil", lang: "ta" }, { name: "English", lang: "en" }]));
     expect(h.audioTrack).toBe(2);
+  });
+
+  it("reanuda donde se quedó, prueba antes la misma release, guarda por dónde va y avisa al acabar", async () => {
+    vi.mocked(api.getOnlineStreams).mockResolvedValue({
+      candidates: [
+        { ...cands[0], binge_group: "otra" },
+        { ...cands[1], binge_group: "torrentio|1080p|Castellano" },
+      ],
+    });
+    vi.mocked(api.addonPlay).mockImplementation((key) => Promise.resolve({ mode: "direct", url: `/s/${key}` }));
+    const onEnded = vi.fn();
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <QueryClientProvider client={qc}>
+        <MemoryRouter>
+          <OnlinePlayer
+            type="series"
+            id="tt9:1:2"
+            title="Serie · T1 · E2"
+            onClose={() => {}}
+            startAt={600}
+            preferBinge="torrentio|1080p|Castellano"
+            progress={{ type: "series", title_id: "tt9", episode_id: "tt9:1:2", title: "Serie" }}
+            onEnded={onEnded}
+          />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+    // La de la misma release primero, desde el segundo 600.
+    await waitFor(() => expect(screen.getByTestId("online-video")).toHaveAttribute("src", "/s/b"));
+    expect(vi.mocked(api.addonPlay).mock.calls[0]).toEqual(["b", expect.objectContaining({ start: 600 }), undefined]);
+
+    const video = screen.getByTestId("online-video") as HTMLVideoElement;
+    Object.defineProperty(video, "currentTime", { configurable: true, value: 30 });
+    Object.defineProperty(video, "duration", { configurable: true, value: 2400 });
+    fireEvent(video, new Event("pause"));
+    expect(api.putOnlineProgress).toHaveBeenCalledWith(
+      expect.objectContaining({ title_id: "tt9", episode_id: "tt9:1:2", position: 30, duration: 2400, binge_group: "torrentio|1080p|Castellano" }),
+      false,
+    );
+    fireEvent(video, new Event("ended"));
+    expect(onEnded).toHaveBeenCalledWith("torrentio|1080p|Castellano");
   });
 });
