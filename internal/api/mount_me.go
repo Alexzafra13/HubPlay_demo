@@ -5,6 +5,7 @@ import (
 	"hubplay/internal/api/handlers/me"
 	"hubplay/internal/api/handlers/online"
 	"hubplay/internal/api/handlers/users"
+	"hubplay/internal/torrentstream"
 
 	"github.com/go-chi/chi/v5"
 )
@@ -164,6 +165,7 @@ func mountOnline(r chi.Router, deps Dependencies) {
 			},
 			Library:  torrentLibraryTarget{svc: deps.Catalog.Libraries},
 			Children: deps.Catalog.Items,
+			Spare:    torrentstream.SpareDir,
 		})
 		r.Post("/addons/download", h.Download)
 		r.Get("/addons/downloads", h.Downloads)

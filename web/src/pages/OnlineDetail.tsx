@@ -320,6 +320,10 @@ export default function OnlineDetail() {
 
       <div className="flex max-w-5xl flex-col gap-8 px-6 pb-12 sm:px-10 lg:px-16">
         <DownloadProgress ids={jobIds} />
+        {online && (streams.data?.dropped.no_disk ?? 0) > 0 && (
+          // Se ocultaban sin decirlo (70 de una película).
+          <p className="text-xs text-amber-300">{t("online.hiddenNoDisk", { count: streams.data?.dropped.no_disk })}</p>
+        )}
         {(data.people?.length ?? 0) > 0 && (
           <section>
             <h2 className="mb-3 text-lg font-semibold text-text-primary">{t("itemDetail.cast")}</h2>

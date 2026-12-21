@@ -84,7 +84,18 @@ Camino a 1.0: `docs/ROADMAP.md` → "Versión 1.0".
      sale solo al fallar de verdad y Admin → Fuentes dice último OK y
      último error. Salidas: VPN o IPv6 (guía §4). Proxy solo para add-ons:
      no hecho (la VPN ya lo cubre todo).
-   - Descargar a la biblioteca (2026-12-20, sin probar en el servidor):
+   - Torrents (2026-12-21, tras probar en el servidor: Spider-Man bajó
+     bien, 15 GB en 25 min): cada fuente probada y descartada dejaba su
+     sesión abierta 5 min y la siguiente película fallaba con 12 fuentes
+     ("max sessions"). Ahora se cierra al descartarla o al cerrar el
+     reproductor; con el cupo lleno se cierra la más vieja sin nadie
+     viéndola (90 s sin lecturas) y, si no hay, "TORRENTS_BUSY" (la web
+     no prueba más). Lo que no cabe en el scratch (/cache, disco del
+     sistema) baja en `.hubplay-torrent` de la biblioteca con más sitio, y
+     las descargas en la de su biblioteca y luego solo se mueven; el
+     escáner salta carpetas ocultas. Descargas: 2 a la vez, el resto en
+     cola. Probar en el servidor.
+   - Descargar a la biblioteca (2026-12-20, probado el 21 en el servidor):
      botón en la ficha online (admin) y por episodio; solo torrents (los
      enlaces debrid, pendiente). Solo el fichero del episodio, con nombre
      `Título (Año) [tmdbid-N]` y en la carpeta de la serie si ya está;

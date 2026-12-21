@@ -28,8 +28,8 @@ describe("Descargar a la biblioteca", () => {
         { key: "c", addon: "RD", label: "Enlace debrid", web_ready: true },
       ],
       limited: [],
-      found: 3,
-      dropped: {},
+      found: 73,
+      dropped: { no_disk: 70 },
       failed: [],
     });
     vi.mocked(api.downloadOnline).mockResolvedValue({ id: "j1", name: "Serie S01E02", status: "queued", bytes_done: 0, bytes_total: 0 });
@@ -43,6 +43,7 @@ describe("Descargar a la biblioteca", () => {
     const buttons = screen.getAllByRole("button", { name: /Descargar esta fuente|Download this source/ });
     expect(buttons).toHaveLength(2);
     expect(screen.getByText(/Solo torrents|Torrents only/)).toBeInTheDocument();
+    expect(screen.getByText(/70 (fuentes ocultas|sources hidden)/)).toBeInTheDocument();
     fireEvent.click(buttons[0]);
     await waitFor(() => expect(onStarted).toHaveBeenCalledWith("j1"));
     expect(api.downloadOnline).toHaveBeenCalledWith({ type: "series", id: "tt1:1:2", key: "b" });
@@ -53,12 +54,14 @@ describe("Descargar a la biblioteca", () => {
     vi.mocked(api.getOnlineDownloads).mockResolvedValue([
       { id: "j1", name: "Serie S01E02", status: "downloading", bytes_done: 512 * 1024 ** 2, bytes_total: 1024 ** 3 },
       { id: "otra", name: "De otra ficha", status: "downloading", bytes_done: 0, bytes_total: 1 },
+      { id: "j2", name: "Serie S01E03", status: "queued", bytes_done: 0, bytes_total: 0 },
     ]);
-    wrap(<DownloadProgress ids={["j1"]} />);
+    wrap(<DownloadProgress ids={["j1", "j2"]} />);
     expect(await screen.findByText("Serie S01E02")).toBeInTheDocument();
     expect(screen.getByText(/50 % · 512\.0 MB \/ 1\.0 GB/)).toBeInTheDocument();
     expect(screen.queryByText("De otra ficha")).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: /Cancelar la descarga|Cancel the download/ }));
+    expect(screen.getByText(/En cola|Queued/)).toBeInTheDocument();
+    fireEvent.click(screen.getAllByRole("button", { name: /Cancelar la descarga|Cancel the download/ })[0]);
     await waitFor(() => expect(api.cancelOnlineDownload).toHaveBeenCalledWith("j1"));
   });
 });

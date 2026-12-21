@@ -2096,6 +2096,10 @@
       "other": "da una respuesta no válida"
     },
     "addonDown": "{{addon}} no responde: {{reason}}.",
-    "tryLater": "Prueba más tarde; si pasa a menudo, una VPN lo evita (guía de fuentes online)."
+    "tryLater": "Prueba más tarde; si pasa a menudo, una VPN lo evita (guía de fuentes online).",
+    "torrentsBusy": "El servidor está viendo demasiados torrents a la vez. Prueba en un momento.",
+    "hiddenNoDisk_one": "1 fuente oculta: no cabe en el disco.",
+    "hiddenNoDisk_other": "{{count}} fuentes ocultas: no caben en el disco.",
+    "downloadQueued": "En cola"
   }
 }

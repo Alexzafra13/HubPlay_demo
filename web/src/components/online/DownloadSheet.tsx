@@ -86,6 +86,9 @@ export function DownloadSheet({
           </li>
         ))}
       </ul>
+      {(streams.data?.dropped.no_disk ?? 0) > 0 && (
+        <p className="mt-3 text-xs text-amber-300">{t("online.hiddenNoDisk", { count: streams.data?.dropped.no_disk })}</p>
+      )}
       <p className="mt-4 text-xs text-text-muted">{t("online.downloadNote")}</p>
     </Sheet>
   );

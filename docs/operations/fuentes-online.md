@@ -91,6 +91,12 @@ torrents (con el interruptor "Ver torrents en el servidor" encendido).
   Tu IP la ve el resto del enjambre mientras baja: para eso, la VPN de
   arriba.
 - Si ya hay un fichero con ese nombre no se pisa: la descarga falla.
+- Baja en una carpeta oculta de esa biblioteca (`.hubplay-torrent`) y al
+  acabar se mueve a su sitio: no ocupa el disco del sistema ni el doble.
+  Si la biblioteca es de solo lectura, baja en `/cache` y se copia.
+- Dos descargas a la vez; las demás esperan "En cola".
+- Al ver un torrent que no cabe en `/cache`, también baja en la carpeta
+  oculta de la biblioteca con más sitio (y se borra al cerrarlo).
 
 ## 4. Si un add-on deja de responder (bloqueos de la operadora)
 

@@ -27,6 +27,12 @@ func packTorrent(t *testing.T, dir string) string {
 			t.Fatal(err)
 		}
 	}
+	return serveTorrent(t, root)
+}
+
+// serveTorrent sirve por http el .torrent de la carpeta root.
+func serveTorrent(t *testing.T, root string) string {
+	t.Helper()
 	info := metainfo.Info{PieceLength: 16 << 10}
 	if err := info.BuildFromFilePath(root); err != nil {
 		t.Fatal(err)

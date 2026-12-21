@@ -40,7 +40,10 @@ type Phase =
   // why: por qué se pide (va al log del servidor): caida, error, atasco,
   // manual, salto, audio.
   | { kind: "trying"; idx: number; play?: AddonPlay; audio?: number; start?: number; force?: boolean; why?: string }
-  | { kind: "exhausted" };
+  | { kind: "exhausted" }
+  // El servidor tiene lleno el cupo de torrents: no es la fuente, no se
+  // prueban más (fallaban todas, una tras otra).
+  | { kind: "busy"; idx: number };
 
 // La pista del idioma pedido; si no está, la inglesa (como el servidor).
 function pickByLanguage(tracks: { lang: string }[], lang: string): number {
@@ -191,6 +194,10 @@ export function OnlinePlayer({
       )
       .catch((e: unknown) => {
         if (cancelled) return;
+        if (e instanceof ApiError && e.code === "TORRENTS_BUSY") {
+          setPhase({ kind: "busy", idx });
+          return;
+        }
         if (e instanceof ApiError && e.code === "NEEDS_TRANSCODE" && !heavyRef.current.includes(key)) {
           heavyRef.current = [...heavyRef.current, key];
           setHeavy(heavyRef.current);
@@ -647,6 +654,18 @@ export function OnlinePlayer({
                 isAdmin={isAdmin}
                 onRetry={() => void streams.refetch().then(() => setPhase({ kind: "loading" }))}
               />
+            )}
+            {phase.kind === "busy" && (
+              <div className="flex max-w-sm flex-col items-center gap-3 px-6 text-center">
+                <p className="text-sm text-white/80">{t("online.torrentsBusy")}</p>
+                <button
+                  type="button"
+                  onClick={() => setPhase({ kind: "trying", idx: phase.idx, why: "manual" })}
+                  className="rounded-full bg-white px-4 py-2 text-sm font-semibold text-black hover:bg-white/85"
+                >
+                  {t("common.retry", { defaultValue: "Reintentar" })}
+                </button>
+              </div>
             )}
             {phase.kind === "exhausted" && (
               <div className="flex max-w-sm flex-col items-center gap-3 px-6 text-center">

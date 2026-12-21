@@ -343,6 +343,12 @@ func (s *Scanner) walkPath(ctx context.Context, lib *librarymodel.Library, root 
 			return ctx.Err()
 		}
 		if d.IsDir() {
+			// Las carpetas ocultas no son de la biblioteca: ahí bajan los
+			// torrents a medias (.hubplay-torrent) y los NAS guardan sus
+			// miniaturas (.@__thumb). Como Jellyfin.
+			if path != root && strings.HasPrefix(d.Name(), ".") {
+				return filepath.SkipDir
+			}
 			return nil
 		}
 		if !IsMediaFile(path) {

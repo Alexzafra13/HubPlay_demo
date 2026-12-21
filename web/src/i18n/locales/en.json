@@ -2096,6 +2096,10 @@
       "other": "it gives an invalid answer"
     },
     "addonDown": "{{addon}} is not answering: {{reason}}.",
-    "tryLater": "Try again later; if it happens often, a VPN avoids it (online sources guide)."
+    "tryLater": "Try again later; if it happens often, a VPN avoids it (online sources guide).",
+    "torrentsBusy": "The server is playing too many torrents at once. Try again in a moment.",
+    "hiddenNoDisk_one": "1 source hidden: it doesn't fit on the disk.",
+    "hiddenNoDisk_other": "{{count}} sources hidden: they don't fit on the disk.",
+    "downloadQueued": "Queued"
   }
 }

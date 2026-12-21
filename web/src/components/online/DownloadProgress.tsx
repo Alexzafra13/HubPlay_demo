@@ -28,7 +28,9 @@ export function DownloadProgress({ ids }: { ids: string[] }) {
                       ? t("online.downloadDone")
                       : j.status === "copying"
                         ? t("online.downloadCopying")
-                        : `${Math.floor(pct)} % · ${formatBytes(j.bytes_done)} / ${formatBytes(j.bytes_total, "?")}`}
+                        : j.status === "queued"
+                          ? t("online.downloadQueued")
+                          : `${Math.floor(pct)} % · ${formatBytes(j.bytes_done)} / ${formatBytes(j.bytes_total, "?")}`}
                 </span>
               </div>
               {j.status !== "failed" && j.status !== "completed" && <ProgressBar value={pct} size="sm" className="mt-1.5" />}

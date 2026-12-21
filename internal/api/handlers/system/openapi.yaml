@@ -887,6 +887,11 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/ErrorEnvelope" }
+        "503":
+          description: "TORRENTS_BUSY: the server is already playing as many torrents as it allows. Not the source's fault: clients stop trying the others. A discarded torrent source is closed at once, and a session nobody is watching is closed to make room."
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ErrorEnvelope" }
 
   /addons/stream/{key}:
     parameters:

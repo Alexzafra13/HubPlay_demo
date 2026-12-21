@@ -351,8 +351,15 @@ func TestPlay_FuenteDeCorridoLoDice(t *testing.T) {
 
 // fakeTorrents: el motor, con una "sesión" en memoria.
 type fakeTorrents struct {
-	got *addons.TorrentRef
-	err error
+	got    *addons.TorrentRef
+	err    error
+	closed *[]string
+}
+
+func (f fakeTorrents) Close(ih string) {
+	if f.closed != nil {
+		*f.closed = append(*f.closed, ih)
+	}
 }
 
 type memPlayable struct{ touched *int }
@@ -583,5 +590,67 @@ func TestPlay_TorrentQueDejaDeLlegar(t *testing.T) {
 	p.SetTorrents(fakeTorrents{got: &got, err: torrentstream.ErrNoPeers})
 	if rec := play(t, p); rec.Code != 502 || len(dead) != 1 {
 		t.Errorf("motor sin pares: %d %v", rec.Code, dead)
+	}
+}
+
+// Una fuente torrent que se descarta (otro idioma, fallo) cierra su sesión
+// ya: antes ocupaba el cupo 5 min y la siguiente película fallaba con todas
+// sus fuentes. La que se usa sigue abierta.
+func TestPlay_TorrentDescartadoCierraSuSesion(t *testing.T) {
+	log := slog.New(slog.NewTextHandler(io.Discard, nil))
+	st := fakeStreamer{langs: []string{"spa"}, torrents: map[string]addons.TorrentRef{"k1": {Magnet: "magnet:?xt=urn:btih:x"}}}
+	eng := []torrentstream.AudioTrack{{Index: 0, Language: "eng"}}
+	spa := []torrentstream.AudioTrack{{Index: 0, Language: "spa"}}
+	for _, c := range []struct {
+		name   string
+		audio  []torrentstream.AudioTrack
+		code   int
+		closed bool
+	}{
+		{"otro idioma", eng, 422, true},
+		{"vale", spa, 200, false},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			var got addons.TorrentRef
+			var closed []string
+			p := NewPlayer(st, fakeVOD{res: torrentstream.PlayResult{Mode: torrentstream.PlayRemux, HLS: true, Audio: c.audio}}, fakeUsers{}, log)
+			p.SetTorrents(fakeTorrents{got: &got, closed: &closed})
+			rec := play(t, p)
+			if rec.Code != c.code || (len(closed) == 1) != c.closed {
+				t.Fatalf("%d %s cerradas=%v", rec.Code, rec.Body, closed)
+			}
+			if c.closed && closed[0] != "d8d05ebec7303f05a7243986e8c7d0e201b0ac0d" {
+				t.Errorf("cerró otra: %v", closed)
+			}
+		})
+	}
+}
+
+// Con el cupo de torrents lleno no es culpa de la fuente: un código propio
+// para que la web deje de probar las demás (fallaban 12 seguidas).
+func TestPlay_CupoDeTorrentsLleno(t *testing.T) {
+	log := slog.New(slog.NewTextHandler(io.Discard, nil))
+	st := fakeStreamer{torrents: map[string]addons.TorrentRef{"k1": {Magnet: "magnet:?xt=urn:btih:x"}}}
+	var got addons.TorrentRef
+	p := NewPlayer(st, fakeVOD{}, fakeUsers{}, log)
+	p.SetTorrents(fakeTorrents{got: &got, err: torrentstream.ErrTooManySessions})
+	if rec := play(t, p); rec.Code != http.StatusServiceUnavailable || !strings.Contains(rec.Body.String(), "TORRENTS_BUSY") {
+		t.Fatalf("%d %s", rec.Code, rec.Body)
+	}
+}
+
+// Cerrar el reproductor (o cambiar de fuente) cierra también el torrent.
+func TestStopHLS_CierraElTorrent(t *testing.T) {
+	log := slog.New(slog.NewTextHandler(io.Discard, nil))
+	var closed, stopped []string
+	p := NewPlayer(fakeStreamer{}, fakeVOD{stopped: &stopped}, fakeUsers{}, log)
+	p.SetTorrents(fakeTorrents{closed: &closed})
+	r := chi.NewRouter()
+	r.Delete("/addons/hls/{key}", p.StopHLS)
+	req := httptest.NewRequest(http.MethodDelete, "/addons/hls/abc123", nil)
+	req = req.WithContext(auth.WithClaims(req.Context(), &auth.Claims{UserID: "u1"}))
+	r.ServeHTTP(httptest.NewRecorder(), req)
+	if len(closed) != 1 || closed[0] != "abc123" || len(stopped) != 1 {
+		t.Fatalf("cerrado=%v parado=%v", closed, stopped)
 	}
 }

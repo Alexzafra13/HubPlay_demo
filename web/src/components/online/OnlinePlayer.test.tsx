@@ -145,6 +145,19 @@ describe("OnlinePlayer", () => {
     expect(screen.getByRole("button", { name: /Reintentar|Retry/ })).toBeInTheDocument();
   });
 
+  it("con el cupo de torrents del servidor lleno no prueba más fuentes y lo dice", async () => {
+    vi.mocked(api.getOnlineStreams).mockResolvedValue(streamList(cands.slice(0, 3)));
+    vi.mocked(api.addonPlay).mockImplementation(() =>
+      Promise.reject(new ApiError(503, { error: { code: "TORRENTS_BUSY", message: "demasiados" } })),
+    );
+    renderPlayer();
+    expect(await screen.findByText(/demasiados torrents|too many torrents/)).toBeInTheDocument();
+    expect(api.addonPlay).toHaveBeenCalledTimes(1);
+    vi.mocked(api.addonPlay).mockResolvedValue({ mode: "direct", url: "/s/a" });
+    fireEvent.click(screen.getByRole("button", { name: /Reintentar|Retry/ }));
+    await waitFor(() => expect(screen.getByTestId("online-video")).toHaveAttribute("src", "/s/a"));
+  });
+
   it("si el add-on no lo tiene, lo dice tal cual", async () => {
     vi.mocked(api.getOnlineStreams).mockResolvedValue(streamList([]));
     renderPlayer();

@@ -29,6 +29,7 @@ import (
 
 	"github.com/anacrolix/torrent"
 	"github.com/anacrolix/torrent/metainfo"
+	"github.com/anacrolix/torrent/storage"
 	"golang.org/x/time/rate"
 
 	"hubplay/internal/diskutil"
@@ -94,6 +95,12 @@ type Options struct {
 	// defecto 64 KiB/s). Sin subir nada muchos pares no envían; con poco
 	// casi no se comparte. Al acabar no se sube nada (Seed false).
 	UploadLimit int64
+	// SpareDirs: carpetas de reserva (una por biblioteca, ver SpareDir)
+	// para lo que no cabe en DataDir. Nil: solo DataDir.
+	SpareDirs func() []string
+	// MaxDownloads: descargas a la biblioteca a la vez (por defecto 2); las
+	// demás esperan en cola. No cuentan para MaxSessions.
+	MaxDownloads int
 }
 
 // defaultUploadLimit: lo justo para que los pares sigan enviando.
@@ -121,6 +128,9 @@ func (o Options) withDefaults() Options {
 	if o.UploadLimit <= 0 {
 		o.UploadLimit = defaultUploadLimit
 	}
+	if o.MaxDownloads <= 0 {
+		o.MaxDownloads = 2
+	}
 	return o
 }
 
@@ -142,6 +152,14 @@ type Manager struct {
 	// Drop + limpieza de scratch cuando el contador llega a cero, así una
 	// descarga que termina no tira el stream activo y viceversa.
 	holders map[string]int
+	// dirs/storages: los torrents que bajan fuera del scratch (su carpeta y
+	// su almacenamiento, que se cierra al soltarlo); purged: carpetas ya
+	// limpiadas de restos en este proceso.
+	dirs     map[string]string
+	storages map[string]storage.ClientImplCloser
+	purged   map[string]bool
+	// dlSlots: descargas a la vez; las demás, en cola.
+	dlSlots chan struct{}
 
 	downloads map[string]*downloadJob // keyed by job id
 	dlCtx     context.Context         // background ctx for download goroutines
@@ -216,6 +234,10 @@ func New(opts Options, logger *slog.Logger) (*Manager, error) {
 		sessions:     make(map[string]*Session),
 		bySrc:        make(map[string]*Session),
 		holders:      make(map[string]int),
+		dirs:         make(map[string]string),
+		storages:     make(map[string]storage.ClientImplCloser),
+		purged:       map[string]bool{opts.DataDir: true},
+		dlSlots:      make(chan struct{}, opts.MaxDownloads),
 		downloads:    make(map[string]*downloadJob),
 		dlCtx:        dlCtx,
 		dlCancel:     dlCancel,
@@ -242,6 +264,9 @@ func (m *Manager) GetOrStart(ctx context.Context, uri string) (*Session, error) 
 type FileSpec struct {
 	Index int // -1: sin índice
 	Name  string
+	// SizeHint: bytes que dice la fuente (antes de los metadatos); con él
+	// se elige un disco donde quepa. 0: no se sabe.
+	SizeHint int64
 }
 
 func (f FileSpec) alias() string {
@@ -294,7 +319,7 @@ func (m *Manager) GetOrStartFile(ctx context.Context, uri string, spec FileSpec)
 		return s, nil
 	}
 
-	t, err := m.addTorrent(uri)
+	t, err := m.addTorrentIn(uri, m.pickDir(spec.SizeHint))
 	if err != nil {
 		return nil, err
 	}
@@ -328,6 +353,7 @@ func (m *Manager) GetOrStartFile(ctx context.Context, uri string, spec FileSpec)
 		key = ih + "/" + strconv.Itoa(idx)
 	}
 
+	m.evictForRoom()
 	m.mu.Lock()
 	if s, ok := m.sessions[key]; ok {
 		s.touch(m.now())
@@ -349,7 +375,7 @@ func (m *Manager) GetOrStartFile(ctx context.Context, uri string, spec FileSpec)
 	}
 	// Lo que falta del fichero acaba en el disco: un remux 4K son 60-90
 	// GB, y llenar el disco tumba la base de datos con él.
-	if free, err := freeDisk(filepath.Join(m.opts.DataDir, ".")); err == nil &&
+	if free, err := freeDisk(filepath.Join(m.rootOf(ih), ".")); err == nil &&
 		file.Length()-file.BytesCompleted()+diskMargin > int64(free) {
 		m.mu.Unlock()
 		m.release(t)
@@ -390,15 +416,22 @@ func (m *Manager) release(t *torrent.Torrent) {
 		m.holders[ih]--
 	}
 	last := m.holders[ih] <= 0
+	root := m.rootOf(ih)
+	st := m.storages[ih]
 	if last {
 		delete(m.holders, ih)
+		delete(m.dirs, ih)
+		delete(m.storages, ih)
 	}
 	m.mu.Unlock()
 	if !last {
 		return
 	}
 	t.Drop()
-	if p := m.scratchPath(name); p != "" {
+	if st != nil {
+		_ = st.Close()
+	}
+	if p := scratchPathIn(root, name); p != "" {
 		if err := os.RemoveAll(p); err != nil {
 			m.logger.Warn("torrentstream: scratch cleanup failed", "path", p, "error", err)
 		}
@@ -411,11 +444,15 @@ func (m *Manager) release(t *torrent.Torrent) {
 // así que ese es el nodo a borrar. El guard impide jamás devolver el propio
 // DataDir o escapar de él (evita un RemoveAll catastrófico).
 func (m *Manager) scratchPath(name string) string {
+	return scratchPathIn(m.opts.DataDir, name)
+}
+
+func scratchPathIn(dataDir, name string) string {
 	name = strings.TrimSpace(name)
 	if name == "" {
 		return ""
 	}
-	root := filepath.Clean(m.opts.DataDir)
+	root := filepath.Clean(dataDir)
 	p := filepath.Clean(filepath.Join(root, name))
 	if p == root || !strings.HasPrefix(p, root+string(os.PathSeparator)) {
 		return ""
@@ -438,6 +475,32 @@ func purgeScratch(dir string) int {
 		}
 	}
 	return n
+}
+
+// specFor: el torrent de uri (magnet o .torrent por http) sin añadirlo, para
+// elegir su almacenamiento.
+func (m *Manager) specFor(uri string) (*torrent.TorrentSpec, error) {
+	if !strings.HasPrefix(uri, "http://") && !strings.HasPrefix(uri, "https://") {
+		spec, err := torrent.TorrentSpecFromMagnetUri(uri)
+		if err != nil {
+			return nil, fmt.Errorf("torrentstream: add magnet: %w", err)
+		}
+		return spec, nil
+	}
+	data, _, err := imaging.SafeGetWith(uri, maxTorrentFileBytes, 20*time.Second,
+		imaging.SafeGetOpts{AllowPrivate: m.allowPrivate})
+	if err != nil {
+		return nil, fmt.Errorf("torrentstream: fetch .torrent: %w", err)
+	}
+	mi, err := metainfo.Load(bytes.NewReader(data))
+	if err != nil {
+		return nil, fmt.Errorf("torrentstream: parse .torrent: %w", err)
+	}
+	spec, err := torrent.TorrentSpecFromMetaInfoErr(mi)
+	if err != nil {
+		return nil, fmt.Errorf("torrentstream: add torrent: %w", err)
+	}
+	return spec, nil
 }
 
 func (m *Manager) addTorrent(uri string) (*torrent.Torrent, error) {
@@ -503,6 +566,11 @@ func (m *Manager) Close() error {
 		if errs := m.client.Close(); len(errs) > 0 {
 			m.closeErr = errs[0]
 		}
+		m.mu.Lock()
+		for _, st := range m.storages {
+			_ = st.Close()
+		}
+		m.mu.Unlock()
 	})
 	return m.closeErr
 }

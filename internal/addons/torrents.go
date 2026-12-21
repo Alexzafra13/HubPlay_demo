@@ -103,6 +103,7 @@ type TorrentRef struct {
 	Magnet   string
 	FileIdx  int // -1 si el add-on no lo da
 	FileName string
+	Size     int64 // lo que dice la fuente; 0 si no lo dice
 }
 
 // magnet con los trackers que da el add-on ("tracker:udp://..."): sin
@@ -157,6 +158,7 @@ func (s *Service) Torrent(key string) (TorrentRef, bool) {
 	if st.BehaviorHints != nil {
 		ref.FileName = st.BehaviorHints.Filename
 	}
+	ref.Size = max(torrentSize(st), 0)
 	return ref, true
 }
 

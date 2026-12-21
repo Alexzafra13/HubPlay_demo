@@ -1,0 +1,202 @@
+package torrentstream
+
+import (
+	"os"
+	"path/filepath"
+	"time"
+
+	"github.com/anacrolix/torrent"
+	"github.com/anacrolix/torrent/storage"
+)
+
+// Dónde baja cada torrent. El scratch (/cache/torrent) suele estar en el
+// disco del sistema: con 27 GB libres se ocultaban 70 fuentes de una
+// película y una descarga de 15 GB ocupaba el doble (scratch + copia). Una
+// descarga baja en el disco de su biblioteca y luego solo se mueve; al ver
+// uno que no cabe en el scratch, se usa la biblioteca con más sitio.
+
+// spareDirName: la carpeta oculta en cada biblioteca (el escáner no entra
+// en las que empiezan por punto).
+const spareDirName = ".hubplay-torrent"
+
+// SpareDir: la carpeta de scratch dentro de una biblioteca; "" si no se
+// puede escribir en ella (muchas se montan de solo lectura).
+func SpareDir(libraryRoot string) string {
+	dir := filepath.Join(libraryRoot, spareDirName)
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return ""
+	}
+	f, err := os.CreateTemp(dir, ".probe-*")
+	if err != nil {
+		return ""
+	}
+	name := f.Name()
+	_ = f.Close()
+	_ = os.Remove(name)
+	return dir
+}
+
+// pickDir: dónde bajar size bytes. "" es el scratch de siempre. Con size
+// desconocido, o si cabe, el scratch; si no, la carpeta de reserva con más
+// sitio donde quepa; si no cabe en ninguna, el scratch (y fallará el
+// chequeo de espacio con su motivo).
+func (m *Manager) pickDir(size int64) string {
+	if size <= 0 || m.opts.SpareDirs == nil {
+		return ""
+	}
+	if free, err := freeDisk(filepath.Join(m.opts.DataDir, ".")); err != nil || size+diskMargin <= int64(free) {
+		return ""
+	}
+	best, bestFree := "", int64(0)
+	for _, d := range m.opts.SpareDirs() {
+		free, err := freeDisk(d)
+		if err == nil && int64(free) > bestFree && size+diskMargin <= int64(free) {
+			best, bestFree = d, int64(free)
+		}
+	}
+	return best
+}
+
+// FreeSpace: los bytes libres donde puede bajar un torrent (el mayor del
+// scratch y las carpetas de reserva): con esto se decide qué fuentes caben.
+func (m *Manager) FreeSpace() (int64, error) {
+	free, err := freeDisk(filepath.Join(m.opts.DataDir, "."))
+	best := int64(free)
+	if m.opts.SpareDirs != nil {
+		for _, d := range m.opts.SpareDirs() {
+			if f, e := freeDisk(d); e == nil && int64(f) > best {
+				best, err = int64(f), nil
+			}
+		}
+	}
+	return best, err
+}
+
+// prepareDir: al usar por primera vez una carpeta (de este proceso) se
+// borra lo que quedó de antes de un reinicio, como con el scratch.
+func (m *Manager) prepareDir(dir string) {
+	m.mu.Lock()
+	done := m.purged[dir]
+	m.purged[dir] = true
+	m.mu.Unlock()
+	if !done {
+		if n := purgeScratch(dir); n > 0 {
+			m.logger.Info("torrentstream: restos de antes borrados", "dir", dir, "entradas", n)
+		}
+	}
+}
+
+// fileStorage: el almacenamiento de un torrent en dir, con lo bajado en
+// memoria (sin base de datos en la carpeta de la biblioteca).
+func fileStorage(dir string) storage.ClientImplCloser {
+	return storage.NewFileOpts(storage.NewFileClientOpts{
+		ClientBaseDir:   dir,
+		PieceCompletion: storage.NewMapPieceCompletion(),
+	})
+}
+
+// rootOf: dónde están los datos de un torrent (su carpeta o el scratch).
+// Con m.mu tomado.
+func (m *Manager) rootOf(ih string) string {
+	if d := m.dirs[ih]; d != "" {
+		return d
+	}
+	return m.opts.DataDir
+}
+
+// sessionIdleForEviction: una sesión sin lecturas en este rato no la está
+// viendo nadie (al reproducir se lee sin parar; en pausa, el búfer del
+// navegador aguanta poco más).
+const sessionIdleForEviction = 90 * time.Second
+
+// evictForRoom: con el cupo lleno, cierra la sesión más vieja que nadie
+// está viendo. Antes, las fuentes que se probaban y descartaban llenaban
+// el cupo 5 min y la siguiente película fallaba con todas sus fuentes.
+func (m *Manager) evictForRoom() {
+	m.mu.Lock()
+	if len(m.sessions) < m.opts.MaxSessions {
+		m.mu.Unlock()
+		return
+	}
+	now := m.now()
+	var victim *Session
+	for _, s := range m.sessions {
+		if s.idle(now, sessionIdleForEviction) && (victim == nil || s.lastTouchUnixNano.Load() < victim.lastTouchUnixNano.Load()) {
+			victim = s
+		}
+	}
+	if victim != nil {
+		m.forgetLocked(victim)
+	}
+	m.mu.Unlock()
+	if victim != nil {
+		m.release(victim.torrent)
+		m.logger.Info("torrentstream: sesión cerrada para hacer sitio", "infohash", victim.infoHash)
+	}
+}
+
+// forgetLocked: quita la sesión de los mapas. Con m.mu tomado.
+func (m *Manager) forgetLocked(s *Session) {
+	for k, v := range m.sessions {
+		if v == s {
+			delete(m.sessions, k)
+		}
+	}
+	for src, v := range m.bySrc {
+		if v == s {
+			delete(m.bySrc, src)
+		}
+	}
+}
+
+// CloseInfoHash cierra ya las sesiones de ese torrent (una fuente que se
+// descartó, o el reproductor que se cerró): no esperan 5 min ocupando el
+// cupo. Una descarga del mismo torrent sigue: tiene su propio holder.
+func (m *Manager) CloseInfoHash(ih string) {
+	m.mu.Lock()
+	var closed []*Session
+	for _, s := range m.sessions {
+		if s.infoHash == ih {
+			closed = append(closed, s)
+		}
+	}
+	for _, s := range closed {
+		m.forgetLocked(s)
+	}
+	m.mu.Unlock()
+	for _, s := range closed {
+		m.release(s.torrent)
+	}
+	if len(closed) > 0 {
+		m.logger.Info("torrentstream: sesión cerrada", "infohash", ih, "sesiones", len(closed))
+	}
+}
+
+// addTorrentIn: como addTorrent, con los datos en dir ("" = el scratch).
+// Si el torrent ya estaba, sigue donde estaba.
+func (m *Manager) addTorrentIn(uri, dir string) (*torrent.Torrent, error) {
+	if dir == "" {
+		return m.addTorrent(uri)
+	}
+	m.prepareDir(dir)
+	spec, err := m.specFor(uri)
+	if err != nil {
+		return nil, err
+	}
+	st := fileStorage(dir)
+	spec.Storage = st
+	t, isNew, err := m.client.AddTorrentSpec(spec)
+	if err != nil {
+		_ = st.Close()
+		return nil, err
+	}
+	if !isNew {
+		_ = st.Close() // ya estaba en otra carpeta: sigue allí
+		return t, nil
+	}
+	m.mu.Lock()
+	m.dirs[t.InfoHash().HexString()] = dir
+	m.storages[t.InfoHash().HexString()] = st
+	m.mu.Unlock()
+	return t, nil
+}

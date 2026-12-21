@@ -147,6 +147,9 @@ func (m *Manager) StartDownload(src, destDir string, onDone func(error)) Downloa
 type FileTarget struct {
 	Spec FileSpec
 	Dest string
+	// ScratchDir: dónde bajan las piezas (en el disco de Dest: al acabar
+	// solo se mueve); "" = el scratch.
+	ScratchDir string
 }
 
 // StartFileDownload: como StartDownload, con un solo fichero y su nombre en
@@ -266,7 +269,20 @@ func (m *Manager) runDownload(j *downloadJob, src, destDir string, onDone func(e
 		finish(DownloadFailed, err)
 	}
 
-	added, err := m.addTorrent(src)
+	// Cola: como mucho MaxDownloads a la vez (sigue "queued" mientras).
+	select {
+	case m.dlSlots <- struct{}{}:
+		defer func() { <-m.dlSlots }()
+	case <-j.ctx.Done():
+		fail(m.downloadErr(j))
+		return
+	}
+
+	dir := ""
+	if ft != nil {
+		dir = ft.ScratchDir
+	}
+	added, err := m.addTorrentIn(src, dir)
 	if err != nil {
 		fail(err) // t == nil: nada que soltar
 		return
@@ -362,8 +378,13 @@ func (m *Manager) runDownload(j *downloadJob, src, destDir string, onDone func(e
 complete:
 	j.set(func(s *DownloadJob) { s.Status = DownloadCopying })
 	m.publishDownload(j)
+	dest := destDir
 	if ft != nil {
-		err = copyOne(m.opts.DataDir, file.Path(), ft.Dest+strings.ToLower(filepath.Ext(file.Path())))
+		dest = ft.Dest + strings.ToLower(filepath.Ext(file.Path()))
+		m.mu.Lock()
+		root := m.rootOf(t.InfoHash().HexString())
+		m.mu.Unlock()
+		err = copyOne(root, file.Path(), dest)
 	} else {
 		err = copyFiles(m.opts.DataDir, selectDownloadFiles(t), destDir)
 	}
@@ -372,7 +393,7 @@ complete:
 		return
 	}
 	j.set(func(s *DownloadJob) { s.BytesDone = total })
-	m.logger.Info("torrentstream: download completed", "name", name, "dest", destDir)
+	m.logger.Info("torrentstream: download completed", "name", name, "dest", dest)
 	finish(DownloadCompleted, nil)
 }
 
@@ -401,9 +422,9 @@ func copyFiles(dataDir string, paths []string, destDir string) error {
 	return nil
 }
 
-// copyOne copia un fichero del scratch a dst (lo decide quien descarga, no
-// el torrent). Va a dst.part y se renombra: el escáner no ve nunca un
-// fichero a medias, y uno que ya existe no se pisa.
+// copyOne lleva un fichero del scratch a dst (lo decide quien descarga, no
+// el torrent). Copiado va a dst.part y se renombra: el escáner no ve nunca
+// un fichero a medias; uno que ya existe no se pisa.
 func copyOne(dataDir, rel, dst string) error {
 	src, err := containedPath(dataDir, rel)
 	if err != nil {
@@ -411,6 +432,14 @@ func copyOne(dataDir, rel, dst string) error {
 	}
 	if _, err := os.Stat(dst); err == nil {
 		return fmt.Errorf("%w: %s", ErrExists, filepath.Base(dst))
+	}
+	// En el mismo disco (bajó en la carpeta de su biblioteca) basta con
+	// moverlo: instantáneo y sin ocupar el doble. Si no, se copia.
+	if err := os.MkdirAll(filepath.Dir(dst), 0o755); err != nil {
+		return err
+	}
+	if err := os.Rename(src, dst); err == nil {
+		return nil
 	}
 	part := dst + ".part"
 	if err := copyFile(src, part); err != nil {

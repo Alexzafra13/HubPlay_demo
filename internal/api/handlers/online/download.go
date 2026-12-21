@@ -48,6 +48,9 @@ type DownloadDeps struct {
 	Engine   func() FileDownloader // nil: el motor está apagado
 	Library  LibraryRoots
 	Children ItemChildren
+	// Spare: la carpeta donde bajar dentro de una biblioteca, "" si no se
+	// puede escribir (torrentstream.SpareDir).
+	Spare func(libraryRoot string) string
 }
 
 type downloadRequest struct {
@@ -84,15 +87,19 @@ func (h *Handler) Download(w http.ResponseWriter, r *http.Request) {
 		handlers.RespondError(w, r, http.StatusConflict, "TORRENTS_OFF", "el motor de torrents está apagado (Admin → Fuentes)")
 		return
 	}
-	dest, libID, err := h.downloadDest(r.Context(), claims.UserID, ep)
+	dest, libID, root, err := h.downloadDest(r.Context(), claims.UserID, ep)
 	if err != nil {
 		h.logger.Info("descarga sin destino", "type", ep.typ, "id", req.ID, "error", err)
 		handlers.RespondError(w, r, http.StatusUnprocessableEntity, "NO_LIBRARY", err.Error())
 		return
 	}
 	job := eng.StartFileDownload(ref.Magnet, torrentstream.FileTarget{
-		Spec: torrentstream.FileSpec{Index: ref.FileIdx, Name: ref.FileName},
+		Spec: torrentstream.FileSpec{Index: ref.FileIdx, Name: ref.FileName, SizeHint: ref.Size},
 		Dest: dest,
+		// Baja en el disco de la biblioteca: al acabar solo se mueve (ni el
+		// disco del sistema ni el doble de sitio). Si no se puede escribir
+		// ahí, en el scratch.
+		ScratchDir: h.dl.Spare(root),
 	}, func(derr error) {
 		if derr != nil {
 			return
@@ -180,14 +187,14 @@ var idRe = regexp.MustCompile(`^[A-Za-z0-9:._-]{1,80}$`)
 //   - Película: <biblioteca>/Título (Año) [tmdbid-N]/Título (Año) [tmdbid-N]
 //   - Serie: <carpeta de la serie>/Season 01/Título S01E02; si la serie ya
 //     está en la biblioteca, su carpeta (otra crearía la serie dos veces).
-func (h *Handler) downloadDest(ctx context.Context, userID string, t target) (dest, libID string, err error) {
+func (h *Handler) downloadDest(ctx context.Context, userID string, t target) (dest, libID, root string, err error) {
 	meta, err := h.disc.Meta(ctx, t.typ, t.id)
 	if err != nil {
-		return "", "", fmt.Errorf("sin datos del título: %w", err)
+		return "", "", "", fmt.Errorf("sin datos del título: %w", err)
 	}
 	name := safeName(meta.Name)
 	if name == "" {
-		return "", "", errors.New("el título no tiene nombre")
+		return "", "", "", errors.New("el título no tiene nombre")
 	}
 	folder := name
 	if y := leadingYear(meta.ReleaseInfo); y > 0 {
@@ -206,19 +213,19 @@ func (h *Handler) downloadDest(ctx context.Context, userID string, t target) (de
 	if tmdb != "" {
 		folder += " [tmdbid-" + tmdb + "]"
 	}
-	libID, root, err := h.dl.Library.Root(ctx, t.typ == "series")
+	libID, root, err = h.dl.Library.Root(ctx, t.typ == "series")
 	if err != nil {
-		return "", "", err
+		return "", "", "", err
 	}
 	if t.typ == "movie" {
-		return filepath.Join(root, folder, folder), libID, nil
+		return filepath.Join(root, folder, folder), libID, root, nil
 	}
 	dir := filepath.Join(root, folder)
 	if local := h.localSeriesDir(ctx, userID, imdb, tmdb); local != "" {
 		dir = local
 	}
 	file := fmt.Sprintf("%s S%02dE%02d", name, t.season, t.episode)
-	return filepath.Join(dir, fmt.Sprintf("Season %02d", t.season), file), libID, nil
+	return filepath.Join(dir, fmt.Sprintf("Season %02d", t.season), file), libID, root, nil
 }
 
 // localSeriesDir: la carpeta de la serie si ya está en la biblioteca, por

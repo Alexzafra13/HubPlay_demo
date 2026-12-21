@@ -220,7 +220,8 @@ func run(configPath string) error {
 	iptvMod.RegisterWith(lc)
 
 	// ═══ Torrent (opcional) ═══
-	torrentDeps, err := buildTorrent(cfg, eventBus, streamManager, lc, logger)
+	spare := spareDirs(repos.Libraries)
+	torrentDeps, err := buildTorrent(cfg, eventBus, spare, streamManager, lc, logger)
 	if err != nil {
 		return err
 	}
@@ -230,10 +231,15 @@ func run(configPath string) error {
 	addonsSvc.UseLanguages(ctx, repos.Settings) // idiomas de las fuentes (Admin → Fuentes)
 	// Los torrents de los add-ons (Torrentio sin debrid), con el motor que
 	// se enciende desde Admin → Fuentes.
-	torrentSwitch := buildTorrentSwitch(ctx, cfg, eventBus, torrentDeps.Manager, repos.Settings,
+	torrentSwitch := buildTorrentSwitch(ctx, cfg, eventBus, spare, torrentDeps.Manager, repos.Settings,
 		addonsSvc.SetTorrents, lc, logger)
-	torrentDir := torrentOptions(cfg, eventBus).DataDir
+	torrentDir := torrentOptions(cfg, eventBus, spare).DataDir
+	// Lo que cabe: en el scratch o en una biblioteca con sitio (el motor
+	// baja ahí lo que no cabe en el scratch).
 	addonsSvc.SetTorrentDisk(func() (int64, error) {
+		if m := torrentSwitch.Manager(); m != nil {
+			return m.FreeSpace()
+		}
 		free, err := diskutil.FreeBytes(torrentDir)
 		return int64(free), err //nolint:gosec // bytes libres de un disco: caben en int64
 	})

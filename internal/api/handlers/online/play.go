@@ -43,6 +43,9 @@ type Streamer interface {
 // son torrents.
 type Torrents interface {
 	Open(ctx context.Context, ref addons.TorrentRef) (torrentstream.Playable, error)
+	// Close: cierra ya la sesión de ese torrent (fuente descartada o
+	// reproductor cerrado); si no, ocupaba el cupo 5 min.
+	Close(infoHash string)
 }
 
 // Engine adapta el motor del panel a Torrents.
@@ -57,7 +60,7 @@ func (e engine) Open(ctx context.Context, ref addons.TorrentRef) (torrentstream.
 	}
 	mctx, cancel := context.WithTimeout(ctx, torrentStartWait)
 	defer cancel()
-	sess, err := m.GetOrStartFile(mctx, ref.Magnet, torrentstream.FileSpec{Index: ref.FileIdx, Name: ref.FileName})
+	sess, err := m.GetOrStartFile(mctx, ref.Magnet, torrentstream.FileSpec{Index: ref.FileIdx, Name: ref.FileName, SizeHint: ref.Size})
 	if errors.Is(err, context.DeadlineExceeded) && ctx.Err() == nil {
 		return nil, torrentstream.ErrNoPeers // ni los metadatos
 	}
@@ -70,6 +73,12 @@ func (e engine) Open(ctx context.Context, ref addons.TorrentRef) (torrentstream.
 		return nil, err
 	}
 	return sess, nil
+}
+
+func (e engine) Close(infoHash string) {
+	if m := e.sw.Manager(); m != nil {
+		m.CloseInfoHash(infoHash)
+	}
 }
 
 // torrentWait: lo que puede tardar en arrancar un torrent (metadatos y
@@ -419,6 +428,24 @@ func (p *Player) Play(w http.ResponseWriter, r *http.Request) {
 	}
 	defer cancel()
 	src, err := p.source(ctx, key)
+	if errors.Is(err, torrentstream.ErrTooManySessions) {
+		// No es la fuente: el servidor ya tiene el cupo de torrents en uso.
+		// La web deja de probar fuentes y lo dice.
+		p.logger.Info("fuente no disponible: cupo de torrents lleno", "key", key)
+		handlers.RespondError(w, r, http.StatusServiceUnavailable, "TORRENTS_BUSY",
+			"el servidor está viendo demasiados torrents a la vez")
+		return
+	}
+	// Si al final no se usa (idioma, pistas, fallo), su sesión de torrent
+	// se cierra ya y no ocupa el cupo.
+	used := false
+	if isTorrent && err == nil && p.torrents != nil {
+		defer func() {
+			if !used {
+				p.torrents.Close(src.InfoHash())
+			}
+		}()
+	}
 	if errors.Is(err, addons.ErrNoStream) {
 		handlers.RespondError(w, r, http.StatusNotFound, "NO_STREAM", "fuente desconocida")
 		return
@@ -444,6 +471,7 @@ func (p *Player) Play(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if p.vod == nil {
+		used = true
 		handlers.RespondData(w, http.StatusOK, direct)
 		return
 	}
@@ -513,6 +541,7 @@ func (p *Player) Play(w http.ResponseWriter, r *http.Request) {
 		if prev != "" && prev != res.InfoHash {
 			p.vod.Stop(prev)
 		}
+		used = true
 		handlers.RespondData(w, http.StatusOK, playResponse{
 			Mode: "hls", URL: "/api/v1/addons/hls/" + res.InfoHash + "/index.m3u8",
 			Audio: res.Audio, AudioIndex: res.AudioIndex,
@@ -527,6 +556,7 @@ func (p *Player) Play(w http.ResponseWriter, r *http.Request) {
 	default:
 		// Directo con la primera pista; las demás se piden con ?audio=N.
 		direct.Audio = res.Audio
+		used = true
 		handlers.RespondData(w, http.StatusOK, direct)
 	}
 }
@@ -555,6 +585,11 @@ func (p *Player) StopHLS(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	key := chi.URLParam(r, "key")
+	// Cerrar el reproductor o cambiar de fuente: el torrent tampoco sigue
+	// ocupando el cupo (la clave de la conversión es su infohash).
+	if p.torrents != nil {
+		p.torrents.Close(key)
+	}
 	if p.vod != nil {
 		p.vod.Stop(key)
 		p.mu.Lock()

@@ -1,0 +1,150 @@
+package torrentstream
+
+import (
+	"context"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+)
+
+// Una descarga baja en el disco de su biblioteca (ScratchDir) y al acabar
+// solo se mueve: ni ocupa el doble ni toca el scratch del sistema.
+func TestStartFileDownload_BajaEnLaBibliotecaYSeMueve(t *testing.T) {
+	m := newTestManager(t, Options{AllowPrivateUpstreams: true})
+	m.downloadTick = 20 * time.Millisecond
+	lib := t.TempDir()
+	spare := SpareDir(lib)
+	if spare == "" {
+		t.Fatal("la biblioteca se puede escribir")
+	}
+	uri := packTorrent(t, spare) // los datos ya en la carpeta de la biblioteca
+	m.purged[spare] = true       // si no, se borrarían como restos de antes
+	dest := filepath.Join(lib, "Serie (2026)", "Season 01", "Serie S01E02")
+	done := make(chan error, 1)
+	m.StartFileDownload(uri, FileTarget{Spec: FileSpec{Index: 1}, Dest: dest, ScratchDir: spare}, func(err error) { done <- err })
+	go verifyWhenReady(m)
+	select {
+	case err := <-done:
+		if err != nil {
+			t.Fatal(err)
+		}
+	case <-time.After(10 * time.Second):
+		t.Fatalf("no acabó: %+v", m.Downloads())
+	}
+	if fi, err := os.Stat(dest + ".mkv"); err != nil || fi.Size() != 64<<10 {
+		t.Fatalf("en la biblioteca: %v %v", fi, err)
+	}
+	if left, _ := os.ReadDir(spare); len(left) != 0 {
+		t.Errorf("quedan restos en la carpeta de la biblioteca: %v", left)
+	}
+	left, _ := os.ReadDir(m.opts.DataDir)
+	for _, e := range left {
+		if !strings.HasPrefix(e.Name(), ".torrent.db") { // la base del propio cliente
+			t.Errorf("tocó el scratch: %s", e.Name())
+		}
+	}
+}
+
+// Descargas a la vez como mucho MaxDownloads: la siguiente espera sin
+// añadir su torrent (no cuenta para el cupo de reproducción).
+func TestStartFileDownload_Cola(t *testing.T) {
+	m := newTestManager(t, Options{MaxDownloads: 1, MetadataTimeout: time.Minute})
+	busy := "magnet:?xt=urn:btih:" + randomInfoHash(t) // sin pares: se queda esperando metadatos
+	other := "magnet:?xt=urn:btih:" + randomInfoHash(t)
+	m.StartFileDownload(busy, FileTarget{Spec: FileSpec{Index: -1}, Dest: filepath.Join(t.TempDir(), "a")}, nil)
+	j2 := m.StartFileDownload(other, FileTarget{Spec: FileSpec{Index: -1}, Dest: filepath.Join(t.TempDir(), "b")}, nil)
+	time.Sleep(200 * time.Millisecond)
+	if n := len(m.client.Torrents()); n != 1 {
+		t.Fatalf("torrents en el cliente: %d (la segunda debía esperar)", n)
+	}
+	for _, d := range m.Downloads() {
+		if d.ID == j2.ID && d.Status != DownloadQueued {
+			t.Errorf("la segunda: %s", d.Status)
+		}
+	}
+	if _, err := m.RemoveDownload(j2.ID); err != nil { // se puede quitar de la cola
+		t.Fatal(err)
+	}
+}
+
+// Una fuente descartada cierra su sesión ya; y con el cupo lleno se cierra
+// la más vieja que nadie ve en vez de fallar.
+func TestSesiones_CerrarYHacerSitio(t *testing.T) {
+	m := newTestManager(t, Options{AllowPrivateUpstreams: true, MaxSessions: 1})
+	a := movieTorrent(t, m.opts.DataDir, "PeliA", 32<<10)
+	b := movieTorrent(t, m.opts.DataDir, "PeliB", 48<<10)
+
+	s, err := m.GetOrStartFile(context.Background(), a, FileSpec{Index: -1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	m.CloseInfoHash(s.InfoHash())
+	if m.activeCount() != 0 || len(m.client.Torrents()) != 0 {
+		t.Fatalf("sigue abierta: %d sesiones, %d torrents", m.activeCount(), len(m.client.Torrents()))
+	}
+	if _, err := os.Stat(filepath.Join(m.opts.DataDir, "PeliA")); !os.IsNotExist(err) {
+		t.Errorf("su scratch sigue: %v", err)
+	}
+
+	a = movieTorrent(t, m.opts.DataDir, "PeliA", 32<<10)
+	if _, err := m.GetOrStartFile(context.Background(), a, FileSpec{Index: -1}); err != nil {
+		t.Fatal(err)
+	}
+	// Recién abierta alguien la ve: no se cierra, se dice que está lleno.
+	if _, err := m.GetOrStartFile(context.Background(), b, FileSpec{Index: -1}); err != ErrTooManySessions {
+		t.Fatalf("con la otra en uso: %v", err)
+	}
+	later := time.Now().Add(2 * sessionIdleForEviction)
+	m.now = func() time.Time { return later }
+	if _, err := m.GetOrStartFile(context.Background(), b, FileSpec{Index: -1}); err != nil {
+		t.Fatalf("sin nadie viendo la vieja: %v", err)
+	}
+	if m.activeCount() != 1 {
+		t.Errorf("sesiones: %d", m.activeCount())
+	}
+}
+
+// Lo que no cabe en el scratch baja en la biblioteca con sitio; lo que
+// cabe, en el scratch (suele ser el disco rápido).
+func TestPickDir(t *testing.T) {
+	small, big1, big2 := t.TempDir(), t.TempDir(), t.TempDir()
+	m := newTestManager(t, Options{DataDir: small, SpareDirs: func() []string { return []string{big1, big2} }})
+	prev := freeDisk
+	freeDisk = func(d string) (uint64, error) {
+		switch {
+		case strings.HasPrefix(d, small):
+			return 5 << 30, nil
+		case d == big1:
+			return 20 << 30, nil
+		}
+		return 900 << 30, nil
+	}
+	t.Cleanup(func() { freeDisk = prev })
+	if d := m.pickDir(1 << 30); d != "" {
+		t.Errorf("1 GB cabe en el scratch: %q", d)
+	}
+	if d := m.pickDir(15 << 30); d != big2 {
+		t.Errorf("15 GB: %q, quería la de más sitio", d)
+	}
+	if d := m.pickDir(2000 << 30); d != "" {
+		t.Errorf("no cabe en ninguna: %q", d)
+	}
+	if free, _ := m.FreeSpace(); free != 900<<30 {
+		t.Errorf("sitio libre: %d", free)
+	}
+}
+
+// movieTorrent: un .torrent de un solo fichero, con los datos en dir.
+func movieTorrent(t *testing.T, dir, name string, size int) string {
+	t.Helper()
+	p := filepath.Join(dir, name)
+	if err := os.MkdirAll(p, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(p, name+".mkv"), []byte(strings.Repeat(name[len(name)-1:], size)), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	return serveTorrent(t, p)
+}

@@ -4,16 +4,20 @@ import (
 	"context"
 	"log/slog"
 	"path/filepath"
+	"slices"
+	"sync"
+	"time"
 
 	"hubplay/internal/api"
 	"hubplay/internal/config"
 	"hubplay/internal/event"
+	librarymodel "hubplay/internal/library/model"
 	"hubplay/internal/stream"
 	"hubplay/internal/torrentstream"
 )
 
 // buildTorrent cablea el motor BitTorrent, solo con torrent.enabled.
-func buildTorrent(cfg *config.Config, eventBus *event.Bus, streamManager *stream.Manager, lc *lifecycle, logger *slog.Logger) (api.TorrentDeps, error) {
+func buildTorrent(cfg *config.Config, eventBus *event.Bus, spare func() []string, streamManager *stream.Manager, lc *lifecycle, logger *slog.Logger) (api.TorrentDeps, error) {
 	// Motor de streaming BitTorrent para fuentes legales (Internet
 	// Archive, dominio público/CC, magnets que el operador añade). OFF
 	// por defecto; sólo se cablea con `torrent.enabled: true`. nil ⇒ el
@@ -21,7 +25,7 @@ func buildTorrent(cfg *config.Config, eventBus *event.Bus, streamManager *stream
 	var torrentMgr *torrentstream.Manager
 	var torrentVOD *torrentstream.VODTransmux
 	if cfg.Torrent.Enabled {
-		opts := torrentOptions(cfg, eventBus)
+		opts := torrentOptions(cfg, eventBus, spare)
 		dataDir := opts.DataDir
 		var err error
 		torrentMgr, err = torrentstream.New(opts, logger)
@@ -57,7 +61,7 @@ func buildTorrent(cfg *config.Config, eventBus *event.Bus, streamManager *stream
 
 // torrentOptions: las del yaml (sección torrent), para el motor del yaml y
 // para el que se enciende desde Admin → Fuentes.
-func torrentOptions(cfg *config.Config, eventBus *event.Bus) torrentstream.Options {
+func torrentOptions(cfg *config.Config, eventBus *event.Bus, spare func() []string) torrentstream.Options {
 	dataDir := cfg.Torrent.DataDir
 	if dataDir == "" {
 		dataDir = filepath.Join(cfg.Streaming.EffectiveCacheDir(), "torrent")
@@ -72,16 +76,50 @@ func torrentOptions(cfg *config.Config, eventBus *event.Bus) torrentstream.Optio
 		DownloadStallTimeout:  cfg.Torrent.DownloadStallTimeout,
 		AllowPrivateUpstreams: cfg.Torrent.AllowPrivateUpstreams,
 		Sink:                  torrentDownloadSink{bus: eventBus},
+		SpareDirs:             spare,
+	}
+}
+
+// spareDirs: una carpeta de reserva por biblioteca de películas o series
+// que se pueda escribir (torrentstream.SpareDir), para lo que no cabe en el
+// scratch. Se recuerda un minuto: se consulta por cada fuente.
+func spareDirs(libs interface {
+	List(ctx context.Context) ([]*librarymodel.Library, error)
+}) func() []string {
+	var (
+		mu   sync.Mutex
+		at   time.Time
+		dirs []string
+	)
+	return func() []string {
+		mu.Lock()
+		defer mu.Unlock()
+		if time.Since(at) < time.Minute {
+			return dirs
+		}
+		at, dirs = time.Now(), nil
+		list, err := libs.List(context.Background())
+		if err != nil {
+			return nil
+		}
+		for _, l := range list {
+			if (l.ContentType == "movies" || l.ContentType == "shows") && len(l.Paths) > 0 {
+				if d := torrentstream.SpareDir(l.Paths[0]); d != "" && !slices.Contains(dirs, d) {
+					dirs = append(dirs, d)
+				}
+			}
+		}
+		return dirs
 	}
 }
 
 // buildTorrentSwitch: el motor para los torrents de los add-ons, que el
 // admin enciende desde Admin → Fuentes (recordado en app_settings). Con
 // torrent.enabled en el yaml es ese motor, siempre encendido.
-func buildTorrentSwitch(ctx context.Context, cfg *config.Config, eventBus *event.Bus, fixed *torrentstream.Manager,
+func buildTorrentSwitch(ctx context.Context, cfg *config.Config, eventBus *event.Bus, spare func() []string, fixed *torrentstream.Manager,
 	store torrentstream.SwitchStore, onChange func(bool), lc *lifecycle, logger *slog.Logger) *torrentstream.Switch {
 	sw := torrentstream.NewSwitch(torrentstream.SwitchConfig{
-		Options: torrentOptions(cfg, eventBus), Fixed: fixed, Store: store, OnChange: onChange, Logger: logger,
+		Options: torrentOptions(cfg, eventBus, spare), Fixed: fixed, Store: store, OnChange: onChange, Logger: logger,
 	})
 	if err := sw.Restore(ctx); err != nil {
 		logger.Warn("torrentstream: no se pudo encender el motor del panel", "error", err)

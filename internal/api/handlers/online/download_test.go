@@ -79,6 +79,7 @@ func newDownloadSetup(meta addons.Meta, ext fakeExt, items fakeItems, children f
 		},
 		Library:  fakeRoots{scanned: &d.scanned},
 		Children: children,
+		Spare:    func(root string) string { return filepath.Join(root, ".hubplay-torrent") },
 	})
 	d.h = h
 	return d
@@ -103,7 +104,8 @@ func TestDownload_PeliculaConSuNombre(t *testing.T) {
 		t.Fatalf("%d %s", rec.Code, rec.Body)
 	}
 	want := filepath.Join("/media/pelis", "Inception Origen (2010) [tmdbid-27205]", "Inception Origen (2010) [tmdbid-27205]")
-	if d.got.Dest != want || d.src != "magnet:?xt=urn:btih:x" || d.got.Spec.Index != 3 || d.got.Spec.Name != "Pride.S01E02.mkv" {
+	if d.got.Dest != want || d.src != "magnet:?xt=urn:btih:x" || d.got.Spec.Index != 3 || d.got.Spec.Name != "Pride.S01E02.mkv" ||
+		d.got.ScratchDir != "/media/pelis/.hubplay-torrent" {
 		t.Fatalf("destino %q, %q %+v", d.got.Dest, d.src, d.got.Spec)
 	}
 	d.onDone(nil)
