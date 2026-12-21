@@ -494,3 +494,22 @@ func TestVODLoopback_FuenteDeCorrido(t *testing.T) {
 		t.Fatalf("un trozo del medio: %d", rec.Code)
 	}
 }
+
+// Comprobar antes de descargar: la altura y las pistas reales, sin convertir
+// nada ni dejar la fuente registrada.
+func TestVODInspect(t *testing.T) {
+	res := probeResult("matroska,webm", "hevc", "ac3")
+	res.Streams[0].Height = 1600
+	res.Streams[1].Language = "spa"
+	m := newTestVOD(t, fakeProber{res: res})
+	info, err := m.Inspect(context.Background(), &fakePlayable{ih: "ABC"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if info.Height != 1600 || len(info.Audio) != 1 || info.Audio[0].Language != "spa" {
+		t.Fatalf("%+v", info)
+	}
+	if len(m.readers) != 0 || len(m.sessions) != 0 {
+		t.Errorf("dejó algo: %d lectores, %d sesiones", len(m.readers), len(m.sessions))
+	}
+}

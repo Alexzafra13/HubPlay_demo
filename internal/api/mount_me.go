@@ -1,6 +1,9 @@
 package api
 
 import (
+	"context"
+
+	"hubplay/internal/addons"
 	authhandler "hubplay/internal/api/handlers/auth"
 	"hubplay/internal/api/handlers/me"
 	"hubplay/internal/api/handlers/online"
@@ -166,8 +169,10 @@ func mountOnline(r chi.Router, deps Dependencies) {
 			Library:  torrentLibraryTarget{svc: deps.Catalog.Libraries},
 			Children: deps.Catalog.Items,
 			Spare:    torrentstream.SpareDir,
+			Inspect:  inspector(deps.Catalog.AddonsVOD, sw),
 		})
 		r.Post("/addons/download", h.Download)
+		r.Post("/addons/download/check", h.CheckDownload)
 		r.Get("/addons/downloads", h.Downloads)
 		r.Delete("/addons/downloads/{id}", h.CancelDownload)
 		r.Post("/addons/downloads/{id}/retry", h.RetryDownload)
@@ -196,4 +201,12 @@ func mountOnline(r chi.Router, deps Dependencies) {
 		r.Put("/me/online/progress", prog.Put)
 		r.Delete("/me/online/progress/{type}/{id}", prog.Delete)
 	}
+}
+
+// inspector: comprobar el fichero antes de descargarlo; sin ffmpeg, nil.
+func inspector(vod *torrentstream.VODTransmux, sw *torrentstream.Switch) func(context.Context, addons.TorrentRef) (torrentstream.MediaInfo, error) {
+	if vod == nil {
+		return nil
+	}
+	return online.Inspector(online.Engine(sw), vod)
 }

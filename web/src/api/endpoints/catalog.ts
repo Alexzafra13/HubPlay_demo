@@ -19,6 +19,7 @@ import type {
   OnlineMeta,
   OnlineStreams,
   AddonDownload,
+  DownloadCheck,
   OnlineProgress,
   OnlineHome,
   OnlineListPage,
@@ -256,6 +257,9 @@ export function catalogApi(h: Http) {
     /** Descargar una fuente a la biblioteca (admin; solo torrents). */
     downloadOnline: (req: { type: string; id: string; key: string }) =>
       h.post<AddonDownload>("/addons/download", req, { retry: false }),
+    /** Antes de descargar: resolución y audio reales (hasta un minuto). */
+    checkOnlineDownload: (req: { key: string; lang: string; resolution?: string }) =>
+      h.post<DownloadCheck>("/addons/download/check", req, { retry: false, timeoutMs: 75_000 }),
     getOnlineDownloads: () => h.get<AddonDownload[]>("/addons/downloads"),
     cancelOnlineDownload: (id: string) => h.del(`/addons/downloads/${encodeURIComponent(id)}`),
     /** Reintentar una que falló al pasarla a la biblioteca (lo bajado sigue). */

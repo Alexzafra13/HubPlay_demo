@@ -76,6 +76,15 @@ interface OnlineEpisode {
 }
 
 /** Un add-on en pausa por limitar peticiones (429). */
+/** Lo que trae de verdad una fuente (comprobado antes de descargarla). */
+export interface DownloadCheck {
+  height: number;
+  resolution: string;
+  audio: string[];
+  lang_ok: boolean;
+  resolution_ok: boolean;
+}
+
 /** Descarga a la biblioteca desde una fuente (admin). */
 export interface AddonDownload {
   id: string;

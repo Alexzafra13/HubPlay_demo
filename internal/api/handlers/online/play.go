@@ -81,6 +81,21 @@ func (e engine) Close(infoHash string) {
 	}
 }
 
+// Inspector: abre la fuente con el motor, mira el fichero con ffprobe y la
+// cierra (comprobar antes de descargar).
+func Inspector(t Torrents, vod interface {
+	Inspect(ctx context.Context, sess torrentstream.Playable) (torrentstream.MediaInfo, error)
+}) func(ctx context.Context, ref addons.TorrentRef) (torrentstream.MediaInfo, error) {
+	return func(ctx context.Context, ref addons.TorrentRef) (torrentstream.MediaInfo, error) {
+		sess, err := t.Open(ctx, ref)
+		if err != nil {
+			return torrentstream.MediaInfo{}, err
+		}
+		defer t.Close(sess.InfoHash())
+		return vod.Inspect(ctx, sess)
+	}
+}
+
 // torrentWait: lo que puede tardar en arrancar un torrent (metadatos y
 // primeras piezas, más el análisis). La web espera algo más.
 const torrentWait = 50 * time.Second

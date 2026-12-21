@@ -419,6 +419,29 @@ func (m *VODTransmux) awaitSession(ctx context.Context, s *vodSession) (PlayResu
 	return s.result, nil
 }
 
+// Inspect: lo que de verdad trae el fichero (resolución y pistas de audio),
+// sin convertir nada. Antes de descargar 12 GB se mira si es lo que dice
+// su nombre.
+func (m *VODTransmux) Inspect(ctx context.Context, sess Playable) (MediaInfo, error) {
+	ih := strings.ToLower(sess.InfoHash())
+	m.mu.Lock()
+	_, inUse := m.readers[ih]
+	if !inUse {
+		m.readers[ih] = sess
+	}
+	m.mu.Unlock()
+	if !inUse {
+		defer func() {
+			m.mu.Lock()
+			if m.readers[ih] == sess {
+				delete(m.readers, ih)
+			}
+			m.mu.Unlock()
+		}()
+	}
+	return m.probe(ctx, ih, sess)
+}
+
 func (m *VODTransmux) probe(ctx context.Context, ih string, sess Playable) (MediaInfo, error) {
 	source := ih
 	if k, ok := sess.(ProbeKeyer); ok && k.ProbeKey() != "" {
@@ -463,6 +486,7 @@ func mediaInfoFromProbe(res *probe.Result) MediaInfo {
 		case "video":
 			if mi.VideoCodec == "" && !s.IsAttachedPic {
 				mi.VideoCodec = s.CodecName
+				mi.Height = s.Height
 			}
 		case "audio":
 			if mi.AudioCodec == "" {

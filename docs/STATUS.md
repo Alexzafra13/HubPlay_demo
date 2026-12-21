@@ -116,8 +116,10 @@ Camino a 1.0: `docs/ROADMAP.md` → "Versión 1.0".
      router); Admin → Fuentes dice si llegan pares de fuera y deja elegir
      la subida mientras baja (mínima, media, sin límite); 80 conexiones
      por torrent. La lista de descarga enseña de entrada solo las fuentes
-     con audio confirmado en tu idioma. Falta: comprobar pistas y
-     resolución reales antes de bajar.
+     con audio confirmado en tu idioma. Antes de bajar se comprueba el
+     fichero de verdad (`/addons/download/check`: ffprobe del principio,
+     hasta un minuto): si no es la resolución que dice o no trae tu
+     idioma, avisa y se elige "Descargar igualmente" u otra.
    - Elegir qué descargar (2026-12-21): cada fuente dice su calidad
      (`addons/quality.go`: resolución, origen, códec, HDR, audio, grupo,
      del nombre de la release), el audio que confirma (no la ristra de

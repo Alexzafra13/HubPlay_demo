@@ -51,8 +51,11 @@ type MediaInfo struct {
 	AudioCodec string // de la pista que se va a usar
 	Audio      []AudioTrack
 	AudioIndex int
-	Duration   float64 // segundos
-	Start      float64 // keyframe donde empieza la conversión
+	// Height: alto del vídeo (2160 es 4K); para comprobar lo que dice la
+	// fuente antes de descargarla.
+	Height   int
+	Duration float64 // segundos
+	Start    float64 // keyframe donde empieza la conversión
 }
 
 // remuxableVideo are video codecs that survive `-c:v copy` into HLS/mpegts

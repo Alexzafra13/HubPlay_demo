@@ -90,6 +90,10 @@ torrents (con el interruptor "Ver torrents en el servidor" encendido).
   pares no envían); al acabar se quita el torrent y no se comparte nada.
   Tu IP la ve el resto del enjambre mientras baja: para eso, la VPN de
   arriba.
+- Antes de bajar, se mira el fichero de verdad (hasta un minuto): si no es
+  la resolución que dice su nombre o no trae audio en tu idioma, avisa y
+  eliges descargarla igualmente u otra. De entrada, la lista solo enseña
+  las fuentes que confirman audio en tu idioma.
 - Si ya hay un fichero con ese nombre no se pisa: la descarga falla.
 - Baja en una carpeta oculta de esa biblioteca (`.hubplay-torrent`) y al
   acabar se mueve a su sitio: no ocupa el disco del sistema ni el doble.

@@ -1,9 +1,9 @@
 import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { AlertTriangle, Download, Sparkles } from "lucide-react";
-import type { StreamCandidate } from "@/api/types";
+import type { DownloadCheck, StreamCandidate } from "@/api/types";
 import { ApiError } from "@/api/types";
-import { useOnlineStreams, useStartOnlineDownload } from "@/api/hooks/online";
+import { useCheckOnlineDownload, useOnlineStreams, useStartOnlineDownload } from "@/api/hooks/online";
 import { Sheet } from "@/components/common";
 import { languageLabel } from "@/components/player/audioTracks";
 import { formatBytes } from "@/utils/formatBytes";
@@ -50,18 +50,28 @@ function TierBadge({ c }: { c: StreamCandidate }) {
 
 // Una fuente: calidad bien visible, lo que dice su nombre (origen, códec,
 // audio), el idioma del audio solo si está confirmado, peso y velocidad.
+// Lo que pasó al comprobarla: comprobando, no cuadra (con lo que trae) o no
+// se pudo comprobar.
+type CheckState = { key: string; phase: "checking" } | { key: string; phase: "mismatch"; got: DownloadCheck } | { key: string; phase: "failed"; reason: string };
+
 function SourceRow({
   c,
   locale,
   onPick,
+  onForce,
+  onCancelCheck,
   busy,
   highlight,
+  check,
 }: {
   c: StreamCandidate;
   locale: "es" | "en";
   onPick: () => void;
+  onForce: () => void;
+  onCancelCheck: () => void;
   busy: boolean;
   highlight?: boolean;
+  check?: CheckState;
 }) {
   const { t } = useTranslation();
   const q = c.quality;
@@ -111,11 +121,47 @@ function SourceRow({
             {c.release}
           </p>
         )}
+        {check?.phase === "checking" && (
+          <p className="mt-1.5 text-xs text-white/70" role="status">
+            {t("online.checking")}
+          </p>
+        )}
+        {(check?.phase === "mismatch" || check?.phase === "failed") && (
+          <div className="mt-2 rounded-xl bg-amber-300/10 p-2.5 text-xs text-amber-200" role="alert">
+            <p className="flex items-start gap-1.5">
+              <AlertTriangle className="mt-px size-3.5 shrink-0" aria-hidden />
+              <span>
+                {check.phase === "failed"
+                  ? t("online.checkFailed", { reason: check.reason })
+                  : [
+                      !check.got.resolution_ok && check.got.resolution
+                        ? t("online.checkResolution", { res: t(`online.tier.${check.got.resolution === "2160p" ? "4k" : check.got.resolution === "480p" ? "sd" : check.got.resolution}`) })
+                        : null,
+                      !check.got.lang_ok
+                        ? t("online.checkAudio", {
+                            langs: check.got.audio.map((l) => languageLabel(l, locale)).join(", ") || t("online.checkNoLang"),
+                          })
+                        : null,
+                    ]
+                      .filter(Boolean)
+                      .join(" ")}
+              </span>
+            </p>
+            <div className="mt-2 flex gap-2">
+              <button type="button" onClick={onForce} className="rounded-full bg-white px-3 py-1.5 font-semibold text-black hover:bg-white/85">
+                {t("online.downloadAnyway")}
+              </button>
+              <button type="button" onClick={onCancelCheck} className="rounded-full bg-white/10 px-3 py-1.5 font-medium text-white hover:bg-white/15">
+                {t("online.pickAnother")}
+              </button>
+            </div>
+          </div>
+        )}
       </div>
       {c.torrent ? (
         <button
           type="button"
-          disabled={busy}
+          disabled={busy || check?.phase === "checking"}
           onClick={onPick}
           aria-label={t("online.downloadThis")}
           className={`flex size-11 shrink-0 items-center justify-center rounded-full transition-colors disabled:opacity-50 ${highlight ? "bg-accent text-bg-base hover:bg-accent/85" : "bg-white text-black hover:bg-white/85"}`}
@@ -168,8 +214,42 @@ export function DownloadSheet({
   const showBest = best && (tier === "all" || tierOf(best) === tier);
   const langName = languageLabel(lang, locale);
 
-  const pick = (c: StreamCandidate) =>
+  const checkMut = useCheckOnlineDownload();
+  const [check, setCheck] = useState<CheckState | null>(null);
+  const download = (c: StreamCandidate) =>
     start.mutate({ type, id, key: c.key }, { onSuccess: (job) => (onStarted(job.id), onClose()) });
+  // Antes de bajar, se mira el fichero: si no es lo que dice su nombre
+  // (resolución, audio en tu idioma), se avisa y se elige. Sin poder
+  // comprobar en este servidor, se descarga sin más.
+  const pick = (c: StreamCandidate) => {
+    setCheck({ key: c.key, phase: "checking" });
+    checkMut.mutate(
+      { key: c.key, lang, resolution: c.quality?.resolution },
+      {
+        onSuccess: (got) => {
+          if (got.lang_ok && got.resolution_ok) {
+            setCheck(null);
+            download(c);
+          } else setCheck({ key: c.key, phase: "mismatch", got });
+        },
+        onError: (e) => {
+          if (e instanceof ApiError && e.code === "CHECK_UNAVAILABLE") {
+            setCheck(null);
+            download(c);
+          } else setCheck({ key: c.key, phase: "failed", reason: e instanceof ApiError ? e.message : String(e) });
+        },
+      },
+    );
+  };
+  const rowProps = (c: StreamCandidate) => ({
+    c,
+    locale,
+    onPick: () => pick(c),
+    onForce: () => (setCheck(null), download(c)),
+    onCancelCheck: () => setCheck(null),
+    busy: start.isPending,
+    check: check?.key === c.key ? check : undefined,
+  });
 
   const chip = (active: boolean) =>
     `shrink-0 rounded-full px-3.5 py-1.5 text-xs font-medium transition-colors ${active ? "bg-white text-black" : "bg-white/10 text-white/80 hover:bg-white/15"}`;
@@ -202,10 +282,10 @@ export function DownloadSheet({
       )}
       <ul className="-mx-3 flex flex-col gap-1">
         {showBest && best && (
-          <SourceRow c={best} locale={locale} onPick={() => pick(best)} busy={start.isPending} highlight />
+          <SourceRow {...rowProps(best)} highlight />
         )}
         {shown.map((c) => (
-          <SourceRow key={c.key} c={c} locale={locale} onPick={() => pick(c)} busy={start.isPending} />
+          <SourceRow key={c.key} {...rowProps(c)} />
         ))}
       </ul>
       {hiddenOthers > 0 && (

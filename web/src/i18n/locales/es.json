@@ -2146,6 +2146,13 @@
     "noneInLangToDownload": "Ninguna fuente confirma audio en {{lang}}.",
     "showOtherLangs_one": "Ver 1 más sin audio confirmado en {{lang}}",
     "showOtherLangs_other": "Ver {{count}} más sin audio confirmado en {{lang}}",
-    "onlyInLangAgain": "Solo con audio en {{lang}}"
+    "onlyInLangAgain": "Solo con audio en {{lang}}",
+    "checking": "Comprobando qué trae el fichero… (hasta un minuto)",
+    "checkResolution": "En realidad es {{res}}.",
+    "checkAudio": "Su audio es: {{langs}}.",
+    "checkNoLang": "sin idioma indicado",
+    "checkFailed": "No se pudo comprobar ({{reason}}).",
+    "downloadAnyway": "Descargar igualmente",
+    "pickAnother": "Elegir otra"
   }
 }

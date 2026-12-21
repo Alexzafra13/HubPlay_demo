@@ -180,3 +180,9 @@ export function useRetryOnlineDownload() {
     onSuccess: () => void qc.invalidateQueries({ queryKey: queryKeys.onlineDownloads }),
   });
 }
+
+export function useCheckOnlineDownload() {
+  return useMutation({
+    mutationFn: (req: { key: string; lang: string; resolution?: string }) => api.checkOnlineDownload(req),
+  });
+}

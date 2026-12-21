@@ -2146,6 +2146,13 @@
     "noneInLangToDownload": "No source confirms {{lang}} audio.",
     "showOtherLangs_one": "Show 1 more without confirmed {{lang}} audio",
     "showOtherLangs_other": "Show {{count}} more without confirmed {{lang}} audio",
-    "onlyInLangAgain": "Only with {{lang}} audio"
+    "onlyInLangAgain": "Only with {{lang}} audio",
+    "checking": "Checking what the file has… (up to a minute)",
+    "checkResolution": "It is actually {{res}}.",
+    "checkAudio": "Its audio is: {{langs}}.",
+    "checkNoLang": "no language stated",
+    "checkFailed": "It could not be checked ({{reason}}).",
+    "downloadAnyway": "Download anyway",
+    "pickAnother": "Pick another"
   }
 }

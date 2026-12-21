@@ -10,6 +10,7 @@ vi.mock("@/api/client", () => ({
   api: {
     getOnlineStreams: vi.fn(),
     downloadOnline: vi.fn(),
+    checkOnlineDownload: vi.fn(),
     getOnlineDownloads: vi.fn(),
     cancelOnlineDownload: vi.fn().mockResolvedValue(undefined),
     getMyPreferences: vi.fn().mockResolvedValue({}),
@@ -36,6 +37,7 @@ describe("Descargar a la biblioteca", () => {
       failed: [],
     });
     vi.mocked(api.downloadOnline).mockResolvedValue({ id: "j1", name: "Serie S01E02", status: "queued", bytes_done: 0, bytes_total: 0 });
+    vi.mocked(api.checkOnlineDownload).mockResolvedValue({ height: 1080, resolution: "1080p", audio: ["spa", "eng"], lang_ok: true, resolution_ok: true });
     const onStarted = vi.fn();
     const onClose = vi.fn();
     wrap(<DownloadSheet open type="series" id="tt1:1:2" label="Serie · T1 · E2" onClose={onClose} onStarted={onStarted} />);
@@ -61,6 +63,7 @@ describe("Descargar a la biblioteca", () => {
     expect(screen.getByText(/70 (fuentes ocultas|sources hidden)/)).toBeInTheDocument();
     fireEvent.click(buttons[0]);
     await waitFor(() => expect(onStarted).toHaveBeenCalledWith("j1"));
+    expect(api.checkOnlineDownload).toHaveBeenCalledWith(expect.objectContaining({ key: "b", resolution: "1080p" }));
     expect(api.downloadOnline).toHaveBeenCalledWith({ type: "series", id: "tt1:1:2", key: "b" });
     expect(onClose).toHaveBeenCalled();
   });
@@ -80,6 +83,30 @@ describe("Descargar a la biblioteca", () => {
     expect(screen.queryByRole("button", { name: /Descargar esta fuente|Download this source/ })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: /Ver 1 más|Show 1 more/ }));
     expect(screen.getByRole("button", { name: /Descargar esta fuente|Download this source/ })).toBeInTheDocument();
+  });
+
+  it("si el fichero no es lo que dice su nombre, avisa antes de descargar y deja elegir", async () => {
+    vi.mocked(api.getOnlineStreams).mockResolvedValue({
+      candidates: [
+        { key: "m", addon: "T", label: "x", web_ready: true, torrent: true, seeders: 40, quality: { resolution: "2160p" },
+          audio_langs: ["spa", "eng"] },
+      ],
+      limited: [],
+      found: 1,
+      dropped: {},
+      failed: [],
+    });
+    vi.mocked(api.checkOnlineDownload).mockResolvedValue({ height: 1080, resolution: "1080p", audio: ["eng"], lang_ok: false, resolution_ok: false });
+    vi.mocked(api.downloadOnline).mockClear();
+    vi.mocked(api.downloadOnline).mockResolvedValue({ id: "j9", name: "x", status: "queued", bytes_done: 0, bytes_total: 0 });
+    const onStarted = vi.fn();
+    wrap(<DownloadSheet open type="movie" id="tt1" label="Peli" onClose={() => {}} onStarted={onStarted} />);
+    fireEvent.click(await screen.findByRole("button", { name: /Descargar esta fuente|Download this source/ }));
+    expect(await screen.findByText(/En realidad es 1080p|It is actually 1080p/)).toBeInTheDocument();
+    expect(screen.getByText(/Su audio es: (Inglés|English)|Its audio is: (Inglés|English)/)).toBeInTheDocument();
+    expect(api.downloadOnline).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: /Descargar igualmente|Download anyway/ }));
+    await waitFor(() => expect(onStarted).toHaveBeenCalledWith("j9"));
   });
 
   it("enseña cómo va y deja cancelarla", async () => {

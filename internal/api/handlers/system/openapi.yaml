@@ -807,6 +807,45 @@ paths:
         "403": { description: Not an administrator }
         "409": { description: "TORRENTS_OFF: the torrent engine is off (Admin → Sources)" }
         "422": { description: "NOT_TORRENT (links are not downloaded yet) or NO_LIBRARY" }
+  /addons/download/check:
+    post:
+      tags: [stream]
+      summary: Check what a torrent source really is before downloading it (admin)
+      description: |
+        Opens the source, reads the start of the file with ffprobe and closes
+        it (up to a minute): its real resolution and audio languages, and
+        whether they match what its name says. Names lie.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [key]
+              properties:
+                key: { type: string }
+                lang: { type: string, example: "es", description: "The audio wanted (lat for Latin American Spanish)" }
+                resolution: { type: string, example: "2160p", description: "What its name says" }
+      responses:
+        "200":
+          description: What the file has
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      height: { type: integer }
+                      resolution: { type: string, example: "1080p" }
+                      audio: { type: array, items: { type: string, example: "eng" } }
+                      lang_ok: { type: boolean, description: "Has audio in that language (true when its tracks say no language)" }
+                      resolution_ok: { type: boolean }
+        "403": { description: Not an administrator }
+        "409": { description: "CHECK_UNAVAILABLE: no ffmpeg or the torrent engine is off" }
+        "422": { description: "NOT_TORRENT" }
+        "502": { description: "CHECK_FAILED: it could not be read (no peers…)" }
   /addons/downloads:
     get:
       tags: [stream]
