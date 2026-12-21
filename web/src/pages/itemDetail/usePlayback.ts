@@ -15,7 +15,7 @@ const PLAYBACK_METHOD_MAP: Record<string, PlaybackMethod> = {
   Transcode: "transcode",
 };
 
-interface PlayerSourceInfo {
+export interface PlayerSourceInfo {
   playbackMethod: PlaybackMethod;
   masterPlaylistUrl: string | null;
   directUrl: string | null;
@@ -52,7 +52,7 @@ interface PlayerSourceInfo {
 // and the per-variant URLs hls.js fetches all agree on the same
 // session — without this, an ABR switch would lose the burn-in (or
 // the dub) silently.
-async function resolvePlayerSource(itemId: string, audioStreamIndex: number, burnSubtitleIndex: number): Promise<PlayerSourceInfo> {
+export async function resolvePlayerSource(itemId: string, audioStreamIndex: number, burnSubtitleIndex: number): Promise<PlayerSourceInfo> {
   const info = await api.getStreamInfo(itemId);
   const rawMethod = (info as Record<string, unknown>).method as string ?? "";
   let method: PlaybackMethod = PLAYBACK_METHOD_MAP[rawMethod] ?? "transcode";
@@ -83,7 +83,7 @@ async function resolvePlayerSource(itemId: string, audioStreamIndex: number, bur
 // global preference. Returns -1 when there's no preference, when the
 // item has no audio streams matching it, or when the source isn't
 // (yet) loaded.
-async function resolveAudioStreamIndex(itemId: string, preferredLang: string): Promise<number> {
+export async function resolveAudioStreamIndex(itemId: string, preferredLang: string): Promise<number> {
   if (!preferredLang) return -1;
   try {
     const item = await api.getItem(itemId);

@@ -2158,5 +2158,14 @@
     "checkFailed": "No se pudo comprobar ({{reason}}).",
     "downloadAnyway": "Descargar igualmente",
     "pickAnother": "Elegir otra"
+  },
+  "hubtv": {
+    "title": "HubPlay TV",
+    "now": "Ahora",
+    "next": "A continuación",
+    "fromStart": "Ver desde el principio",
+    "tuneError": "No se pudo sintonizar el canal",
+    "inMinutes_one": "En {{count}} minuto",
+    "inMinutes_other": "En {{count}} minutos"
   }
 }

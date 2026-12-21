@@ -68,6 +68,7 @@ const VideoPlayer: FC<VideoPlayerProps> = ({
   onBurnSubtitleSelected,
   onClose,
   onEnded: onEndedCallback,
+  reportProgress = true,
 }) => {
   const { t, i18n } = useTranslation();
   const videoRef = useRef<HTMLVideoElement>(null);
@@ -180,7 +181,7 @@ const VideoPlayer: FC<VideoPlayerProps> = ({
   // Velocidad solo para esta sesión: al recargar vuelve a 1×.
   const [playbackRate, setPlaybackRate] = useState(1);
 
-  useProgressReporter(videoRef, itemId, peerId, peerItem);
+  useProgressReporter(videoRef, itemId, peerId, peerItem, reportProgress);
 
   // Miniaturas de la barra: la primera petición las genera (5-30 s);
   // mientras tanto la barra va sin vista previa.

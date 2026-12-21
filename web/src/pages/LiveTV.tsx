@@ -15,6 +15,9 @@ import { useGuideFocus } from "@/components/livetv/guideFocus";
 import { NowList } from "@/components/livetv/NowList";
 import { CategorySelect } from "@/components/livetv/CategorySelect";
 import { BrowseViewSwitch } from "@/components/media/BrowseViewSwitch";
+import { HubTVRail } from "@/components/hubtv/HubTVRail";
+import { HubTVPlayer } from "@/components/hubtv/HubTVPlayer";
+import type { HubTVChannelNow } from "@/api/types";
 import {
   type CategoryFilter,
   CountrySelector,
@@ -270,6 +273,8 @@ export default function LiveTV() {
   const pinGuide = useGuideFocus((s) => s.pin);
   // Móvil y tablet: lista de canales o parrilla; se recuerda la elegida.
   const [phoneView, setPhoneViewState] = useState<PhoneView>(readPhoneView);
+  // Canal de HubPlay TV abierto (los de la biblioteca, no IPTV).
+  const [hubtvChannel, setHubtvChannel] = useState<HubTVChannelNow | null>(null);
   const setPhoneView = (v: PhoneView) => {
     setPhoneViewState(v);
     try {
@@ -433,8 +438,21 @@ export default function LiveTV() {
     return <LiveTvSkeleton />;
   }
 
+  const hubtv = (
+    <>
+      <HubTVRail onOpen={setHubtvChannel} />
+      {hubtvChannel && <HubTVPlayer channel={hubtvChannel} onClose={() => setHubtvChannel(null)} />}
+    </>
+  );
+
   if (liveTvLibraries.length === 0 || channels.length === 0) {
-    return <CountrySelector hasLibrary={liveTvLibraries.length > 0} />;
+    // HubPlay TV no necesita listas IPTV: sale aunque no haya canales.
+    return (
+      <div data-theme="tv" className="flex flex-col gap-6 pt-3">
+        {hubtv}
+        <CountrySelector hasLibrary={liveTvLibraries.length > 0} />
+      </div>
+    );
   }
 
   // ── Active-channel pointer for EPGGrid ───────────────────────────
@@ -483,6 +501,7 @@ export default function LiveTV() {
 
       {tab === "inicio" && (
         <div className="flex flex-col gap-4">
+          {hubtv}
           {wideGuide && (
             <GuidePreview
               fallback={

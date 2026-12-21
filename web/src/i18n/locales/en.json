@@ -2158,5 +2158,14 @@
     "checkFailed": "It could not be checked ({{reason}}).",
     "downloadAnyway": "Download anyway",
     "pickAnother": "Pick another"
+  },
+  "hubtv": {
+    "title": "HubPlay TV",
+    "now": "Now",
+    "next": "Up next",
+    "fromStart": "Watch from the start",
+    "tuneError": "Couldn't tune in to the channel",
+    "inMinutes_one": "In {{count}} minute",
+    "inMinutes_other": "In {{count}} minutes"
   }
 }

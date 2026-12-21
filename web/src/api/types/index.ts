@@ -5,3 +5,4 @@ export * from "./livetv";
 export * from "./federation";
 export * from "./admin";
 export * from "./online";
+export * from "./hubtv";

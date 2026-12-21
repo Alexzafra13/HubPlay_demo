@@ -213,6 +213,12 @@ select:focus-visible {
  * Utility animations
  * ============================================ */
 
+/* HubPlay TV: el fondo de la continuidad se mueve despacio. */
+@keyframes hubtv-kenburns {
+  from { transform: scale(1.05) translate(0, 0); }
+  to { transform: scale(1.15) translate(-2%, -1%); }
+}
+
 @keyframes fade-in {
   from {
     opacity: 0;

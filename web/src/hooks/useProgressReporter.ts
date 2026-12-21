@@ -48,6 +48,8 @@ export function useProgressReporter(
   itemId: string,
   peerId?: string,
   peerItem?: PeerProgressItem,
+  // HubPlay TV: verlo en la tele no deja "Seguir viendo" a medias.
+  enabled = true,
 ): void {
   // En ref: cambia de identidad en cada render y no debe reiniciar el timer.
   const peerItemRef = useRef(peerItem);
@@ -58,6 +60,7 @@ export function useProgressReporter(
 
   // Periodic progress save
   useEffect(() => {
+    if (!enabled) return;
     progressTimerRef.current = setInterval(() => {
       const video = videoRef.current;
       if (!video || video.paused) return;
@@ -65,7 +68,7 @@ export function useProgressReporter(
     }, PROGRESS_SAVE_INTERVAL);
 
     return () => clearInterval(progressTimerRef.current);
-  }, [videoRef, itemId, peerId]);
+  }, [videoRef, itemId, peerId, enabled]);
 
   // PB-18: el cleanup de unmount de React NO corre al cerrar la
   // pestaña o navegar fuera de la SPA — se perdían hasta 10s siempre,
@@ -77,7 +80,7 @@ export function useProgressReporter(
   // es true así que el interval nunca la habría guardado).
   useEffect(() => {
     const video = videoRef.current;
-    if (!video) return;
+    if (!video || !enabled) return;
 
     const onPageHide = () => saveProgress(video, itemId, peerId, peerItemRef.current, true);
     const onPause = () => saveProgress(video, itemId, peerId, peerItemRef.current, false);
@@ -87,7 +90,7 @@ export function useProgressReporter(
       window.removeEventListener("pagehide", onPageHide);
       video.removeEventListener("pause", onPause);
     };
-  }, [videoRef, itemId, peerId]);
+  }, [videoRef, itemId, peerId, enabled]);
 
   // Save final progress on unmount. videoRef.current must be captured at
   // effect-mount time (per react-hooks/exhaustive-deps) — by the time the
@@ -104,12 +107,12 @@ export function useProgressReporter(
   useEffect(() => {
     const video = videoRef.current;
     return () => {
-      if (video) saveProgress(video, itemId, peerId, peerItemRef.current, true);
+      if (video && enabled) saveProgress(video, itemId, peerId, peerItemRef.current, true);
     };
     // Deps included properly: if itemId/peerId change mid-flight (rare
     // — the parent doesn't recycle the player across items), the cleanup
     // persists the OLD progress before the new effect captures fresh
     // refs. Same end result as the previous empty-deps version, and
     // satisfies the React Compiler's "all rules of React" requirement.
-  }, [videoRef, itemId, peerId]);
+  }, [videoRef, itemId, peerId, enabled]);
 }

@@ -26,6 +26,8 @@ export interface VideoPlayerProps {
   directUrl: string | null;
   playbackMethod: string;
   startPosition?: number;
+  /** false en HubPlay TV: verlo en la tele no guarda por dónde vas. */
+  reportProgress?: boolean;
   knownDuration?: number;
   title?: string;
   /**
