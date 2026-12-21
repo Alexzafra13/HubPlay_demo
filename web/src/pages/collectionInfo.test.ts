@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { CollectionItem } from "@/api/types";
-import { formatRuntime, sagaTarget, yearRange } from "./collectionInfo";
+import { formatRuntime, sagaTarget, toMediaItem, yearRange } from "./collectionInfo";
 
 const m = (id: string, extra: Partial<CollectionItem> = {}): CollectionItem => ({ id, type: "movie", title: id, ...extra });
 
@@ -29,5 +29,14 @@ describe("yearRange y formatRuntime", () => {
     expect(formatRuntime(87 * 60 * 10_000_000)).toBe("1h 27m");
     expect(formatRuntime(45 * 60 * 10_000_000)).toBe("45m");
     expect(formatRuntime(0)).toBeNull();
+  });
+});
+
+describe("toMediaItem", () => {
+  it("lleva el visto y el progreso a la tarjeta", () => {
+    const card = toMediaItem(m("a", { duration_ticks: 200, position_ticks: 50, year: 1996 }));
+    expect(card.user_data?.progress.percentage).toBe(25);
+    expect(card.user_data?.played).toBe(false);
+    expect(toMediaItem(m("b", { played: true })).user_data?.played).toBe(true);
   });
 });

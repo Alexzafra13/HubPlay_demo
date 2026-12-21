@@ -1,4 +1,4 @@
-import type { CollectionItem } from "@/api/types";
+import type { CollectionItem, MediaItem } from "@/api/types";
 
 // Cálculos de la página de saga, aparte para probarlos sin pintar.
 
@@ -34,4 +34,44 @@ export function sagaTarget(items: CollectionItem[]): SagaTarget | null {
   const next = items.find((i) => !i.played);
   if (next && items.some((i) => i.played)) return { item: next, kind: "next" };
   return { item: next ?? items[0], kind: "start" };
+}
+
+/** La película como la tarjeta de la rejilla de Películas, con su
+ *  visto y su progreso. */
+export function toMediaItem(i: CollectionItem): MediaItem {
+  const position = i.position_ticks ?? 0;
+  return {
+    id: i.id,
+    type: "movie",
+    title: i.title,
+    original_title: null,
+    year: i.year ?? null,
+    overview: i.overview ?? null,
+    tagline: null,
+    genres: [],
+    community_rating: i.community_rating ?? null,
+    content_rating: null,
+    duration_ticks: i.duration_ticks ?? null,
+    premiere_date: null,
+    poster_url: i.poster_url ?? null,
+    backdrop_url: i.backdrop_url ?? null,
+    logo_url: null,
+    parent_id: null,
+    series_id: null,
+    season_number: null,
+    episode_number: null,
+    path: null,
+    user_data: {
+      progress: {
+        position_ticks: position,
+        percentage: i.duration_ticks && position ? (position / i.duration_ticks) * 100 : 0,
+        audio_stream_index: null,
+        subtitle_stream_index: null,
+      },
+      is_favorite: false,
+      played: i.played === true,
+      play_count: i.played ? 1 : 0,
+      last_played_at: null,
+    },
+  };
 }
