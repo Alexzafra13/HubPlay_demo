@@ -2100,6 +2100,9 @@
     "torrentsBusy": "The server is playing too many torrents at once. Try again in a moment.",
     "hiddenNoDisk_one": "1 source hidden: it doesn't fit on the disk.",
     "hiddenNoDisk_other": "{{count}} sources hidden: they don't fit on the disk.",
-    "downloadQueued": "Queued"
+    "downloadQueued": "Queued",
+    "downloadsActive_one": "Downloading, {{pct}} %",
+    "downloadsActive_other": "{{count}} downloads, {{pct}} %",
+    "downloadDismiss": "Remove from the list"
   }
 }

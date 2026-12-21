@@ -2100,6 +2100,9 @@
     "torrentsBusy": "El servidor está viendo demasiados torrents a la vez. Prueba en un momento.",
     "hiddenNoDisk_one": "1 fuente oculta: no cabe en el disco.",
     "hiddenNoDisk_other": "{{count}} fuentes ocultas: no caben en el disco.",
-    "downloadQueued": "En cola"
+    "downloadQueued": "En cola",
+    "downloadsActive_one": "Descargando, {{pct}} %",
+    "downloadsActive_other": "{{count}} descargas, {{pct}} %",
+    "downloadDismiss": "Quitar de la lista"
   }
 }

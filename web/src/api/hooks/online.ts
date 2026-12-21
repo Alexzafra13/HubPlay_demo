@@ -3,7 +3,8 @@ import { useTranslation } from "react-i18next";
 import { api } from "../client";
 import { queryKeys } from "../queryKeys";
 import { useUserPreference } from "./preferences";
-import type { OnlineHome, OnlineListPage, OnlineListRef, OnlineMeta, OnlineProgress, OnlineTitle } from "../types";
+import type { AddonDownload, OnlineHome, OnlineListPage, OnlineListRef, OnlineMeta, OnlineProgress, OnlineTitle } from "../types";
+import { useUserEventStream } from "@/hooks/useUserEventStream";
 
 // Los textos vienen traducidos al idioma de la app (TMDb, en el servidor).
 function useLang(): string {
@@ -116,16 +117,30 @@ export function useOnlineSearch(q: string) {
   });
 }
 
-/** Descargas a la biblioteca (admin). Se refresca mientras alguna va. */
+/**
+ * Descargas a la biblioteca (admin). El progreso llega por el canal de
+ * eventos que ya está abierto (torrent.download, uno por segundo mientras
+ * baja): sin preguntar cada 2 s. Cada minuto se refresca por si el canal se
+ * cortó o una se quitó (las canceladas y las caducadas no mandan evento).
+ */
 export function useOnlineDownloads(enabled: boolean) {
+  const qc = useQueryClient();
+  useUserEventStream(
+    "torrent.download",
+    (data) => {
+      const job = JSON.parse(data) as AddonDownload;
+      qc.setQueryData<AddonDownload[]>(queryKeys.onlineDownloads, (prev) => {
+        const list = prev ?? [];
+        return list.some((d) => d.id === job.id) ? list.map((d) => (d.id === job.id ? job : d)) : [...list, job];
+      });
+    },
+    enabled,
+  );
   return useQuery({
     queryKey: queryKeys.onlineDownloads,
     queryFn: () => api.getOnlineDownloads(),
     enabled,
-    refetchInterval: (q) =>
-      q.state.data?.some((d) => d.status === "queued" || d.status === "downloading" || d.status === "copying")
-        ? 2000
-        : false,
+    refetchInterval: 60_000,
   });
 }
 
