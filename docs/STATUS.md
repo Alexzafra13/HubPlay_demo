@@ -98,6 +98,9 @@ Camino a 1.0: `docs/ROADMAP.md` → "Versión 1.0".
    - Descargas en la barra de arriba (admin, 2026-12-21): anillo con el
      progreso al navegar y, al pulsarlo, la lista; el progreso llega por
      /me/events (torrent.download), sin sondear (refresco cada minuto).
+     Cada descarga con póster, título, año o episodio, velocidad y lo que
+     falta (calculados en la web con los eventos); en el móvil, hoja desde
+     abajo; terminada, lleva a su ficha.
    - Descargar a la biblioteca (2026-12-20, probado el 21 en el servidor):
      botón en la ficha online (admin) y por episodio; solo torrents (los
      enlaces debrid, pendiente). Solo el fichero del episodio, con nombre

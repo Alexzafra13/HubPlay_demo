@@ -84,6 +84,14 @@ export interface AddonDownload {
   bytes_done: number;
   bytes_total: number;
   error?: string;
+  /** Para la lista: título, año o episodio, póster y su ficha. */
+  title?: string;
+  subtitle?: string;
+  poster_url?: string;
+  link?: string;
+  /** Solo en la web: bytes/s (de los eventos) y cuándo llegó el último. */
+  speed?: number;
+  at?: number;
 }
 
 /** Por qué no se ofrece una fuente (servidor, Drop*). */

@@ -46,6 +46,16 @@ type DownloadJob struct {
 	BytesDone  int64          `json:"bytes_done"`
 	BytesTotal int64          `json:"bytes_total"`
 	Error      string         `json:"error,omitempty"`
+	DownloadInfo
+}
+
+// DownloadInfo: lo que enseña la lista de descargas (póster, título,
+// episodio y adónde lleva al pulsarla). Lo pone quien la lanza.
+type DownloadInfo struct {
+	Title     string `json:"title,omitempty"`
+	Subtitle  string `json:"subtitle,omitempty"` // "T1 · E2", el año…
+	PosterURL string `json:"poster_url,omitempty"`
+	Link      string `json:"link,omitempty"` // ruta de la web
 }
 
 // isActiveDownload indica un job en vuelo (todavía consume el src/scratch).
@@ -150,6 +160,8 @@ type FileTarget struct {
 	// ScratchDir: dónde bajan las piezas (en el disco de Dest: al acabar
 	// solo se mueve); "" = el scratch.
 	ScratchDir string
+	// Info: lo que enseña la lista de descargas.
+	Info DownloadInfo
 }
 
 // StartFileDownload: como StartDownload, con un solo fichero y su nombre en
@@ -167,10 +179,11 @@ func (m *Manager) StartFileDownload(src string, ft FileTarget, onDone func(error
 	}
 	ctx, cancel := context.WithCancel(m.dlCtx)
 	j := &downloadJob{src: key, fileKey: ft.Spec.alias(), ctx: ctx, cancel: cancel, snap: DownloadJob{
-		ID:     uuid.NewString(),
-		Name:   filepath.Base(ft.Dest),
-		Dest:   ft.Dest,
-		Status: DownloadQueued,
+		ID:           uuid.NewString(),
+		Name:         filepath.Base(ft.Dest),
+		Dest:         ft.Dest,
+		Status:       DownloadQueued,
+		DownloadInfo: ft.Info,
 	}}
 	m.downloads[j.snap.ID] = j
 	m.mu.Unlock()

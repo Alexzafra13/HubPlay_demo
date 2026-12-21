@@ -3420,6 +3420,10 @@ components:
         bytes_done: { type: integer, format: int64 }
         bytes_total: { type: integer, format: int64 }
         error: { type: string }
+        title: { type: string, description: "For the downloads list" }
+        subtitle: { type: string, example: "T1 · E2", description: "Episode, or the year" }
+        poster_url: { type: string, description: "Through /addons/image" }
+        link: { type: string, example: "/online/series/tt36475261", description: "Web route of its page" }
     OnlineProgress:
       type: object
       required: [type, title_id, title, position, duration]

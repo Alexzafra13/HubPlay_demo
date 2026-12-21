@@ -108,6 +108,9 @@ func TestDownload_PeliculaConSuNombre(t *testing.T) {
 		d.got.ScratchDir != "/media/pelis/.hubplay-torrent" {
 		t.Fatalf("destino %q, %q %+v", d.got.Dest, d.src, d.got.Spec)
 	}
+	if i := d.got.Info; i.Title != "Inception: Origen" || i.Subtitle != "2010" || i.Link != "/online/movie/tt1375666" {
+		t.Errorf("lo que enseña la lista: %+v", i)
+	}
 	d.onDone(nil)
 	if len(d.scanned) != 1 || d.scanned[0] != "lib-movies" {
 		t.Errorf("escaneo: %v", d.scanned)
@@ -125,6 +128,9 @@ func TestDownload_EpisodioEnSuSerie(t *testing.T) {
 	want := filepath.Join("/media/series", "Pride and Prejudice (2026)", "Season 01", "Pride and Prejudice S01E02")
 	if d.got.Dest != want {
 		t.Fatalf("nueva: %q", d.got.Dest)
+	}
+	if i := d.got.Info; i.Subtitle != "T1 · E2" || i.Link != "/online/series/tt36475261" {
+		t.Errorf("lo que enseña la lista: %+v", i)
 	}
 
 	children := fakeChildren{

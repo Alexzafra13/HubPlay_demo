@@ -72,3 +72,16 @@ describe("DownloadsIndicator", () => {
     expect(vi.mocked(api.getOnlineDownloads).mock.calls.length).toBe(calls);
   });
 });
+
+describe("withSpeed", () => {
+  it("saca la velocidad de dos eventos y la suaviza", async () => {
+    const { withSpeed } = await import("@/api/hooks/online");
+    const base = { id: "a", name: "x", status: "downloading" as const, bytes_total: 100 << 20 };
+    const first = withSpeed({ ...base, bytes_done: 0 }, undefined, 1000);
+    expect(first.speed).toBeUndefined();
+    const second = withSpeed({ ...base, bytes_done: 10 << 20 }, first, 2000);
+    expect(second.speed).toBe(10 << 20); // 10 MB en 1 s
+    const third = withSpeed({ ...base, bytes_done: 10 << 20 }, second, 3000); // un segundo parado
+    expect(third.speed).toBeCloseTo((10 << 20) * 0.7);
+  });
+});

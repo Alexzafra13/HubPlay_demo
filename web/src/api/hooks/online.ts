@@ -131,7 +131,9 @@ export function useOnlineDownloads(enabled: boolean) {
       const job = JSON.parse(data) as AddonDownload;
       qc.setQueryData<AddonDownload[]>(queryKeys.onlineDownloads, (prev) => {
         const list = prev ?? [];
-        return list.some((d) => d.id === job.id) ? list.map((d) => (d.id === job.id ? job : d)) : [...list, job];
+        const old = list.find((d) => d.id === job.id);
+        const next = withSpeed(job, old, Date.now());
+        return old ? list.map((d) => (d.id === job.id ? next : d)) : [...list, next];
       });
     },
     enabled,
@@ -142,6 +144,17 @@ export function useOnlineDownloads(enabled: boolean) {
     enabled,
     refetchInterval: 60_000,
   });
+}
+
+/** La velocidad de una descarga con su evento anterior, suavizada (llega
+ * uno por segundo y el ritmo de un torrent da tirones). */
+export function withSpeed(job: AddonDownload, old: AddonDownload | undefined, now: number): AddonDownload {
+  if (job.status !== "downloading") return { ...job, at: now };
+  if (!old?.at || job.bytes_done < old.bytes_done) return { ...job, at: now, speed: old?.speed };
+  const secs = (now - old.at) / 1000;
+  if (secs <= 0) return { ...job, at: old.at, speed: old.speed };
+  const inst = (job.bytes_done - old.bytes_done) / secs;
+  return { ...job, at: now, speed: old.speed === undefined ? inst : old.speed * 0.7 + inst * 0.3 };
 }
 
 export function useStartOnlineDownload() {

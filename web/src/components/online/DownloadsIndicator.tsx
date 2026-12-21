@@ -1,10 +1,13 @@
 import { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
 import { AnimatePresence, m } from "framer-motion";
 import { Check, Download } from "lucide-react";
 import { useOnlineDownloads } from "@/api/hooks/online";
 import { HubGlass } from "@/components/liquid-glass/HubGlass";
 import { DownloadProgress } from "./DownloadProgress";
+import { BottomSheet } from "@/components/player/BottomSheet";
+import { useIsMobile } from "@/hooks/useIsMobile";
 
 const isActive = (s: string) => s === "queued" || s === "downloading" || s === "copying";
 
@@ -15,10 +18,11 @@ export function DownloadsIndicator() {
   const { t } = useTranslation();
   const { data } = useOnlineDownloads(true);
   const [open, setOpen] = useState(false);
+  const isMobile = useIsMobile();
   const ref = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
-    if (!open) return;
+    if (!open || isMobile) return;
     const outside = (e: MouseEvent) => {
       if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false);
     };
@@ -29,7 +33,7 @@ export function DownloadsIndicator() {
       document.removeEventListener("mousedown", outside);
       document.removeEventListener("keydown", esc);
     };
-  }, [open]);
+  }, [open, isMobile]);
 
   const jobs = data ?? [];
   if (jobs.length === 0) return null;
@@ -37,6 +41,13 @@ export function DownloadsIndicator() {
   const total = active.reduce((n, j) => n + j.bytes_total, 0);
   const done = active.reduce((n, j) => n + j.bytes_done, 0);
   const pct = total > 0 ? done / total : 0;
+  const finished = jobs.length - active.length;
+  const summary = [
+    active.length > 0 ? t("online.downloadsRunning", { count: active.length }) : null,
+    finished > 0 ? t("online.downloadsFinished", { count: finished }) : null,
+  ]
+    .filter(Boolean)
+    .join(" · ");
   // Anillo: el progreso de lo que está bajando, entre todas.
   const r = 17;
   const c = 2 * Math.PI * r;
@@ -92,25 +103,41 @@ export function DownloadsIndicator() {
           </span>
         )}
       </button>
-      <AnimatePresence>
-        {open && (
-          <m.div
-            role="dialog"
-            aria-label={t("online.downloadsLabel")}
-            initial={{ opacity: 0, y: -4, scale: 0.98 }}
-            animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={{ opacity: 0, y: -4, scale: 0.98 }}
-            transition={{ duration: 0.12 }}
-            // En el móvil, de borde a borde (bajo el botón se salía por la
-            // izquierda); en PC, bajo el botón.
-            className="fixed inset-x-3 top-16 z-50 rounded-3xl bg-neutral-900/85 p-4 text-white shadow-2xl backdrop-blur-xl backdrop-saturate-150 sm:absolute sm:inset-x-auto sm:right-0 sm:top-full sm:mt-2 sm:w-[380px]"
-          >
-            {/* Como el menú del avatar: sin borde, fondo oscuro y desenfocado. */}
-            <p className="mb-3 text-sm font-semibold">{t("online.downloadsLabel")}</p>
-            <DownloadProgress tone="dark" />
-          </m.div>
-        )}
-      </AnimatePresence>
+      {isMobile ? (
+        // En el móvil, la hoja de abajo (como los menús del reproductor):
+        // de borde a borde, con el pulgar y sin taparse con la barra.
+        // Al body: dentro de la cabecera la tapaba la barra de pestañas.
+        createPortal(
+          <BottomSheet open={open} title={t("online.downloadsLabel")} onClose={() => setOpen(false)}>
+            <div className="px-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
+              <p className="mb-2 text-xs text-white/55">{summary}</p>
+              <DownloadProgress onOpen={() => setOpen(false)} />
+            </div>
+          </BottomSheet>,
+          document.body,
+        )
+      ) : (
+        <AnimatePresence>
+          {open && (
+            <m.div
+              role="dialog"
+              aria-label={t("online.downloadsLabel")}
+              initial={{ opacity: 0, y: -4, scale: 0.98 }}
+              animate={{ opacity: 1, y: 0, scale: 1 }}
+              exit={{ opacity: 0, y: -4, scale: 0.98 }}
+              transition={{ duration: 0.12 }}
+              // Como el menú del avatar: sin borde, fondo oscuro y desenfocado.
+              className="absolute right-0 top-full z-50 mt-2 w-[400px] rounded-3xl bg-neutral-900/85 p-4 text-white shadow-2xl backdrop-blur-xl backdrop-saturate-150"
+            >
+              <div className="mb-2 flex items-baseline justify-between gap-3">
+                <p className="text-sm font-semibold">{t("online.downloadsLabel")}</p>
+                <p className="text-xs text-white/55">{summary}</p>
+              </div>
+              <DownloadProgress onOpen={() => setOpen(false)} />
+            </m.div>
+          )}
+        </AnimatePresence>
+      )}
     </div>
   );
 }

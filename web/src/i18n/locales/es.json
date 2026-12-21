@@ -2103,6 +2103,14 @@
     "downloadQueued": "En cola",
     "downloadsActive_one": "Descargando, {{pct}} %",
     "downloadsActive_other": "{{count}} descargas, {{pct}} %",
-    "downloadDismiss": "Quitar de la lista"
+    "downloadDismiss": "Quitar de la lista",
+    "downloadsRunning_one": "1 en curso",
+    "downloadsRunning_other": "{{count}} en curso",
+    "downloadsFinished_one": "1 terminada",
+    "downloadsFinished_other": "{{count}} terminadas",
+    "etaUnderMin": "<1 min",
+    "etaMin": "{{min}} min",
+    "etaHours": "{{h}} h {{min}} min",
+    "downloadOf": "{{pct}} % de {{total}}"
   }
 }

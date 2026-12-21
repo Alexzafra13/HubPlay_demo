@@ -58,7 +58,7 @@ describe("Descargar a la biblioteca", () => {
     ]);
     wrap(<DownloadProgress ids={["j1", "j2"]} />);
     expect(await screen.findByText("Serie S01E02")).toBeInTheDocument();
-    expect(screen.getByText(/50 % · 512\.0 MB \/ 1\.0 GB/)).toBeInTheDocument();
+    expect(screen.getByText(/50 % (de|of) 1\.0 GB/)).toBeInTheDocument();
     expect(screen.queryByText("De otra ficha")).toBeNull();
     expect(screen.getByText(/En cola|Queued/)).toBeInTheDocument();
     fireEvent.click(screen.getAllByRole("button", { name: /Cancelar la descarga|Cancel the download/ })[0]);
