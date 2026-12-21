@@ -107,7 +107,7 @@ Camino a 1.0: `docs/ROADMAP.md` → "Versión 1.0".
    Ideas: imágenes de programa en la guía (`icon_url`, necesita proxy por
    la CSP); "Explorar" (`?tab=explorar`) ya no tiene entrada: quitarlo o
    darle sitio.
-5. **TV pública.** Ninguna lista trae Antena 3, Telecinco, laSexta ni
+6. **TV pública.** Ninguna lista trae Antena 3, Telecinco, laSexta ni
    Cuatro. Los canales con varias opciones salen numerados: unos son salas
    (Senado 1–8) y otros espejos (Alcarria TV 1–2), y TDTChannels no los
    distingue. Con TDTChannels e iptv-org a la vez, cada canal sale dos
