@@ -107,7 +107,7 @@ Camino a 1.0: `docs/ROADMAP.md` → "Versión 1.0".
      a recodificar): mosca del canal y reloj; rótulo con el logo de la
      película (clearlogo) y la hora "22:00"; promos en los huecos ("Esta
      noche": fondo en movimiento, logo, hora; tráiler si hay); cortinilla
-     del canal. "Ver desde el principio" abre el contenido en la biblioteca.
+     del canal. Sin "Ver desde el principio": es un canal.
    - Fases: 1 motor (modelo, plantillas, generar día, "qué echan ahora",
      tests) → 2 ver (TV en vivo, arranque a mitad, encadenar, mosca,
      reloj y rótulos) → 3 panel de admin → 4 guía, promos, logos → 5 app
