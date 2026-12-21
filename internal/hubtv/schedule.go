@@ -85,11 +85,11 @@ type Block struct {
 type Options struct {
 	// AdvanceEpisodes: cada serie sigue por donde iba; si no, capítulos
 	// sueltos al azar.
-	AdvanceEpisodes bool
+	AdvanceEpisodes bool `json:"advance_episodes"`
 	// NoRepeatDays: una película no vuelve a salir hasta pasados estos días.
-	NoRepeatDays int
+	NoRepeatDays int `json:"no_repeat_days"`
 	// OnTheHour: las franjas Fixed empiezan a su hora, con hueco antes.
-	OnTheHour bool
+	OnTheHour bool `json:"on_the_hour"`
 }
 
 // Slot: un programa de la parrilla. Lo de relleno no tiene ItemID.
