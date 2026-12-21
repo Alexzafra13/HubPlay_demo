@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { HubTVSlot } from "@/api/types";
-import { bannerAt, itemHref, progressOf, secondsLeft } from "./broadcast";
+import { bannerAt, progressOf, secondsLeft } from "./broadcast";
 
 const slot = (start: string, end: string, extra: Partial<HubTVSlot> = {}): HubTVSlot => ({ start, end, kind: "movie", ...extra });
 
@@ -27,13 +27,5 @@ describe("progreso y tiempo", () => {
   it("lo que falta", () => {
     expect(secondsLeft(s, at("2027-03-10T21:58:00Z"))).toBe(120);
     expect(secondsLeft(s, at("2027-03-10T22:30:00Z"))).toBe(0);
-  });
-});
-
-describe("itemHref", () => {
-  it("película a su ficha, episodio al suyo, relleno a ninguna", () => {
-    expect(itemHref(slot("a", "b", { item_id: "m1" }))).toBe("/movies/m1?play=1");
-    expect(itemHref(slot("a", "b", { kind: "episode", item_id: "e1" }))).toBe("/items/e1?play=1");
-    expect(itemHref(slot("a", "b", { kind: "filler" }))).toBeNull();
   });
 });

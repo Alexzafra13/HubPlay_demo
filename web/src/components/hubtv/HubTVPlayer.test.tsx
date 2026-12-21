@@ -47,7 +47,7 @@ beforeEach(async () => {
 });
 
 describe("HubTVPlayer", () => {
-  it("arranca a mitad, sin guardar progreso, con la mosca y el rótulo", async () => {
+  it("arranca a mitad, sin guardar progreso, con la mosca y el rótulo, como un canal", async () => {
     apiMock.getHubTVNow.mockResolvedValue({ now: movie, offset_s: 1800 });
     renderPlayer();
     await screen.findByTestId("player");
@@ -56,7 +56,8 @@ describe("HubTVPlayer", () => {
     expect(playerProps.last?.startPosition as number).toBeGreaterThanOrEqual(1800);
     expect(screen.getByText("HubPlay Cine")).toBeInTheDocument();
     expect(screen.getByText("Ahora")).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Ver desde el principio" })).toHaveAttribute("href", "/movies/m1?play=1");
+    // Como un canal: no se ofrece verlo desde el principio.
+    expect(screen.queryByRole("link")).toBeNull();
   });
 
   it("al acabar vuelve a sintonizar lo siguiente", async () => {

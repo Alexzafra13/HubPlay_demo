@@ -36,9 +36,3 @@ export function progressOf(slot: HubTVSlot, now: number): number {
   if (end <= start) return 0;
   return Math.min(1, Math.max(0, (now - start) / (end - start)));
 }
-
-/** La ruta de la ficha para "Ver desde el principio". */
-export function itemHref(slot: HubTVSlot): string | null {
-  if (!slot.item_id) return null;
-  return slot.kind === "movie" ? `/movies/${slot.item_id}?play=1` : `/items/${slot.item_id}?play=1`;
-}

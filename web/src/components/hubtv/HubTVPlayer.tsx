@@ -124,7 +124,7 @@ export function HubTVPlayer({ channel, onClose }: { channel: HubTVChannelNow; on
         />
       )}
       <div className="pointer-events-none fixed inset-0 z-[60]">
-        <ChannelBug name={channel.name} color={channel.color} />
+        <ChannelBug name={channel.name} />
         {slot.kind !== "filler" && <LowerThird banner={banner} now={slot} next={next} />}
       </div>
     </>

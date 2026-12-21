@@ -37,7 +37,6 @@ export function HubTVRail({ onOpen }: { onOpen: (c: HubTVChannelNow) => void }) 
               )}
               <div className="absolute inset-0 bg-gradient-to-t from-black/90 via-black/30 to-black/20" />
               <span className="absolute left-3 top-3 flex items-center gap-1.5 text-sm font-bold text-white drop-shadow">
-                <span aria-hidden className="size-2.5 rounded-full" style={{ backgroundColor: c.color || "var(--color-accent)" }} />
                 {c.name}
               </span>
               <div className="absolute inset-x-3 bottom-3 flex flex-col gap-1.5">

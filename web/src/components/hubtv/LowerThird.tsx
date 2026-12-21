@@ -1,16 +1,14 @@
-import { Link } from "react-router";
 import { useTranslation } from "react-i18next";
 import type { HubTVSlot } from "@/api/types";
-import { clockLabel, itemHref, type Banner } from "./broadcast";
+import { clockLabel, type Banner } from "./broadcast";
 import { TitleMark } from "./TitleMark";
 
-/** El rótulo de abajo: al entrar, lo que se ve (y "Ver desde el
- *  principio"); al acercarse el final, lo siguiente con su hora. */
+/** El rótulo de abajo: al entrar, lo que se ve; al acercarse el final,
+ *  lo siguiente con su hora. Como un canal: no se elige qué ver. */
 export function LowerThird({ banner, now, next }: { banner: Banner; now: HubTVSlot; next?: HubTVSlot }) {
   const { t, i18n } = useTranslation();
   const slot = banner === "next" ? next : now;
   const visible = banner !== null && slot != null && slot.kind !== "filler";
-  const href = banner === "intro" ? itemHref(now) : null;
   return (
     <>
     {/* Sombra detrás del rótulo: sobre un vídeo claro no se leía. */}
@@ -38,14 +36,6 @@ export function LowerThird({ banner, now, next }: { banner: Banner; now: HubTVSl
             )}
           </div>
           {slot.subtitle && <p className="text-sm text-white/80 drop-shadow md:text-base">{slot.subtitle}</p>}
-          {href && (
-            <Link
-              to={href}
-              className="pointer-events-auto mt-1 w-fit rounded-full bg-white/15 px-4 py-2 text-sm font-semibold text-white backdrop-blur-md transition-colors hover:bg-white/25 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70"
-            >
-              {t("hubtv.fromStart")}
-            </Link>
-          )}
         </>
       )}
     </div>
