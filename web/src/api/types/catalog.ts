@@ -186,6 +186,17 @@ export interface CollectionListEntry {
   item_count: number;
 }
 
+/** Película de una saga: lo de la rejilla más lo de la lista y el
+ *  progreso del usuario. */
+export interface CollectionItem extends StudioItem {
+  backdrop_url?: string;
+  overview?: string;
+  duration_ticks?: number;
+  community_rating?: number;
+  position_ticks?: number;
+  played?: boolean;
+}
+
 export interface CollectionDetail {
   id: string;
   tmdb_id: number;
@@ -193,7 +204,7 @@ export interface CollectionDetail {
   overview?: string;
   poster_url?: string;
   backdrop_url?: string;
-  items: StudioItem[];
+  items: CollectionItem[];
 }
 
 /** Una persona del reparto de un item. */

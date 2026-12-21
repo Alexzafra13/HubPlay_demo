@@ -368,7 +368,11 @@
     "titlesCount_one": "{{count}} movie",
     "titlesCount_other": "{{count}} movies",
     "partOf": "Part of",
-    "kind": "Saga"
+    "kind": "Saga",
+    "continue": "Continue: {{title}}",
+    "next": "Next: {{title}}",
+    "movies": "Movies",
+    "watchedOf": "{{watched}} of {{count}} watched"
   },
   "collections": {
     "title": "Collections",

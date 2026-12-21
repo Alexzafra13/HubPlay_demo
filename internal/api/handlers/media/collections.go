@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"hubplay/internal/api/handlers"
+	"hubplay/internal/auth"
 	"hubplay/internal/imaging"
 	librarymodel "hubplay/internal/library/model"
 	"hubplay/internal/provider"
@@ -25,7 +26,7 @@ import (
 type CollectionRepository interface {
 	GetByID(ctx context.Context, id string) (*librarymodel.Collection, error)
 	List(ctx context.Context) ([]*librarymodel.CollectionListEntry, error)
-	ListItemsForCollection(ctx context.Context, collectionID string) ([]*librarymodel.CollectionItem, error)
+	ListItemsForCollection(ctx context.Context, collectionID, userID string) ([]*librarymodel.CollectionItem, error)
 }
 
 // CollectionImageProvider expone el lookup de imágenes alternativas en
@@ -160,7 +161,11 @@ func (h *CollectionHandler) Get(w http.ResponseWriter, r *http.Request) {
 		handlers.RespondError(w, r, http.StatusNotFound, "NOT_FOUND", "collection not found")
 		return
 	}
-	items, err := h.collections.ListItemsForCollection(r.Context(), col.ID)
+	userID := ""
+	if c := auth.GetClaims(r.Context()); c != nil {
+		userID = c.UserID
+	}
+	items, err := h.collections.ListItemsForCollection(r.Context(), col.ID, userID)
 	if err != nil {
 		h.logger.Error("list collection items", "collection_id", id, "error", err)
 		handlers.RespondError(w, r, http.StatusInternalServerError, "INTERNAL_ERROR", "list items failed")
@@ -214,6 +219,26 @@ func (h *CollectionHandler) Get(w http.ResponseWriter, r *http.Request) {
 		}
 		if it.PrimaryImageID != "" {
 			entry["poster_url"] = "/api/v1/images/file/" + it.PrimaryImageID
+		}
+		// Para la lista de la saga, como la de episodios: fondo,
+		// sinopsis, duración, nota y lo que lleva visto el usuario.
+		if it.BackdropImageID != "" {
+			entry["backdrop_url"] = "/api/v1/images/file/" + it.BackdropImageID
+		}
+		if it.Overview != "" {
+			entry["overview"] = it.Overview
+		}
+		if it.DurationTicks > 0 {
+			entry["duration_ticks"] = it.DurationTicks
+		}
+		if it.Rating > 0 {
+			entry["community_rating"] = it.Rating
+		}
+		if it.PositionTicks > 0 {
+			entry["position_ticks"] = it.PositionTicks
+		}
+		if it.Completed {
+			entry["played"] = true
 		}
 		entries = append(entries, entry)
 	}

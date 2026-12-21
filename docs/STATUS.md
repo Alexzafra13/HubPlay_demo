@@ -31,6 +31,11 @@ Camino a 1.0: `docs/ROADMAP.md` → "Versión 1.0".
 
 1. **Probar en el servidor real.** La imagen de `main` ya lo trae todo;
    desde la nube no se puede comprobar:
+   - Fichas (2026-12-21): tráiler solo en el idioma de la app (los
+     guardados antes en inglés siguen hasta actualizar metadatos);
+     portada 16:9 en el móvil; textos secundarios en blanco translúcido;
+     página de saga con la portada de las fichas, "Continuar/Siguiente" y
+     lista de películas con sinopsis, duración, nota y visto.
    - Online: "Seguir viendo" y siguiente episodio (2026-12-20, abajo);
      textos en español y filas de TMDb (necesita clave de TMDb); arranque
      y saltos de un torrent; que Admin → Fuentes diga "Debrid"/"Solo da

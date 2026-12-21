@@ -1,68 +1,122 @@
-import { useState } from "react";
-import { Link, useParams } from "react-router";
+import { useMemo, useState } from "react";
+import { useNavigate, useParams } from "react-router";
 import { useTranslation } from "react-i18next";
 import { ImageIcon } from "lucide-react";
 import { useCollection } from "@/api/hooks";
-import { Button, Spinner, EmptyState } from "@/components/common";
+import { Spinner, EmptyState } from "@/components/common";
 import { CollectionImageEditor } from "@/components/CollectionImageEditor";
+import { DetailHero, HeroPlayButton } from "@/components/media/DetailHero";
+import { HeroFacts } from "@/components/media/HeroFacts";
+import { HeroMenu } from "@/components/media/HeroMenu";
+import { OverviewWithReadMore } from "@/components/media/heroMeta";
+import { useVibrantColors } from "@/hooks/useVibrantColors";
 import { useAuthStore } from "@/store/auth";
-import type { StudioItem } from "@/api/types";
+import { thumb } from "@/utils/imageUrl";
+import type { CollectionItem } from "@/api/types";
+import { buildAuroraStyle } from "./itemDetail/aurora";
+import { formatRuntime, sagaTarget, yearRange } from "./collectionInfo";
 
-// /collections/:id — saga collection page (Jellyfin-style "Movie
-// Collections"). Renders the saga's name + backdrop in a hero band
-// with the small poster floating into it, then a grid of member
-// movies in release order so a viewer can binge them sequentially
-// without leaving the surface.
-//
-// Items array reuses StudioItem on the wire, so the same Tile
-// component works here as on /studios/{slug}. The id is the canonical
-// "collection:<tmdb_id>" string the backend builds; the route
-// segment passes through unencoded because colons are URL-safe.
+// /collections/:id — la saga con la misma portada que las fichas de
+// películas y series (fondo, póster, color de la página, reproducir) y
+// sus películas en lista, como los episodios, en orden de estreno.
 
-function MovieTile({ item }: { item: StudioItem }) {
-  const [imageFailed, setImageFailed] = useState(false);
-  const showPoster = !!item.poster_url && !imageFailed;
+const ROW_THUMB_WIDTH = 720;
+
+function MovieRow({ item, index, onOpen, onPlay }: {
+  item: CollectionItem;
+  index: number;
+  onOpen: () => void;
+  onPlay: () => void;
+}) {
+  const { t } = useTranslation();
+  const still = item.backdrop_url ?? item.poster_url;
+  const runtime = formatRuntime(item.duration_ticks);
+  const progress =
+    item.duration_ticks && item.position_ticks ? (item.position_ticks / item.duration_ticks) * 100 : 0;
   return (
-    <Link
-      to={`/movies/${item.id}`}
-      className="group flex flex-col gap-2 outline-none focus-visible:ring-2 focus-visible:ring-accent rounded-(--radius-lg)"
-    >
-      <div className="relative aspect-[2/3] overflow-hidden rounded-(--radius-lg) bg-bg-elevated ring-1 ring-border/40 transition-transform duration-300 group-hover:scale-[1.03] group-hover:ring-accent/40">
-        {showPoster ? (
+    <div className="group flex w-full gap-3 rounded-(--radius-lg) p-2 transition-colors hover:bg-white/5 sm:gap-4">
+      {/* La imagen reproduce; el resto abre la ficha. */}
+      <button
+        type="button"
+        onClick={onPlay}
+        aria-label={`${t("common.play")}: ${item.title}`}
+        className="relative aspect-video w-[44%] shrink-0 cursor-pointer overflow-hidden rounded-(--radius-md) bg-white/5 outline-none focus-visible:ring-2 focus-visible:ring-accent sm:w-[260px] lg:w-[320px]"
+      >
+        {still ? (
           <img
-            src={item.poster_url}
-            alt={item.title}
+            src={thumb(still, ROW_THUMB_WIDTH) ?? still}
+            alt=""
             loading="lazy"
-            decoding="async"
-            className="size-full object-cover"
-            onError={() => setImageFailed(true)}
+            className="size-full object-cover transition-transform duration-300 group-hover:scale-[1.03]"
           />
         ) : (
-          <div className="flex size-full items-center justify-center bg-gradient-to-br from-bg-elevated to-bg-card">
-            <span className="text-4xl font-bold text-text-muted">
-              {item.title.charAt(0).toUpperCase()}
+          <span className="flex size-full items-center justify-center text-2xl font-bold text-text-muted">
+            {item.title.charAt(0).toUpperCase()}
+          </span>
+        )}
+        <span className="absolute inset-0 flex items-center justify-center bg-black/25 transition-colors group-hover:bg-black/45">
+          <span className="flex size-11 items-center justify-center rounded-full bg-white/20 backdrop-blur-sm">
+            <svg className="size-5 text-white" viewBox="0 0 24 24" fill="currentColor" aria-hidden>
+              <path d="M8 5v14l11-7z" />
+            </svg>
+          </span>
+        </span>
+        {item.played ? (
+          <span className="absolute right-1.5 top-1.5 flex size-6 items-center justify-center rounded-full bg-accent text-white shadow">
+            <svg className="size-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={3} aria-label={t("posterCard.watched")}>
+              <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
+            </svg>
+          </span>
+        ) : (
+          progress > 0 && (
+            <span className="absolute inset-x-0 bottom-0 h-1 bg-black/40">
+              <span className="block h-full bg-accent" style={{ width: `${Math.min(100, progress)}%` }} />
             </span>
-          </div>
+          )
         )}
-      </div>
-      <div className="flex flex-col gap-0.5 px-0.5">
-        <p className="line-clamp-2 text-sm font-medium text-text-primary group-hover:text-white transition-colors">
-          {item.title}
-        </p>
-        {item.year != null && (
-          <span className="text-xs text-text-muted">{item.year}</span>
+      </button>
+
+      <button
+        type="button"
+        onClick={onOpen}
+        className="flex min-w-0 flex-1 cursor-pointer flex-col gap-1.5 rounded-(--radius-sm) text-left outline-none focus-visible:ring-2 focus-visible:ring-accent"
+      >
+        <h3 className="line-clamp-2 text-base font-semibold text-text-primary sm:text-lg">
+          {index + 1}. {item.title}
+        </h3>
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-text-secondary">
+          {item.year != null && <span>{item.year}</span>}
+          {runtime && <span>{runtime}</span>}
+          {item.community_rating != null && (
+            <span className="inline-flex items-center gap-0.5 text-amber-400">
+              <svg className="size-3" viewBox="0 0 24 24" fill="currentColor" aria-hidden>
+                <path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z" />
+              </svg>
+              {item.community_rating.toFixed(1)}
+            </span>
+          )}
+        </div>
+        {item.overview && (
+          <p className="line-clamp-2 text-sm leading-relaxed text-text-secondary sm:line-clamp-3">{item.overview}</p>
         )}
-      </div>
-    </Link>
+      </button>
+    </div>
   );
 }
 
 export default function CollectionDetail() {
   const { t } = useTranslation();
+  const navigate = useNavigate();
   const { id } = useParams<{ id: string }>();
   const { data: collection, isLoading, isError } = useCollection(id ?? "");
   const isAdmin = useAuthStore((s) => s.user?.role === "admin");
   const [imagesOpen, setImagesOpen] = useState(false);
+
+  const items = useMemo(() => collection?.items ?? [], [collection]);
+  // El color sale del fondo de una de sus películas: la imagen de la
+  // saga viene de TMDb (otro origen) y no se puede leer.
+  const paletteSource = items.find((i) => i.backdrop_url)?.backdrop_url ?? items[0]?.poster_url ?? null;
+  const palette = useVibrantColors(paletteSource);
 
   if (isLoading) {
     return (
@@ -83,155 +137,108 @@ export default function CollectionDetail() {
     );
   }
 
-  const totalCount = collection.items.length;
-  // Rango de años útil como meta: "1981 – 2008" da idea de la
-  // longevidad de la saga de un vistazo. Si la saga sólo tiene una
-  // peli o un único año, mostramos el año sólo. flatMap = map + filter
-  // en una sola pasada.
-  const years = collection.items.flatMap((i) =>
-    typeof i.year === "number" && i.year > 0 ? [i.year] : [],
-  );
-  const yearRange = years.length > 0
-    ? years.length === 1 || Math.min(...years) === Math.max(...years)
-      ? String(Math.min(...years))
-      : `${Math.min(...years)} – ${Math.max(...years)}`
-    : null;
+  const { detailStyle, auroraBackground } = buildAuroraStyle({
+    vibrant: palette.vibrant ?? undefined,
+    muted: palette.muted ?? undefined,
+    darkVibrant: palette.darkVibrant ?? undefined,
+    lightVibrant: palette.lightVibrant ?? undefined,
+    lightMuted: palette.lightMuted ?? undefined,
+  });
+
+  const target = sagaTarget(items);
+  const watched = items.filter((i) => i.played).length;
+  const totalTicks = items.reduce((sum, i) => sum + (i.duration_ticks ?? 0), 0);
+  const rated = items.flatMap((i) => (i.community_rating ? [i.community_rating] : []));
+  const avgRating = rated.length > 0 ? rated.reduce((a, b) => a + b, 0) / rated.length : null;
+  const openMovie = (movieId: string, play = false) =>
+    navigate(`/movies/${movieId}${play ? "?play=1" : ""}`);
+
+  const playLabel =
+    target?.kind === "continue"
+      ? t("collectionDetail.continue", { title: target.item.title })
+      : target?.kind === "next"
+        ? t("collectionDetail.next", { title: target.item.title })
+        : t("common.play");
 
   return (
-    <div className="flex flex-col">
-      {/* Hero band — full-bleed backdrop con altura fija mínima para
-          que la saga "respire". Sin overview ni tráiler (Plex/Jellyfin
-          en colecciones tampoco los enseñan — la portada + el grid
-          son el sujeto de la página). El hero combina:
-            · backdrop como bg (o un fallback de color que sale del
-              poster_color cuando TMDb no provee backdrop)
-            · doble gradient: oscuro arriba (legibilidad de la topbar)
-              + oscuro abajo (legibilidad del título)
-            · poster grande con ring sutil y sombra para que se sienta
-              flotando sobre la imagen
-            · h1 con un peso más fuerte y tracking ajustado
-            · meta-pill con el año-range y el count */}
-      <div
-        className="relative overflow-hidden"
-        style={{
-          minHeight: "clamp(360px, 50vh, 520px)",
-        }}
-      >
-        {collection.backdrop_url ? (
-          <div
-            aria-hidden
-            className="absolute inset-0 -z-20 bg-cover bg-center"
-            style={{ backgroundImage: `url(${collection.backdrop_url})` }}
-          />
-        ) : (
-          // Fallback cuando TMDb no provee backdrop — un gradient
-          // suave con el accent del proyecto en lugar de un gris
-          // plano. Más vivo y menos "sala de espera" que el card
-          // shade que había antes.
-          <div
-            aria-hidden
-            className="absolute inset-0 -z-20 bg-gradient-to-br from-accent/15 via-bg-card to-bg-canvas"
-          />
-        )}
-        {/* Gradient top + bottom para legibilidad en ambos extremos.
-            El de arriba evita que la topbar se pierda sobre un backdrop
-            claro; el de abajo asegura que el título destaque. */}
-        <div
-          aria-hidden
-          className="absolute inset-x-0 top-0 -z-10 h-32 bg-gradient-to-b from-bg-canvas/80 to-transparent"
-        />
-        <div
-          aria-hidden
-          className="absolute inset-x-0 bottom-0 -z-10 h-64 bg-gradient-to-t from-bg-canvas via-bg-canvas/70 to-transparent"
-        />
-
-        {/* Admin shortcut — esquina superior derecha del hero. Sólo
-            visible para admin; abre el editor de imágenes (póster +
-            fondo, URL externa o subida desde disco). */}
-        {isAdmin && (
-          <div className="absolute right-4 top-4 z-10 sm:right-8 sm:top-6">
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={() => setImagesOpen(true)}
-              className="bg-black/50 text-white backdrop-blur hover:bg-black/70"
-            >
-              <ImageIcon className="size-3.5" />
-              {t("collectionImage.menuLabel", {
-                defaultValue: "Cambiar imágenes",
-              })}
-            </Button>
-          </div>
-        )}
-
-        <header className="relative flex flex-col items-center gap-8 px-6 pt-12 pb-10 text-center sm:flex-row sm:items-end sm:gap-10 sm:px-10 sm:pt-16 sm:pb-12 sm:text-left">
-          <div className="flex h-64 w-44 shrink-0 items-center justify-center overflow-hidden rounded-(--radius-lg) bg-bg-elevated ring-1 ring-white/10 shadow-2xl shadow-black/60 sm:h-80 sm:w-56">
-            {collection.poster_url ? (
-              <img
-                src={collection.poster_url}
-                alt={collection.name}
-                loading="eager"
-                decoding="async"
-                className="size-full object-cover"
-              />
-            ) : (
-              <span className="text-5xl font-bold text-text-muted">
-                {collection.name.charAt(0).toUpperCase()}
-              </span>
-            )}
-          </div>
-
-          <div className="flex flex-col gap-3 sm:pb-3">
-            <p className="text-xs font-semibold uppercase tracking-[0.18em] text-accent/90">
-              {t("collectionDetail.kind", { defaultValue: "Saga" })}
+    <div
+      className="-mx-4 -mb-4 flex min-h-viewport flex-col md:-mx-6 md:-mb-6"
+      style={auroraBackground ? { ...detailStyle, ...auroraBackground } : detailStyle}
+    >
+      <DetailHero
+        backdropUrl={collection.backdrop_url ?? items.find((i) => i.backdrop_url)?.backdrop_url ?? null}
+        posterUrl={collection.poster_url ?? null}
+        posterAlt={collection.name}
+        title={
+          <>
+            <p className="text-xs font-semibold uppercase tracking-[0.18em] text-white/70">
+              {t("collectionDetail.kind")}
             </p>
-            <h1 className="text-3xl font-semibold leading-tight tracking-tight text-text-primary drop-shadow-md sm:text-5xl">
-              {collection.name}
-            </h1>
-            {(totalCount > 0 || yearRange) && (
-              <div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1 text-sm text-text-secondary sm:justify-start">
-                {totalCount > 0 && (
-                  <span className="font-medium">
-                    {t("collectionDetail.titlesCount", { count: totalCount })}
-                  </span>
-                )}
-                {totalCount > 0 && yearRange && (
-                  <span className="text-text-muted/60">·</span>
-                )}
-                {yearRange && (
-                  <span className="font-mono text-text-secondary">
-                    {yearRange}
-                  </span>
-                )}
-              </div>
+            <h1 className="text-3xl font-bold text-white drop-shadow-lg md:text-5xl">{collection.name}</h1>
+          </>
+        }
+        facts={
+          <HeroFacts
+            date={yearRange(items)}
+            duration={formatRuntime(totalTicks)}
+            rating={avgRating}
+            extra={
+              items.length > 0 && (
+                <span>
+                  {watched > 0
+                    ? t("collectionDetail.watchedOf", { watched, count: items.length })
+                    : t("collectionDetail.titlesCount", { count: items.length })}
+                </span>
+              )
+            }
+          />
+        }
+        actions={
+          <>
+            {target && (
+              <HeroPlayButton
+                onClick={() => openMovie(target.item.id, true)}
+                label={<span className="truncate">{playLabel}</span>}
+                progress={items.length > 0 && watched > 0 ? (watched / items.length) * 100 : null}
+              />
             )}
-          </div>
-        </header>
-      </div>
+            {isAdmin && (
+              <HeroMenu
+                items={[
+                  {
+                    label: t("collectionImage.menuLabel"),
+                    icon: <ImageIcon className="size-4" />,
+                    onClick: () => setImagesOpen(true),
+                  },
+                ]}
+              />
+            )}
+          </>
+        }
+        body={<OverviewWithReadMore overview={collection.overview} />}
+      />
 
-      <div className="flex flex-col gap-8 px-6 py-8 sm:px-10">
-        {totalCount === 0 ? (
-          <p className="text-sm text-text-muted">
-            {t("collectionDetail.noItems")}
-          </p>
+      <section className="flex flex-col gap-3 px-4 pb-10 pt-2 sm:px-8 lg:px-14">
+        <h2 className="px-2 text-xl font-semibold text-text-primary">{t("collectionDetail.movies")}</h2>
+        {items.length === 0 ? (
+          <p className="px-2 text-sm text-text-muted">{t("collectionDetail.noItems")}</p>
         ) : (
-          <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6">
-            {collection.items.map((item) => (
-              <MovieTile key={item.id} item={item} />
+          <div className="flex flex-col gap-1">
+            {items.map((item, i) => (
+              <MovieRow
+                key={item.id}
+                item={item}
+                index={i}
+                onOpen={() => openMovie(item.id)}
+                onPlay={() => openMovie(item.id, true)}
+              />
             ))}
           </div>
         )}
-      </div>
+      </section>
 
-      {/* Editor de imágenes (admin) — el botón del hero lo dispara.
-          Se monta sólo cuando el operador lo abre para no consumir
-          render gratis en cada visita a la página. */}
       {isAdmin && imagesOpen && (
-        <CollectionImageEditor
-          isOpen={imagesOpen}
-          onClose={() => setImagesOpen(false)}
-          collection={collection}
-        />
+        <CollectionImageEditor isOpen={imagesOpen} onClose={() => setImagesOpen(false)} collection={collection} />
       )}
     </div>
   );

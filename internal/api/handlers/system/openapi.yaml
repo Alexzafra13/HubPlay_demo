@@ -3878,7 +3878,18 @@ components:
         backdrop_url: { type: string, nullable: true }
         items:
           type: array
-          items: { $ref: "#/components/schemas/StudioItemRef" }
+          items:
+            allOf:
+              - { $ref: "#/components/schemas/StudioItemRef" }
+              - type: object
+                description: "Datos para la lista de la saga y el progreso del usuario"
+                properties:
+                  backdrop_url: { type: string }
+                  overview: { type: string }
+                  duration_ticks: { type: integer, format: int64 }
+                  community_rating: { type: number }
+                  position_ticks: { type: integer, format: int64 }
+                  played: { type: boolean }
 
     # ─── Stream ──────────────────────────────────────────────────────
     StreamInfo:

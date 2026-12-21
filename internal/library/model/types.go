@@ -317,11 +317,18 @@ type CollectionImageOverride struct {
 // CollectionItem es el "card" de un item dentro de la página de una
 // collection.
 type CollectionItem struct {
-	ID             string
-	Type           string
-	Title          string
-	Year           int
-	PrimaryImageID string
+	ID              string
+	Type            string
+	Title           string
+	Year            int
+	PrimaryImageID  string
+	BackdropImageID string
+	Overview        string
+	DurationTicks   int64
+	Rating          float64
+	// Progreso del usuario que pide la página.
+	PositionTicks int64
+	Completed     bool
 }
 
 // ─── external IDs ───────────────────────────────────────────────────

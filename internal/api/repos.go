@@ -120,7 +120,7 @@ type StudiosRepo interface {
 type CollectionsRepo interface {
 	GetByID(ctx context.Context, id string) (*librarymodel.Collection, error)
 	List(ctx context.Context) ([]*librarymodel.CollectionListEntry, error)
-	ListItemsForCollection(ctx context.Context, collectionID string) ([]*librarymodel.CollectionItem, error)
+	ListItemsForCollection(ctx context.Context, collectionID, userID string) ([]*librarymodel.CollectionItem, error)
 }
 
 // CollectionImageOverridesRepo expone el repo de overrides admin de

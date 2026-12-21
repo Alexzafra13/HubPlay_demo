@@ -3,7 +3,9 @@ package db_test
 import (
 	"context"
 	"testing"
+	"time"
 
+	authmodel "hubplay/internal/auth/model"
 	"hubplay/internal/db"
 	librarymodel "hubplay/internal/library/model"
 	"hubplay/internal/testutil"
@@ -109,13 +111,43 @@ func TestCollectionRepository_EnsureAndList(t *testing.T) {
 		t.Errorf("expected Toy Story second with 1 item, got %+v", list[1])
 	}
 
-	// Items grid for the saga page.
-	items, err := colRepo.ListItemsForCollection(context.Background(), xmenID)
+	// La lista de la saga trae la sinopsis y el progreso de quien la
+	// pide (como los episodios), no el de otro usuario.
+	if err := metaRepo.Upsert(context.Background(), &librarymodel.Metadata{ItemID: "item-xmen-1", Overview: "Mutantes."}); err != nil {
+		t.Fatal(err)
+	}
+	if err := colRepo.SetItemCollection(context.Background(), "item-xmen-1", xmenID); err != nil {
+		t.Fatal(err)
+	}
+	users := db.NewUserRepository(testutil.Driver(), database)
+	userData := db.NewUserDataRepository(testutil.Driver(), database)
+	for _, u := range []string{"u-a", "u-b"} {
+		if err := users.Create(context.Background(), &authmodel.User{ID: u, Username: u, PasswordHash: "h", Role: "user", CreatedAt: time.Now(), IsActive: true}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := userData.UpdateProgress(context.Background(), "u-a", "item-xmen-1", 500, false); err != nil {
+		t.Fatal(err)
+	}
+	if err := userData.UpdateProgress(context.Background(), "u-b", "item-xmen-2", 0, true); err != nil {
+		t.Fatal(err)
+	}
+	items, err := colRepo.ListItemsForCollection(context.Background(), xmenID, "u-a")
 	if err != nil {
 		t.Fatalf("list items: %v", err)
 	}
 	if len(items) != 3 {
 		t.Fatalf("expected 3 movies in x-men, got %d", len(items))
+	}
+	byID := map[string]*librarymodel.CollectionItem{}
+	for _, it := range items {
+		byID[it.ID] = it
+	}
+	if x1 := byID["item-xmen-1"]; x1.Overview != "Mutantes." || x1.PositionTicks != 500 || x1.Completed {
+		t.Errorf("xmen-1: %+v", x1)
+	}
+	if x2 := byID["item-xmen-2"]; x2.Completed {
+		t.Errorf("el visto de otro usuario no cuenta: %+v", x2)
 	}
 
 	// Missing id â†’ (nil, nil) so the handler returns 404 cleanly.
