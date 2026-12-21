@@ -18,6 +18,8 @@ const apiMock = vi.hoisted(() => ({
   getGenres: vi.fn().mockResolvedValue([{ name: "Acción", count: 3 }]),
   getCollections: vi.fn().mockResolvedValue({ collections: [] }),
   getItems: vi.fn().mockResolvedValue({ items: [], total: 0 }),
+  searchItems: vi.fn().mockResolvedValue([]),
+  getItem: vi.fn(),
 }));
 vi.mock("@/api/client", () => ({ api: apiMock }));
 
@@ -71,29 +73,33 @@ describe("HubTVAdmin", () => {
     });
   });
 
-  it("elegir contenido: filtro, buscador y lista con casillas", async () => {
+  it("elegir contenido: sugerencias, un buscador para todo y lo elegido arriba", async () => {
     apiMock.getHubTVAdminChannels.mockResolvedValue([]);
     apiMock.createHubTVChannel.mockImplementation(async (c) => c);
     apiMock.getCollections.mockResolvedValue({
-      collections: Array.from({ length: 30 }, (_, i) => ({ id: `col${i}`, name: `Saga ${i} - Colección`, item_count: 2 })),
+      collections: Array.from({ length: 30 }, (_, i) => ({ id: `col${i}`, name: `Saga ${i} - Colección`, item_count: i === 25 ? 1 : 3 })),
     });
+    apiMock.searchItems.mockResolvedValue([{ id: "s1", type: "series", title: "Friends", year: 1994 }]);
     renderPage();
     fireEvent.click(await screen.findByRole("button", { name: "Nuevo canal" }));
     fireEvent.click(screen.getByRole("button", { name: "Siguiente" }));
     fireEvent.click(screen.getByRole("button", { name: "Elegir" }));
+    // Sin escribir: pocas sugerencias, no las 30 sagas.
     fireEvent.click(await screen.findByRole("checkbox", { name: "Acción" }));
-    // Sagas: todas en la lista, sin "- Colección"; el buscador filtra.
-    fireEvent.click(screen.getByRole("button", { name: "Sagas" }));
-    expect(await screen.findByRole("checkbox", { name: "Saga 29" })).toBeInTheDocument();
-    fireEvent.change(screen.getByRole("searchbox", { name: "Buscar…" }), { target: { value: "25" } });
-    expect(screen.queryByRole("checkbox", { name: "Saga 3" })).toBeNull();
-    fireEvent.click(screen.getByRole("checkbox", { name: "Saga 25" }));
-    expect(screen.getByRole("checkbox", { name: "Saga 25" })).toHaveAttribute("aria-checked", "true");
-    expect(screen.getByRole("button", { name: "Sagas · 1" })).toBeInTheDocument();
+    expect(await screen.findByRole("checkbox", { name: "Saga 0" })).toBeInTheDocument();
+    expect(screen.queryByRole("checkbox", { name: "Saga 25" })).toBeNull();
+    // Un buscador para géneros, sagas y series.
+    fireEvent.change(screen.getByRole("searchbox"), { target: { value: "25" } });
+    fireEvent.click(await screen.findByRole("checkbox", { name: "Saga 25" }));
+    fireEvent.change(screen.getByRole("searchbox"), { target: { value: "frie" } });
+    fireEvent.click(await screen.findByRole("checkbox", { name: "Friends" }));
+    // Lo elegido arriba, y se quita desde ahí.
+    expect(screen.getByRole("button", { name: "Quitar Saga 25" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Quitar Acción" }));
     fireEvent.click(screen.getByRole("button", { name: "Siguiente" }));
     fireEvent.click(screen.getByRole("button", { name: "Guardar" }));
     await waitFor(() => expect(apiMock.createHubTVChannel).toHaveBeenCalled());
-    expect(apiMock.createHubTVChannel.mock.calls[0][0].content).toEqual({ genres: ["Acción"], collection_ids: ["col25"] });
+    expect(apiMock.createHubTVChannel.mock.calls[0][0].content).toEqual({ genres: [], collection_ids: ["col25"], series_ids: ["s1"] });
     apiMock.getCollections.mockResolvedValue({ collections: [] });
   });
 

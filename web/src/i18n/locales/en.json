@@ -1686,14 +1686,17 @@
         "all": "The whole library",
         "pick": "Choose",
         "allHint": "Everything you have goes in; you can choose later.",
-        "genres": "Genres",
         "picked_one": "{{count}} thing chosen",
         "picked_other": "{{count}} things chosen",
-        "search": "Search…",
-        "collection_ids": "Sagas",
-        "series_ids": "Series",
-        "library_ids": "Libraries",
-        "none": "Nothing by that name."
+        "search": "Search genres, sagas or series…",
+        "none": "Nothing by that name.",
+        "suggested": "Suggestions",
+        "genreDetail_one": "Genre · {{count}} title",
+        "genreDetail_other": "Genre · {{count}} titles",
+        "sagaDetail_one": "Saga · {{count}} movie",
+        "sagaDetail_other": "Saga · {{count}} movies",
+        "seriesDetail": "Series",
+        "remove": "Remove {{name}}"
       },
       "options": {
         "advance": "Advance episodes",

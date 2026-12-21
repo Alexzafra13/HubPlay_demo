@@ -1686,14 +1686,17 @@
         "all": "Toda la biblioteca",
         "pick": "Elegir",
         "allHint": "Entra todo lo que tengas; puedes elegir más adelante.",
-        "genres": "Géneros",
         "picked_one": "{{count}} cosa elegida",
         "picked_other": "{{count}} cosas elegidas",
-        "search": "Buscar…",
-        "collection_ids": "Sagas",
-        "series_ids": "Series",
-        "library_ids": "Bibliotecas",
-        "none": "Nada con ese nombre."
+        "search": "Buscar géneros, sagas o series…",
+        "none": "Nada con ese nombre.",
+        "suggested": "Sugerencias",
+        "genreDetail_one": "Género · {{count}} título",
+        "genreDetail_other": "Género · {{count}} títulos",
+        "sagaDetail_one": "Saga · {{count}} película",
+        "sagaDetail_other": "Saga · {{count}} películas",
+        "seriesDetail": "Serie",
+        "remove": "Quitar {{name}}"
       },
       "options": {
         "advance": "Avanzar capítulos",
