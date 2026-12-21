@@ -73,6 +73,15 @@ describe("HubTVPlayer", () => {
     expect(screen.getByText("A continuación")).toBeInTheDocument();
   }, 15_000);
 
+  it("con el canal abierto la página no hace scroll (sin barra al lado en el móvil)", async () => {
+    apiMock.getHubTVNow.mockResolvedValue({ now: movie, offset_s: 10 });
+    const { unmount } = renderPlayer();
+    await screen.findByTestId("player");
+    expect(document.body.style.overflow).toBe("hidden");
+    unmount();
+    expect(document.body.style.overflow).toBe("");
+  });
+
   it("al acabar vuelve a sintonizar lo siguiente", async () => {
     apiMock.getHubTVNow.mockResolvedValue({ now: movie, offset_s: 10 });
     renderPlayer();

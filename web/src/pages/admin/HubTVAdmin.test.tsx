@@ -85,6 +85,25 @@ describe("HubTVAdmin", () => {
     expect(apiMock.createHubTVChannel.mock.calls[0][0].content).toEqual({ genres: ["Acción"] });
   });
 
+  it("muchas sagas: se ven unas pocas, con buscador y 'Ver más'", async () => {
+    apiMock.getHubTVAdminChannels.mockResolvedValue([]);
+    apiMock.getCollections.mockResolvedValue({
+      collections: Array.from({ length: 30 }, (_, i) => ({ id: `col${i}`, name: `Saga ${i} - Colección`, item_count: 2 })),
+    });
+    renderPage();
+    fireEvent.click(await screen.findByRole("button", { name: "Nuevo canal" }));
+    fireEvent.click(screen.getByRole("button", { name: "Siguiente" }));
+    fireEvent.click(screen.getByRole("button", { name: "Elegir" }));
+    expect(await screen.findByRole("button", { name: "Saga 0" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Saga 25" })).toBeNull();
+    fireEvent.change(screen.getByRole("searchbox", { name: "Buscar una saga…" }), { target: { value: "25" } });
+    expect(screen.getByRole("button", { name: "Saga 25" })).toBeInTheDocument();
+    fireEvent.change(screen.getByRole("searchbox", { name: "Buscar una saga…" }), { target: { value: "" } });
+    fireEvent.click(screen.getByRole("button", { name: "Ver 20 más" }));
+    expect(screen.getByRole("button", { name: "Saga 25" })).toBeInTheDocument();
+    apiMock.getCollections.mockResolvedValue({ collections: [] });
+  });
+
   it("apagar un canal desde la lista", async () => {
     const ch = { id: "c1", name: "HubPlay Cine", number: 1, color: "#e50914", template: "cinema", content: {}, enabled: true,
       options: { advance_episodes: false, no_repeat_days: 14, on_the_hour: true } };

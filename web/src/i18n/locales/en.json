@@ -1694,7 +1694,12 @@
         "searchSeries": "Search a series…",
         "seriesPicked": "Chosen series",
         "picked_one": "{{count}} thing chosen",
-        "picked_other": "{{count}} things chosen"
+        "picked_other": "{{count}} things chosen",
+        "showAll_one": "Show {{count}} more",
+        "showAll_other": "Show {{count}} more",
+        "search": "Search…",
+        "searchGenres": "Search a genre…",
+        "searchCollections": "Search a saga…"
       },
       "options": {
         "advance": "Advance episodes",

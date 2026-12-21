@@ -63,6 +63,15 @@ export function HubTVPlayer({ channel, onClose }: { channel: HubTVChannelNow; on
     refetchOnWindowFocus: false,
   });
 
+  // Encima de la página: sin su barra de scroll al lado (en el móvil se veía).
+  useEffect(() => {
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => {
+      document.body.style.overflow = prev;
+    };
+  }, []);
+
   // La continuidad acaba a su hora: se sintoniza lo siguiente.
   useEffect(() => {
     if (!tuned || tuned.now.kind !== "filler") return;

@@ -1694,7 +1694,12 @@
         "searchSeries": "Buscar una serie…",
         "seriesPicked": "Serie elegida",
         "picked_one": "{{count}} cosa elegida",
-        "picked_other": "{{count}} cosas elegidas"
+        "picked_other": "{{count}} cosas elegidas",
+        "showAll_one": "Ver {{count}} más",
+        "showAll_other": "Ver {{count}} más",
+        "search": "Buscar…",
+        "searchGenres": "Buscar un género…",
+        "searchCollections": "Buscar una saga…"
       },
       "options": {
         "advance": "Avanzar capítulos",
