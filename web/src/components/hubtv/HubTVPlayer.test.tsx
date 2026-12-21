@@ -54,7 +54,8 @@ describe("HubTVPlayer", () => {
     expect(playerProps.last?.itemId).toBe("m1");
     expect(playerProps.last?.reportProgress).toBe(false);
     expect(playerProps.last?.startPosition as number).toBeGreaterThanOrEqual(1800);
-    expect(screen.getByText("HubPlay Cine")).toBeInTheDocument();
+    expect(screen.getByAltText("HubPlay TV")).toBeInTheDocument();
+    expect(screen.getByText("Cine")).toBeInTheDocument();
     expect(screen.getByText("Ahora")).toBeInTheDocument();
     // Como un canal: no se ofrece verlo desde el principio.
     expect(screen.queryByRole("link")).toBeNull();

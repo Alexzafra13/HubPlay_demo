@@ -119,8 +119,9 @@ Camino a 1.0: `docs/ROADMAP.md` → "Versión 1.0".
      sin guardar progreso, pasa solo a lo siguiente, continuidad en los
      huecos, mosca + reloj y rótulos (logo o título; "A continuación"
      con la hora en los últimos 3 min). Como un canal: sin "Ver desde el
-     principio" (lo pidió el usuario). Mosca: el nombre hasta tener el
-     logo de HubPlay TV que va a pasar el usuario.
+     principio" (lo pidió el usuario). Logo `public/hubplaytv_logo.svg`:
+     el de HubPlay (mando y letra) con "TV" a mano; en la mosca (con el
+     nombre corto del canal y la hora) y en la fila.
      Siguiente: fase 3 (panel de admin). Falta: canales en la parrilla
      de la guía, marcar visto si se ve entero, promos con tráiler.
 4. **App de TV** (`Hubplay_Demo_Android`): al empezar, pedir que se añada

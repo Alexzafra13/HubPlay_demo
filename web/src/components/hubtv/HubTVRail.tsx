@@ -4,6 +4,7 @@ import type { HubTVChannelNow } from "@/api/types";
 import { useNowTick } from "@/hooks/useNowTick";
 import { clockLabel, progressOf } from "./broadcast";
 import { TitleMark } from "./TitleMark";
+import { HubTVLogo } from "./HubTVLogo";
 
 /** Los canales de HubPlay TV en TV en vivo: lo que echan ahora con su
  *  fondo y logo, la barra de lo que lleva y lo siguiente. */
@@ -14,8 +15,8 @@ export function HubTVRail({ onOpen }: { onOpen: (c: HubTVChannelNow) => void }) 
   if (!data || data.length === 0) return null;
   return (
     <section aria-labelledby="hubtv-title" className="flex flex-col gap-3">
-      <h2 id="hubtv-title" className="text-lg font-semibold text-white">
-        {t("hubtv.title")}
+      <h2 id="hubtv-title" aria-label={t("hubtv.title")}>
+        <HubTVLogo height={30} />
       </h2>
       <div className="-mx-4 flex snap-x gap-4 overflow-x-auto px-4 pb-1 md:-mx-6 md:px-6 [scrollbar-width:none]">
         {data.map((c) => {
