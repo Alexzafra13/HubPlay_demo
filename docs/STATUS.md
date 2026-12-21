@@ -50,36 +50,7 @@ Camino a 1.0: `docs/ROADMAP.md` → "Versión 1.0".
      si ninguno convence se queda sin identificar y el log dice "no
      confident TMDB match". Solo afecta a lo nuevo o sin identificar: las
      ya mal emparejadas se corrigen con "Identificar".
-   - Online: "Seguir viendo" y siguiente episodio (2026-12-20, abajo);
-     textos en español y filas de TMDb (necesita clave de TMDb); arranque
-     y saltos de un torrent; que Admin → Fuentes diga "Debrid"/"Solo da
-     torrents".
-   - Online, idioma (2026-12-20). En el servidor, un episodio daba 13
-     fuentes "en castellano" y todas sonaban en inglés: la 🇪🇸 venía entre
-     9 banderas (eran subtítulos) o el título decía "MULTI". Ahora solo
-     cuenta lo explícito: una palabra (castellano, spanish, esp…) o la
-     bandera con como mucho otra. El log dice en "fuentes filtradas" por
-     qué vale cada una (`match`). Sin ninguna, o si todas resultan en otro
-     idioma, el reproductor ofrece "Reproducir en otro idioma". Un torrent
-     que deja de llegar se corta a los 15 s sin datos (antes, 50 s). Las
-     que dieron otro idioma no vuelven a salir hasta reiniciar.
-     Probar en el servidor. Antes (mismo día): el id del episodio llegaba
-     codificado (`%253A`) y no había fuentes; las fichas `tmdb:N` daban 404.
-     Probado en el servidor: con la regla nueva el 1×1 de "Orgullo y
-     prejuicio" deja 1 de 43 (sin pares) y Dexter Resurrection arranca en
-     castellano en 6,6 s. Si no queda ninguna en el idioma que funcione,
-     el reproductor pasa solo a las de otros idiomas y lo dice arriba (con
-     el botón se pulsaba "Reintentar" y se repetía la muerta). Un torrent
-     sin pares no se vuelve a ofrecer en 10 min (`dropped.dead`); se corta
-     a los 15 s (antes 20) sin primer trozo. La ficha avisa antes de
-     reproducir si no hay audio en los idiomas elegidos (en series, mira
-     el episodio que toca: una petición más a Torrentio al abrir la ficha).
-     Las tarjetas dicen "Otro idioma" cuando ya se sabe (ficha abierta o
-     comprobación de fondo; las de TMDb, tras abrir su ficha: se apunta
-     su IMDb en memoria). Lo que solo está en otro idioma ya no se oculta
-     de las filas de los add-ons (con la regla estricta se habría ido casi
-     todo).
-     Los subtítulos de los add-ons siguen sin hacer.
+   - Online y torrents: lo de la lista "Probar" del punto 2.
    - Vincular la TV escaneando el QR desde `/link` (la cámara exige `https`).
    - TV: importar TDTChannels desde España y que baje la guía.
    - Cristal en móvil y tele reales: emulado sin GPU va a ~8 fps.
@@ -90,85 +61,44 @@ Camino a 1.0: `docs/ROADMAP.md` → "Versión 1.0".
      "vod session ready" dónde se va. Ver la causa de los "status 400".
    - Medido el 2026-12-16: CPU en reposo 1,9 %, escaneos solo al arrancar,
      ffmpeg se para en <4 s al cerrar el reproductor.
-2. **Online (add-ons Stremio).** Cómo funciona: `ARCHITECTURE.md` →
-   `addons`. Hecho el 2026-12-20: "Seguir viendo" online (en la fila de
-   Inicio, junto a la biblioteca, por fecha), "Reanudar" en películas,
-   "Continuar · T1 · E2" en series y, al acabar un episodio, el siguiente
-   con la misma release (`bingeGroup`). Falta:
-   - Add-on caído (2026-12-20, 16:13: la operadora devolvía un
-     certificado falso a Torrentio por IPv4, bloqueo de Cloudflare en
-     horario de fútbol): ahora se dice "no responde" con el motivo (tls,
-     timeout, 429, 5xx, red) en vez de "ninguna fuente", se reintenta a
-     los 30 s, 1 min y cada 5 min con el último manifest bueno, el aviso
-     sale solo al fallar de verdad y Admin → Fuentes dice último OK y
-     último error. Salidas: VPN o IPv6 (guía §4). Proxy solo para add-ons:
-     no hecho (la VPN ya lo cubre todo).
-   - Torrents (2026-12-21, tras probar en el servidor: Spider-Man bajó
-     bien, 15 GB en 25 min): cada fuente probada y descartada dejaba su
-     sesión abierta 5 min y la siguiente película fallaba con 12 fuentes
-     ("max sessions"). Ahora se cierra al descartarla o al cerrar el
-     reproductor; con el cupo lleno se cierra la más vieja sin nadie
-     viéndola (90 s sin lecturas) y, si no hay, "TORRENTS_BUSY" (la web
-     no prueba más). Lo que no cabe en el scratch (/cache, disco del
-     sistema) baja en `.hubplay-torrent` de la biblioteca con más sitio, y
-     las descargas en la de su biblioteca y luego solo se mueven; el
-     escáner salta carpetas ocultas. Descargas: 2 a la vez, el resto en
-     cola. Probar en el servidor.
-   - Descargas en la barra de arriba (admin, 2026-12-21): anillo con el
-     progreso al navegar y, al pulsarlo, la lista; el progreso llega por
-     /me/events (torrent.download), sin sondear (refresco cada minuto).
-     Cada descarga con póster, título, año o episodio, velocidad y lo que
-     falta (calculados en la web con los eventos); en el móvil, hoja desde
-     abajo; terminada, lleva a su ficha.
-   - Descarga que falla al pasar a la biblioteca (2026-12-21, Sherlock
-     Holmes: quedó como "….mkv.part" y se perdieron 12 GB): ahora vale el
-     .part completo, se mueve (no copia), la carpeta final se crea ya con
-     el fichero y se quita si queda vacía, y si falla lo bajado se queda
-     (un día) con "Reintentar" (`/addons/downloads/{id}/retry`), que lo
-     comprueba sin volver a bajarlo.
-   - Audio en la biblioteca (2026-12-21): sin idioma elegido en Ajustes
-     suena el de la app (antes, la pista por defecto del fichero, casi
-     siempre inglés); castellano y latino se distinguen (región o
-     "Latino" en el título) y, si falta el pedido, el otro español.
-   - Velocidad (2026-12-21): puerto 42069 TCP/UDP publicado en los
-     compose (el del servidor hay que añadirlo a mano y abrirlo en el
-     router); Admin → Fuentes dice si llegan pares de fuera y deja elegir
-     la subida mientras baja (mínima, media, sin límite); 80 conexiones
-     por torrent. La lista de descarga enseña de entrada solo las fuentes
-     con audio confirmado en tu idioma. Antes de bajar se comprueba el
-     fichero de verdad (`/addons/download/check`: ffprobe del principio,
-     hasta un minuto): si no es la resolución que dice o no trae tu
-     idioma, avisa y se elige "Descargar igualmente" u otra.
-   - Elegir qué descargar (2026-12-21): cada fuente dice su calidad
-     (`addons/quality.go`: resolución, origen, códec, HDR, audio, grupo,
-     del nombre de la release), el audio que confirma (no la ristra de
-     banderas), peso y velocidad (por los pares); filtros por calidad y
-     "En castellano", una recomendada (tu idioma, 1080p, con pares, sin
-     CAM) y aviso si es grabada en el cine.
-   - Descargar a la biblioteca (2026-12-20, probado el 21 en el servidor):
-     botón en la ficha online (admin) y por episodio; solo torrents (los
-     enlaces debrid, pendiente). Solo el fichero del episodio, con nombre
-     `Título (Año) [tmdbid-N]` y en la carpeta de la serie si ya está;
-     subida 64 KB/s mientras baja, nada al acabar. Guía:
-     `docs/operations/fuentes-online.md` §3. Falta: temporada entera, y una
-     lista de descargas fuera de la ficha.
-   - Subtítulos (add-on OpenSubtitles) e indicador de carga tras saltar
-     a lo no convertido; recordar la fuente que funcionó.
-   - Torrents: el disco se llena si se ve entero (baja todo el fichero);
-     un búfer limitado exige otro almacenamiento de anacrolix.
-   - Ocultar y ordenar listas en Admin → Fuentes (con 3 add-ons, 22 filas).
-   - Al recodificar no se frena en pausa; el HDR sale sin tonemap.
-   - Episodios de series en inglés; "Lo más visto" es "Featured" de
-     Cinemeta (no hay datos de lo más visto de verdad).
-   - Fuentes sin rangos con el moov al final fallan (pasa a la siguiente).
-   - Add-ons probados: HdHub va (.mkv y .m3u8) pero falla a ratos;
-     PenguPlay pide sesión; Comet y Sootio piden debrid; Nuvio y
-     Webstreamr, retirados; el filtro por género del add-on de TMDB da 504.
-     Guía y VPN: `docs/operations/fuentes-online.md`.
-3. **App de TV** (`Hubplay_Demo_Android`): al empezar, pedir que se añada
+2. **Online y torrents (add-ons Stremio).** Cómo está hecho:
+   `ARCHITECTURE.md` → `addons` y `torrentstream`; para el operador:
+   `docs/operations/fuentes-online.md` (debrid, torrents, descargas,
+   bloqueos de la operadora, velocidad).
+   - **Funciona** (probado en el servidor el 2026-12-21): Inicio, Descubrir
+     y fichas online con textos de TMDb; reproducir desde Torrentio con o
+     sin debrid; solo fuentes con tu idioma confirmado (si no hay, pasa
+     sola a otros idiomas y lo dice); "Seguir viendo" y siguiente
+     episodio; descargar a la biblioteca (`Título (Año) [tmdbid-N]`, cola
+     de 2, progreso en la barra de arriba, "Reintentar" si falla al mover);
+     add-on caído: motivo, reintentos y estado en Admin → Fuentes.
+   - **Probar**: comprobación antes de descargar (resolución y audio
+     reales), indicador de puerto y subida en Admin → Fuentes, paso solo a
+     otros idiomas, arranque y saltos de un torrent. En el servidor falta
+     publicar `42069` TCP/UDP en su compose y abrirlo en el router.
+   - **Pendiente**: subtítulos (add-on OpenSubtitles); descargar temporada
+     entera y enlaces debrid; búfer limitado al ver un torrent (hoy baja el
+     fichero entero, llena el disco); recordar la fuente que funcionó;
+     ocultar/ordenar listas en Admin → Fuentes; al recodificar no se frena
+     en pausa y el HDR sale sin tonemap; fuentes sin rangos con el moov al
+     final fallan.
+   - Add-ons probados: HdHub va a ratos; PenguPlay pide sesión; Comet y
+     Sootio piden debrid. Bloqueo de Torrentio en horario de fútbol: VPN o
+     IPv6 (guía §4).
+3. **Canales propios (propuesta 2026-12-21, sin empezar).** Canales de TV
+   hechos con la biblioteca (películas, series, sagas, géneros), como
+   dizqueTV/Tunarr/ErsatzTV. Sin proceso de fondo: la parrilla es una
+   función del tiempo (lista barajada con semilla por vuelta + duraciones;
+   "qué echan a la hora T" = desplazamiento módulo la duración total), la
+   guía se calcula al pedirla y ffmpeg solo arranca al entrar alguien
+   (desde el segundo que toque, con `-ss`). Fases: parrilla y API con
+   tests → crear canal en la web y verlo en TV en vivo → guía en la
+   parrilla → app de TV. Pendiente de que el usuario elija el modo
+   (TV que sigue sola / retoma donde lo dejaste).
+4. **App de TV** (`Hubplay_Demo_Android`): al empezar, pedir que se añada
    ese repo (con escritura) y leer su `docs/memory/project-status.md`. En
    la nube hay que instalar SDK y Gradle (su §2).
-4. **Cristal líquido** (cómo está hecho: `ARCHITECTURE.md`; reglas:
+5. **Cristal líquido** (cómo está hecho: `ARCHITECTURE.md`; reglas:
    `CONVENTIONS.md` → Frontend). Queda con el aspecto viejo, de más a menos
    visible: tablas y cajas internas de admin (`bg-bg-card`), diálogos de
    metadatos, asistente de instalación y cambio de contraseña, `Input` y
