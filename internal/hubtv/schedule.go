@@ -1,0 +1,432 @@
+// Package hubtv monta canales de TV con la biblioteca ("HubPlay TV").
+//
+// La programación de un día es una función pura de la configuración del
+// canal, el catálogo, la fecha y el estado del día anterior: no hay
+// ningún proceso de fondo. El día se genera la primera vez que alguien
+// lo pide y se guarda; así todos ven lo mismo y el día siguiente sabe
+// por qué capítulo va cada serie y qué películas han salido.
+package hubtv
+
+import (
+	"cmp"
+	"hash/fnv"
+	"math/rand/v2"
+	"slices"
+	"time"
+)
+
+// Kind de una franja de la parrilla.
+type Kind string
+
+const (
+	KindMovie   Kind = "movie"
+	KindEpisode Kind = "episode"
+	// KindFiller: hueco hasta un programa que empieza en punto; la web
+	// pone ahí la continuidad (promos, "a continuación").
+	KindFiller Kind = "filler"
+)
+
+// Movie y Episode: lo que la parrilla necesita de la biblioteca.
+type Movie struct {
+	ID       string
+	Duration time.Duration
+	Rating   float64
+	AddedAt  time.Time
+}
+
+type Episode struct {
+	ID       string
+	Duration time.Duration
+}
+
+// Series: sus episodios en orden de emisión.
+type Series struct {
+	ID       string
+	Episodes []Episode
+}
+
+type Catalog struct {
+	Movies []Movie
+	Series []Series
+}
+
+// BlockKind: qué se emite en una franja.
+type BlockKind string
+
+const (
+	BlockMovies BlockKind = "movies"
+	BlockSeries BlockKind = "series"
+	BlockAny    BlockKind = "any"
+)
+
+// Pick: cómo se elige la película de una franja.
+type Pick string
+
+const (
+	PickRandom Pick = "random"
+	// PickPremiere: lo añadido hace poco y lo mejor valorado, como el
+	// estreno de las 22:00.
+	PickPremiere Pick = "premiere"
+)
+
+// Block es una franja: empieza a Start (desde medianoche) y dura hasta la
+// siguiente. Fixed: su primer programa empieza a esa hora exacta (si el
+// canal tiene "empezar en punto"). Weekdays vacío = todos los días; si no,
+// los demás días la franja no existe y sigue la anterior.
+type Block struct {
+	Start    time.Duration
+	Kind     BlockKind
+	Pick     Pick
+	Fixed    bool
+	Weekdays []time.Weekday
+}
+
+// Options: los ajustes del canal que ve el admin.
+type Options struct {
+	// AdvanceEpisodes: cada serie sigue por donde iba; si no, capítulos
+	// sueltos al azar.
+	AdvanceEpisodes bool
+	// NoRepeatDays: una película no vuelve a salir hasta pasados estos días.
+	NoRepeatDays int
+	// OnTheHour: las franjas Fixed empiezan a su hora, con hueco antes.
+	OnTheHour bool
+}
+
+// Slot: un programa de la parrilla. Lo de relleno no tiene ItemID.
+type Slot struct {
+	Start    time.Time `json:"start"`
+	End      time.Time `json:"end"`
+	Kind     Kind      `json:"kind"`
+	ItemID   string    `json:"item_id,omitempty"`
+	SeriesID string    `json:"series_id,omitempty"`
+}
+
+// State pasa de un día al siguiente.
+type State struct {
+	// NextEpisode: índice del siguiente capítulo de cada serie.
+	NextEpisode map[string]int `json:"next_episode,omitempty"`
+	// LastShown: cuándo salió cada película (fecha "2006-01-02").
+	LastShown map[string]string `json:"last_shown,omitempty"`
+}
+
+// Day: la parrilla de un día y el estado con el que acaba.
+type Day struct {
+	Date  string `json:"date"`
+	Slots []Slot `json:"slots"`
+	State State  `json:"state"`
+}
+
+// End: cuándo acaba el último programa (el siguiente día empieza ahí).
+func (d Day) End() time.Time {
+	if len(d.Slots) == 0 {
+		return time.Time{}
+	}
+	return d.Slots[len(d.Slots)-1].End
+}
+
+// marathonLen: capítulos seguidos de la misma serie antes de cambiar.
+const marathonLen = 3
+
+// Generate monta el día `date` (medianoche en su zona) a partir de
+// `start` (fin del día anterior, o la medianoche si no lo hay) y del
+// estado con el que acabó el anterior. Mismo canal y misma fecha dan
+// siempre lo mismo.
+func Generate(channelID string, date time.Time, start time.Time, blocks []Block, opts Options, cat Catalog, prev State) Day {
+	g := &generator{
+		rng:    rand.New(rand.NewPCG(seed(channelID, date), 0)),
+		date:   date,
+		blocks: activeBlocks(blocks, date.Weekday()),
+		opts:   opts,
+		cat:    playable(cat),
+		state:  cloneState(prev),
+	}
+	day := Day{Date: date.Format(time.DateOnly)}
+	end := date.AddDate(0, 0, 1)
+	cursor := start
+	if cursor.Before(date) {
+		cursor = date
+	}
+	for cursor.Before(end) {
+		slot := g.next(cursor, end)
+		day.Slots = append(day.Slots, slot)
+		cursor = slot.End
+	}
+	day.State = g.state
+	return day
+}
+
+type generator struct {
+	rng    *rand.Rand
+	date   time.Time
+	blocks []Block
+	opts   Options
+	cat    Catalog
+	state  State
+	// serie de la maratón en curso y capítulos que lleva
+	marathon      string
+	marathonCount int
+}
+
+// next decide el programa que empieza en cursor.
+func (g *generator) next(cursor, dayEnd time.Time) Slot {
+	b := g.blockAt(cursor)
+	// Límite: la próxima franja que empieza en punto. Nada la cruza.
+	limit := time.Time{}
+	if g.opts.OnTheHour {
+		limit = g.nextFixed(cursor, dayEnd)
+	}
+	room := time.Duration(1<<63 - 1)
+	if !limit.IsZero() {
+		room = limit.Sub(cursor)
+	}
+
+	if slot, ok := g.pick(b, cursor, room); ok {
+		return slot
+	}
+	// Nada cabe hasta la franja en punto: hueco de relleno.
+	if !limit.IsZero() {
+		return Slot{Start: cursor, End: limit, Kind: KindFiller}
+	}
+	// Catálogo vacío: relleno hasta el final del día.
+	return Slot{Start: cursor, End: dayEnd, Kind: KindFiller}
+}
+
+// pick elige según la franja; si no hay nada de ese tipo, prueba el otro.
+func (g *generator) pick(b Block, cursor time.Time, room time.Duration) (Slot, bool) {
+	order := []BlockKind{b.Kind}
+	switch b.Kind {
+	case BlockMovies:
+		order = append(order, BlockSeries)
+	case BlockSeries:
+		order = append(order, BlockMovies)
+	default:
+		// "Cualquiera": a cara o cruz, y si no, lo otro.
+		if g.rng.IntN(2) == 0 {
+			order = []BlockKind{BlockMovies, BlockSeries}
+		} else {
+			order = []BlockKind{BlockSeries, BlockMovies}
+		}
+	}
+	for _, k := range order {
+		if k == BlockMovies {
+			if m, ok := g.pickMovie(b.Pick, room); ok {
+				g.marathon, g.marathonCount = "", 0
+				g.state.LastShown[m.ID] = g.date.Format(time.DateOnly)
+				return Slot{Start: cursor, End: cursor.Add(m.Duration), Kind: KindMovie, ItemID: m.ID}, true
+			}
+			continue
+		}
+		if s, ep, ok := g.pickEpisode(room); ok {
+			return Slot{Start: cursor, End: cursor.Add(ep.Duration), Kind: KindEpisode, ItemID: ep.ID, SeriesID: s}, true
+		}
+	}
+	return Slot{}, false
+}
+
+func (g *generator) pickMovie(p Pick, room time.Duration) (Movie, bool) {
+	var fits []Movie
+	for _, m := range g.cat.Movies {
+		if m.Duration <= room {
+			fits = append(fits, m)
+		}
+	}
+	if len(fits) == 0 {
+		return Movie{}, false
+	}
+	fresh := fits[:0:0]
+	for _, m := range fits {
+		if !g.recent(m.ID) {
+			fresh = append(fresh, m)
+		}
+	}
+	if len(fresh) == 0 {
+		// Todas han salido hace poco: la que lleva más tiempo sin salir.
+		slices.SortStableFunc(fits, func(a, b Movie) int {
+			return cmp.Compare(g.state.LastShown[a.ID], g.state.LastShown[b.ID])
+		})
+		return fits[0], true
+	}
+	if p == PickPremiere {
+		slices.SortStableFunc(fresh, func(a, b Movie) int {
+			return cmp.Compare(g.premiereScore(b), g.premiereScore(a))
+		})
+		fresh = fresh[:min(len(fresh), 5)]
+	}
+	return fresh[g.rng.IntN(len(fresh))], true
+}
+
+// premiereScore: nota, y bastante más si se añadió en los últimos 60 días.
+func (g *generator) premiereScore(m Movie) float64 {
+	score := m.Rating
+	if !m.AddedAt.IsZero() && g.date.Sub(m.AddedAt) < 60*24*time.Hour {
+		score += 3
+	}
+	return score
+}
+
+func (g *generator) recent(id string) bool {
+	last, ok := g.state.LastShown[id]
+	if !ok || g.opts.NoRepeatDays <= 0 {
+		return false
+	}
+	t, err := time.ParseInLocation(time.DateOnly, last, g.date.Location())
+	if err != nil {
+		return false
+	}
+	return g.date.Sub(t) < time.Duration(g.opts.NoRepeatDays)*24*time.Hour
+}
+
+// pickEpisode: sigue la maratón en curso (hasta marathonLen capítulos) o
+// empieza otra serie al azar.
+func (g *generator) pickEpisode(room time.Duration) (string, Episode, bool) {
+	if len(g.cat.Series) == 0 {
+		return "", Episode{}, false
+	}
+	if g.marathon != "" && g.marathonCount < marathonLen {
+		if s, ok := g.series(g.marathon); ok {
+			if ep, ok := g.episodeOf(s, room); ok {
+				g.marathonCount++
+				return s.ID, ep, true
+			}
+		}
+	}
+	// Otra serie: en orden aleatorio, la primera cuyo capítulo quepa.
+	for _, i := range g.rng.Perm(len(g.cat.Series)) {
+		s := g.cat.Series[i]
+		if s.ID == g.marathon && len(g.cat.Series) > 1 {
+			continue
+		}
+		if ep, ok := g.episodeOf(s, room); ok {
+			g.marathon, g.marathonCount = s.ID, 1
+			return s.ID, ep, true
+		}
+	}
+	return "", Episode{}, false
+}
+
+// episodeOf: el siguiente capítulo (o uno al azar) si cabe; avanza el
+// puntero de la serie y vuelve al primero al acabar.
+func (g *generator) episodeOf(s Series, room time.Duration) (Episode, bool) {
+	if !g.opts.AdvanceEpisodes {
+		ep := s.Episodes[g.rng.IntN(len(s.Episodes))]
+		return ep, ep.Duration <= room
+	}
+	idx := g.state.NextEpisode[s.ID] % len(s.Episodes)
+	ep := s.Episodes[idx]
+	if ep.Duration > room {
+		return Episode{}, false
+	}
+	g.state.NextEpisode[s.ID] = (idx + 1) % len(s.Episodes)
+	return ep, true
+}
+
+func (g *generator) series(id string) (Series, bool) {
+	for _, s := range g.cat.Series {
+		if s.ID == id {
+			return s, true
+		}
+	}
+	return Series{}, false
+}
+
+// blockAt: la franja en curso a esa hora (antes de la primera del día,
+// sigue la última de la víspera).
+func (g *generator) blockAt(t time.Time) Block {
+	if len(g.blocks) == 0 {
+		return Block{Kind: BlockAny, Pick: PickRandom}
+	}
+	cur := g.blocks[len(g.blocks)-1]
+	for _, b := range g.blocks {
+		if !g.startOf(b).After(t) {
+			cur = b
+		}
+	}
+	return cur
+}
+
+// startOf: la hora de reloj de la franja ese día. Con time.Date y no
+// sumando a medianoche: el día del cambio de hora, sumar 22 h daba las 23:00.
+func (g *generator) startOf(b Block) time.Time {
+	y, m, d := g.date.Date()
+	return time.Date(y, m, d, int(b.Start/time.Hour), int(b.Start%time.Hour/time.Minute), 0, 0, g.date.Location())
+}
+
+// nextFixed: inicio de la próxima franja en punto tras t, dentro del día.
+func (g *generator) nextFixed(t, dayEnd time.Time) time.Time {
+	for _, b := range g.blocks {
+		at := g.startOf(b)
+		if b.Fixed && at.After(t) && at.Before(dayEnd) {
+			return at
+		}
+	}
+	return time.Time{}
+}
+
+// activeBlocks: las franjas de ese día de la semana, por hora.
+func activeBlocks(blocks []Block, wd time.Weekday) []Block {
+	var out []Block
+	for _, b := range blocks {
+		if len(b.Weekdays) == 0 || slices.Contains(b.Weekdays, wd) {
+			out = append(out, b)
+		}
+	}
+	slices.SortStableFunc(out, func(a, b Block) int { return cmp.Compare(a.Start, b.Start) })
+	return out
+}
+
+// playable: fuera lo que no tiene duración (no se puede programar).
+func playable(cat Catalog) Catalog {
+	var out Catalog
+	for _, m := range cat.Movies {
+		if m.Duration > 0 {
+			out.Movies = append(out.Movies, m)
+		}
+	}
+	for _, s := range cat.Series {
+		var eps []Episode
+		for _, e := range s.Episodes {
+			if e.Duration > 0 {
+				eps = append(eps, e)
+			}
+		}
+		if len(eps) > 0 {
+			out.Series = append(out.Series, Series{ID: s.ID, Episodes: eps})
+		}
+	}
+	return out
+}
+
+func cloneState(s State) State {
+	out := State{NextEpisode: map[string]int{}, LastShown: map[string]string{}}
+	for k, v := range s.NextEpisode {
+		out.NextEpisode[k] = v
+	}
+	for k, v := range s.LastShown {
+		out.LastShown[k] = v
+	}
+	return out
+}
+
+func seed(channelID string, date time.Time) uint64 {
+	h := fnv.New64a()
+	_, _ = h.Write([]byte(channelID))
+	_, _ = h.Write([]byte(date.Format(time.DateOnly)))
+	return h.Sum64()
+}
+
+// Locate: el programa en emisión a la hora t, cuánto lleva y el siguiente.
+func Locate(days []Day, t time.Time) (now Slot, offset time.Duration, next Slot, ok bool) {
+	var all []Slot
+	for _, d := range days {
+		all = append(all, d.Slots...)
+	}
+	for i, s := range all {
+		if !t.Before(s.Start) && t.Before(s.End) {
+			if i+1 < len(all) {
+				next = all[i+1]
+			}
+			return s, t.Sub(s.Start), next, true
+		}
+	}
+	return Slot{}, 0, Slot{}, false
+}
