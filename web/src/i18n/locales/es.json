@@ -2085,7 +2085,7 @@
     "downloadsLabel": "Descargas",
     "downloadError": "Error: {{error}}",
     "downloadDone": "En tu biblioteca",
-    "downloadCopying": "Guardando en la biblioteca…",
+    "downloadCopying": "Moviendo a la biblioteca…",
     "downloadCancel": "Cancelar la descarga",
     "failReason": {
       "tls": "el certificado no es válido; puede ser un bloqueo de la operadora (pasa en horario de fútbol)",
@@ -2131,6 +2131,8 @@
       "ok": "Normal",
       "slow": "Lenta"
     },
-    "camWarning": "Grabada en el cine: mala imagen y sonido"
+    "camWarning": "Grabada en el cine: mala imagen y sonido",
+    "downloadMoveFailed": "Bajada, pero no se pudo pasar a la biblioteca",
+    "downloadRetry": "Reintentar"
   }
 }

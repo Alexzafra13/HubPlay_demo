@@ -101,6 +101,12 @@ Camino a 1.0: `docs/ROADMAP.md` → "Versión 1.0".
      Cada descarga con póster, título, año o episodio, velocidad y lo que
      falta (calculados en la web con los eventos); en el móvil, hoja desde
      abajo; terminada, lleva a su ficha.
+   - Descarga que falla al pasar a la biblioteca (2026-12-21, Sherlock
+     Holmes: quedó como "….mkv.part" y se perdieron 12 GB): ahora vale el
+     .part completo, se mueve (no copia), la carpeta final se crea ya con
+     el fichero y se quita si queda vacía, y si falla lo bajado se queda
+     (un día) con "Reintentar" (`/addons/downloads/{id}/retry`), que lo
+     comprueba sin volver a bajarlo.
    - Elegir qué descargar (2026-12-21): cada fuente dice su calidad
      (`addons/quality.go`: resolución, origen, códec, HDR, audio, grupo,
      del nombre de la release), el audio que confirma (no la ristra de

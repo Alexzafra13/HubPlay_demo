@@ -46,10 +46,10 @@ func TestStreamQuality(t *testing.T) {
 // ni "multi".
 func TestAudioLangs(t *testing.T) {
 	for title, want := range map[string][]string{
-		"Peli 1080p Castellano + Inglés":                          {"spa", "eng"},
-		"Peli 1080p 🇪🇸 / 🇬🇧":                                     {"spa", "eng"},
+		"Peli 1080p Castellano + Inglés": {"spa", "eng"},
+		"Peli 1080p 🇪🇸 / 🇬🇧":             {"spa", "eng"},
 		"Peli 1080p | 🇬🇧 / 🇯🇵 / 🇷🇺 / 🇮🇹 / 🇵🇹 / 🇪🇸 / 🇰🇷 / 🇫🇷": {},
-		"Peli 1080p MULTI":                                        {},
+		"Peli 1080p MULTI": {},
 	} {
 		if got := audioLangs(Stream{Title: title}); !slices.Equal(got, want) {
 			t.Errorf("%q: %v want %v", title, got, want)

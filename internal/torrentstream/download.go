@@ -46,6 +46,8 @@ type DownloadJob struct {
 	BytesDone  int64          `json:"bytes_done"`
 	BytesTotal int64          `json:"bytes_total"`
 	Error      string         `json:"error,omitempty"`
+	// Retryable: falló y se puede reintentar (lo bajado sigue en disco).
+	Retryable bool `json:"retryable,omitempty"`
 	DownloadInfo
 }
 
@@ -73,6 +75,11 @@ type downloadJob struct {
 	infoHash string
 	fileKey  string // FileSpec.alias(): dos episodios del mismo pack son dos jobs
 	finished time.Time
+	// Para reintentar una que falló al pasarla a la biblioteca (lo bajado
+	// se queda en su carpeta): el magnet, el destino y el aviso al acabar.
+	uri    string
+	ft     *FileTarget
+	onDone func(error)
 
 	// ctx/cancel: contexto propio del job (hijo de Manager.dlCtx) para que
 	// RemoveDownload pueda cancelar uno solo. canceled marca que lo quitó el
@@ -178,7 +185,7 @@ func (m *Manager) StartFileDownload(src string, ft FileTarget, onDone func(error
 		}
 	}
 	ctx, cancel := context.WithCancel(m.dlCtx)
-	j := &downloadJob{src: key, fileKey: ft.Spec.alias(), ctx: ctx, cancel: cancel, snap: DownloadJob{
+	j := &downloadJob{src: key, fileKey: ft.Spec.alias(), uri: src, ft: &ft, onDone: onDone, ctx: ctx, cancel: cancel, snap: DownloadJob{
 		ID:           uuid.NewString(),
 		Name:         filepath.Base(ft.Dest),
 		Dest:         ft.Dest,
@@ -255,18 +262,22 @@ func (m *Manager) runDownload(j *downloadJob, src, destDir string, onDone func(e
 	// (refcount: drop + limpieza de scratch sólo cuando es el último holder,
 	// para no tirar una sesión de streaming del mismo infohash), empuja el
 	// snapshot final por SSE y avisa al caller.
+	// keep: lo bajado se queda en disco (falló al pasarlo a la biblioteca:
+	// se puede reintentar sin volver a bajar 12 GB).
+	keep := false
 	finish := func(status DownloadStatus, derr error) {
 		j.set(func(s *DownloadJob) {
 			s.Status = status
 			if derr != nil {
 				s.Error = derr.Error()
 			}
+			s.Retryable = keep
 		})
 		j.mu.Lock()
 		j.finished = m.now()
 		j.mu.Unlock()
 		if t != nil {
-			m.release(t)
+			m.drop(t, keep)
 		}
 		m.publishDownload(j)
 		if onDone != nil {
@@ -356,6 +367,11 @@ func (m *Manager) runDownload(j *downloadJob, src, destDir string, onDone func(e
 	})
 	m.publishDownload(j)
 	if file != nil {
+		// Reintento: lo que ya estaba bajado en su carpeta se comprueba en
+		// vez de volver a bajarlo.
+		if onDisk(m.rootOfTorrent(t), file.Path()) {
+			_ = t.VerifyDataContext(j.ctx)
+		}
 		file.Download()
 	} else {
 		t.DownloadAll()
@@ -397,7 +413,8 @@ complete:
 		m.mu.Lock()
 		root := m.rootOf(t.InfoHash().HexString())
 		m.mu.Unlock()
-		err = copyOne(root, file.Path(), dest)
+		err = copyOne(root, file.Path(), dest, file.Length())
+		keep = err != nil && !errors.Is(err, ErrExists)
 	} else {
 		err = copyFiles(m.opts.DataDir, selectDownloadFiles(t), destDir)
 	}
@@ -436,30 +453,97 @@ func copyFiles(dataDir string, paths []string, destDir string) error {
 }
 
 // copyOne lleva un fichero del scratch a dst (lo decide quien descarga, no
-// el torrent). Copiado va a dst.part y se renombra: el escáner no ve nunca
-// un fichero a medias; uno que ya existe no se pisa.
-func copyOne(dataDir, rel, dst string) error {
+// el torrent). En el mismo disco se mueve (instantáneo, sin ocupar el
+// doble); si no, se copia a dst.part y se renombra: el escáner no ve un
+// fichero a medias. Uno que ya existe no se pisa. Las carpetas de dst se
+// crean ya con el fichero en mano y, si algo falla, se quitan las que
+// queden vacías.
+func copyOne(dataDir, rel, dst string, size int64) error {
 	src, err := containedPath(dataDir, rel)
 	if err != nil {
 		return err
 	}
+	if _, err := os.Stat(src); err != nil {
+		// anacrolix no siempre llega a quitarle el ".part" (en un pack, la
+		// última pieza es también del siguiente fichero): completo, vale.
+		fi, perr := os.Stat(src + ".part")
+		if perr != nil || fi.Size() != size {
+			return fmt.Errorf("%w: %s", ErrNotOnDisk, rel)
+		}
+		src += ".part"
+	}
 	if _, err := os.Stat(dst); err == nil {
 		return fmt.Errorf("%w: %s", ErrExists, filepath.Base(dst))
 	}
-	// En el mismo disco (bajó en la carpeta de su biblioteca) basta con
-	// moverlo: instantáneo y sin ocupar el doble. Si no, se copia.
-	if err := os.MkdirAll(filepath.Dir(dst), 0o755); err != nil {
+	made, err := mkdirs(filepath.Dir(dst))
+	if err != nil {
 		return err
 	}
 	if err := os.Rename(src, dst); err == nil {
 		return nil
 	}
 	part := dst + ".part"
-	if err := copyFile(src, part); err != nil {
-		_ = os.Remove(part)
-		return err
+	err = copyFile(src, part)
+	if err == nil {
+		err = os.Rename(part, dst)
 	}
-	return os.Rename(part, dst)
+	if err != nil {
+		_ = os.Remove(part)
+		removeEmpty(made)
+	}
+	return err
+}
+
+// mkdirs crea dir y devuelve las carpetas que no existían (de dentro afuera).
+func mkdirs(dir string) ([]string, error) {
+	var made []string
+	for d := dir; ; d = filepath.Dir(d) {
+		if _, err := os.Stat(d); err == nil || filepath.Dir(d) == d {
+			break
+		}
+		made = append(made, d)
+	}
+	return made, os.MkdirAll(dir, 0o755)
+}
+
+// removeEmpty quita las carpetas creadas que siguen vacías (os.Remove no
+// borra una con algo dentro).
+func removeEmpty(dirs []string) {
+	for _, d := range dirs {
+		_ = os.Remove(d)
+	}
+}
+
+// onDisk: está el fichero (o su .part) en la carpeta del torrent.
+func onDisk(root, rel string) bool {
+	p, err := containedPath(root, rel)
+	if err != nil {
+		return false
+	}
+	if _, err := os.Stat(p); err == nil {
+		return true
+	}
+	_, err = os.Stat(p + ".part")
+	return err == nil
+}
+
+// RetryDownload vuelve a lanzar una descarga a la biblioteca que falló:
+// lo ya bajado se comprueba y no se baja otra vez.
+func (m *Manager) RetryDownload(id string) (DownloadJob, error) {
+	m.mu.Lock()
+	j, ok := m.downloads[id]
+	m.mu.Unlock()
+	if !ok {
+		return DownloadJob{}, ErrNoDownload
+	}
+	snap := j.get()
+	if snap.Status != DownloadFailed || j.ft == nil {
+		return DownloadJob{}, ErrNotRetryable
+	}
+	m.mu.Lock()
+	delete(m.downloads, id)
+	m.mu.Unlock()
+	return m.StartFileDownload(j.uri, *j.ft, j.onDone), nil
 }
 
 // containedPath resuelve root/rel y garantiza que el resultado queda

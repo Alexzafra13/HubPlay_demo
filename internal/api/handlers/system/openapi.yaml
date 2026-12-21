@@ -834,6 +834,25 @@ paths:
         "403": { description: Not an administrator }
         "404": { description: Unknown }
         "409": { description: "COPYING: it is being copied into the library" }
+  /addons/downloads/{id}/retry:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string } }
+    post:
+      tags: [stream]
+      summary: Retry a download that failed while moving it into the library (admin)
+      description: "What was downloaded stays on disk (up to a day); it is checked, not downloaded again. Gives the new job."
+      responses:
+        "202":
+          description: Queued again
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { $ref: "#/components/schemas/AddonDownload" }
+        "403": { description: Not an administrator }
+        "404": { description: Unknown }
+        "409": { description: "NOT_RETRYABLE (did not fail that way) or TORRENTS_OFF" }
   /addons/play/{key}:
     parameters:
       - { name: key, in: path, required: true, schema: { type: string } }
@@ -3435,6 +3454,7 @@ components:
         bytes_done: { type: integer, format: int64 }
         bytes_total: { type: integer, format: int64 }
         error: { type: string }
+        retryable: { type: boolean, description: "Failed but can be retried: what was downloaded is still on disk" }
         title: { type: string, description: "For the downloads list" }
         subtitle: { type: string, example: "T1 · E2", description: "Episode, or the year" }
         poster_url: { type: string, description: "Through /addons/image" }

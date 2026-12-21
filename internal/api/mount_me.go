@@ -170,6 +170,7 @@ func mountOnline(r chi.Router, deps Dependencies) {
 		r.Post("/addons/download", h.Download)
 		r.Get("/addons/downloads", h.Downloads)
 		r.Delete("/addons/downloads/{id}", h.CancelDownload)
+		r.Post("/addons/downloads/{id}/retry", h.RetryDownload)
 	}
 
 	var vod online.VOD

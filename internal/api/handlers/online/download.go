@@ -28,6 +28,7 @@ type FileDownloader interface {
 	StartFileDownload(src string, ft torrentstream.FileTarget, onDone func(error)) torrentstream.DownloadJob
 	Downloads() []torrentstream.DownloadJob
 	RemoveDownload(id string) (bool, error)
+	RetryDownload(id string) (torrentstream.DownloadJob, error)
 }
 
 // LibraryRoots: la carpeta de la biblioteca de películas o series.
@@ -151,6 +152,33 @@ func (h *Handler) CancelDownload(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
+}
+
+// RetryDownload: POST /addons/downloads/{id}/retry (admin). Una que falló al
+// pasarla a la biblioteca: lo bajado se comprueba y no se baja otra vez.
+func (h *Handler) RetryDownload(w http.ResponseWriter, r *http.Request) {
+	claims := auth.GetClaims(r.Context())
+	if claims == nil || claims.Role != "admin" {
+		handlers.RespondError(w, r, http.StatusForbidden, "FORBIDDEN", "solo un administrador")
+		return
+	}
+	eng := h.dl.Engine()
+	if eng == nil {
+		handlers.RespondError(w, r, http.StatusConflict, "TORRENTS_OFF", "el motor de torrents está apagado (Admin → Fuentes)")
+		return
+	}
+	job, err := eng.RetryDownload(chi.URLParam(r, "id"))
+	switch {
+	case errors.Is(err, torrentstream.ErrNoDownload):
+		handlers.RespondError(w, r, http.StatusNotFound, "NOT_FOUND", "no existe")
+	case errors.Is(err, torrentstream.ErrNotRetryable):
+		handlers.RespondError(w, r, http.StatusConflict, "NOT_RETRYABLE", "esa descarga no se puede reintentar")
+	case err != nil:
+		handlers.HandleServiceError(w, r, err)
+	default:
+		h.logger.Info("descarga reintentada", "job", job.ID, "name", job.Name)
+		handlers.RespondData(w, http.StatusAccepted, job)
+	}
 }
 
 // target: qué se descarga. En series, el episodio.

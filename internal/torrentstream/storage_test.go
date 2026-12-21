@@ -2,6 +2,7 @@ package torrentstream
 
 import (
 	"context"
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -147,4 +148,90 @@ func movieTorrent(t *testing.T, dir, name string, size int) string {
 		t.Fatal(err)
 	}
 	return serveTorrent(t, p)
+}
+
+// anacrolix no siempre quita el ".part" al acabar: completo, se mueve igual;
+// a medias, falla sin crear carpetas en la biblioteca.
+func TestCopyOne_PartFile(t *testing.T) {
+	data, lib := t.TempDir(), t.TempDir()
+	dir := filepath.Join(data, "Sherlock", "_unpack")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "peli.mkv.part"), make([]byte, 1000), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	rel := filepath.Join("Sherlock", "_unpack", "peli.mkv")
+	dst := filepath.Join(lib, "Sherlock Holmes (2009) [tmdbid-10528]", "Sherlock Holmes (2009) [tmdbid-10528].mkv")
+
+	if err := copyOne(data, rel, dst, 2000); !errors.Is(err, ErrNotOnDisk) {
+		t.Fatalf("a medias: %v", err)
+	}
+	if left, _ := os.ReadDir(lib); len(left) != 0 {
+		t.Fatalf("creó carpetas sin fichero: %v", left)
+	}
+	if err := copyOne(data, rel, dst, 1000); err != nil {
+		t.Fatal(err)
+	}
+	if fi, err := os.Stat(dst); err != nil || fi.Size() != 1000 {
+		t.Fatalf("no se movió: %v %v", fi, err)
+	}
+}
+
+// Si falla al pasarlo a la biblioteca, lo bajado se queda (antes se
+// perdían 12 GB) y "Reintentar" lo pasa sin bajarlo otra vez.
+func TestStartFileDownload_FallaYReintenta(t *testing.T) {
+	m := newTestManager(t, Options{AllowPrivateUpstreams: true})
+	m.downloadTick = 20 * time.Millisecond
+	lib := t.TempDir()
+	spare := SpareDir(lib)
+	m.purged[spare] = true
+	uri := packTorrent(t, spare)
+	// Donde iría su carpeta hay un fichero: no se puede crear.
+	blocker := filepath.Join(lib, "Serie (2026)")
+	if err := os.WriteFile(blocker, []byte("x"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	dest := filepath.Join(blocker, "Season 01", "Serie S01E02")
+	done := make(chan error, 2)
+	job := m.StartFileDownload(uri, FileTarget{Spec: FileSpec{Index: 1}, Dest: dest, ScratchDir: spare}, func(err error) { done <- err })
+	go verifyWhenReady(m)
+	if err := <-done; err == nil {
+		t.Fatal("tenía que fallar")
+	}
+	var failed DownloadJob
+	for _, d := range m.Downloads() {
+		if d.ID == job.ID {
+			failed = d
+		}
+	}
+	if failed.Status != DownloadFailed || !failed.Retryable {
+		t.Fatalf("job: %+v", failed)
+	}
+	if _, err := os.Stat(filepath.Join(spare, "Serie.S01", "Serie.S01E02.mkv")); err != nil {
+		t.Fatalf("se borró lo bajado: %v", err)
+	}
+
+	if err := os.Remove(blocker); err != nil {
+		t.Fatal(err)
+	}
+	again, err := m.RetryDownload(job.ID)
+	if err != nil || again.ID == job.ID {
+		t.Fatalf("reintento: %+v %v", again, err)
+	}
+	go verifyWhenReady(m)
+	select {
+	case err := <-done:
+		if err != nil {
+			t.Fatal(err)
+		}
+	case <-time.After(10 * time.Second):
+		t.Fatalf("no acabó el reintento: %+v", m.Downloads())
+	}
+	if _, err := os.Stat(dest + ".mkv"); err != nil {
+		t.Fatalf("no llegó a la biblioteca: %v", err)
+	}
+	if _, err := m.RetryDownload(again.ID); !errors.Is(err, ErrNotRetryable) {
+		t.Errorf("una terminada no se reintenta: %v", err)
+	}
 }

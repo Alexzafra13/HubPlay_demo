@@ -172,3 +172,11 @@ export function useCancelOnlineDownload() {
     onSuccess: () => void qc.invalidateQueries({ queryKey: queryKeys.onlineDownloads }),
   });
 }
+
+export function useRetryOnlineDownload() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => api.retryOnlineDownload(id),
+    onSuccess: () => void qc.invalidateQueries({ queryKey: queryKeys.onlineDownloads }),
+  });
+}

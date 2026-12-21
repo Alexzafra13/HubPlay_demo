@@ -258,6 +258,9 @@ export function catalogApi(h: Http) {
       h.post<AddonDownload>("/addons/download", req, { retry: false }),
     getOnlineDownloads: () => h.get<AddonDownload[]>("/addons/downloads"),
     cancelOnlineDownload: (id: string) => h.del(`/addons/downloads/${encodeURIComponent(id)}`),
+    /** Reintentar una que falló al pasarla a la biblioteca (lo bajado sigue). */
+    retryOnlineDownload: (id: string) =>
+      h.post<AddonDownload>(`/addons/downloads/${encodeURIComponent(id)}/retry`, undefined, { retry: false }),
     putOnlineProgress: (p: OnlineProgress, keepalive = false) =>
       h.put("/me/online/progress", p, { keepalive, retry: false }),
     deleteOnlineProgress: (type: string, id: string) =>

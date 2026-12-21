@@ -72,15 +72,27 @@ func (m *Manager) FreeSpace() (int64, error) {
 	return best, err
 }
 
+// staleAfter: lo que se deja en una carpeta de reserva antes de darlo por
+// resto: una descarga que falló al pasar a la biblioteca se puede
+// reintentar también tras un reinicio.
+const staleAfter = 24 * time.Hour
+
+// rootOfTorrent: dónde están los datos de t.
+func (m *Manager) rootOfTorrent(t *torrent.Torrent) string {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.rootOf(t.InfoHash().HexString())
+}
+
 // prepareDir: al usar por primera vez una carpeta (de este proceso) se
-// borra lo que quedó de antes de un reinicio, como con el scratch.
+// borran los restos de hace más de un día.
 func (m *Manager) prepareDir(dir string) {
 	m.mu.Lock()
 	done := m.purged[dir]
 	m.purged[dir] = true
 	m.mu.Unlock()
 	if !done {
-		if n := purgeScratch(dir); n > 0 {
+		if n := purgeOlder(dir, m.now().Add(-staleAfter)); n > 0 {
 			m.logger.Info("torrentstream: restos de antes borrados", "dir", dir, "entradas", n)
 		}
 	}
@@ -199,4 +211,21 @@ func (m *Manager) addTorrentIn(uri, dir string) (*torrent.Torrent, error) {
 	m.storages[t.InfoHash().HexString()] = st
 	m.mu.Unlock()
 	return t, nil
+}
+
+// purgeOlder borra lo de dir que no se tocó desde before.
+func purgeOlder(dir string, before time.Time) int {
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return 0
+	}
+	n := 0
+	for _, e := range entries {
+		if info, err := e.Info(); err == nil && info.ModTime().Before(before) {
+			if os.RemoveAll(filepath.Join(dir, e.Name())) == nil {
+				n++
+			}
+		}
+	}
+	return n
 }

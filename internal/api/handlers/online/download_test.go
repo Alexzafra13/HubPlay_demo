@@ -11,6 +11,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/go-chi/chi/v5"
+
 	"hubplay/internal/addons"
 	"hubplay/internal/auth"
 	librarymodel "hubplay/internal/library/model"
@@ -29,6 +31,12 @@ func (f fakeEngine) StartFileDownload(src string, ft torrentstream.FileTarget, o
 }
 func (fakeEngine) Downloads() []torrentstream.DownloadJob { return nil }
 func (fakeEngine) RemoveDownload(string) (bool, error)    { return true, nil }
+func (fakeEngine) RetryDownload(id string) (torrentstream.DownloadJob, error) {
+	if id != "falló" {
+		return torrentstream.DownloadJob{}, torrentstream.ErrNotRetryable
+	}
+	return torrentstream.DownloadJob{ID: "j2", Status: torrentstream.DownloadQueued}, nil
+}
 
 type fakeRoots struct{ scanned *[]string }
 
@@ -183,5 +191,28 @@ func TestSafeName(t *testing.T) {
 		if got := safeName(in); got != want {
 			t.Errorf("%q: %q want %q", in, got, want)
 		}
+	}
+}
+
+// Reintentar una que falló al pasarla a la biblioteca; otra, no.
+func TestRetryDownload(t *testing.T) {
+	d := newDownloadSetup(addons.Meta{}, fakeExt{}, fakeItems{}, nil, true)
+	r := chi.NewRouter()
+	r.Post("/addons/downloads/{id}/retry", d.h.RetryDownload)
+	do := func(id, role string) *httptest.ResponseRecorder {
+		req := httptest.NewRequest(http.MethodPost, "/addons/downloads/"+id+"/retry", nil)
+		req = req.WithContext(auth.WithClaims(req.Context(), &auth.Claims{UserID: "u1", Role: role}))
+		rec := httptest.NewRecorder()
+		r.ServeHTTP(rec, req)
+		return rec
+	}
+	if rec := do("falló", "admin"); rec.Code != http.StatusAccepted || !strings.Contains(rec.Body.String(), `"j2"`) {
+		t.Fatalf("%d %s", rec.Code, rec.Body)
+	}
+	if rec := do("otra", "admin"); rec.Code != http.StatusConflict {
+		t.Fatalf("%d %s", rec.Code, rec.Body)
+	}
+	if rec := do("falló", "user"); rec.Code != http.StatusForbidden {
+		t.Fatalf("%d", rec.Code)
 	}
 }

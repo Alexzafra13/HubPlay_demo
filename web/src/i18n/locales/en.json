@@ -2085,7 +2085,7 @@
     "downloadsLabel": "Downloads",
     "downloadError": "Error: {{error}}",
     "downloadDone": "In your library",
-    "downloadCopying": "Saving to the library…",
+    "downloadCopying": "Moving to the library…",
     "downloadCancel": "Cancel the download",
     "failReason": {
       "tls": "its certificate is not valid; it may be your ISP blocking it (it happens during football matches)",
@@ -2131,6 +2131,8 @@
       "ok": "Normal",
       "slow": "Slow"
     },
-    "camWarning": "Recorded in a cinema: poor picture and sound"
+    "camWarning": "Recorded in a cinema: poor picture and sound",
+    "downloadMoveFailed": "Downloaded, but it couldn't be moved to the library",
+    "downloadRetry": "Retry"
   }
 }

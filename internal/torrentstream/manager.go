@@ -65,6 +65,11 @@ var (
 	// ErrDuplicateDownload: ya hay un job activo para el mismo infohash
 	// (p.ej. magnet y .torrent del mismo contenido). Se mantiene el primero.
 	ErrDuplicateDownload = errors.New("torrentstream: already downloading this torrent")
+	// ErrNotOnDisk: acabó pero el fichero no está en su carpeta.
+	ErrNotOnDisk = errors.New("torrentstream: el fichero bajado no está en disco")
+	// ErrNoDownload / ErrNotRetryable: reintentar una que no existe o no falló.
+	ErrNoDownload   = errors.New("torrentstream: no existe esa descarga")
+	ErrNotRetryable = errors.New("torrentstream: esa descarga no se puede reintentar")
 	// ErrExists: ya hay un fichero con ese nombre en la biblioteca.
 	ErrExists = errors.New("torrentstream: ya está en la biblioteca")
 	// ErrNoSpace: el fichero no cabe en el disco del scratch.
@@ -405,7 +410,11 @@ func (m *Manager) acquire(ih string) {
 
 // release suelta un holder; si era el último hace Drop del torrent y borra su
 // copia de scratch del disco. Seguro de llamar sin tener m.mu cogido.
-func (m *Manager) release(t *torrent.Torrent) {
+func (m *Manager) release(t *torrent.Torrent) { m.drop(t, false) }
+
+// drop: como release; con keep, sin borrar sus datos del disco (para
+// reintentar pasarlos a la biblioteca).
+func (m *Manager) drop(t *torrent.Torrent, keep bool) {
 	if t == nil {
 		return
 	}
@@ -430,6 +439,9 @@ func (m *Manager) release(t *torrent.Torrent) {
 	t.Drop()
 	if st != nil {
 		_ = st.Close()
+	}
+	if keep {
+		return
 	}
 	if p := scratchPathIn(root, name); p != "" {
 		if err := os.RemoveAll(p); err != nil {

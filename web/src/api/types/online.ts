@@ -84,6 +84,8 @@ export interface AddonDownload {
   bytes_done: number;
   bytes_total: number;
   error?: string;
+  /** Falló pero se puede reintentar: lo bajado sigue en disco. */
+  retryable?: boolean;
   /** Para la lista: título, año o episodio, póster y su ficha. */
   title?: string;
   subtitle?: string;
