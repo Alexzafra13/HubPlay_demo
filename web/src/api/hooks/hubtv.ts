@@ -1,4 +1,5 @@
-import { useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import type { HubTVChannel } from "../types";
 import { api } from "../client";
 import { queryKeys } from "../queryKeys";
 
@@ -11,4 +12,39 @@ export function useHubTVChannels() {
     refetchInterval: 60_000,
     staleTime: 30_000,
   });
+}
+
+/** Admin: los canales con su configuración. */
+export function useHubTVAdminChannels() {
+  return useQuery({ queryKey: queryKeys.hubtvAdminChannels, queryFn: () => api.getHubTVAdminChannels() });
+}
+
+/** Crear, editar o borrar un canal refresca la lista del admin y la de TV en vivo. */
+function useInvalidateHubTV() {
+  const qc = useQueryClient();
+  return () => {
+    void qc.invalidateQueries({ queryKey: queryKeys.hubtvAdminChannels });
+    void qc.invalidateQueries({ queryKey: queryKeys.hubtvChannels });
+  };
+}
+
+export function useSaveHubTVChannel() {
+  const invalidate = useInvalidateHubTV();
+  return useMutation({
+    mutationFn: (c: HubTVChannel) => (c.id ? api.updateHubTVChannel(c.id, c) : api.createHubTVChannel(c)),
+    onSuccess: invalidate,
+  });
+}
+
+export function useDeleteHubTVChannel() {
+  const invalidate = useInvalidateHubTV();
+  return useMutation({ mutationFn: (id: string) => api.deleteHubTVChannel(id), onSuccess: invalidate });
+}
+
+export function usePreviewHubTVChannel() {
+  return useMutation({ mutationFn: (c: HubTVChannel) => api.previewHubTVChannel(c) });
+}
+
+export function useGenres(type?: "movie" | "series") {
+  return useQuery({ queryKey: queryKeys.genres(type), queryFn: () => api.getGenres(type), staleTime: 5 * 60_000 });
 }

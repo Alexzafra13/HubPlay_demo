@@ -33,3 +33,43 @@ export interface HubTVNow {
   offset_s: number;
   next?: HubTVSlot;
 }
+
+export type HubTVTemplate = "cinema" | "series" | "general" | "thematic" | "kids";
+
+/** Qué entra en un canal. Vacío = toda la biblioteca. */
+export interface HubTVContent {
+  library_ids?: string[];
+  genres?: string[];
+  collection_ids?: string[];
+  series_ids?: string[];
+  item_ids?: string[];
+  exclude_ids?: string[];
+}
+
+interface HubTVOptions {
+  advance_episodes: boolean;
+  no_repeat_days: number;
+  on_the_hour: boolean;
+}
+
+/** Un canal con su configuración (admin). */
+export interface HubTVChannel {
+  id?: string;
+  name: string;
+  number: number;
+  color: string;
+  template: HubTVTemplate;
+  content: HubTVContent;
+  options: HubTVOptions;
+  enabled: boolean;
+}
+
+export interface HubTVPreviewDay {
+  date: string;
+  slots: HubTVSlot[];
+}
+
+export interface GenreCount {
+  name: string;
+  count: number;
+}

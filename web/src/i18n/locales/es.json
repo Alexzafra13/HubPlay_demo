@@ -1553,7 +1553,9 @@
       "auditTitle": "Registro de actividad",
       "keysTitle": "Claves de sesión",
       "sources": "Fuentes",
-      "sourcesDesc": "Add-ons de streaming: pega la URL de su manifest.json."
+      "sourcesDesc": "Add-ons de streaming: pega la URL de su manifest.json.",
+      "hubtv": "HubPlay TV",
+      "hubtvDesc": "Canales de TV hechos con tu biblioteca, que ve todo el mundo en TV en vivo."
     },
     "audit": {
       "title": "Registro de actividad",
@@ -1637,6 +1639,74 @@
       "uploadLow": "Mínima (64 KB/s)",
       "uploadMedium": "Media (1 MB/s)",
       "uploadUnlimited": "Sin límite"
+    },
+    "hubtv": {
+      "new": "Nuevo canal",
+      "emptyTitle": "Aún no hay canales",
+      "emptyDesc": "Monta canales de TV con tus películas y series: cada día una programación distinta, como la tele.",
+      "next": "Siguiente",
+      "preview": "Semana de muestra",
+      "seeWeek": "Ver la semana",
+      "continuity": "Continuidad",
+      "error": "No se pudo guardar. Revisa el nombre.",
+      "confirmDelete": "¿Borrar el canal {{name}}? Su programación se pierde.",
+      "name": "Nombre",
+      "number": "Número",
+      "color": "Color",
+      "enabled": "Encendido",
+      "enabledHint": "Apagado no sale en TV en vivo.",
+      "steps": {
+        "template": "Plantilla",
+        "content": "Contenido",
+        "settings": "Ajustes"
+      },
+      "templates": {
+        "cinema": {
+          "name": "Cine",
+          "desc": "Películas todo el día; sobremesa a las 15:00 y estreno a las 22:00."
+        },
+        "series": {
+          "name": "Series",
+          "desc": "Maratón por la mañana, capítulos por la tarde; película viernes y sábado a las 22:00."
+        },
+        "general": {
+          "name": "Generalista",
+          "desc": "Series por la mañana y la tarde, película a las 15:00 y estreno a las 22:00."
+        },
+        "thematic": {
+          "name": "Temático",
+          "desc": "Una saga, un género o una serie todo el día."
+        },
+        "kids": {
+          "name": "Infantil",
+          "desc": "Dibujos por la mañana y la tarde, película a las 15:00 y a las 20:00."
+        }
+      },
+      "content": {
+        "all": "Toda la biblioteca",
+        "pick": "Elegir",
+        "allHint": "Entra todo lo que tengas; puedes elegir más adelante.",
+        "pickHint": "Entra lo que esté en cualquiera de las cosas que elijas.",
+        "libraries": "Bibliotecas",
+        "genres": "Géneros",
+        "collections": "Sagas",
+        "series": "Series",
+        "searchSeries": "Buscar una serie…",
+        "seriesPicked": "Serie elegida",
+        "picked_one": "{{count}} cosa elegida",
+        "picked_other": "{{count}} cosas elegidas"
+      },
+      "options": {
+        "advance": "Avanzar capítulos",
+        "advanceHint": "Cada serie sigue por donde iba; si no, capítulos sueltos.",
+        "noRepeat": "No repetir películas",
+        "noRepeatHint": "Una película no vuelve a salir hasta pasado este tiempo.",
+        "noLimit": "Sin límite",
+        "days_one": "{{count}} día",
+        "days_other": "{{count}} días",
+        "onTheHour": "Empezar en punto",
+        "onTheHourHint": "Las películas de las 15:00 y las 22:00 empiezan a su hora; antes, continuidad."
+      }
     }
   },
   "setup": {

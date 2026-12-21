@@ -1553,7 +1553,9 @@
       "auditTitle": "Activity log",
       "keysTitle": "Session keys",
       "sources": "Sources",
-      "sourcesDesc": "Streaming add-ons: paste their manifest.json URL."
+      "sourcesDesc": "Streaming add-ons: paste their manifest.json URL.",
+      "hubtv": "HubPlay TV",
+      "hubtvDesc": "TV channels made from your library, for everyone in Live TV."
     },
     "audit": {
       "title": "Activity log",
@@ -1637,6 +1639,74 @@
       "uploadLow": "Minimal (64 KB/s)",
       "uploadMedium": "Medium (1 MB/s)",
       "uploadUnlimited": "Unlimited"
+    },
+    "hubtv": {
+      "new": "New channel",
+      "emptyTitle": "No channels yet",
+      "emptyDesc": "Build TV channels from your movies and series: a different schedule every day, like real TV.",
+      "next": "Next",
+      "preview": "Sample week",
+      "seeWeek": "See the week",
+      "continuity": "Continuity",
+      "error": "Couldn't save. Check the name.",
+      "confirmDelete": "Delete the channel {{name}}? Its schedule is lost.",
+      "name": "Name",
+      "number": "Number",
+      "color": "Colour",
+      "enabled": "On",
+      "enabledHint": "Off, it isn't shown in Live TV.",
+      "steps": {
+        "template": "Template",
+        "content": "Content",
+        "settings": "Settings"
+      },
+      "templates": {
+        "cinema": {
+          "name": "Cinema",
+          "desc": "Movies all day; afternoon film at 15:00 and the premiere at 22:00."
+        },
+        "series": {
+          "name": "Series",
+          "desc": "Morning marathon, episodes in the afternoon; a movie at 22:00 on Fridays and Saturdays."
+        },
+        "general": {
+          "name": "General",
+          "desc": "Series in the morning and afternoon, a movie at 15:00 and the premiere at 22:00."
+        },
+        "thematic": {
+          "name": "Thematic",
+          "desc": "One saga, genre or series all day long."
+        },
+        "kids": {
+          "name": "Kids",
+          "desc": "Cartoons morning and afternoon, a movie at 15:00 and at 20:00."
+        }
+      },
+      "content": {
+        "all": "The whole library",
+        "pick": "Choose",
+        "allHint": "Everything you have goes in; you can choose later.",
+        "pickHint": "Whatever is in any of the things you choose goes in.",
+        "libraries": "Libraries",
+        "genres": "Genres",
+        "collections": "Sagas",
+        "series": "Series",
+        "searchSeries": "Search a series…",
+        "seriesPicked": "Chosen series",
+        "picked_one": "{{count}} thing chosen",
+        "picked_other": "{{count}} things chosen"
+      },
+      "options": {
+        "advance": "Advance episodes",
+        "advanceHint": "Each series carries on where it was; otherwise random episodes.",
+        "noRepeat": "Don't repeat movies",
+        "noRepeatHint": "A movie won't air again until this much time has passed.",
+        "noLimit": "No limit",
+        "days_one": "{{count}} day",
+        "days_other": "{{count}} days",
+        "onTheHour": "Start on the hour",
+        "onTheHourHint": "The 15:00 and 22:00 movies start on time; continuity before them."
+      }
     }
   },
   "setup": {

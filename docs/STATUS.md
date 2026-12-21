@@ -122,8 +122,13 @@ Camino a 1.0: `docs/ROADMAP.md` → "Versión 1.0".
      principio" (lo pidió el usuario). Logo `public/hubplaytv_logo.svg`:
      el de HubPlay (mando y letra) con "TV" a mano; en la mosca (con el
      nombre corto del canal y la hora) y en la fila.
-     Siguiente: fase 3 (panel de admin). Falta: canales en la parrilla
-     de la guía, marcar visto si se ve entero, promos con tráiler.
+     Fase 3 hecha: Admin → HubPlay TV (`pages/admin/HubTVAdmin.tsx`,
+     `components/admin/hubtv`): lista con encender/apagar, editar y
+     borrar; asistente de 3 pasos (plantilla, contenido: toda la
+     biblioteca o bibliotecas, géneros, sagas y series; ajustes) con la
+     semana de muestra antes de guardar. Siguiente: fase 4 (canales en la
+     parrilla de la guía, promos con tráiler, marcar visto si se ve
+     entero) y probarlo en el servidor.
 4. **App de TV** (`Hubplay_Demo_Android`): al empezar, pedir que se añada
    ese repo (con escritura) y leer su `docs/memory/project-status.md`. En
    la nube hay que instalar SDK y Gradle (su §2).

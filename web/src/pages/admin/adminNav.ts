@@ -21,6 +21,7 @@ import {
   Puzzle,
   ShieldCheck,
   Tags,
+  Tv,
   Users,
 } from "lucide-react";
 
@@ -29,6 +30,7 @@ export type AdminSectionId =
   | "libraries"
   | "metadata"
   | "sources"
+  | "hubtv"
   | "users"
   | "servers"
   | "status"
@@ -105,6 +107,15 @@ export const ADMIN_NAV: AdminNavGroup[] = [
         label: "Fuentes",
         descriptionKey: "admin.nav.sourcesDesc",
         description: "Add-ons de streaming: pega la URL de su manifest.json.",
+      },
+      {
+        id: "hubtv",
+        to: "/admin/hubtv",
+        icon: Tv,
+        labelKey: "admin.nav.hubtv",
+        label: "HubPlay TV",
+        descriptionKey: "admin.nav.hubtvDesc",
+        description: "Canales de TV hechos con tu biblioteca, que ve todo el mundo en TV en vivo.",
       },
     ],
   },

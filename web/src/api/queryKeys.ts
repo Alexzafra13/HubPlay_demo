@@ -99,6 +99,8 @@ export const queryKeys = {
   onlineMeta: (type: string, id: string, lang: string) => ["online", "meta", type, id, lang] as const,
   onlineDownloads: ["online", "downloads"] as const,
   hubtvChannels: ["hubtv", "channels"] as const,
+  hubtvAdminChannels: ["hubtv", "admin", "channels"] as const,
+  genres: (type?: string) => ["genres", type ?? "all"] as const,
   onlineStreams: (type: string, id: string, anyLang = false) =>
     ["online", "streams", type, id, ...(anyLang ? ["any"] : [])] as const,
   homeRecommended: ["home", "recommended"] as const,
