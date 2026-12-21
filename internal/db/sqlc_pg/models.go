@@ -269,6 +269,27 @@ type FederationRateLimitState struct {
 	DailyWindowStartedAt time.Time `json:"daily_window_started_at"`
 }
 
+type HubtvChannel struct {
+	ID          string    `json:"id"`
+	Name        string    `json:"name"`
+	Number      int32     `json:"number"`
+	Color       string    `json:"color"`
+	Template    string    `json:"template"`
+	ContentJson string    `json:"content_json"`
+	OptionsJson string    `json:"options_json"`
+	LogoPath    string    `json:"logo_path"`
+	Enabled     bool      `json:"enabled"`
+	CreatedAt   time.Time `json:"created_at"`
+	UpdatedAt   time.Time `json:"updated_at"`
+}
+
+type HubtvDay struct {
+	ChannelID string    `json:"channel_id"`
+	Day       string    `json:"day"`
+	PlanJson  string    `json:"plan_json"`
+	CreatedAt time.Time `json:"created_at"`
+}
+
 type Image struct {
 	ID                 string         `json:"id"`
 	ItemID             string         `json:"item_id"`
