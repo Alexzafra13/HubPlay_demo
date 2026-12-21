@@ -116,10 +116,11 @@ export function ContentPicker({ content, onChange }: { content: HubTVContent; on
         ...(recent?.items ?? []).map(seriesRow),
       ];
 
+  const chosen = (kind: Kind, value: string, label: string): Row => ({ kind, value, label, detail: "" });
   const picked: Row[] = [
-    ...(content.genres ?? []).map((g) => ({ kind: "genres" as Kind, value: g, label: g, detail: "" })),
-    ...(content.collection_ids ?? []).map((id) => ({ kind: "collection_ids" as Kind, value: id, label: sagaRows.find((r) => r.value === id)?.label ?? id, detail: "" })),
-    ...(content.series_ids ?? []).map((id) => ({ kind: "series_ids" as Kind, value: id, label: known.get(id) ?? "…", detail: "" })),
+    ...(content.genres ?? []).map((g) => chosen("genres", g, g)),
+    ...(content.collection_ids ?? []).map((id) => chosen("collection_ids", id, sagaRows.find((r) => r.value === id)?.label ?? id)),
+    ...(content.series_ids ?? []).map((id) => chosen("series_ids", id, known.get(id) ?? "…")),
   ];
   const isOn = (r: Row) => (content[r.kind] ?? []).includes(r.value);
   const flip = (r: Row) => onChange({ ...content, [r.kind]: toggle(content[r.kind], r.value) });
