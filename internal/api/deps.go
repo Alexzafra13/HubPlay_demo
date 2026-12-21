@@ -12,6 +12,7 @@ import (
 	"hubplay/internal/db"
 	"hubplay/internal/event"
 	"hubplay/internal/federation"
+	"hubplay/internal/hubtv"
 	"hubplay/internal/iptv"
 	"hubplay/internal/library"
 	"hubplay/internal/logging"
@@ -138,6 +139,12 @@ type CatalogDeps struct {
 	AddonsTorrents *torrentstream.Switch
 	// OnlineProgress: "Seguir viendo" de lo online; nil en tests.
 	OnlineProgress *db.OnlineProgressRepository
+}
+
+// HubTVDeps: HubPlay TV (canales hechos con la biblioteca). nil = no
+// se monta /hubtv/*.
+type HubTVDeps struct {
+	Service *hubtv.Service
 }
 
 // StreamingDeps es el stream manager (transcoding HLS / direct play /

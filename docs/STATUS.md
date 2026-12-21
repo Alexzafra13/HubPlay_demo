@@ -111,8 +111,9 @@ Camino a 1.0: `docs/ROADMAP.md` → "Versión 1.0".
    - Fases: 1 motor (modelo, plantillas, generar día, "qué echan ahora",
      tests) → 2 ver (TV en vivo, arranque a mitad, encadenar, mosca,
      reloj y rótulos) → 3 panel de admin → 4 guía, promos, logos → 5 app
-     de TV. Hecho: fase 1 salvo la API (`internal/hubtv`: generador,
-     plantillas, servicio, catálogo; tablas 065).
+     de TV. Hecho: fase 1 (`internal/hubtv`, tablas 065, API
+     `/hubtv/*` y `/admin/hubtv/*`; ver `ARCHITECTURE.md` → `hubtv`). Sin
+     web todavía: los canales solo se crean por la API. Siguiente: fase 2.
 4. **App de TV** (`Hubplay_Demo_Android`): al empezar, pedir que se añada
    ese repo (con escritura) y leer su `docs/memory/project-status.md`. En
    la nube hay que instalar SDK y Gradle (su §2).

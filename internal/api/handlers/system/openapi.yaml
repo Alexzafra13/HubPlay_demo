@@ -499,6 +499,172 @@ paths:
                             default_hidden: { type: boolean, description: "Shown off until enabled in the home layout (less known platforms of the country)" }
         "401": { $ref: "#/components/responses/Unauthorized" }
 
+  /hubtv/channels:
+    get:
+      tags: [livetv]
+      summary: HubPlay TV channels (made from the library) with what is on now
+      description: |
+        Enabled channels, by number. The day's schedule is generated the
+        first time it is asked for and stored, so every viewer sees the
+        same; nothing runs in the background.
+      responses:
+        "200":
+          description: Channels
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        id: { type: string }
+                        name: { type: string }
+                        number: { type: integer }
+                        color: { type: string }
+                        now: { $ref: "#/components/schemas/HubTVSlot" }
+                        next: { $ref: "#/components/schemas/HubTVSlot" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+  /hubtv/channels/{id}/now:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string } }
+    get:
+      tags: [livetv]
+      summary: What a HubPlay TV channel is airing, how far in, and what is next
+      description: The player starts the item at offset_s, like tuning in mid-programme.
+      responses:
+        "200":
+          description: Now airing
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      now: { $ref: "#/components/schemas/HubTVSlot" }
+                      offset_s: { type: number }
+                      next: { $ref: "#/components/schemas/HubTVSlot" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /hubtv/channels/{id}/guide:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string } }
+      - { name: from, in: query, schema: { type: string, format: date-time }, description: "Default: now" }
+      - { name: to, in: query, schema: { type: string, format: date-time }, description: "Default: from + 24 h; 72 h max" }
+    get:
+      tags: [livetv]
+      summary: Schedule of a HubPlay TV channel
+      responses:
+        "200":
+          description: Slots overlapping [from, to]
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { type: array, items: { $ref: "#/components/schemas/HubTVSlot" } }
+        "400": { description: Bad from/to }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /admin/hubtv/channels:
+    get:
+      tags: [livetv]
+      summary: All HubPlay TV channels with their configuration (admin)
+      responses:
+        "200":
+          description: Channels
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { type: array, items: { $ref: "#/components/schemas/HubTVChannel" } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { description: Forbidden — admin required }
+    post:
+      tags: [livetv]
+      summary: Create a HubPlay TV channel (admin)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/HubTVChannel" }
+      responses:
+        "201":
+          description: Created
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { $ref: "#/components/schemas/HubTVChannel" }
+        "400": { description: "Validation failed: name, template, no_repeat_days 0-90" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { description: Forbidden — admin required }
+  /admin/hubtv/channels/{id}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string } }
+    put:
+      tags: [livetv]
+      summary: Change a HubPlay TV channel (admin)
+      description: Days that have not started are rebuilt; today's stays (someone may be watching).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/HubTVChannel" }
+      responses:
+        "200":
+          description: Updated
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { $ref: "#/components/schemas/HubTVChannel" }
+        "400": { description: Validation failed }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { description: Forbidden — admin required }
+        "404": { $ref: "#/components/responses/NotFound" }
+    delete:
+      tags: [livetv]
+      summary: Delete a HubPlay TV channel and its schedule (admin)
+      responses:
+        "204": { description: Deleted }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { description: Forbidden — admin required }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /admin/hubtv/preview:
+    post:
+      tags: [livetv]
+      summary: The week a channel configuration would produce, without saving (admin)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/HubTVChannel" }
+      responses:
+        "200":
+          description: Seven days from today
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        date: { type: string, format: date }
+                        slots: { type: array, items: { $ref: "#/components/schemas/HubTVSlot" } }
+        "400": { description: Validation failed }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { description: Forbidden — admin required }
   /me/online/continue:
     get:
       tags: [home]
@@ -3498,6 +3664,48 @@ components:
         subtitle: { type: string, example: "T1 · E2", description: "Episode, or the year" }
         poster_url: { type: string, description: "Through /addons/image" }
         link: { type: string, example: "/online/series/tt36475261", description: "Web route of its page" }
+    HubTVSlot:
+      type: object
+      description: "A programme. kind=filler is a gap before an on-the-hour start (the client shows continuity there)."
+      properties:
+        start: { type: string, format: date-time }
+        end: { type: string, format: date-time }
+        kind: { type: string, enum: [movie, episode, filler] }
+        item_id: { type: string }
+        series_id: { type: string }
+        title: { type: string, description: "Movie title, or the series title for an episode" }
+        subtitle: { type: string, description: "Episodes: T1 · E2 · Title" }
+        year: { type: integer }
+        poster_url: { type: string }
+        backdrop_url: { type: string }
+        logo_url: { type: string, description: "Clearlogo of the movie or series" }
+    HubTVChannel:
+      type: object
+      required: [name, template]
+      properties:
+        id: { type: string, readOnly: true }
+        name: { type: string }
+        number: { type: integer }
+        color: { type: string }
+        template: { type: string, enum: [cinema, series, general, thematic, kids] }
+        enabled: { type: boolean }
+        content:
+          type: object
+          description: "Empty = the whole library; filters add up, exclude_ids wins"
+          properties:
+            library_ids: { type: array, items: { type: string } }
+            genres: { type: array, items: { type: string } }
+            collection_ids: { type: array, items: { type: string } }
+            series_ids: { type: array, items: { type: string } }
+            item_ids: { type: array, items: { type: string } }
+            exclude_ids: { type: array, items: { type: string } }
+            max_content_rating: { type: string }
+        options:
+          type: object
+          properties:
+            advance_episodes: { type: boolean, description: "Each series goes on where it was; otherwise random episodes" }
+            no_repeat_days: { type: integer, minimum: 0, maximum: 90 }
+            on_the_hour: { type: boolean, description: "Template blocks start at their exact time, with a filler gap before" }
     OnlineProgress:
       type: object
       required: [type, title_id, title, position, duration]

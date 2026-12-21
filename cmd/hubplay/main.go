@@ -23,6 +23,7 @@ import (
 	"hubplay/internal/db"
 	"hubplay/internal/diskutil"
 	"hubplay/internal/event"
+	"hubplay/internal/hubtv"
 	"hubplay/internal/imaging/pathmap"
 	"hubplay/internal/iptv"
 	"hubplay/internal/library"
@@ -375,6 +376,13 @@ func run(configPath string) error {
 		},
 		Streaming: api.StreamingDeps{
 			StreamManager: streamManager,
+		},
+		// HubPlay TV: la hora de los canales es la del servidor (TZ del
+		// contenedor), como la de la guía de TV en vivo.
+		HubTV: api.HubTVDeps{
+			Service: hubtv.NewService(repos.HubTV,
+				hubtv.LibraryCatalog{Items: repos.Items, Collections: repos.Collections},
+				clk, time.Local, logger),
 		},
 		IPTV: api.IPTVDeps{
 			Service:   iptvMod.Service,
