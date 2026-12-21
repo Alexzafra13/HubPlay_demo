@@ -90,7 +90,8 @@ Camino a 1.0: `docs/ROADMAP.md` → "Versión 1.0".
    - Como la tele: sigue aunque nadie mire; al entrar se pilla a mitad.
      Cada día distinto aunque el contenido elegido sea el mismo.
    - Solo el admin crea canales (Admin → HubPlay TV); los ven todos en TV
-     en vivo (grupo "HubPlay TV"), los perfiles infantiles según su edad.
+     en vivo (grupo "HubPlay TV"). La edad no le importa al usuario: sin
+     filtrar canales por perfil.
    - Asistente de 3 pasos: plantilla (Cine: 15:00 y 22:00 estreno;
      Series: maratón mañana, tarde; Generalista; Temático; Infantil),
      contenido (bibliotecas, géneros, sagas, series, a mano; excluir) y 4
@@ -109,8 +110,9 @@ Camino a 1.0: `docs/ROADMAP.md` → "Versión 1.0".
      del canal. "Ver desde el principio" abre el contenido en la biblioteca.
    - Fases: 1 motor (modelo, plantillas, generar día, "qué echan ahora",
      tests) → 2 ver (TV en vivo, arranque a mitad, encadenar, mosca,
-     reloj y rótulos) → 3 panel de admin → 4 guía, promos, logos, infantil
-     → 5 app de TV.
+     reloj y rótulos) → 3 panel de admin → 4 guía, promos, logos → 5 app
+     de TV. Hecho: fase 1 salvo la API (`internal/hubtv`: generador,
+     plantillas, servicio, catálogo; tablas 065).
 4. **App de TV** (`Hubplay_Demo_Android`): al empezar, pedir que se añada
    ese repo (con escritura) y leer su `docs/memory/project-status.md`. En
    la nube hay que instalar SDK y Gradle (su §2).
