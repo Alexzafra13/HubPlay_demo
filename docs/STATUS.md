@@ -85,16 +85,32 @@ Camino a 1.0: `docs/ROADMAP.md` → "Versión 1.0".
    - Add-ons probados: HdHub va a ratos; PenguPlay pide sesión; Comet y
      Sootio piden debrid. Bloqueo de Torrentio en horario de fútbol: VPN o
      IPv6 (guía §4).
-3. **Canales propios (propuesta 2026-12-21, sin empezar).** Canales de TV
-   hechos con la biblioteca (películas, series, sagas, géneros), como
-   dizqueTV/Tunarr/ErsatzTV. Sin proceso de fondo: la parrilla es una
-   función del tiempo (lista barajada con semilla por vuelta + duraciones;
-   "qué echan a la hora T" = desplazamiento módulo la duración total), la
-   guía se calcula al pedirla y ffmpeg solo arranca al entrar alguien
-   (desde el segundo que toque, con `-ss`). Fases: parrilla y API con
-   tests → crear canal en la web y verlo en TV en vivo → guía en la
-   parrilla → app de TV. Pendiente de que el usuario elija el modo
-   (TV que sigue sola / retoma donde lo dejaste).
+3. **HubPlay TV: canales con la biblioteca (diseño 2026-12-21, en curso).**
+   Inspirado en ErsatzTV/dizqueTV/Tunarr. Decidido con el usuario:
+   - Como la tele: sigue aunque nadie mire; al entrar se pilla a mitad.
+     Cada día distinto aunque el contenido elegido sea el mismo.
+   - Solo el admin crea canales (Admin → HubPlay TV); los ven todos en TV
+     en vivo (grupo "HubPlay TV"), los perfiles infantiles según su edad.
+   - Asistente de 3 pasos: plantilla (Cine: 15:00 y 22:00 estreno;
+     Series: maratón mañana, tarde; Generalista; Temático; Infantil),
+     contenido (bibliotecas, géneros, sagas, series, a mano; excluir) y 4
+     ajustes (avanzar capítulos o sueltos, no repetir en 7/14/30 días,
+     empezar en punto, nombre/número/color/logo). Semana de muestra antes
+     de guardar. Logo generado (marca HubPlay + nombre y color) o subido.
+   - Sin proceso de fondo: el día se genera la primera vez que se pide
+     (guía o entrar) y se guarda (todos ven lo mismo; recuerda capítulo
+     de cada serie y películas emitidas). ffmpeg solo al mirar, desde el
+     segundo que toca; al acabar, el reproductor pide lo siguiente. Ver la
+     tele no marca como visto salvo verlo entero.
+   - Grafismo dibujado encima del vídeo (no quemado con ffmpeg, que obliga
+     a recodificar): mosca del canal y reloj; rótulo con el logo de la
+     película (clearlogo) y la hora "22:00"; promos en los huecos ("Esta
+     noche": fondo en movimiento, logo, hora; tráiler si hay); cortinilla
+     del canal. "Ver desde el principio" abre el contenido en la biblioteca.
+   - Fases: 1 motor (modelo, plantillas, generar día, "qué echan ahora",
+     tests) → 2 ver (TV en vivo, arranque a mitad, encadenar, mosca,
+     reloj y rótulos) → 3 panel de admin → 4 guía, promos, logos, infantil
+     → 5 app de TV.
 4. **App de TV** (`Hubplay_Demo_Android`): al empezar, pedir que se añada
    ese repo (con escritura) y leer su `docs/memory/project-status.md`. En
    la nube hay que instalar SDK y Gradle (su §2).
