@@ -23,6 +23,7 @@ export function TVScreen({
   source,
   startPosition,
   onEnded,
+  onPlaying,
   onClose,
   onError,
 }: {
@@ -31,6 +32,8 @@ export function TVScreen({
   source: PlayerSourceInfo;
   startPosition: number;
   onEnded: () => void;
+  /** El vídeo ya se ve (se quita la cortinilla). */
+  onPlaying: () => void;
   onClose: () => void;
   onError: () => void;
 }) {
@@ -98,6 +101,7 @@ export function TVScreen({
         playsInline
         muted={muted}
         onEnded={onEnded}
+        onPlaying={onPlaying}
         onCanPlay={(e) => void e.currentTarget.play().catch(() => {})}
         className="absolute inset-0 size-full object-contain"
       />

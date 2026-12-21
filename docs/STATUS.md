@@ -122,13 +122,20 @@ Camino a 1.0: `docs/ROADMAP.md` → "Versión 1.0".
      TV; al tocar, volver, qué echan, sonido y pantalla completa (no se
      adelanta). Solo se anuncia la película que viene (logo y hora, en
      los últimos 3 min); continuidad en los huecos. Sin progreso.
+     Cortinilla (`Ident`) al entrar, al acabar cada programa y al cambiar
+     de canal: logo animado sobre el color del canal, como mínimo 2,5 s y
+     hasta que el vídeo se ve (tapa el negro mientras el servidor prepara
+     lo siguiente). Zapping entre canales de HubPlay TV con ↑/↓ o
+     deslizando en vertical. Contenido del asistente: un buscador para
+     géneros, sagas y series (estas en el servidor al escribir), pocas
+     sugerencias y lo elegido arriba.
      Fase 3 hecha: Admin → HubPlay TV (`pages/admin/HubTVAdmin.tsx`,
      `components/admin/hubtv`): lista con encender/apagar, editar y
      borrar; asistente de 3 pasos (plantilla, contenido: toda la
      biblioteca o bibliotecas, géneros, sagas y series; ajustes) con la
-     semana de muestra antes de guardar. Siguiente: fase 4 (promos con
-     tráiler en la continuidad, marcar visto si se ve entero, nombre de
-     las series elegidas al editar) y la app de TV.
+     semana de muestra antes de guardar. Siguiente: promos con tráiler en
+     la continuidad, marcar visto si se ve entero, números de canal sin
+     chocar con los IPTV, y la app de TV.
 4. **App de TV** (`Hubplay_Demo_Android`): al empezar, pedir que se añada
    ese repo (con escritura) y leer su `docs/memory/project-status.md`. En
    la nube hay que instalar SDK y Gradle (su §2).

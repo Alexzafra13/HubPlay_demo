@@ -15,6 +15,7 @@ import { TVScreen } from "./TVScreen";
 import { ChannelBug } from "./ChannelBug";
 import { ContinuityScreen } from "./ContinuityScreen";
 import { LowerThird } from "./LowerThird";
+import { Ident } from "./Ident";
 
 // Ver un canal de HubPlay TV: se pregunta qué echan y por qué segundo va
 // y se arranca ese programa desde ahí, como al encender la tele. Al
@@ -28,15 +29,35 @@ interface Tuned extends HubTVNow {
   startPosition: number;
 }
 
-export function HubTVPlayer({ channel, onClose }: { channel: HubTVChannelNow; onClose: () => void }) {
+// La cortinilla dura al menos esto, y hasta que el vídeo ya se ve.
+const IDENT_MS = 2_500;
+// Deslizar en vertical al menos esto cambia de canal (móvil).
+const SWIPE_PX = 70;
+
+export function HubTVPlayer({
+  channel,
+  channels = [],
+  onSwitch,
+  onClose,
+}: {
+  channel: HubTVChannelNow;
+  /** Los canales de HubPlay TV, para cambiar con ↑/↓ o deslizando. */
+  channels?: HubTVChannelNow[];
+  onSwitch?: (c: HubTVChannelNow) => void;
+  onClose: () => void;
+}) {
   const { t } = useTranslation();
   const preferredAudio = useAudioLang();
   // Cada sintonización es una petición nueva: al acabar un programa (o
   // el hueco de continuidad) se pide otra con lo que toque entonces.
   const [tuneCount, setTuneCount] = useState(0);
   const [failed, setFailed] = useState(false);
+  // Cortinilla: desde cuándo, y qué programa ya se está viendo.
+  const [identSince, setIdentSince] = useState(() => Date.now());
+  const [playingKey, setPlayingKey] = useState<string | null>(null);
   const retune = () => {
     setFailed(false);
+    setIdentSince(Date.now());
     setTuneCount((n) => n + 1);
   };
   const now = useNowTick(1_000);
@@ -80,6 +101,35 @@ export function HubTVPlayer({ channel, onClose }: { channel: HubTVChannelNow; on
     return () => clearTimeout(id);
   }, [tuned]);
 
+  // Zapping entre los canales de HubPlay TV: ↑/↓ o deslizar en vertical.
+  useEffect(() => {
+    if (!onSwitch || channels.length < 2) return;
+    const at = channels.findIndex((c) => c.id === channel.id);
+    const go = (step: number) => onSwitch(channels[(at + step + channels.length) % channels.length]);
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "ArrowUp" || e.key === "PageUp") go(-1);
+      if (e.key === "ArrowDown" || e.key === "PageDown") go(1);
+    };
+    let startY: number | null = null;
+    const onStart = (e: TouchEvent) => {
+      startY = e.touches.length === 1 ? e.touches[0].clientY : null;
+    };
+    const onEnd = (e: TouchEvent) => {
+      if (startY === null) return;
+      const dy = e.changedTouches[0].clientY - startY;
+      if (Math.abs(dy) >= SWIPE_PX) go(dy < 0 ? 1 : -1);
+      startY = null;
+    };
+    window.addEventListener("keydown", onKey);
+    window.addEventListener("touchstart", onStart, { passive: true });
+    window.addEventListener("touchend", onEnd);
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      window.removeEventListener("touchstart", onStart);
+      window.removeEventListener("touchend", onEnd);
+    };
+  }, [channels, channel.id, onSwitch]);
+
   if (error || failed) {
     return (
       <div className="fixed inset-0 z-50 flex flex-col items-center justify-center gap-4 bg-black text-white">
@@ -99,10 +149,17 @@ export function HubTVPlayer({ channel, onClose }: { channel: HubTVChannelNow; on
     );
   }
   if (!tuned) {
-    return <div className="fixed inset-0 z-50 bg-black" aria-busy="true" />;
+    return (
+      <div className="fixed inset-0 z-50" aria-busy="true">
+        <Ident channel={channel} />
+      </div>
+    );
   }
 
   const { now: slot, next } = tuned;
+  const key = `${tuneCount}:${slot.item_id ?? "filler"}`;
+  const playing = slot.kind === "filler" || !tuned.source || playingKey === key;
+  const identOn = !playing || now - identSince < IDENT_MS;
   // Como la tele: lo que se ve no se rotula; solo se anuncia la
   // película que viene (la de la tarde o la noche).
   const banner = bannerAt((now - tuned.at) / 1000, secondsLeft(slot, now), next?.kind === "movie") === "next" ? "next" : null;
@@ -131,14 +188,22 @@ export function HubTVPlayer({ channel, onClose }: { channel: HubTVChannelNow; on
           source={tuned.source}
           startPosition={tuned.startPosition}
           onEnded={retune}
+          onPlaying={() => setPlayingKey(key)}
           onClose={onClose}
           onError={() => setFailed(true)}
         />
       )}
-      <div className="pointer-events-none fixed inset-0 z-[60]">
-        <ChannelBug />
-        {slot.kind !== "filler" && <LowerThird banner={banner} now={slot} next={next} />}
-      </div>
+      {identOn && (
+        <div className="fixed inset-0 z-[55]">
+          <Ident channel={channel} upcoming={slot.kind === "filler" ? undefined : slot.subtitle ? `${slot.title} · ${slot.subtitle}` : slot.title} />
+        </div>
+      )}
+      {!identOn && (
+        <div className="pointer-events-none fixed inset-0 z-[60]">
+          <ChannelBug />
+          {slot.kind !== "filler" && <LowerThird banner={banner} now={slot} next={next} />}
+        </div>
+      )}
     </>
   );
 }

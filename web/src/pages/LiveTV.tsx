@@ -455,7 +455,16 @@ export default function LiveTV() {
     return <LiveTvSkeleton />;
   }
 
-  const hubtvPlayer = hubtvChannel && <HubTVPlayer channel={hubtvChannel} onClose={() => setHubtvChannel(null)} />;
+  const hubtvPlayer = hubtvChannel && (
+    <HubTVPlayer
+      // Otro canal: otro reproductor, con su cortinilla.
+      key={hubtvChannel.id}
+      channel={hubtvChannel}
+      channels={[...hub.byId.values()]}
+      onSwitch={setHubtvChannel}
+      onClose={() => setHubtvChannel(null)}
+    />
+  );
 
   if (channels.length === 0) {
     return <CountrySelector hasLibrary={liveTvLibraries.length > 0} />;

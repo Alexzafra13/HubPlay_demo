@@ -3,7 +3,7 @@
 // la continuidad; al acabar, se vuelve a sintonizar.
 
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { render, screen, waitFor, act } from "@testing-library/react";
+import { render, screen, waitFor, act, fireEvent } from "@testing-library/react";
 import { MemoryRouter } from "react-router";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import i18n from "@/i18n";
@@ -24,17 +24,22 @@ vi.mock("./TVScreen", () => ({
   },
 }));
 
+// El vídeo "ya se ve": lo que haría el <video> al empezar.
+async function startPlaying() {
+  await act(async () => (playerProps.last?.onPlaying as () => void)());
+}
+
 import { HubTVPlayer } from "./HubTVPlayer";
 
 const channel = { id: "c1", name: "HubPlay Cine", number: 1, color: "#e50914" };
 const movie = { start: "2027-03-10T21:00:00Z", end: "2027-03-10T23:00:00Z", kind: "movie" as const, item_id: "m1", title: "Origen", logo_url: "/img/logo" };
 
-function renderPlayer() {
+function renderPlayer(props: Partial<React.ComponentProps<typeof HubTVPlayer>> = {}) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
     <QueryClientProvider client={client}>
       <MemoryRouter>
-        <HubTVPlayer channel={channel} onClose={vi.fn()} />
+        <HubTVPlayer channel={channel} onClose={vi.fn()} {...props} />
       </MemoryRouter>
     </QueryClientProvider>,
   );
@@ -51,6 +56,7 @@ describe("HubTVPlayer", () => {
     apiMock.getHubTVNow.mockResolvedValue({ now: movie, offset_s: 1800 });
     renderPlayer();
     await screen.findByTestId("player");
+    await startPlaying();
     expect((playerProps.last?.slot as { item_id: string }).item_id).toBe("m1");
     expect(playerProps.last?.startPosition as number).toBeGreaterThanOrEqual(1800);
     expect(screen.getByAltText("HubPlay TV")).toBeInTheDocument();
@@ -68,10 +74,34 @@ describe("HubTVPlayer", () => {
     });
     renderPlayer();
     await screen.findByTestId("player");
+    await startPlaying();
     // El rótulo de lo siguiente sale pasados los primeros segundos.
     await waitFor(() => expect(screen.getByAltText("Interstellar")).toBeInTheDocument(), { timeout: 12_000 });
     expect(screen.getByText("A continuación")).toBeInTheDocument();
   }, 15_000);
+
+  it("cortinilla del canal hasta que el vídeo se ve, con lo que empieza", async () => {
+    apiMock.getHubTVNow.mockResolvedValue({ now: movie, offset_s: 10 });
+    renderPlayer();
+    await screen.findByTestId("player");
+    expect(screen.getByRole("status", { name: "HubPlay Cine" })).toBeInTheDocument();
+    expect(screen.getByText("Origen")).toBeInTheDocument();
+    await startPlaying();
+    // Dura al menos 2,5 s aunque el vídeo ya se vea.
+    await waitFor(() => expect(screen.queryByRole("status", { name: "HubPlay Cine" })).toBeNull(), { timeout: 5_000 });
+  }, 8_000);
+
+  it("zapping: ↓ pasa al siguiente canal de HubPlay TV", async () => {
+    apiMock.getHubTVNow.mockResolvedValue({ now: movie, offset_s: 10 });
+    const other = { id: "c2", name: "HubPlay Series", number: 2, color: "#0dbfff" };
+    const onSwitch = vi.fn();
+    renderPlayer({ channels: [channel, other], onSwitch });
+    await screen.findByTestId("player");
+    fireEvent.keyDown(window, { key: "ArrowDown" });
+    expect(onSwitch).toHaveBeenCalledWith(other);
+    fireEvent.keyDown(window, { key: "ArrowUp" });
+    expect(onSwitch).toHaveBeenLastCalledWith(other);
+  });
 
   it("con el canal abierto la página no hace scroll (sin barra al lado en el móvil)", async () => {
     apiMock.getHubTVNow.mockResolvedValue({ now: movie, offset_s: 10 });
