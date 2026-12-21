@@ -51,6 +51,8 @@ type Repositories struct {
 	StreamAddons *StreamAddonRepository
 	// OnlineProgress: por dónde va cada usuario en lo online (064).
 	OnlineProgress *OnlineProgressRepository
+	// HubTV: canales de HubPlay TV y su parrilla (065).
+	HubTV *HubTVRepository
 	// AuditLog es el audit log unificado (migración 057). Productores
 	// en internal/audit emiten via este repo; el panel admin lo lee
 	// con filtros por tipo/usuario/ventana.
@@ -105,6 +107,7 @@ func NewRepositories(driver string, database *sql.DB) *Repositories {
 		CorsOrigins:              NewCorsOriginRepository(driver, database),
 		StreamAddons:             NewStreamAddonRepository(driver, database),
 		OnlineProgress:           NewOnlineProgressRepository(driver, database),
+		HubTV:                    NewHubTVRepository(driver, database),
 		AuditLog:                 NewAuditLogRepository(driver, database),
 	}
 }
