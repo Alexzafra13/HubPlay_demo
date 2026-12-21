@@ -749,6 +749,21 @@ paths:
                               description: Audio languages named in the source's text (ISO 639-2; "mul" = several), in order of appearance
                             torrent: { type: boolean, description: "Played by the server's BitTorrent engine (torrent.enabled); slower to start" }
                             binge_group: { type: string, description: "Release of the source (behaviorHints.bingeGroup): the next episode tries the same one first" }
+                            quality:
+                              type: object
+                              description: "What its name says, to choose what to download"
+                              properties:
+                                resolution: { type: string, enum: ["2160p", "1080p", "720p", "480p"] }
+                                source: { type: string, example: "WEB-DL", description: "REMUX, BluRay, WEB-DL, WEBRip, HDTV, DVDRip or CAM (recorded in a cinema)" }
+                                codec: { type: string, example: "HEVC" }
+                                hdr: { type: string, example: "DV" }
+                                audio: { type: string, example: "Atmos" }
+                                group: { type: string, example: "FLUX" }
+                            release: { type: string, description: "The full release or file name" }
+                            audio_langs:
+                              type: array
+                              description: "Audio languages its text confirms (a word, or its flag with at most one other); langs also cites subtitles"
+                              items: { type: string, example: "spa" }
                             size: { type: integer, format: int64, description: "Bytes, when the add-on says (behaviorHints.videoSize or its text)" }
                             seeders: { type: integer, description: "Peers sharing the torrent, when known" }
         "403":

@@ -38,6 +38,12 @@ type Candidate struct {
 	// BingeGroup: la release (behaviorHints.bingeGroup). En el siguiente
 	// episodio se prueba antes la de la misma: mismo idioma y calidad.
 	BingeGroup string `json:"binge_group,omitempty"`
+	// Quality: lo que dice su nombre (resolución, origen, códec, HDR,
+	// audio, grupo); Release: ese nombre entero; AudioLangs: los idiomas
+	// que confirma (Langs son todos los que cita, también subtítulos).
+	Quality    *Quality `json:"quality,omitempty"`
+	Release    string   `json:"release,omitempty"`
+	AudioLangs []string `json:"audio_langs"`
 	// Size: bytes, si se sabe (para elegir qué descargar).
 	Size int64 `json:"size,omitempty"`
 	// Seeders: pares que comparten el torrent, si se sabe.
@@ -174,6 +180,7 @@ func (s *Service) StreamsReport(ctx context.Context, typ, id string, anyLang boo
 						c.BingeGroup = st.BehaviorHints.BingeGroup
 					}
 					c.Size = max(torrentSize(st), 0)
+					c.Quality, c.Release, c.AudioLangs = streamQuality(st), streamRelease(st), audioLangs(st)
 					c.Seeders = max(c.seeders, 0)
 					if len(langs) > 0 && !anyLang {
 						matches = append(matches, truncate(c.Label, 50)+" → "+langMatch(st, langs))

@@ -143,6 +143,19 @@ export interface StreamCandidate {
   torrent?: boolean;
   /** La release (bingeGroup): el siguiente episodio prueba antes la misma. */
   binge_group?: string;
+  /** Lo que dice su nombre: resolución, origen, códec, HDR, audio, grupo. */
+  quality?: {
+    resolution?: "2160p" | "1080p" | "720p" | "480p";
+    source?: string;
+    codec?: string;
+    hdr?: string;
+    audio?: string;
+    group?: string;
+  };
+  /** El nombre entero de la release. */
+  release?: string;
+  /** Idiomas de audio que confirma (langs cita también subtítulos). */
+  audio_langs?: string[];
   /** Bytes, si se sabe. */
   size?: number;
   /** Pares del torrent, si se sabe. */

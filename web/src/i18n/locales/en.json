@@ -2111,6 +2111,26 @@
     "etaUnderMin": "<1 min",
     "etaMin": "{{min}} min",
     "etaHours": "{{h}} h {{min}} min",
-    "downloadOf": "{{pct}} % of {{total}}"
+    "downloadOf": "{{pct}} % of {{total}}",
+    "tier": {
+      "4k": "4K",
+      "1080p": "1080p",
+      "720p": "720p",
+      "sd": "SD"
+    },
+    "tierAll": "All · {{count}}",
+    "onlyInLang": "In {{lang}} · {{count}}",
+    "filterQuality": "Filter by quality",
+    "recommended": "Recommended",
+    "unknownQuality": "Quality not stated",
+    "audioIn": "Audio: {{langs}}",
+    "audioUnknown": "Audio language not confirmed",
+    "health": {
+      "fast": "Very fast",
+      "good": "Fast",
+      "ok": "Normal",
+      "slow": "Slow"
+    },
+    "camWarning": "Recorded in a cinema: poor picture and sound"
   }
 }

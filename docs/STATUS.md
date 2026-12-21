@@ -101,6 +101,12 @@ Camino a 1.0: `docs/ROADMAP.md` → "Versión 1.0".
      Cada descarga con póster, título, año o episodio, velocidad y lo que
      falta (calculados en la web con los eventos); en el móvil, hoja desde
      abajo; terminada, lleva a su ficha.
+   - Elegir qué descargar (2026-12-21): cada fuente dice su calidad
+     (`addons/quality.go`: resolución, origen, códec, HDR, audio, grupo,
+     del nombre de la release), el audio que confirma (no la ristra de
+     banderas), peso y velocidad (por los pares); filtros por calidad y
+     "En castellano", una recomendada (tu idioma, 1080p, con pares, sin
+     CAM) y aviso si es grabada en el cine.
    - Descargar a la biblioteca (2026-12-20, probado el 21 en el servidor):
      botón en la ficha online (admin) y por episodio; solo torrents (los
      enlaces debrid, pendiente). Solo el fichero del episodio, con nombre

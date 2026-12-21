@@ -23,8 +23,11 @@ describe("Descargar a la biblioteca", () => {
   it("lista las fuentes con su peso y pares, también de otros idiomas, y descarga la elegida", async () => {
     vi.mocked(api.getOnlineStreams).mockResolvedValue({
       candidates: [
-        { key: "a", addon: "T", label: "720p poco", web_ready: true, torrent: true, size: 700 * 1024 ** 2, seeders: 3, langs: ["eng"] },
-        { key: "b", addon: "T", label: "1080p CAKES", web_ready: true, torrent: true, size: 3 * 1024 ** 3, seeders: 235, langs: ["eng"] },
+        { key: "a", addon: "T", label: "720p poco", web_ready: true, torrent: true, size: 700 * 1024 ** 2, seeders: 3, langs: ["eng"],
+          quality: { resolution: "720p", source: "WEBRip" }, audio_langs: [] },
+        { key: "b", addon: "T", label: "1080p CAKES", web_ready: true, torrent: true, size: 3 * 1024 ** 3, seeders: 235, langs: ["eng"],
+          quality: { resolution: "1080p", source: "WEB-DL", codec: "H.264", audio: "DD+" }, audio_langs: ["eng"],
+          release: "Peli.2026.1080p.WEB-DL.DDP5.1.H.264-CAKES.mkv" },
         { key: "c", addon: "RD", label: "Enlace debrid", web_ready: true },
       ],
       limited: [],
@@ -36,9 +39,18 @@ describe("Descargar a la biblioteca", () => {
     const onStarted = vi.fn();
     const onClose = vi.fn();
     wrap(<DownloadSheet open type="series" id="tt1:1:2" label="Serie · T1 · E2" onClose={onClose} onStarted={onStarted} />);
-    expect(await screen.findByText("1080p CAKES")).toBeInTheDocument();
+    expect(await screen.findByText("WEB-DL · H.264 · DD+")).toBeInTheDocument();
     expect(api.getOnlineStreams).toHaveBeenCalledWith("series", "tt1:1:2", true); // todas, en cualquier idioma
-    expect(screen.getByText(/3\.0 GB · 235 (pares|peers)/)).toBeInTheDocument();
+    expect(screen.getByText("3.0 GB")).toBeInTheDocument();
+    expect(screen.getByText(/Muy rápida|Very fast/)).toBeInTheDocument();
+    expect(screen.getByText(/Audio: (Inglés|English)/)).toBeInTheDocument();
+    expect(screen.getAllByText(/sin confirmar|not confirmed/)).toHaveLength(2); // la de 720p y el enlace
+    expect(screen.getByText(/Recomendada|Recommended/)).toBeInTheDocument();
+    expect(screen.getByText("Peli.2026.1080p.WEB-DL.DDP5.1.H.264-CAKES.mkv")).toBeInTheDocument();
+    // Filtro por calidad.
+    fireEvent.click(screen.getByRole("button", { name: "720p · 1" }));
+    expect(screen.queryByText("WEB-DL · H.264 · DD+")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: /(Todas|All) · 3/ }));
     // La más compartida primero; el enlace sin botón.
     const buttons = screen.getAllByRole("button", { name: /Descargar esta fuente|Download this source/ });
     expect(buttons).toHaveLength(2);
