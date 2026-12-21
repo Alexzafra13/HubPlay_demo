@@ -44,6 +44,12 @@ Camino a 1.0: `docs/ROADMAP.md` → "Versión 1.0".
      bloqueos). En el log: "item title changed" / "failed to fix item
      title". Las fechas se guardaban con time.String() ("m=+918.99"); ahora
      con _time_format=sqlite (las viejas se siguen leyendo).
+   - Identificación (2026-12-21): ya no se coge el primer resultado de
+     TMDb (va por popularidad: "Aladdin (1992)" acababa en el remake).
+     Se puntúa título (también el original, sin acentos ni signos) y año;
+     si ninguno convence se queda sin identificar y el log dice "no
+     confident TMDB match". Solo afecta a lo nuevo o sin identificar: las
+     ya mal emparejadas se corrigen con "Identificar".
    - Online: "Seguir viendo" y siguiente episodio (2026-12-20, abajo);
      textos en español y filas de TMDb (necesita clave de TMDb); arranque
      y saltos de un torrent; que Admin → Fuentes diga "Debrid"/"Solo da

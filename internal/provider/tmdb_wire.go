@@ -4,14 +4,16 @@ package provider
 
 type tmdbSearchResponse struct {
 	Results []struct {
-		ID           int     `json:"id"`
-		Title        string  `json:"title"`
-		Name         string  `json:"name"`
-		Overview     string  `json:"overview"`
-		ReleaseDate  string  `json:"release_date"`
-		FirstAirDate string  `json:"first_air_date"`
-		Popularity   float64 `json:"popularity"`
-		PosterPath   string  `json:"poster_path"`
+		ID            int     `json:"id"`
+		Title         string  `json:"title"`
+		Name          string  `json:"name"`
+		OriginalTitle string  `json:"original_title"`
+		OriginalName  string  `json:"original_name"`
+		Overview      string  `json:"overview"`
+		ReleaseDate   string  `json:"release_date"`
+		FirstAirDate  string  `json:"first_air_date"`
+		Popularity    float64 `json:"popularity"`
+		PosterPath    string  `json:"poster_path"`
 	} `json:"results"`
 }
 

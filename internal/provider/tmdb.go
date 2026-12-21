@@ -95,12 +95,13 @@ func (t *TMDbProvider) Search(ctx context.Context, query SearchQuery) ([]SearchR
 		}
 
 		results = append(results, SearchResult{
-			ExternalID: strconv.Itoa(r.ID),
-			Title:      title,
-			Year:       year,
-			Overview:   r.Overview,
-			Score:      r.Popularity / 100, // normalize
-			PosterURL:  posterURL,
+			ExternalID:    strconv.Itoa(r.ID),
+			Title:         title,
+			OriginalTitle: coalesce(r.OriginalTitle, r.OriginalName),
+			Year:          year,
+			Overview:      r.Overview,
+			Score:         r.Popularity / 100, // normalize
+			PosterURL:     posterURL,
 		})
 	}
 

@@ -196,20 +196,17 @@ func (s *Scanner) enrichMetadata(ctx context.Context, item *librarymodel.Item) {
 		log.Debug("TMDB fetch by id in name failed", "tmdb_id", q.TMDbID, "error", err)
 	}
 
-	results := s.searchWithFallbacks(ctx, log, q, itemType)
+	best, ok := s.searchBest(ctx, log, q, itemType)
 	// Si el fichero no dice nada útil ("pelicula.mkv"), la carpeta suele
 	// llevar "Título (Año)". Sin año no se usa: podría ser la raíz.
-	if len(results) == 0 && item.Path != "" && item.Type == "movie" {
+	if !ok && item.Path != "" && item.Type == "movie" {
 		if dir := parseReleaseName(filepath.Base(filepath.Dir(item.Path))); dir.Year > 0 && dir.Title != q.Title {
-			results = s.searchWithFallbacks(ctx, log, dir, itemType)
+			best, ok = s.searchBest(ctx, log, dir, itemType)
 		}
 	}
-	if len(results) == 0 {
-		log.Debug("no TMDB results", "year", q.Year)
+	if !ok {
 		return
 	}
-
-	best := results[0]
 
 	meta, err := s.providers.FetchMetadata(ctx, best.ExternalID, itemType)
 	if err != nil || meta == nil {
@@ -220,23 +217,38 @@ func (s *Scanner) enrichMetadata(ctx context.Context, item *librarymodel.Item) {
 	s.applyMetadata(ctx, item, meta, itemType, best.ExternalID)
 }
 
-// searchWithFallbacks busca en TMDb con título y año, y sin año si no sale
-// nada: muchos ficheros traen el año entre paréntesis como pista del
-// operador y NO el de estreno ("Toy Story (2020).mkv" cuando es de 1995).
-func (s *Scanner) searchWithFallbacks(ctx context.Context, log *slog.Logger, q releaseName, itemType provider.ItemType) []provider.SearchResult {
+// searchBest busca en TMDb con título y año y elige con pickMatch; sin
+// nada con el año, busca sin él: muchos ficheros traen el año como pista
+// del operador y NO el de estreno ("Toy Story (2020).mkv" cuando es de
+// 1995).
+func (s *Scanner) searchBest(ctx context.Context, log *slog.Logger, q releaseName, itemType provider.ItemType) (provider.SearchResult, bool) {
 	results, err := s.providers.SearchMetadata(ctx, provider.SearchQuery{Title: q.Title, Year: q.Year, ItemType: itemType})
 	if err != nil {
 		log.Debug("TMDB search failed", "year", q.Year, "error", err)
-		return nil
+		return provider.SearchResult{}, false
 	}
-	if len(results) == 0 && q.Year > 0 {
+	if best, ok := pickMatch(results, q, false); ok {
+		return best, true
+	}
+	if q.Year > 0 {
 		retry, err := s.providers.SearchMetadata(ctx, provider.SearchQuery{Title: q.Title, ItemType: itemType})
-		if err == nil && len(retry) > 0 {
-			log.Debug("TMDB matched after year-less retry", "skipped_year", q.Year)
-			return retry
+		if err == nil {
+			if best, ok := pickMatch(retry, q, true); ok {
+				log.Debug("TMDB matched after year-less retry", "skipped_year", q.Year)
+				return best, true
+			}
+			results = append(results, retry...)
 		}
 	}
-	return results
+	if len(results) == 0 {
+		log.Debug("no TMDB results", "year", q.Year)
+	} else {
+		// Hubo candidatos pero ninguno se parece lo bastante: se queda sin
+		// identificar en vez de con la película equivocada.
+		log.Info("no confident TMDB match", "year", q.Year, "candidates", len(results),
+			"first", results[0].Title, "first_year", results[0].Year)
+	}
+	return provider.SearchResult{}, false
 }
 
 // applyMetadata aplica un MetadataResult ya obtenido sobre un item en BD:

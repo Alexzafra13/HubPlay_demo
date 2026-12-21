@@ -1,0 +1,141 @@
+package scanner
+
+import (
+	"strings"
+	"unicode"
+
+	"golang.org/x/text/unicode/norm"
+
+	"hubplay/internal/provider"
+)
+
+// Elegir el resultado de TMDb como Plex: puntuar cada candidato por el
+// parecido del título (también el original) y por el año, en vez de
+// coger el primero (TMDb los ordena por popularidad, y sin año ganaba el
+// remake famoso). Si ninguno convence, mejor sin identificar que mal
+// identificada: se ve y se arregla con "Identificar".
+
+// minMatchScore: parecido del título + bonificación por año. Con el año
+// exacto basta un título medio parecido (0,5); sin año en el fichero, el
+// título tiene que coincidir casi entero (0,9).
+const minMatchScore = 0.9
+
+// pickMatch devuelve el mejor candidato si pasa el mínimo. anyYear: los
+// resultados vienen de buscar sin año porque con el año no salía nada (el
+// año del fichero puede ser una pista equivocada: "Toy Story (2020)"); ahí
+// el año ni suma ni resta, solo desempata: si no, "Toy Story 4" (2019)
+// ganaría a "Toy Story" (1995).
+func pickMatch(results []provider.SearchResult, q releaseName, anyYear bool) (provider.SearchResult, bool) {
+	var (
+		best      provider.SearchResult
+		bestScore = -1.0
+		bestGap   = 0
+	)
+	for _, r := range results {
+		sim := max(titleSimilarity(q.Title, r.Title), titleSimilarity(q.Title, r.OriginalTitle))
+		score, gap := sim, yearGap(q.Year, r.Year)
+		switch {
+		case anyYear || gap < 0: // sin año fiable
+		case gap == 0:
+			score += 0.4
+		case gap == 1:
+			score += 0.25
+		default:
+			score -= 0.6
+		}
+		// A igual puntuación, el año más cercano; luego el orden de TMDb
+		// (popularidad), que ya viene en results.
+		if score > bestScore || (score == bestScore && gap >= 0 && (bestGap < 0 || gap < bestGap)) {
+			best, bestScore, bestGap = r, score, gap
+		}
+	}
+	return best, bestScore >= minMatchScore
+}
+
+// yearGap: diferencia de años, o -1 si falta alguno.
+func yearGap(a, b int) int {
+	if a <= 0 || b <= 0 {
+		return -1
+	}
+	if a > b {
+		return a - b
+	}
+	return b - a
+}
+
+// titleSimilarity entre 0 y 1, sin mayúsculas, acentos ni signos:
+// "Misión: Imposible" = "mision imposible". Las mismas palabras en otro
+// orden ("Fast & Furious 2" / "2 Fast 2 Furious") cuentan como iguales.
+// Si el candidato tiene todas las del fichero y alguna más ("Toy Story 4"
+// para "Toy Story"), 0,8; si es al revés (el fichero lleva de más, como
+// "Extended"), 0,9. Si no, por distancia de edición.
+func titleSimilarity(file, candidate string) float64 {
+	ta, tb := titleWords(file), titleWords(candidate)
+	if len(ta) == 0 || len(tb) == 0 {
+		return 0
+	}
+	sa, sb := wordSet(ta), wordSet(tb)
+	if len(sa) == len(sb) && containsAll(sa, sb) {
+		return 1
+	}
+	if containsAll(sa, sb) {
+		return 0.9
+	}
+	if containsAll(sb, sa) {
+		return 0.8
+	}
+	x, y := []rune(strings.Join(ta, " ")), []rune(strings.Join(tb, " "))
+	return 1 - float64(levenshtein(x, y))/float64(max(len(x), len(y)))
+}
+
+func titleWords(s string) []string {
+	var b strings.Builder
+	for _, r := range norm.NFD.String(strings.ToLower(s)) {
+		switch {
+		case unicode.Is(unicode.Mn, r): // el acento que NFD separa
+		case unicode.IsLetter(r) || unicode.IsDigit(r):
+			b.WriteRune(r)
+		default:
+			b.WriteRune(' ')
+		}
+	}
+	return strings.Fields(b.String())
+}
+
+func wordSet(words []string) map[string]bool {
+	m := make(map[string]bool, len(words))
+	for _, w := range words {
+		m[w] = true
+	}
+	return m
+}
+
+// containsAll: todas las palabras de sub están en set.
+func containsAll(set, sub map[string]bool) bool {
+	for w := range sub {
+		if !set[w] {
+			return false
+		}
+	}
+	return true
+}
+
+func levenshtein(a, b []rune) int {
+	prev := make([]int, len(b)+1)
+	cur := make([]int, len(b)+1)
+	for j := range prev {
+		prev[j] = j
+	}
+	for i := 1; i <= len(a); i++ {
+		cur[0] = i
+		for j := 1; j <= len(b); j++ {
+			cost := 1
+			if a[i-1] == b[j-1] {
+				cost = 0
+			}
+			cur[j] = min(prev[j]+1, cur[j-1]+1, prev[j-1]+cost)
+		}
+		prev, cur = cur, prev
+	}
+	return prev[len(b)]
+}
