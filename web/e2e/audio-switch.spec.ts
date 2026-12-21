@@ -24,25 +24,30 @@ test.describe("smoke: cambio de dub mid-play", () => {
 
   test("seleccionar otra pista mantiene la posición", async ({ page }) => {
     await loginViaUI(page, server);
+    // Sin idioma elegido en Ajustes, suena el de la app (español): la
+    // pista spa (audio=1), no la que el fichero marca por defecto (eng).
+    const urls: string[] = [];
+    page.on("request", (req) => urls.push(req.url()));
     await openPlayer(page, server, movieId);
 
     // Deja avanzar el playhead lo bastante como para que un reinicio
     // desde cero sea distinguible de un resume.
     await waitForPlayback(page, 8);
+    expect(urls.some((u) => u.includes("audio=1"))).toBe(true);
     const before = await videoTime(page);
 
     // Menú de audio: el fixture trae eng (default) + spa, así que el
-    // picker DB-driven muestra "English · …" y "Español · …".
+    // picker DB-driven muestra "Inglés · …" y "Español · …".
     await page.mouse.move(640, 360);
     // exact: el selector de audio de la ficha, debajo del reproductor, se llama "Audio: …".
     await page.getByRole("button", { name: "Audio", exact: true }).click();
 
-    // El switch re-emite el master con ?audio=1 — esperar esa request
-    // distingue "el switch ocurrió" de "el vídeo viejo sigue sonando".
-    const switched = page.waitForRequest((req) => req.url().includes("audio=1"), {
+    // El switch re-emite el master con ?audio=0 (inglés) — esperar esa
+    // request distingue "el switch ocurrió" de "el vídeo viejo sigue sonando".
+    const switched = page.waitForRequest((req) => req.url().includes("audio=0"), {
       timeout: 30_000,
     });
-    await page.getByRole("button", { name: /Español/ }).click();
+    await page.getByRole("button", { name: /English|Inglés/ }).click();
     await switched;
 
     // La sesión nueva debe reanudar cerca del playhead: ni desde cero
