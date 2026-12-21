@@ -2,13 +2,11 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useQueryClient } from "@tanstack/react-query";
 import { api } from "@/api/client";
-import { queryKeys, useItem, useItemChildren, useUserPreference } from "@/api/hooks";
+import { queryKeys, useItem, useItemChildren } from "@/api/hooks";
 import type { ItemDetail, MediaItem, PlaybackMethod } from "@/api/types";
 import type { PlayChoice } from "@/components/media/useTrackChoice";
-import {
-  PREFERRED_AUDIO_LANG_PREF_KEY,
-  pickAudioStreamIndex,
-} from "@/utils/playbackPrefs";
+import { useAudioLang } from "@/components/online/audioLang";
+import { pickAudioStreamIndex } from "@/utils/playbackPrefs";
 
 // HLS protocol map shared between initial play and auto-advance.
 const PLAYBACK_METHOD_MAP: Record<string, PlaybackMethod> = {
@@ -204,7 +202,9 @@ export function usePlayback({
   // keeps the helper a pure async function — easier to memoise and
   // test — and means we re-resolve when the user changes their
   // audio language between episodes without juggling closures.
-  const [preferredAudio] = useUserPreference<string>(PREFERRED_AUDIO_LANG_PREF_KEY, "");
+  // Sin idioma elegido en Ajustes, el de la app: si no, sonaba la pista
+  // que el fichero marca por defecto (casi siempre el inglés).
+  const preferredAudio = useAudioLang();
 
   const [showPlayer, setShowPlayer] = useState(false);
   const [playerInfo, setPlayerInfo] = useState<PlayerSourceInfo | null>(null);

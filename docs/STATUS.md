@@ -107,6 +107,10 @@ Camino a 1.0: `docs/ROADMAP.md` → "Versión 1.0".
      el fichero y se quita si queda vacía, y si falla lo bajado se queda
      (un día) con "Reintentar" (`/addons/downloads/{id}/retry`), que lo
      comprueba sin volver a bajarlo.
+   - Audio en la biblioteca (2026-12-21): sin idioma elegido en Ajustes
+     suena el de la app (antes, la pista por defecto del fichero, casi
+     siempre inglés); castellano y latino se distinguen (región o
+     "Latino" en el título) y, si falta el pedido, el otro español.
    - Velocidad (2026-12-21): puerto 42069 TCP/UDP publicado en los
      compose (el del servidor hay que añadirlo a mano y abrirlo en el
      router); Admin → Fuentes dice si llegan pares de fuera y deja elegir
