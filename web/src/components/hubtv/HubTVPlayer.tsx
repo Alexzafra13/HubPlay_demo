@@ -4,7 +4,6 @@ import { useTranslation } from "react-i18next";
 import { api } from "@/api/client";
 import type { HubTVChannelNow, HubTVNow } from "@/api/types";
 import { useAudioLang } from "@/components/online/audioLang";
-import { VideoPlayer } from "@/components/player/VideoPlayer";
 import { useNowTick } from "@/hooks/useNowTick";
 import {
   resolveAudioStreamIndex,
@@ -12,6 +11,7 @@ import {
   type PlayerSourceInfo,
 } from "@/pages/itemDetail/usePlayback";
 import { bannerAt, secondsLeft } from "./broadcast";
+import { TVScreen } from "./TVScreen";
 import { ChannelBug } from "./ChannelBug";
 import { ContinuityScreen } from "./ContinuityScreen";
 import { LowerThird } from "./LowerThird";
@@ -34,7 +34,11 @@ export function HubTVPlayer({ channel, onClose }: { channel: HubTVChannelNow; on
   // Cada sintonización es una petición nueva: al acabar un programa (o
   // el hueco de continuidad) se pide otra con lo que toque entonces.
   const [tuneCount, setTuneCount] = useState(0);
-  const retune = () => setTuneCount((n) => n + 1);
+  const [failed, setFailed] = useState(false);
+  const retune = () => {
+    setFailed(false);
+    setTuneCount((n) => n + 1);
+  };
   const now = useNowTick(1_000);
   const {
     data: tuned,
@@ -67,12 +71,15 @@ export function HubTVPlayer({ channel, onClose }: { channel: HubTVChannelNow; on
     return () => clearTimeout(id);
   }, [tuned]);
 
-  if (error) {
+  if (error || failed) {
     return (
       <div className="fixed inset-0 z-50 flex flex-col items-center justify-center gap-4 bg-black text-white">
         <p>{t("hubtv.tuneError")}</p>
         <div className="flex gap-3">
-          <button type="button" onClick={() => void refetch()} className="rounded-full bg-white/15 px-5 py-2 font-semibold hover:bg-white/25">
+          <button type="button" onClick={() => {
+              setFailed(false);
+              void refetch();
+            }} className="rounded-full bg-white/15 px-5 py-2 font-semibold hover:bg-white/25">
             {t("common.retry")}
           </button>
           <button type="button" onClick={onClose} className="rounded-full px-5 py-2 text-white/80 hover:text-white">
@@ -87,7 +94,9 @@ export function HubTVPlayer({ channel, onClose }: { channel: HubTVChannelNow; on
   }
 
   const { now: slot, next } = tuned;
-  const banner = bannerAt((now - tuned.at) / 1000, secondsLeft(slot, now), !!next);
+  // Como la tele: lo que se ve no se rotula; solo se anuncia la
+  // película que viene (la de la tarde o la noche).
+  const banner = bannerAt((now - tuned.at) / 1000, secondsLeft(slot, now), next?.kind === "movie") === "next" ? "next" : null;
 
   return (
     <>
@@ -106,25 +115,19 @@ export function HubTVPlayer({ channel, onClose }: { channel: HubTVChannelNow; on
           </button>
         </div>
       ) : (
-        <VideoPlayer
+        <TVScreen
           key={slot.item_id}
-          itemId={slot.item_id!}
-          sessionToken=""
-          masterPlaylistUrl={tuned.source.masterPlaylistUrl}
-          directUrl={tuned.source.directUrl}
-          playbackMethod={tuned.source.playbackMethod}
-          audioStreamIndex={tuned.source.audioStreamIndex}
+          slot={slot}
+          channelName={channel.name}
+          source={tuned.source}
           startPosition={tuned.startPosition}
-          reportProgress={false}
-          title={slot.subtitle ? `${slot.title} · ${slot.subtitle}` : slot.title}
-          logoUrl={slot.logo_url}
-          backdropUrl={slot.backdrop_url}
-          onClose={onClose}
           onEnded={retune}
+          onClose={onClose}
+          onError={() => setFailed(true)}
         />
       )}
       <div className="pointer-events-none fixed inset-0 z-[60]">
-        <ChannelBug name={channel.name} />
+        <ChannelBug />
         {slot.kind !== "filler" && <LowerThird banner={banner} now={slot} next={next} />}
       </div>
     </>

@@ -184,7 +184,7 @@ export function ChannelCard({
             button — without it the cursor would "leave" the button
             as soon as the video loads and the preview would instantly
             cancel. */}
-        {armed && <StreamPreview streamUrl={channel.stream_url} />}
+        {armed && channel.stream_url && <StreamPreview streamUrl={channel.stream_url} />}
 
         {/* Top-left badges. Order: CH number → state pill → country. */}
         <div className="pointer-events-none absolute left-2 top-2 flex max-w-[calc(100%-3rem)] items-center gap-1.5">

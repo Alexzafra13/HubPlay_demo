@@ -15,7 +15,7 @@ import { useGuideFocus } from "@/components/livetv/guideFocus";
 import { NowList } from "@/components/livetv/NowList";
 import { CategorySelect } from "@/components/livetv/CategorySelect";
 import { BrowseViewSwitch } from "@/components/media/BrowseViewSwitch";
-import { HubTVRail } from "@/components/hubtv/HubTVRail";
+import { hubtvId, isHubTV, useHubTVLive } from "./liveTv/hubtvChannels";
 import { HubTVPlayer } from "@/components/hubtv/HubTVPlayer";
 import type { HubTVChannelNow } from "@/api/types";
 import {
@@ -76,13 +76,19 @@ export default function LiveTV() {
   // chains that mixed data-shape concerns with view orchestration.
   const {
     liveTvLibraries,
-    channels,
+    channels: iptvChannels,
     channelsLoading,
     librariesLoading,
     unhealthyChannels,
-    scheduleByChannel,
+    scheduleByChannel: iptvSchedule,
     continueWatching,
   } = useLiveTvData();
+  // HubPlay TV va como un canal más: delante, en la misma lista y guía.
+  const hub = useHubTVLive(t("admin.hubtv.continuity"));
+  const channels = useMemo(() => [...hub.channels, ...iptvChannels], [hub.channels, iptvChannels]);
+  const scheduleByChannel = useMemo(() => ({ ...iptvSchedule, ...hub.schedule }), [iptvSchedule, hub.schedule]);
+  // Canal de HubPlay TV abierto.
+  const [hubtvChannel, setHubtvChannel] = useState<HubTVChannelNow | null>(null);
 
   // ── Tabs + filters (URL-backed) ───────────────────────────────────
   // The page's filter state lives in `?tab&cat&q=fav=` so deep-links
@@ -193,17 +199,28 @@ export default function LiveTV() {
   //     fullscreen.
   // Both seed the surf list with whichever subset the user is
   // currently browsing so ↑/↓ matches what they're seeing.
+  // Un canal de HubPlay TV no tiene stream: se abre con su reproductor.
+  // El zapping (↑/↓) es solo entre los IPTV.
+  const openHubTV = useCallback(
+    (ch: Channel) => {
+      const c = hub.byId.get(ch.id);
+      setHubtvChannel(c ?? { id: hubtvId(ch), name: ch.name, number: ch.number, color: ch.logo_bg });
+    },
+    [hub.byId],
+  );
   const selectPreview = useCallback(
     (ch: Channel, surfList?: Channel[]) => {
-      selectChannel(ch, surfList ?? channels);
+      if (isHubTV(ch)) return openHubTV(ch);
+      selectChannel(ch, (surfList ?? channels).filter((c) => !isHubTV(c)));
     },
-    [selectChannel, channels],
+    [selectChannel, channels, openHubTV],
   );
   const openPlayer = useCallback(
     (ch: Channel, surfList?: Channel[]) => {
-      openPlayerStore(ch, surfList ?? channels);
+      if (isHubTV(ch)) return openHubTV(ch);
+      openPlayerStore(ch, (surfList ?? channels).filter((c) => !isHubTV(c)));
     },
-    [openPlayerStore, channels],
+    [openPlayerStore, channels, openHubTV],
   );
   const closePlayer = collapsePlayer;
 
@@ -235,11 +252,12 @@ export default function LiveTV() {
       return;
     }
     if (handledChannelRef.current === channelParam) return;
-    if (channels.length === 0) return; // wait for channels to load
-    const ch = channels.find((c) => c.id === channelParam);
+    // Solo canales IPTV: los de HubPlay TV no se abren por enlace.
+    if (iptvChannels.length === 0) return; // wait for channels to load
+    const ch = iptvChannels.find((c) => c.id === channelParam);
     if (!ch) return; // channel not in list yet — keep waiting
     handledChannelRef.current = channelParam;
-    openPlayer(ch);
+    openPlayerStore(ch, iptvChannels);
     setSearchParams(
       (prev) => {
         const next = new URLSearchParams(prev);
@@ -248,7 +266,7 @@ export default function LiveTV() {
       },
       { replace: true },
     );
-  }, [channelParam, channels, openPlayer, setSearchParams]);
+  }, [channelParam, iptvChannels, openPlayerStore, setSearchParams]);
 
   // ── Program detail modal ─────────────────────────────────────────
   // Opened from EPGGrid by clicking a programme cell; closes when
@@ -273,8 +291,7 @@ export default function LiveTV() {
   const pinGuide = useGuideFocus((s) => s.pin);
   // Móvil y tablet: lista de canales o parrilla; se recuerda la elegida.
   const [phoneView, setPhoneViewState] = useState<PhoneView>(readPhoneView);
-  // Canal de HubPlay TV abierto (los de la biblioteca, no IPTV).
-  const [hubtvChannel, setHubtvChannel] = useState<HubTVChannelNow | null>(null);
+
   const setPhoneView = (v: PhoneView) => {
     setPhoneViewState(v);
     try {
@@ -438,21 +455,10 @@ export default function LiveTV() {
     return <LiveTvSkeleton />;
   }
 
-  const hubtv = (
-    <>
-      <HubTVRail onOpen={setHubtvChannel} />
-      {hubtvChannel && <HubTVPlayer channel={hubtvChannel} onClose={() => setHubtvChannel(null)} />}
-    </>
-  );
+  const hubtvPlayer = hubtvChannel && <HubTVPlayer channel={hubtvChannel} onClose={() => setHubtvChannel(null)} />;
 
-  if (liveTvLibraries.length === 0 || channels.length === 0) {
-    // HubPlay TV no necesita listas IPTV: sale aunque no haya canales.
-    return (
-      <div data-theme="tv" className="flex flex-col gap-6 pt-3">
-        {hubtv}
-        <CountrySelector hasLibrary={liveTvLibraries.length > 0} />
-      </div>
-    );
+  if (channels.length === 0) {
+    return <CountrySelector hasLibrary={liveTvLibraries.length > 0} />;
   }
 
   // ── Active-channel pointer for EPGGrid ───────────────────────────
@@ -501,7 +507,6 @@ export default function LiveTV() {
 
       {tab === "inicio" && (
         <div className="flex flex-col gap-4">
-          {hubtv}
           {wideGuide && (
             <GuidePreview
               fallback={
@@ -606,10 +611,12 @@ export default function LiveTV() {
         />
       )}
 
+      {hubtvPlayer}
+
       {playingChannel && overlayExpanded && (
         <PlayerOverlay
           channel={playingChannel}
-          allChannels={channels}
+          allChannels={iptvChannels}
           scheduleByChannel={scheduleByChannel}
           isFavorite={favoriteSet.has(playingChannel.id)}
           onToggleFavorite={() => toggleFavorite(playingChannel.id)}

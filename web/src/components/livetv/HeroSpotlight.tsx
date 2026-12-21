@@ -201,7 +201,7 @@ export function HeroSpotlight({
             fresh HLS instance. Only rendered after the mount delay
             AND when reduced-motion is off; otherwise the gradient
             backdrop carries the surface alone. */}
-        {showPreview ? (
+        {showPreview && channel.stream_url ? (
           <StreamPreview
             key={channel.id}
             streamUrl={channel.stream_url}

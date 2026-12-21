@@ -17,8 +17,8 @@ vi.mock("@/pages/itemDetail/usePlayback", () => ({
   }),
 }));
 const playerProps = vi.hoisted(() => ({ last: null as Record<string, unknown> | null }));
-vi.mock("@/components/player/VideoPlayer", () => ({
-  VideoPlayer: (props: Record<string, unknown>) => {
+vi.mock("./TVScreen", () => ({
+  TVScreen: (props: Record<string, unknown>) => {
     playerProps.last = props;
     return <div data-testid="player" />;
   },
@@ -47,19 +47,31 @@ beforeEach(async () => {
 });
 
 describe("HubTVPlayer", () => {
-  it("arranca a mitad, sin guardar progreso, con la mosca y el rótulo, como un canal", async () => {
+  it("arranca a mitad, como la tele: solo el logo de HubPlay TV, sin rotular lo que se ve", async () => {
     apiMock.getHubTVNow.mockResolvedValue({ now: movie, offset_s: 1800 });
     renderPlayer();
     await screen.findByTestId("player");
-    expect(playerProps.last?.itemId).toBe("m1");
-    expect(playerProps.last?.reportProgress).toBe(false);
+    expect((playerProps.last?.slot as { item_id: string }).item_id).toBe("m1");
     expect(playerProps.last?.startPosition as number).toBeGreaterThanOrEqual(1800);
     expect(screen.getByAltText("HubPlay TV")).toBeInTheDocument();
-    expect(screen.getByText("Cine")).toBeInTheDocument();
-    expect(screen.getByText("Ahora")).toBeInTheDocument();
-    // Como un canal: no se ofrece verlo desde el principio.
+    expect(screen.queryByText("Ahora")).toBeNull();
+    expect(screen.queryByAltText("Origen")).toBeNull();
     expect(screen.queryByRole("link")).toBeNull();
   });
+
+  it("anuncia la película que viene al final, con su logo y la hora", async () => {
+    const soon = new Date(Date.now() + 60_000).toISOString();
+    apiMock.getHubTVNow.mockResolvedValue({
+      now: { ...movie, start: new Date(Date.now() - 3_600_000).toISOString(), end: soon },
+      offset_s: 3540,
+      next: { ...movie, item_id: "m2", title: "Interstellar", logo_url: "/img/inter", start: soon },
+    });
+    renderPlayer();
+    await screen.findByTestId("player");
+    // El rótulo de lo siguiente sale pasados los primeros segundos.
+    await waitFor(() => expect(screen.getByAltText("Interstellar")).toBeInTheDocument(), { timeout: 12_000 });
+    expect(screen.getByText("A continuación")).toBeInTheDocument();
+  }, 15_000);
 
   it("al acabar vuelve a sintonizar lo siguiente", async () => {
     apiMock.getHubTVNow.mockResolvedValue({ now: movie, offset_s: 10 });
@@ -67,7 +79,7 @@ describe("HubTVPlayer", () => {
     await screen.findByTestId("player");
     apiMock.getHubTVNow.mockResolvedValue({ now: { ...movie, item_id: "m2" }, offset_s: 0 });
     await act(async () => (playerProps.last?.onEnded as () => void)());
-    await waitFor(() => expect(playerProps.last?.itemId).toBe("m2"));
+    await waitFor(() => expect((playerProps.last?.slot as { item_id: string }).item_id).toBe("m2"));
   });
 
   it("en el hueco, la continuidad con lo que viene", async () => {

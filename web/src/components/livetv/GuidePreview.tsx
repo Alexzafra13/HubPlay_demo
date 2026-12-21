@@ -66,7 +66,7 @@ export function GuidePreview({
             : undefined,
         }}
       >
-        {videoChannel && armed && allowVideo && (
+        {videoChannel && armed && allowVideo && videoChannel.stream_url && (
           <StreamPreview key={videoChannel.id} streamUrl={videoChannel.stream_url} />
         )}
         <span className="pointer-events-none absolute inset-0 bg-gradient-to-r from-transparent via-transparent to-[#0c1015]" />

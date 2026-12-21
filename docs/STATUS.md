@@ -113,22 +113,22 @@ Camino a 1.0: `docs/ROADMAP.md` → "Versión 1.0".
      reloj y rótulos) → 3 panel de admin → 4 guía, promos, logos → 5 app
      de TV. Hecho: fase 1 (`internal/hubtv`, tablas 065, API
      `/hubtv/*` y `/admin/hubtv/*`; ver `ARCHITECTURE.md` → `hubtv`). Sin
-     web para crearlos todavía (solo por la API). Fase 2 hecha (web,
-     `components/hubtv`): fila "HubPlay TV" en TV en vivo (también sin
-     IPTV), reproductor que entra a mitad (`/now` + `startPosition`),
-     sin guardar progreso, pasa solo a lo siguiente, continuidad en los
-     huecos, mosca + reloj y rótulos (logo o título; "A continuación"
-     con la hora en los últimos 3 min). Como un canal: sin "Ver desde el
-     principio" (lo pidió el usuario). Logo `public/hubplaytv_logo.svg`:
-     el de HubPlay (mando y letra) con "TV" a mano; en la mosca (con el
-     nombre corto del canal y la hora) y en la fila.
+     Fase 2 hecha (web,
+     `components/hubtv`), tras probarlo el usuario (2026-12-21): los
+     canales van como uno más en la lista y la guía de TV en vivo
+     (`pages/liveTv/hubtvChannels.ts`: id `hubtv:…`, logo el mando de
+     HubPlay, su guía de 24 h; sin zapping con los IPTV). Pantalla de
+     tele (`TVScreen`): solo el vídeo y la mosca con el logo de HubPlay
+     TV; al tocar, volver, qué echan, sonido y pantalla completa (no se
+     adelanta). Solo se anuncia la película que viene (logo y hora, en
+     los últimos 3 min); continuidad en los huecos. Sin progreso.
      Fase 3 hecha: Admin → HubPlay TV (`pages/admin/HubTVAdmin.tsx`,
      `components/admin/hubtv`): lista con encender/apagar, editar y
      borrar; asistente de 3 pasos (plantilla, contenido: toda la
      biblioteca o bibliotecas, géneros, sagas y series; ajustes) con la
-     semana de muestra antes de guardar. Siguiente: fase 4 (canales en la
-     parrilla de la guía, promos con tráiler, marcar visto si se ve
-     entero) y probarlo en el servidor.
+     semana de muestra antes de guardar. Siguiente: fase 4 (promos con
+     tráiler en la continuidad, marcar visto si se ve entero, nombre de
+     las series elegidas al editar) y la app de TV.
 4. **App de TV** (`Hubplay_Demo_Android`): al empezar, pedir que se añada
    ese repo (con escritura) y leer su `docs/memory/project-status.md`. En
    la nube hay que instalar SDK y Gradle (su §2).
