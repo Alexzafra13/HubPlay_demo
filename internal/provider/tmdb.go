@@ -446,26 +446,24 @@ func (t *TMDbProvider) GetSeasonMetadata(ctx context.Context, showExternalID str
 //	+50  type=Trailer  vs. Teaser/Clip/Featurette
 //	+20  type=Teaser
 //	+10  type=Clip
-//	+200 en el idioma de la instalación: un tráiler en castellano gana a
-//	     uno oficial en inglés; sin él, el inglés.
+//
+// Solo en el idioma de la instalación: un tráiler en otro idioma en la
+// cabecera molesta más que no tenerlo (sin idioma configurado, inglés).
 func pickTrailer(vids []tmdbVideo, lang string) *tmdbVideo {
 	want := langHead(lang)
-	if len(vids) == 0 {
-		return nil
+	if want == "" {
+		want = "en"
 	}
 	bestScore := -1
 	var best *tmdbVideo
 	for i := range vids {
 		v := &vids[i]
-		if v.Site != "YouTube" && v.Site != "Vimeo" {
+		if (v.Site != "YouTube" && v.Site != "Vimeo") || v.Lang != want {
 			continue
 		}
 		score := 0
 		if v.Official {
 			score += 100
-		}
-		if want != "" && v.Lang == want {
-			score += 200
 		}
 		switch v.Type {
 		case "Trailer":
@@ -489,13 +487,12 @@ func langHead(lang string) string {
 	return head
 }
 
-// videoLanguages: los vídeos que se piden a TMDb: los del idioma, los
-// ingleses y los que no dicen idioma.
+// videoLanguages: los vídeos que se piden a TMDb: solo los del idioma.
 func videoLanguages(lang string) string {
-	if h := langHead(lang); h != "" && h != "en" {
-		return h + ",en,null"
+	if h := langHead(lang); h != "" {
+		return h
 	}
-	return "en,null"
+	return "en"
 }
 
 // ──────────────────── HTTP helpers ────────────────────

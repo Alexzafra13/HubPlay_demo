@@ -172,3 +172,31 @@ func TestMeta_RepartoYRelacionadas(t *testing.T) {
 		t.Errorf("relacionada codificada: %d %q", rec.Code, asked)
 	}
 }
+
+// El tráiler de Cinemeta está en inglés: con la app en español no sale
+// (TMDb no tiene uno en castellano en este caso); en inglés, sí.
+func TestMeta_TrailerSoloEnElIdiomaDeLaApp(t *testing.T) {
+	disc := fakeDisc{meta: addons.Meta{
+		MetaPreview: addons.MetaPreview{ID: "tt1375666", Type: "movie", Name: "Inception"},
+		Trailers:    []addons.Trailer{{Source: "YoHD9XEInc0", Type: "Trailer"}},
+	}}
+	h := NewHandler(disc, fakeTr{f: &fakeFinder{}}, fakeExt{}, fakeItems{}, fakeLibs{}, fakeUsers{}, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	trailer := func(lang string) map[string]string {
+		var body struct {
+			Data struct {
+				Trailer map[string]string `json:"trailer"`
+			} `json:"data"`
+		}
+		rec := metaReq(t, h, "tt1375666", "?lang="+lang)
+		if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
+			t.Fatal(rec.Body.String())
+		}
+		return body.Data.Trailer
+	}
+	if got := trailer("es"); got != nil {
+		t.Errorf("es: %v", got)
+	}
+	if got := trailer("en"); got["key"] != "YoHD9XEInc0" {
+		t.Errorf("en: %v", got)
+	}
+}

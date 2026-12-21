@@ -470,14 +470,15 @@ func (h *Handler) Meta(w http.ResponseWriter, r *http.Request) {
 		})
 	}
 	title, genres := h.title(m, meta.MetaPreview), meta.Genres
-	// Tráiler: el de TMDb en el idioma de la app (o inglés), como en la
-	// ficha local; el de Cinemeta (siempre en inglés) si TMDb no está.
+	// Tráiler: el de TMDb en el idioma de la app, como en la ficha local;
+	// el de Cinemeta solo si la app está en inglés (los suyos lo están).
 	var trailer any
-	if key := meta.TrailerKey(); key != "" {
+	lang := r.URL.Query().Get("lang")
+	if key := meta.TrailerKey(); key != "" && englishUI(lang) {
 		trailer = map[string]string{"site": "YouTube", "key": key}
 	}
 	people, related := []person{}, []Title{}
-	if d := h.details(r.Context(), r.URL.Query().Get("lang"), title); d != nil {
+	if d := h.details(r.Context(), lang, title); d != nil {
 		if d.TrailerKey != "" {
 			trailer = map[string]string{"site": d.TrailerSite, "key": d.TrailerKey}
 		}
@@ -531,4 +532,10 @@ func (h *Handler) Image(w http.ResponseWriter, r *http.Request) {
 	}
 	w.Header().Set("Cache-Control", handlers.CacheControlImage)
 	http.ServeFile(w, r, path)
+}
+
+// englishUI: la app pide los textos en inglés.
+func englishUI(lang string) bool {
+	l := strings.ToLower(lang)
+	return l == "en" || strings.HasPrefix(l, "en-")
 }
