@@ -75,6 +75,26 @@ func (f *fakeSwitch) Set(_ context.Context, on bool) error {
 	f.st.Enabled = on
 	return nil
 }
+func (f *fakeSwitch) SetUpload(_ context.Context, mode string) error {
+	f.st.Upload = mode
+	return nil
+}
+
+// La subida mientras se baja se elige desde el panel; un modo raro, no.
+func TestAddonsHandler_Upload(t *testing.T) {
+	sw := &fakeSwitch{}
+	h := NewAddonsHandler(&fakeAddonSources{}, sw)
+	rec := httptest.NewRecorder()
+	h.SetTorrents(rec, httptest.NewRequest(http.MethodPut, "/", strings.NewReader(`{"upload":"medium"}`)))
+	if rec.Code != http.StatusOK || sw.st.Upload != "medium" || sw.st.Enabled {
+		t.Fatalf("%d %s %+v", rec.Code, rec.Body, sw.st)
+	}
+	rec = httptest.NewRecorder()
+	h.SetTorrents(rec, httptest.NewRequest(http.MethodPut, "/", strings.NewReader(`{"upload":"todo"}`)))
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("modo raro: %d", rec.Code)
+	}
+}
 
 // El motor de los torrents se enciende desde el panel; el del yaml no se
 // apaga desde aquí.

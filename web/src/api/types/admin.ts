@@ -277,6 +277,10 @@ export interface TorrentSwitch {
   enabled: boolean;
   /** Encendido en el yaml (torrent.enabled): no se cambia desde el panel. */
   locked: boolean;
+  /** Subida mientras se baja. */
+  upload?: "low" | "medium" | "unlimited";
+  /** Con el motor encendido: el puerto y si llegan conexiones de fuera. */
+  net?: { port: number; incoming_at?: string; peered_at?: string };
 }
 
 export interface CorsOriginsListResponse {

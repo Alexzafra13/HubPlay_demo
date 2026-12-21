@@ -12,8 +12,35 @@ type SwitchStore interface {
 	Set(ctx context.Context, key, value string) error
 }
 
-// switchKey: la fila de app_settings con el interruptor.
-const switchKey = "addons.torrents"
+// switchKey: la fila de app_settings con el interruptor; uploadKey, la de
+// la subida mientras se baja.
+const (
+	switchKey = "addons.torrents"
+	uploadKey = "addons.torrent_upload"
+)
+
+// Subida mientras se baja (al acabar no se sube nada): mínima comparte
+// casi nada; con más, los pares envían más (BitTorrent premia al que sube).
+const (
+	UploadLow       = "low"       // 64 KiB/s
+	UploadMedium    = "medium"    // 1 MiB/s
+	UploadUnlimited = "unlimited" // sin límite
+)
+
+func uploadBytes(mode string) int64 {
+	switch mode {
+	case UploadMedium:
+		return 1 << 20
+	case UploadUnlimited:
+		return -1
+	}
+	return defaultUploadLimit
+}
+
+// ValidUpload: un modo de subida conocido.
+func ValidUpload(mode string) bool {
+	return mode == UploadLow || mode == UploadMedium || mode == UploadUnlimited
+}
 
 // SwitchConfig: ver NewSwitch.
 type SwitchConfig struct {
@@ -32,9 +59,10 @@ type SwitchConfig struct {
 // Switch: el motor que el admin enciende desde Admin → Fuentes, sin tocar
 // el yaml ni reiniciar.
 type Switch struct {
-	cfg SwitchConfig
-	mu  sync.Mutex
-	m   *Manager
+	cfg    SwitchConfig
+	mu     sync.Mutex
+	m      *Manager
+	upload string // UploadLow… (vacío = mínima)
 }
 
 // SwitchState: lo que pinta el panel.
@@ -42,6 +70,10 @@ type SwitchState struct {
 	Enabled bool `json:"enabled"`
 	// Locked: encendido desde el yaml; no se cambia aquí.
 	Locked bool `json:"locked"`
+	// Upload: la subida mientras se baja (UploadLow…).
+	Upload string `json:"upload"`
+	// Net: puerto y si llegan conexiones de fuera (solo encendido).
+	Net *NetState `json:"net,omitempty"`
 }
 
 func NewSwitch(cfg SwitchConfig) *Switch {
@@ -61,6 +93,11 @@ func (s *Switch) Restore(ctx context.Context) error {
 	if s.cfg.Fixed != nil || s.cfg.Store == nil {
 		return nil
 	}
+	if v, _ := s.cfg.Store.Get(ctx, uploadKey); ValidUpload(v) {
+		s.mu.Lock()
+		s.upload = v
+		s.mu.Unlock()
+	}
 	// Sin fila (o sin poder leerla): apagado, como viene.
 	if v, _ := s.cfg.Store.Get(ctx, switchKey); v != "true" {
 		return nil
@@ -78,7 +115,29 @@ func (s *Switch) Manager() *Manager {
 func (s *Switch) State() SwitchState {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return SwitchState{Enabled: s.m != nil, Locked: s.cfg.Fixed != nil}
+	st := SwitchState{Enabled: s.m != nil, Locked: s.cfg.Fixed != nil, Upload: s.upload}
+	if st.Upload == "" {
+		st.Upload = UploadLow
+	}
+	if s.m != nil {
+		n := s.m.NetState()
+		st.Net = &n
+	}
+	return st
+}
+
+// SetUpload cambia la subida mientras se baja, ya y para lo siguiente.
+func (s *Switch) SetUpload(ctx context.Context, mode string) error {
+	s.mu.Lock()
+	s.upload = mode
+	if s.m != nil {
+		s.m.SetUploadLimit(uploadBytes(mode))
+	}
+	s.mu.Unlock()
+	if s.cfg.Store == nil {
+		return nil
+	}
+	return s.cfg.Store.Set(ctx, uploadKey, mode)
 }
 
 // Set enciende o apaga el motor y lo recuerda. Apagar corta lo que se
@@ -107,7 +166,9 @@ func (s *Switch) set(on bool) error {
 		return nil
 	}
 	if on {
-		m, err := New(s.cfg.Options, s.cfg.Logger)
+		opts := s.cfg.Options
+		opts.UploadLimit = uploadBytes(s.upload)
+		m, err := New(opts, s.cfg.Logger)
 		if err != nil {
 			return err
 		}

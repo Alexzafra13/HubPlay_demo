@@ -4,6 +4,8 @@ import (
 	"context"
 	"testing"
 
+	"golang.org/x/time/rate"
+
 	"hubplay/internal/domain"
 )
 
@@ -73,5 +75,39 @@ func TestSwitch_DelYaml(t *testing.T) {
 	case <-m.client.Closed():
 		t.Fatal("Close cerró el motor del yaml")
 	default:
+	}
+}
+
+// La subida mientras se baja se cambia en marcha, se recuerda y el motor
+// la usa al encenderse; el estado dice el puerto.
+func TestSwitch_Subida(t *testing.T) {
+	store := memStore{}
+	sw := NewSwitch(SwitchConfig{Options: Options{DataDir: t.TempDir()}, Store: store})
+	if st := sw.State(); st.Upload != UploadLow || st.Net != nil {
+		t.Fatalf("de serie: %+v", st)
+	}
+	if err := sw.Set(context.Background(), true); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = sw.Close() })
+	if err := sw.SetUpload(context.Background(), UploadUnlimited); err != nil {
+		t.Fatal(err)
+	}
+	if sw.Manager().upload.Limit() != rate.Inf || store[uploadKey] != UploadUnlimited {
+		t.Fatalf("en marcha: %v %q", sw.Manager().upload.Limit(), store[uploadKey])
+	}
+	if st := sw.State(); st.Net == nil || st.Net.Port != ListenPort || st.Net.IncomingAt != nil {
+		t.Fatalf("red: %+v", st.Net)
+	}
+
+	store[switchKey] = "true"
+	store[uploadKey] = UploadMedium
+	again := NewSwitch(SwitchConfig{Options: Options{DataDir: t.TempDir()}, Store: store})
+	if err := again.Restore(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = again.Close() })
+	if again.State().Upload != UploadMedium || int64(again.Manager().upload.Limit()) != 1<<20 {
+		t.Fatalf("no se recordó: %+v %v", again.State(), again.Manager().upload.Limit())
 	}
 }

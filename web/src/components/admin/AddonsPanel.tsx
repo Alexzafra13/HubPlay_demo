@@ -8,11 +8,13 @@ import {
   useAddonTorrents,
   useDeleteAddon,
   useSetAddonTorrents,
+  useSetAddonTorrentUpload,
   useSetSourceLanguages,
   useSourceLanguages,
 } from "@/api/hooks";
 import { languageLabel } from "@/components/player/audioTracks";
 import { GlassSwitch } from "@/components/common/GlassToggle";
+import { GlassSelect } from "@/components/common/GlassSelect";
 import type { AddonSource } from "@/api/types";
 import { Button, EmptyState, Input, Spinner } from "@/components/common";
 
@@ -73,6 +75,47 @@ function TorrentsSwitch() {
         )}
       </div>
       <GlassSwitch checked={data.enabled} onChange={change} disabled={data.locked || set.isPending} aria-label={title} />
+    </div>
+  );
+}
+
+// Con el motor encendido: si llegan pares de fuera (el puerto está abierto)
+// y cuánto se sube mientras se baja. Las dos cosas mandan en la velocidad.
+function TorrentsNetwork() {
+  const { t, i18n } = useTranslation();
+  const { data } = useAddonTorrents();
+  const setUpload = useSetAddonTorrentUpload();
+  if (!data?.enabled || !data.net) return null;
+  const { net } = data;
+  const when = (iso: string) => new Date(iso).toLocaleString(i18n.language, { dateStyle: "short", timeStyle: "short" });
+  const port = net.incoming_at
+    ? { tone: "text-success", text: t("admin.addons.portOpen", { port: net.port, when: when(net.incoming_at) }) }
+    : net.peered_at
+      ? { tone: "text-warning", text: t("admin.addons.portClosed", { port: net.port }) }
+      : { tone: "text-text-muted", text: t("admin.addons.portUnknown", { port: net.port }) };
+  return (
+    <div className="flex flex-col gap-3 rounded-(--radius-md) bg-white/[0.03] p-3">
+      <div className="flex flex-col gap-1">
+        <span className="text-sm font-medium text-text-primary">{t("admin.addons.portTitle")}</span>
+        <span className={`text-xs ${port.tone}`}>{port.text}</span>
+        {!net.incoming_at && <span className="text-xs text-text-muted">{t("admin.addons.portHow", { port: net.port })}</span>}
+      </div>
+      <div className="flex items-center justify-between gap-4">
+        <div className="flex min-w-0 flex-col gap-1">
+          <span className="text-sm font-medium text-text-primary">{t("admin.addons.uploadTitle")}</span>
+          <span className="text-xs text-text-muted">{t("admin.addons.uploadHint")}</span>
+        </div>
+        <GlassSelect
+          value={data.upload ?? "low"}
+          onChange={(v) => setUpload.mutate(v as NonNullable<typeof data.upload>)}
+          label={t("admin.addons.uploadTitle")}
+          options={[
+            { value: "low", label: t("admin.addons.uploadLow") },
+            { value: "medium", label: t("admin.addons.uploadMedium") },
+            { value: "unlimited", label: t("admin.addons.uploadUnlimited") },
+          ]}
+        />
+      </div>
     </div>
   );
 }
@@ -205,6 +248,7 @@ export function AddonsPanel() {
       {data && (
         <div className="flex flex-col gap-4">
           <TorrentsSwitch />
+          <TorrentsNetwork />
           <LanguagesPicker />
           <ul className="divide-y divide-border rounded-(--radius-sm) border border-border">
             {data.map((src) => (

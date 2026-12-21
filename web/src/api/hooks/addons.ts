@@ -42,6 +42,14 @@ export function useSetAddonTorrents() {
   });
 }
 
+export function useSetAddonTorrentUpload() {
+  const qc = useQueryClient();
+  return useMutation<TorrentSwitch, Error, NonNullable<TorrentSwitch["upload"]>>({
+    mutationFn: (mode) => api.setAddonTorrentUpload(mode),
+    onSuccess: (st) => qc.setQueryData(queryKeys.addonTorrents, st),
+  });
+}
+
 export function useAddons() {
   return useQuery<AddonSource[]>({
     queryKey: queryKeys.addons,

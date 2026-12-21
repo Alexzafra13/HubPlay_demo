@@ -1622,7 +1622,17 @@
       "resSubtitles": "Subtítulos",
       "downSince": "No responde desde {{when}}: {{reason}}.",
       "lastOk": "Última vez que respondió: {{when}}.",
-      "okAt": "Respondió: {{when}}."
+      "okAt": "Respondió: {{when}}.",
+      "portTitle": "Puerto de los torrents",
+      "portOpen": "Abierto: llegan pares de fuera (puerto {{port}}, último a las {{when}}).",
+      "portClosed": "No llega ningún par de fuera: el puerto {{port}} parece cerrado y las descargas irán más lentas.",
+      "portUnknown": "Aún no se sabe si el puerto {{port}} está abierto: se verá con el primer torrent.",
+      "portHow": "Ábrelo en el router (TCP y UDP, a la IP del servidor). El docker-compose de HubPlay ya lo publica.",
+      "uploadTitle": "Subida mientras descarga",
+      "uploadHint": "Con más, los pares envían más. Al acabar no se comparte nada.",
+      "uploadLow": "Mínima (64 KB/s)",
+      "uploadMedium": "Media (1 MB/s)",
+      "uploadUnlimited": "Sin límite"
     }
   },
   "setup": {
@@ -2119,7 +2129,6 @@
       "sd": "SD"
     },
     "tierAll": "Todas · {{count}}",
-    "onlyInLang": "En {{lang}} · {{count}}",
     "filterQuality": "Filtrar por calidad",
     "recommended": "Recomendada",
     "unknownQuality": "Calidad sin indicar",
@@ -2133,6 +2142,10 @@
     },
     "camWarning": "Grabada en el cine: mala imagen y sonido",
     "downloadMoveFailed": "Bajada, pero no se pudo pasar a la biblioteca",
-    "downloadRetry": "Reintentar"
+    "downloadRetry": "Reintentar",
+    "noneInLangToDownload": "Ninguna fuente confirma audio en {{lang}}.",
+    "showOtherLangs_one": "Ver 1 más sin audio confirmado en {{lang}}",
+    "showOtherLangs_other": "Ver {{count}} más sin audio confirmado en {{lang}}",
+    "onlyInLangAgain": "Solo con audio en {{lang}}"
   }
 }

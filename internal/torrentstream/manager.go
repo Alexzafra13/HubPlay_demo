@@ -25,10 +25,12 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/anacrolix/torrent"
 	"github.com/anacrolix/torrent/metainfo"
+	"github.com/anacrolix/torrent/types/infohash"
 	"github.com/anacrolix/torrent/storage"
 	"golang.org/x/time/rate"
 
@@ -97,8 +99,8 @@ type Options struct {
 	// SSE. Opcional (nil ⇒ el front cae al fetch puntual).
 	Sink DownloadEventSink
 	// UploadLimit: bytes/s que se sube a otros mientras se baja (por
-	// defecto 64 KiB/s). Sin subir nada muchos pares no envían; con poco
-	// casi no se comparte. Al acabar no se sube nada (Seed false).
+	// defecto 64 KiB/s; <0 sin límite). Sin subir nada muchos pares no
+	// envían; con poco casi no se comparte. Al acabar no se sube nada.
 	UploadLimit int64
 	// SpareDirs: carpetas de reserva (una por biblioteca, ver SpareDir)
 	// para lo que no cabe en DataDir. Nil: solo DataDir.
@@ -130,7 +132,7 @@ func (o Options) withDefaults() Options {
 	if o.DataDir == "" {
 		o.DataDir = filepath.Join(os.TempDir(), "hubplay-torrent")
 	}
-	if o.UploadLimit <= 0 {
+	if o.UploadLimit == 0 {
 		o.UploadLimit = defaultUploadLimit
 	}
 	if o.MaxDownloads <= 0 {
@@ -165,6 +167,11 @@ type Manager struct {
 	purged   map[string]bool
 	// dlSlots: descargas a la vez; las demás, en cola.
 	dlSlots chan struct{}
+	// upload: el límite de subida (se cambia en marcha); incomingAt y
+	// peeredAt: ver NetState.
+	upload     *rate.Limiter
+	incomingAt *atomic.Int64
+	peeredAt   *atomic.Int64
 
 	downloads map[string]*downloadJob // keyed by job id
 	dlCtx     context.Context         // background ctx for download goroutines
@@ -188,15 +195,61 @@ type Manager struct {
 // efímero). En producción no hace nada.
 var tuneClientConfig = func(*torrent.ClientConfig) {}
 
+// ListenPort: el puerto BitTorrent (TCP y UDP). Fijo para poder abrirlo en
+// Docker y en el router: con él cerrado solo se conecta hacia fuera y
+// llegan muchos menos pares.
+const ListenPort = 42069
+
 // clientConfig: la configuración del cliente BitTorrent.
 func clientConfig(opts Options) *torrent.ClientConfig {
 	cfg := torrent.NewDefaultClientConfig()
 	cfg.DataDir = opts.DataDir
 	cfg.DisableIPv6 = true // many container hosts have no IPv6 socket family
 	cfg.Seed = false       // we are a leech-to-watch client, not a seeder
+	cfg.ListenPort = ListenPort
+	// Más pares a la vez que los 50 de serie: en las fuentes con mucha
+	// gente se nota en la velocidad.
+	cfg.EstablishedConnsPerTorrent = 80
+	cfg.HalfOpenConnsPerTorrent = 40
+	cfg.TotalHalfOpenConns = 160
 	// Burst 0: anacrolix pone el de una petición de un par.
-	cfg.UploadRateLimiter = rate.NewLimiter(rate.Limit(opts.UploadLimit), 0)
+	cfg.UploadRateLimiter = rate.NewLimiter(uploadRate(opts.UploadLimit), 0)
 	return cfg
+}
+
+// uploadRate: <0 es sin límite.
+func uploadRate(n int64) rate.Limit {
+	if n < 0 {
+		return rate.Inf
+	}
+	return rate.Limit(n)
+}
+
+// SetUploadLimit cambia ya lo que se sube mientras se baja (<0, sin
+// límite); al acabar no se sube nada igual.
+func (m *Manager) SetUploadLimit(n int64) {
+	m.upload.SetLimit(uploadRate(n))
+}
+
+// NetState: cómo va la red del motor, para Admin → Fuentes.
+type NetState struct {
+	Port int `json:"port"`
+	// IncomingAt: la última vez que se conectó un par desde fuera (el
+	// puerto está abierto); PeeredAt: la última que habló con alguno (sin
+	// ninguno aún no se sabe si está abierto).
+	IncomingAt *time.Time `json:"incoming_at,omitempty"`
+	PeeredAt   *time.Time `json:"peered_at,omitempty"`
+}
+
+func (m *Manager) NetState() NetState {
+	at := func(v int64) *time.Time {
+		if v == 0 {
+			return nil
+		}
+		t := time.Unix(0, v)
+		return &t
+	}
+	return NetState{Port: ListenPort, IncomingAt: at(m.incomingAt.Load()), PeeredAt: at(m.peeredAt.Load())}
 }
 
 // New builds a Manager and starts its idle reaper. Returns ErrDisabled
@@ -221,6 +274,15 @@ func New(opts Options, logger *slog.Logger) (*Manager, error) {
 	}
 
 	cfg := clientConfig(opts)
+	upload := cfg.UploadRateLimiter
+	var incomingAt, peeredAt atomic.Int64
+	cfg.Callbacks.CompletedHandshake = func(pc *torrent.PeerConn, _ infohash.T) {
+		now := time.Now().UnixNano()
+		peeredAt.Store(now)
+		if pc.Discovery == torrent.PeerSourceIncoming {
+			incomingAt.Store(now)
+		}
+	}
 	tuneClientConfig(cfg)
 
 	client, err := torrent.NewClient(cfg)
@@ -243,6 +305,9 @@ func New(opts Options, logger *slog.Logger) (*Manager, error) {
 		storages:     make(map[string]storage.ClientImplCloser),
 		purged:       map[string]bool{opts.DataDir: true},
 		dlSlots:      make(chan struct{}, opts.MaxDownloads),
+		upload:       upload,
+		incomingAt:   &incomingAt,
+		peeredAt:     &peeredAt,
 		downloads:    make(map[string]*downloadJob),
 		dlCtx:        dlCtx,
 		dlCancel:     dlCancel,

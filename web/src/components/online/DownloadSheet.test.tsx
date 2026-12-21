@@ -26,7 +26,7 @@ describe("Descargar a la biblioteca", () => {
         { key: "a", addon: "T", label: "720p poco", web_ready: true, torrent: true, size: 700 * 1024 ** 2, seeders: 3, langs: ["eng"],
           quality: { resolution: "720p", source: "WEBRip" }, audio_langs: [] },
         { key: "b", addon: "T", label: "1080p CAKES", web_ready: true, torrent: true, size: 3 * 1024 ** 3, seeders: 235, langs: ["eng"],
-          quality: { resolution: "1080p", source: "WEB-DL", codec: "H.264", audio: "DD+" }, audio_langs: ["eng"],
+          quality: { resolution: "1080p", source: "WEB-DL", codec: "H.264", audio: "DD+" }, audio_langs: ["spa", "eng"],
           release: "Peli.2026.1080p.WEB-DL.DDP5.1.H.264-CAKES.mkv" },
         { key: "c", addon: "RD", label: "Enlace debrid", web_ready: true },
       ],
@@ -40,10 +40,13 @@ describe("Descargar a la biblioteca", () => {
     const onClose = vi.fn();
     wrap(<DownloadSheet open type="series" id="tt1:1:2" label="Serie · T1 · E2" onClose={onClose} onStarted={onStarted} />);
     expect(await screen.findByText("WEB-DL · H.264 · DD+")).toBeInTheDocument();
+    // De entrada solo la que confirma audio en tu idioma; las otras, con el botón.
+    expect(screen.queryByText(/sin confirmar|not confirmed/)).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: /Ver 2 más|Show 2 more/ }));
     expect(api.getOnlineStreams).toHaveBeenCalledWith("series", "tt1:1:2", true); // todas, en cualquier idioma
     expect(screen.getByText("3.0 GB")).toBeInTheDocument();
     expect(screen.getByText(/Muy rápida|Very fast/)).toBeInTheDocument();
-    expect(screen.getByText(/Audio: (Inglés|English)/)).toBeInTheDocument();
+    expect(screen.getByText(/Audio: (Español, Inglés|Spanish, English)/)).toBeInTheDocument();
     expect(screen.getAllByText(/sin confirmar|not confirmed/)).toHaveLength(2); // la de 720p y el enlace
     expect(screen.getByText(/Recomendada|Recommended/)).toBeInTheDocument();
     expect(screen.getByText("Peli.2026.1080p.WEB-DL.DDP5.1.H.264-CAKES.mkv")).toBeInTheDocument();
@@ -60,6 +63,23 @@ describe("Descargar a la biblioteca", () => {
     await waitFor(() => expect(onStarted).toHaveBeenCalledWith("j1"));
     expect(api.downloadOnline).toHaveBeenCalledWith({ type: "series", id: "tt1:1:2", key: "b" });
     expect(onClose).toHaveBeenCalled();
+  });
+
+  it("si ninguna confirma audio en tu idioma lo dice, y las otras siguen a un botón", async () => {
+    vi.mocked(api.getOnlineStreams).mockResolvedValue({
+      candidates: [
+        { key: "x", addon: "T", label: "x", web_ready: true, torrent: true, seeders: 40, quality: { resolution: "2160p" }, audio_langs: ["fre"] },
+      ],
+      limited: [],
+      found: 1,
+      dropped: {},
+      failed: [],
+    });
+    wrap(<DownloadSheet open type="movie" id="tt1" label="Peli" onClose={() => {}} onStarted={() => {}} />);
+    expect(await screen.findByText(/Ninguna fuente confirma audio|No source confirms/)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Descargar esta fuente|Download this source/ })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: /Ver 1 más|Show 1 more/ }));
+    expect(screen.getByRole("button", { name: /Descargar esta fuente|Download this source/ })).toBeInTheDocument();
   });
 
   it("enseña cómo va y deja cancelarla", async () => {

@@ -116,3 +116,22 @@ Para no depender de eso:
   por IPv6). Si tu red tiene IPv6, activarlo en Docker (`"ipv6": true` en
   `/etc/docker/daemon.json` y `enable_ipv6: true` en la red del compose)
   deja salir por ahí.
+
+## 5. Que las descargas vayan más rápido
+
+La velocidad depende sobre todo de cuánta gente comparte la fuente (los
+puntos verdes de la lista) y de tu línea. Lo que se puede hacer:
+
+- **Abrir el puerto 42069 (TCP y UDP).** Es lo que más se nota: cerrado,
+  solo conecta tu servidor hacia fuera y muchos pares no pueden enviarte
+  nada. El `docker-compose.yml` ya lo publica (si tu compose es de antes,
+  añade `- "42069:42069/tcp"` y `- "42069:42069/udp"` en `ports`). En el
+  router, redirige ese puerto a la IP del servidor (o activa UPnP: solo
+  llega al router con `network_mode: host`). Admin → Fuentes dice si ya
+  llegan conexiones de fuera. Con la VPN (gluetun), el puerto se abre en
+  la VPN (`FIREWALL_VPN_INPUT_PORTS=42069` y el reenvío de tu proveedor).
+- **Subida mientras descarga** (Admin → Fuentes): mínima (64 KB/s),
+  media (1 MB/s) o sin límite. BitTorrent premia al que sube: con más, los
+  pares envían más. Al acabar no se comparte nada.
+- **Debrid**: lo más rápido, a la velocidad de tu línea (por ahora no se
+  descarga a la biblioteca desde él).

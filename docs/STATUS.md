@@ -107,6 +107,13 @@ Camino a 1.0: `docs/ROADMAP.md` → "Versión 1.0".
      el fichero y se quita si queda vacía, y si falla lo bajado se queda
      (un día) con "Reintentar" (`/addons/downloads/{id}/retry`), que lo
      comprueba sin volver a bajarlo.
+   - Velocidad (2026-12-21): puerto 42069 TCP/UDP publicado en los
+     compose (el del servidor hay que añadirlo a mano y abrirlo en el
+     router); Admin → Fuentes dice si llegan pares de fuera y deja elegir
+     la subida mientras baja (mínima, media, sin límite); 80 conexiones
+     por torrent. La lista de descarga enseña de entrada solo las fuentes
+     con audio confirmado en tu idioma. Falta: comprobar pistas y
+     resolución reales antes de bajar.
    - Elegir qué descargar (2026-12-21): cada fuente dice su calidad
      (`addons/quality.go`: resolución, origen, códec, HDR, audio, grupo,
      del nombre de la release), el audio que confirma (no la ristra de

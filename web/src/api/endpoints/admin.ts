@@ -109,6 +109,8 @@ export function adminApi(h: Http) {
     getAddonTorrents: () => h.get<TorrentSwitch>("/admin/system/addons/torrents"),
     /** Al momento y recordado al reiniciar. */
     setAddonTorrents: (enabled: boolean) => h.put<TorrentSwitch>("/admin/system/addons/torrents", { enabled }),
+    setAddonTorrentUpload: (upload: NonNullable<TorrentSwitch["upload"]>) =>
+      h.put<TorrentSwitch>("/admin/system/addons/torrents", { upload }),
 
     // ─── Auditoría ───
 

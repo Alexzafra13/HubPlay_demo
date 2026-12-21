@@ -1152,17 +1152,17 @@ paths:
         "401": { $ref: "#/components/responses/Unauthorized" }
     put:
       tags: [addons]
-      summary: Turn the engine for the add-ons' torrents on or off (admin)
-      description: Takes effect at once and is remembered across restarts. Turning it off stops what is playing by torrent.
+      summary: Turn the engine for the add-ons' torrents on or off, or set its upload (admin)
+      description: Takes effect at once and is remembered across restarts. Turning it off stops what is playing by torrent. `upload` is what is shared while downloading (nothing once done).
       requestBody:
         required: true
         content:
           application/json:
             schema:
               type: object
-              required: [enabled]
               properties:
                 enabled: { type: boolean }
+                upload: { type: string, enum: [low, medium, unlimited], description: "64 KiB/s, 1 MiB/s or no limit" }
       responses:
         "200":
           description: New state
@@ -3491,6 +3491,14 @@ components:
       properties:
         enabled: { type: boolean }
         locked: { type: boolean, description: "Turned on in the YAML; not changeable from the panel" }
+        upload: { type: string, enum: [low, medium, unlimited], description: "What is shared while downloading" }
+        net:
+          type: object
+          description: "With the engine on: its port and whether peers connect from outside (the port is open)"
+          properties:
+            port: { type: integer, example: 42069 }
+            incoming_at: { type: string, format: date-time, description: "Last peer that connected from outside" }
+            peered_at: { type: string, format: date-time, description: "Last handshake with any peer; without one it is not known yet" }
     AddonSource:
       type: object
       required: [manifest_url, name, resources, builtin]

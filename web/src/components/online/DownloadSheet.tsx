@@ -154,14 +154,19 @@ export function DownloadSheet({
   const streams = useOnlineStreams(type, id, open, true);
   const start = useStartOnlineDownload();
   const [tier, setTier] = useState<QualityTier | "all">("all");
-  const [onlyLang, setOnlyLang] = useState(false);
+  // De entrada solo las que confirman audio en tu idioma: las demás no
+  // interesan casi nunca, y se ven con un botón.
+  const [others, setOthers] = useState(false);
 
   const all = useMemo(() => sortForDownload(streams.data?.candidates ?? []), [streams.data]);
-  const best = useMemo(() => recommend(all, lang), [all, lang]);
-  const inLang = all.filter((c) => hasAudio(c, lang)).length;
-  const counts = TIERS.map((x) => [x, all.filter((c) => tierOf(c) === x).length] as const).filter(([, n]) => n > 0);
-  const shown = all.filter((c) => (tier === "all" || tierOf(c) === tier) && (!onlyLang || hasAudio(c, lang)) && c !== best);
-  const showBest = best && (tier === "all" || tierOf(best) === tier) && (!onlyLang || hasAudio(best, lang));
+  const inLangList = all.filter((c) => hasAudio(c, lang));
+  const pool = others ? all : inLangList;
+  const hiddenOthers = all.length - inLangList.length;
+  const best = useMemo(() => recommend(pool, lang), [pool, lang]);
+  const counts = TIERS.map((x) => [x, pool.filter((c) => tierOf(c) === x).length] as const).filter(([, n]) => n > 0);
+  const shown = pool.filter((c) => (tier === "all" || tierOf(c) === tier) && c !== best);
+  const showBest = best && (tier === "all" || tierOf(best) === tier);
+  const langName = languageLabel(lang, locale);
 
   const pick = (c: StreamCandidate) =>
     start.mutate({ type, id, key: c.key }, { onSuccess: (job) => (onStarted(job.id), onClose()) });
@@ -175,21 +180,19 @@ export function DownloadSheet({
       {streams.data && all.length === 0 && (
         <p className="py-6 text-center text-sm text-text-muted">{t("online.noSources")}</p>
       )}
-      {all.length > 0 && (
+      {all.length > 0 && pool.length === 0 && (
+        <p className="py-4 text-center text-sm text-white/70">{t("online.noneInLangToDownload", { lang: langName })}</p>
+      )}
+      {pool.length > 0 && (
         <div className="-mx-1 mb-3 flex gap-2 overflow-x-auto px-1 pb-1" role="group" aria-label={t("online.filterQuality")}>
           <button type="button" className={chip(tier === "all")} onClick={() => setTier("all")} aria-pressed={tier === "all"}>
-            {t("online.tierAll", { count: all.length })}
+            {t("online.tierAll", { count: pool.length })}
           </button>
           {counts.map(([x, n]) => (
             <button key={x} type="button" className={chip(tier === x)} onClick={() => setTier(x)} aria-pressed={tier === x}>
               {t(`online.tier.${x}`)} · {n}
             </button>
           ))}
-          {inLang > 0 && (
-            <button type="button" className={chip(onlyLang)} onClick={() => setOnlyLang((v) => !v)} aria-pressed={onlyLang}>
-              {t("online.onlyInLang", { lang: languageLabel(lang, locale), count: inLang })}
-            </button>
-          )}
         </div>
       )}
       {start.error && (
@@ -205,6 +208,20 @@ export function DownloadSheet({
           <SourceRow key={c.key} c={c} locale={locale} onPick={() => pick(c)} busy={start.isPending} />
         ))}
       </ul>
+      {hiddenOthers > 0 && (
+        <button
+          type="button"
+          onClick={() => {
+            setOthers((v) => !v);
+            setTier("all");
+          }}
+          className="mt-3 w-full rounded-full bg-white/10 px-4 py-2.5 text-sm font-medium text-white/85 transition-colors hover:bg-white/15"
+        >
+          {others
+            ? t("online.onlyInLangAgain", { lang: langName })
+            : t("online.showOtherLangs", { count: hiddenOthers, lang: langName })}
+        </button>
+      )}
       {(streams.data?.dropped.no_disk ?? 0) > 0 && (
         <p className="mt-3 text-xs text-amber-300">{t("online.hiddenNoDisk", { count: streams.data?.dropped.no_disk })}</p>
       )}
