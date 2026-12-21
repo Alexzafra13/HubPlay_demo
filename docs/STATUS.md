@@ -35,7 +35,15 @@ Camino a 1.0: `docs/ROADMAP.md` → "Versión 1.0".
      guardados antes en inglés siguen hasta actualizar metadatos);
      portada 16:9 en el móvil; textos secundarios en blanco translúcido;
      página de saga con la portada de las fichas, "Continuar/Siguiente" y
-     lista de películas con sinopsis, duración, nota y visto.
+     carátulas de sus películas con visto y progreso.
+   - Títulos (2026-12-21): 184 películas tenían el nombre del fichero
+     ("Misión imposible (1996)") aunque estaban identificadas: se
+     identificaron con una versión vieja que no guardaba el título, y al
+     tener imágenes no se volvían a enriquecer. El siguiente escaneo les
+     pone el de TMDb (una petición por película, solo una vez; respeta los
+     bloqueos). En el log: "item title changed" / "failed to fix item
+     title". Las fechas se guardaban con time.String() ("m=+918.99"); ahora
+     con _time_format=sqlite (las viejas se siguen leyendo).
    - Online: "Seguir viendo" y siguiente episodio (2026-12-20, abajo);
      textos en español y filas de TMDb (necesita clave de TMDb); arranque
      y saltos de un torrent; que Admin → Fuentes diga "Debrid"/"Solo da

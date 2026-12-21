@@ -278,6 +278,8 @@ var sqliteTimeStringLayouts = []string{
 	time.RFC3339,
 	"2006-01-02 15:04:05 -0700 MST",
 	"2006-01-02 15:04:05.999999999 -0700 MST",
+	// El que escribe el driver con _time_format=sqlite.
+	"2006-01-02 15:04:05.999999999-07:00",
 	"2006-01-02 15:04:05",
 }
 

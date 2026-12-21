@@ -206,3 +206,54 @@ func createFileMkdir(t *testing.T, path, content string) {
 	}
 	createFile(t, path, content)
 }
+
+// Películas identificadas con una versión anterior se quedaron con el
+// nombre del fichero ("Misión imposible (1996)") aunque tienen id de
+// TMDb, imágenes y sinopsis: como ya tienen imágenes no se volvían a
+// enriquecer. El escaneo pone el título de TMDb, una sola vez y sin
+// tocar las que tienen bloqueo.
+func TestEnrichIfMissing_TituloDelFicheroPasaAlDeTMDb(t *testing.T) {
+	s, itemRepo, _ := newTestScanner(t)
+	p := &idProvider{}
+	s.providers = p
+	ctx := context.Background()
+
+	now := time.Now()
+	mk := func(id, title string) *librarymodel.Item {
+		it := &librarymodel.Item{ID: id, LibraryID: "lib-test", Type: "movie", Title: title, SortTitle: title,
+			Path: "/media/" + title + ".mkv", AddedAt: now, UpdatedAt: now, IsAvailable: true}
+		if err := itemRepo.Create(ctx, it); err != nil {
+			t.Fatal(err)
+		}
+		if err := s.images.Create(ctx, &librarymodel.Image{ID: "img-" + id, ItemID: id, Type: "primary", Path: "/x.jpg", IsPrimary: true, AddedAt: now}); err != nil {
+			t.Fatal(err)
+		}
+		if err := s.externalIDs.Upsert(ctx, &librarymodel.ExternalID{ItemID: id, Provider: "tmdb", ExternalID: "438631"}); err != nil {
+			t.Fatal(err)
+		}
+		return it
+	}
+	raw := mk("m1", "Dune (2021) [BDRip 1080p]")
+	locked := mk("m2", "Dune (2021)")
+	if err := s.metaLocks.Lock(ctx, "m2"); err != nil {
+		t.Fatal(err)
+	}
+
+	s.enrichIfMissing(ctx, raw)
+	s.enrichIfMissing(ctx, locked)
+	got, _ := itemRepo.GetByID(ctx, "m1")
+	if got.Title != "Dune: Parte uno" || got.SortTitle != "dune: parte uno" {
+		t.Errorf("título = %q / %q", got.Title, got.SortTitle)
+	}
+	if l, _ := itemRepo.GetByID(ctx, "m2"); l.Title != "Dune (2021)" {
+		t.Errorf("con bloqueo no se toca: %q", l.Title)
+	}
+	if len(p.fetched) != 1 {
+		t.Errorf("peticiones a TMDb = %v, want 1", p.fetched)
+	}
+	// Ya no es el nombre del fichero: el siguiente escaneo no pregunta.
+	s.enrichIfMissing(ctx, got)
+	if len(p.fetched) != 1 {
+		t.Errorf("segundo escaneo preguntó otra vez: %v", p.fetched)
+	}
+}

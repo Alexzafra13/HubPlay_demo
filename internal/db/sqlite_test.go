@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"hubplay/internal/db"
 )
@@ -91,4 +92,32 @@ func TestOptimize_DoesNotPanicOnFreshDB(t *testing.T) {
 
 func isExactly(want string) func(string) bool {
 	return func(got string) bool { return got == want }
+}
+
+// Las fechas se guardaban con time.Time.String(), que lleva el reloj
+// monotónico ("... +0200 CEST m=+918.99"): ni es un formato estándar ni
+// se ordena bien como texto. Con _time_format=sqlite van sin él.
+func TestOpen_FechasSinRelojMonotonico(t *testing.T) {
+	database, err := db.Open("sqlite", filepath.Join(t.TempDir(), "t.db"), slog.New(slog.NewTextHandler(io.Discard, nil)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = database.Close() })
+	if _, err := database.Exec(`CREATE TABLE t (at DATETIME)`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := database.Exec(`INSERT INTO t (at) VALUES (?)`, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	var raw string
+	if err := database.QueryRow(`SELECT CAST(at AS TEXT) FROM t`).Scan(&raw); err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(raw, "m=") || strings.Count(raw, " ") > 1 {
+		t.Errorf("formato guardado: %q", raw)
+	}
+	var back time.Time
+	if err := database.QueryRow(`SELECT at FROM t`).Scan(&back); err != nil || back.IsZero() {
+		t.Errorf("leer: %v %v", back, err)
+	}
 }

@@ -90,6 +90,7 @@ func (s *Scanner) enrichIfMissing(ctx context.Context, item *librarymodel.Item) 
 	// Si ya tiene alguna imagen, lo damos por hecho.
 	imgs, err := s.images.ListByItem(ctx, item.ID)
 	if err == nil && len(imgs) > 0 {
+		s.fixRawTitle(ctx, item)
 		return
 	}
 	// Debug: se dispara por cada item sin imágenes en cada walk; en una
@@ -108,6 +109,38 @@ func (s *Scanner) enrichIfMissing(ctx context.Context, item *librarymodel.Item) 
 	default:
 		s.enrichMetadata(ctx, item)
 	}
+}
+
+// fixRawTitle: una película ya identificada (con id de TMDb) que sigue con
+// el nombre del fichero como título toma el de TMDb. Pasaba con las que
+// se identificaron con una versión que solo guardaba el título original:
+// tienen imágenes, así que no se volvían a enriquecer. Solo pide la ficha;
+// imágenes, reparto y saga se quedan como están. Si TMDb falla, se deja
+// para el siguiente escaneo.
+func (s *Scanner) fixRawTitle(ctx context.Context, item *librarymodel.Item) {
+	if item.Type != "movie" || !hasRawFileTitle(item) || s.externalIDs == nil {
+		return
+	}
+	ext, err := s.externalIDs.GetByProvider(ctx, item.ID, "tmdb")
+	if err != nil || ext == nil || ext.ExternalID == "" {
+		return
+	}
+	meta, err := s.providers.FetchMetadata(ctx, ext.ExternalID, provider.ItemMovie)
+	if err != nil || meta == nil || meta.Title == "" {
+		s.logger.Warn("failed to fix item title", "item_id", item.ID, "tmdb_id", ext.ExternalID, "error", err)
+		return
+	}
+	old := item.Title
+	item.Title, item.SortTitle = meta.Title, strings.ToLower(meta.Title)
+	if meta.OriginalTitle != "" {
+		item.OriginalTitle = meta.OriginalTitle
+	}
+	item.UpdatedAt = s.clock.Now()
+	if err := s.items.Update(ctx, item); err != nil {
+		s.logger.Warn("failed to fix item title", "item_id", item.ID, "error", err)
+		return
+	}
+	s.logger.Info("item title changed", "item_id", item.ID, "from", old, "to", item.Title)
 }
 
 // enrichMetadata busca en TMDb y guarda los metadatos y las imágenes.
