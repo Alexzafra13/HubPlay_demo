@@ -89,7 +89,6 @@ type Querier interface {
 	DeleteChannelsByLibrary(ctx context.Context, libraryID string) error
 	DeleteChaptersByItem(ctx context.Context, itemID string) error
 	DeleteEPGProgramsByChannel(ctx context.Context, channelID string) error
-	DeleteEpisodeSegmentsByItem(ctx context.Context, itemID string) error
 	DeleteEpisodeSegmentsByItemAndSource(ctx context.Context, arg DeleteEpisodeSegmentsByItemAndSourceParams) error
 	DeleteExpiredDeviceCodes(ctx context.Context, expiresAt time.Time) error
 	DeleteExpiredSessions(ctx context.Context) (int64, error)

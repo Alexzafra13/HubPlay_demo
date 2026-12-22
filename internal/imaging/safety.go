@@ -9,13 +9,14 @@ import (
 	_ "image/png"  // register PNG decoder for image.DecodeConfig
 	"io"
 
-	_ "golang.org/x/image/webp" // register WebP decoder for image.DecodeConfig
 	"net"
 	"net/http"
 	"net/url"
 	"strconv"
 	"strings"
 	"time"
+
+	_ "golang.org/x/image/webp" // register WebP decoder for image.DecodeConfig
 )
 
 // MaxPixels is the largest decoded image the handler will accept. Rejecting

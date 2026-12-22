@@ -72,6 +72,10 @@ qué.
   dos transacciones de escritura chocan con `SQLITE_BUSY` sin esperar).
 - Texto de usuario **nunca** crudo en un lenguaje de consulta (FTS5
   `MATCH`, `to_tsquery`): sanear en la frontera, en todos los dialectos.
+- Un listado que ve el usuario filtra `is_available`: lo que ya no está en
+  disco se conserva (historial) pero no se enseña ni se cuenta.
+- Datos de fuera (TMDb, imágenes): primero pedir, después sustituir. Nunca
+  borrar antes: si el proveedor falla se queda lo que había.
 
 ## Seguridad
 
