@@ -5,7 +5,8 @@ import { MemoryRouter } from "react-router";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 
 import i18n from "@/i18n";
-import { OnlinePlayer, STALL_MS, TORRENT_STALL_MS } from "./OnlinePlayer";
+import { OnlinePlayer } from "./OnlinePlayer";
+import { STALL_MS, TORRENT_STALL_MS } from "./onlinePhase";
 import { api } from "@/api/client";
 import { ApiError } from "@/api/types";
 
@@ -600,5 +601,33 @@ describe("OnlinePlayer", () => {
     );
     fireEvent(video, new Event("ended"));
     expect(onEnded).toHaveBeenCalledWith("torrentio|1080p|Castellano");
+  });
+
+  it("al cerrar guarda dónde iba, antes de soltar el vídeo", async () => {
+    vi.mocked(api.getOnlineStreams).mockResolvedValue(streamList(cands.slice(0, 1)));
+    vi.mocked(api.addonPlay).mockResolvedValue({ mode: "direct", url: "/s/a" });
+    let position = 95;
+    // Como el navegador: load() deja la posición en 0 al momento, sin "pause".
+    vi.mocked(HTMLMediaElement.prototype.load).mockImplementation(() => {
+      position = 0;
+    });
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const { unmount } = render(
+      <QueryClientProvider client={qc}>
+        <MemoryRouter>
+          <OnlinePlayer
+            type="movie"
+            id="tt1"
+            title="Peli"
+            onClose={() => {}}
+            progress={{ type: "movie", title_id: "tt1", episode_id: "", title: "Peli" }}
+          />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+    await waitFor(() => expect(screen.getByTestId("online-video")).toHaveAttribute("src", "/s/a"));
+    Object.defineProperty(screen.getByTestId("online-video"), "currentTime", { configurable: true, get: () => position });
+    unmount();
+    expect(api.putOnlineProgress).toHaveBeenCalledWith(expect.objectContaining({ title_id: "tt1", position: 95 }), true);
   });
 });

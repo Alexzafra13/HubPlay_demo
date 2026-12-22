@@ -7,7 +7,7 @@ import { useOnlineMeta, useUserPreference } from "@/api/hooks";
 import { useOnlineProgress, useOnlineStreams } from "@/api/hooks/online";
 import { api } from "@/api/client";
 import { queryKeys } from "@/api/queryKeys";
-import type { ProgressTarget } from "@/components/online/OnlinePlayer";
+import type { ProgressTarget } from "@/components/online/useOnlineProgress";
 import { clock, episodeLabel, firstEpisode, nextEpisode } from "@/components/online/episodes";
 import { EmptyState, HorizontalScroller, Skeleton } from "@/components/common";
 import { CastChip } from "@/components/media/CastChip";

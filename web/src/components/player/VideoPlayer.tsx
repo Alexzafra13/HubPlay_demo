@@ -122,6 +122,11 @@ const VideoPlayer: FC<VideoPlayerProps> = ({
 
   // ─── Hooks ─────────────────────────────────────────────────────────────────
 
+  // Antes que useHls: al cerrar, los efectos se limpian en este orden y
+  // useHls suelta el vídeo (load() lo deja en 0). Detrás, el guardado final
+  // de la posición no llegaba a hacerse.
+  useProgressReporter(videoRef, itemId, peerId, peerItem, reportProgress);
+
   const {
     error,
     audioTracks,
@@ -180,8 +185,6 @@ const VideoPlayer: FC<VideoPlayerProps> = ({
 
   // Velocidad solo para esta sesión: al recargar vuelve a 1×.
   const [playbackRate, setPlaybackRate] = useState(1);
-
-  useProgressReporter(videoRef, itemId, peerId, peerItem, reportProgress);
 
   // Miniaturas de la barra: la primera petición las genera (5-30 s);
   // mientras tanto la barra va sin vista previa.
