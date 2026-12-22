@@ -9,7 +9,8 @@ const TICKS_PER_SECOND = 10_000_000;
 // saveProgress guarda la posición actual del vídeo (en el servidor local
 // también para items de amigos: federation_progress). No escribe a mitad
 // de un seek: currentTime aún es la muestra de antes del salto y el
-// "seguir viendo" volvería a la posición vieja.
+// "seguir viendo" volvería a la posición vieja. Tampoco al acabar: lo marca
+// como visto useVideoPlaybackEvents, y guardar una posición lo desmarcaba.
 function saveProgress(
   video: HTMLVideoElement,
   itemId: string,
@@ -17,7 +18,7 @@ function saveProgress(
   peerItem: PeerProgressItem | undefined,
   keepalive: boolean,
 ): void {
-  if (video.currentTime <= 0 || video.seeking) return;
+  if (video.currentTime <= 0 || video.seeking || video.ended) return;
   const positionTicks = Math.floor(video.currentTime * TICKS_PER_SECOND);
   const opts = keepalive ? { keepalive: true } : undefined;
   if (peerId) {
