@@ -41,7 +41,6 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -118,7 +117,9 @@ type pairingCancelBody struct {
 //     pending con ese server_uuid.
 //   - PEER_PROBE_FAILED si no podemos conectar a `baseURL`.
 //   - validacion (URL invalida, SSRF) - mismo guard que AcceptInvite.
-func (m *Manager) SendPairingRequest(ctx context.Context, baseURL, userID string) (*PendingRequest, error) {
+//
+// fallbackAdvertisedURL: ver AcceptInvite.
+func (m *Manager) SendPairingRequest(ctx context.Context, baseURL, fallbackAdvertisedURL string) (*PendingRequest, error) {
 	baseURL = trimSlash(baseURL)
 	if err := validatePeerURL(baseURL); err != nil {
 		return nil, err
@@ -129,9 +130,8 @@ func (m *Manager) SendPairingRequest(ctx context.Context, baseURL, userID string
 	if err != nil {
 		return nil, err
 	}
-	// Ya estamos paired? Devolver conflicto explicito.
-	if existing, err := m.repo.GetPeerByServerUUID(ctx, theirs.ServerUUID); err == nil && existing != nil {
-		return nil, fmt.Errorf("%w: server_uuid already paired", domain.ErrAlreadyExists)
+	if err := m.checkPairable(theirs.ServerUUID); err != nil {
+		return nil, err
 	}
 	// Hay ya una outgoing pending con este server_uuid? Devolverla
 	// (idempotencia para que pulsar "enviar" dos veces no llene la
@@ -168,11 +168,10 @@ func (m *Manager) SendPairingRequest(ctx context.Context, baseURL, userID string
 	// ServerInfo. Si falla NO persistimos local (no hay nada que
 	// el admin pueda hacer con una peticion que el remoto no
 	// recibio).
-	ours := m.PublicServerInfo()
 	body := pairingRequestBody{
 		RequestID:    requestID,
 		RequestToken: token,
-		Requester:    ours,
+		Requester:    m.ownServerInfo(fallbackAdvertisedURL),
 	}
 	if err := m.postPairingRequest(ctx, baseURL, body); err != nil {
 		return nil, err
@@ -222,36 +221,16 @@ func (m *Manager) HandlePairingCallback(ctx context.Context, requestID, outcome,
 	now := m.clock.Now()
 	switch outcome {
 	case "accepted":
+		// Primero el amigo y luego la petición: al revés, un fallo al
+		// guardarlo dejaba la petición "aceptada" sin amigo y sin repetir.
+		peer := m.newPairedPeer(accepter, pending.PeerBaseURL)
+		if _, err := m.savePairedPeer(ctx, peer); err != nil {
+			return err
+		}
+		m.peerLinked(ctx, peer)
 		if err := m.repo.MarkPendingRequestResponded(ctx, requestID, PendingStatusAccepted, "", now); err != nil {
 			return err
 		}
-		// Crear Peer paired - capturamos el branding actualizado del
-		// accepter (puede haber cambiado entre nuestro probe inicial y
-		// el accept).
-		peer := &Peer{
-			ID:             uuid.NewString(),
-			ServerUUID:     accepter.ServerUUID,
-			Name:           accepter.Name,
-			BaseURL:        pending.PeerBaseURL,
-			PublicKey:      accepter.PublicKey,
-			Status:         PeerPaired,
-			CreatedAt:      now,
-			PairedAt:       &now,
-			AvatarColor:    accepter.AvatarColor,
-			AvatarImageURL: accepter.AvatarImageURL,
-		}
-		if err := m.repo.InsertPeer(ctx, peer); err != nil {
-			return fmt.Errorf("federation: persist peer on accept: %w", err)
-		}
-		if err := m.refreshPeerCache(ctx); err != nil {
-			m.logger.Warn("federation: peer cache refresh after pairing-accept failed", "err", err)
-		}
-		m.publish(EventPeerLinked, map[string]any{
-			"peer_id":     peer.ID,
-			"server_uuid": peer.ServerUUID,
-			"name":        peer.Name,
-			"fingerprint": peer.Fingerprint(),
-		})
 		m.publish(EventPairingRequestAccepted, map[string]any{
 			"request_id":  requestID,
 			"peer_id":     peer.ID,
@@ -291,14 +270,9 @@ func (m *Manager) CancelPairingRequest(ctx context.Context, requestID, userID st
 	}
 	// Best-effort: notificar a B. Si falla por red, no hay
 	// problema - el barrido de expiry de B (~7 dias) limpiara.
-	go func() {
-		bgCtx, cancel := context.WithTimeout(context.Background(), m.cfg.HTTPTimeout)
-		defer cancel()
-		if err := m.postPairingCancel(bgCtx, pending); err != nil {
-			m.logger.Warn("federation: pairing-cancel notification failed",
-				"request_id", requestID, "peer_url", pending.PeerBaseURL, "err", err)
-		}
-	}()
+	m.runInBackground("pairing-cancel", func(ctx context.Context) error {
+		return m.postPairingCancel(ctx, pending)
+	})
 	return nil
 }
 
@@ -338,9 +312,8 @@ func (m *Manager) HandleIncomingPairingRequest(ctx context.Context, requestID, r
 			return nil, domain.ErrPairingRequestQuotaExceeded
 		}
 	}
-	// Si ya estamos paired con este server_uuid, conflicto.
-	if existing, err := m.repo.GetPeerByServerUUID(ctx, requester.ServerUUID); err == nil && existing != nil {
-		return nil, fmt.Errorf("%w: server_uuid already paired", domain.ErrAlreadyExists)
+	if err := m.checkPairable(requester.ServerUUID); err != nil {
+		return nil, err
 	}
 	// Idempotencia: si ya hay una incoming pendiente con este server_uuid,
 	// devolverla.
@@ -405,53 +378,25 @@ func (m *Manager) resolveIncoming(ctx context.Context, requestID, userID, outcom
 		return nil, domain.ErrNotFound
 	}
 
-	status := PendingStatusAccepted
-	if outcome == "declined" {
-		status = PendingStatusDeclined
-	}
-	now := m.clock.Now()
-	if err := m.repo.MarkPendingRequestResponded(ctx, requestID, status, userID, now); err != nil {
-		return nil, err
-	}
-
+	status := PendingStatusDeclined
 	var peer *Peer
 	if outcome == "accepted" {
-		peer = &Peer{
-			ID:             uuid.NewString(),
-			ServerUUID:     pending.PeerServerUUID,
-			Name:           pending.PeerName,
-			BaseURL:        pending.PeerBaseURL,
-			PublicKey:      pending.PeerPublicKey,
-			Status:         PeerPaired,
-			CreatedAt:      now,
-			PairedAt:       &now,
-			AvatarColor:    pending.PeerAvatarColor,
-			AvatarImageURL: pending.PeerAvatarImageURL,
+		status = PendingStatusAccepted
+		peer = m.newPairedPeer(pending.serverInfo(), pending.PeerBaseURL)
+		if _, err := m.savePairedPeer(ctx, peer); err != nil {
+			return nil, err
 		}
-		if err := m.repo.InsertPeer(ctx, peer); err != nil {
-			return nil, fmt.Errorf("federation: persist peer on accept: %w", err)
-		}
-		if err := m.refreshPeerCache(ctx); err != nil {
-			m.logger.Warn("federation: peer cache refresh after pairing-accept failed", "err", err)
-		}
-		m.publish(EventPeerLinked, map[string]any{
-			"peer_id":     peer.ID,
-			"server_uuid": peer.ServerUUID,
-			"name":        peer.Name,
-			"fingerprint": peer.Fingerprint(),
-		})
+		m.peerLinked(ctx, peer)
+	}
+	if err := m.repo.MarkPendingRequestResponded(ctx, requestID, status, userID, m.clock.Now()); err != nil {
+		return nil, err
 	}
 
 	// Best-effort callback al remitente. Si falla por red, A vera la
 	// peticion como pendiente en su panel hasta que expire (~7 dias).
-	go func() {
-		bgCtx, cancel := context.WithTimeout(context.Background(), m.cfg.HTTPTimeout)
-		defer cancel()
-		if err := m.postPairingCallback(bgCtx, pending, outcome); err != nil {
-			m.logger.Warn("federation: pairing-callback notification failed",
-				"request_id", requestID, "outcome", outcome, "err", err)
-		}
-	}()
+	m.runInBackground("pairing-callback", func(ctx context.Context) error {
+		return m.postPairingCallback(ctx, pending, outcome)
+	})
 
 	return peer, nil
 }
@@ -542,6 +487,9 @@ func (m *Manager) postJSON(ctx context.Context, url string, body any, label stri
 	defer resp.Body.Close() //nolint:errcheck
 	if resp.StatusCode >= 400 {
 		preview, _ := io.ReadAll(io.LimitReader(resp.Body, 1<<10))
+		if sentinel := remoteHandshakeError(preview); sentinel != nil {
+			return fmt.Errorf("federation: %s POST %s: %w", label, url, sentinel)
+		}
 		return fmt.Errorf("federation: %s POST %s: status %d: %s", label, url, resp.StatusCode, string(preview))
 	}
 	return nil
@@ -574,8 +522,3 @@ func encodeBase64(b []byte) string {
 	// EncodePublicKey/DecodePublicKey del paquete.
 	return EncodePublicKey(b)
 }
-
-// ErrPairingRequestNotFound es un sentinel para conveniencia en
-// handlers (evita usar errors.Is con un literal de domain.ErrNotFound
-// disperso). Aliased.
-var ErrPairingRequestNotFound = errors.New("federation: pairing request not found")

@@ -71,6 +71,9 @@ export function federationApi(h: Http) {
         offset: opts.offset,
         limit: opts.limit,
       }),
+    /** Un solo elemento, esté en la página del catálogo que esté. */
+    getPeerItem: (peerID: string, itemID: string) =>
+      h.get<FederationRemoteItem>(`/me/peers/${encodeURIComponent(peerID)}/items/${encodeURIComponent(itemID)}`),
     /** Temporadas de una serie o episodios de una temporada (sin caché). */
     browsePeerItemChildren: (peerID: string, itemID: string) =>
       h.get<{ items: FederationRemoteItem[]; total: number }>(

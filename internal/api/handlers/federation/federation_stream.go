@@ -26,13 +26,12 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
-	"path/filepath"
 	"strconv"
 	"strings"
-	"time"
 
 	"hubplay/internal/api/handlers"
 	"hubplay/internal/federation"
+	librarymodel "hubplay/internal/library/model"
 	"hubplay/internal/stream"
 )
 
@@ -105,33 +104,16 @@ func (h *FederationStreamHandler) StartSession(w http.ResponseWriter, r *http.Re
 		return
 	}
 
+	// Cuerpo opcional. Los campos que no se conocen se ignoran: un amigo
+	// con una versión más nueva tiene que poder reproducir igual.
 	var body federation.PeerStreamSessionRequest
-	if r.ContentLength > 0 {
-		dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4<<10))
-		dec.DisallowUnknownFields()
-		if err := dec.Decode(&body); err != nil {
-			handlers.RespondError(w, r, http.StatusBadRequest, "INVALID_BODY", "invalid JSON body")
-			return
-		}
+	err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4<<10)).Decode(&body)
+	if err != nil && !errors.Is(err, io.EOF) {
+		handlers.RespondError(w, r, http.StatusBadRequest, "INVALID_BODY", "invalid JSON body")
+		return
 	}
 
-	// ACL: item must exist AND its library must be shared with the
-	// calling peer with can_play=true. Both lookups serve the same
-	// 404 ("not found"), conflating "item doesn't exist" with "you're
-	// not allowed to see it" so a peer can't enumerate item ids.
-	item, err := h.items.GetByID(r.Context(), itemID)
-	if err != nil {
-		handlers.RespondError(w, r, http.StatusNotFound, "ITEM_NOT_FOUND", "item not found")
-		return
-	}
-	share, err := h.mgr.GetLibraryShare(r.Context(), peer.ID, item.LibraryID)
-	if err != nil {
-		h.logger.Error("federation: get share for stream", "error", err, "peer_id", peer.ID, "library_id", item.LibraryID)
-		handlers.RespondError(w, r, http.StatusInternalServerError, "INTERNAL_ERROR", "share lookup failed")
-		return
-	}
-	if share == nil || !share.CanPlay {
-		handlers.RespondError(w, r, http.StatusNotFound, "ITEM_NOT_FOUND", "item not found")
+	if h.playableItem(w, r, peer.ID, itemID) == nil {
 		return
 	}
 
@@ -194,32 +176,23 @@ func (h *FederationStreamHandler) MasterPlaylist(w http.ResponseWriter, r *http.
 	if peer == nil {
 		return
 	}
-	sess := h.lookupPeerSession(w, r, peer.ID)
+	sess, item := h.lookupPeerSession(w, r, peer.ID)
 	if sess == nil {
 		return
 	}
 
-	// Verify the underlying item still exists and we can still read it
-	// (defensive -- the share/item could have been revoked between
-	// StartSession and the manifest fetch).
-	if _, err := h.items.GetByID(r.Context(), sess.ItemID); err != nil {
-		handlers.RespondError(w, r, http.StatusNotFound, "SESSION_NOT_FOUND", "session no longer valid")
-		return
-	}
-
-	// Build a peer-flavoured master playlist whose variants are
-	// relative to /peer/stream/session/{sid}/. We can't use the local
-	// stream.GenerateMasterPlaylist because it hardcodes the local
-	// /api/v1/stream/{itemId}/{quality}/index.m3u8 path.
-	w.Header().Set("Content-Type", "application/vnd.apple.mpegurl")
-	w.Header().Set("Cache-Control", handlers.CacheControlNoCache)
-	_, _ = fmt.Fprint(w, generatePeerMasterPlaylist(sess.ID))
+	// URLs relativas: el reproductor las resuelve contra la dirección desde
+	// la que cargó esta playlist, que en casa del amigo es la suya.
+	playlist := stream.MasterPlaylist(handlers.MasterPlaylistProfiles,
+		handlers.SourceHeight(r.Context(), h.mediaStreams, item.ID),
+		func(name string) string { return name + "/index.m3u8" })
+	handlers.WritePlaylistHeaders(w)
+	_, _ = fmt.Fprint(w, playlist)
 }
 
-// QualityPlaylist serves the per-quality manifest produced by
-// stream.Manager. Same as the local handler's wait-for-file behaviour
-// (ffmpeg may still be spinning up on a cold session) so the
-// requesting peer's player gets the manifest as soon as it's available.
+// QualityPlaylist arranca (o reutiliza) la sesión de una calidad y
+// devuelve su playlist completa, para que el amigo pueda saltar a cualquier
+// punto igual que en local.
 //
 // GET /api/v1/peer/stream/session/{sessionId}/{quality}/index.m3u8
 func (h *FederationStreamHandler) QualityPlaylist(w http.ResponseWriter, r *http.Request) {
@@ -228,7 +201,7 @@ func (h *FederationStreamHandler) QualityPlaylist(w http.ResponseWriter, r *http
 	if peer == nil {
 		return
 	}
-	sess := h.lookupPeerSession(w, r, peer.ID)
+	sess, item := h.lookupPeerSession(w, r, peer.ID)
 	if sess == nil {
 		return
 	}
@@ -245,24 +218,7 @@ func (h *FederationStreamHandler) QualityPlaylist(w http.ResponseWriter, r *http
 		handlers.HandleServiceError(w, r, err)
 		return
 	}
-	// Remux por segmentos: manifest con los cortes reales (y, de paso,
-	// saltos libres para el peer). URLs relativas al index.m3u8, igual que
-	// las que escribe ffmpeg en el manifest continuo.
-	if plan := ms.SegmentPlan(); plan != nil {
-		w.Header().Set("Content-Type", "application/vnd.apple.mpegurl")
-		w.Header().Set("Cache-Control", handlers.CacheControlNoCache)
-		_, _ = w.Write([]byte(plan.Manifest("segment%05d.ts")))
-		return
-	}
-
-	manifestPath := ms.ManifestPath()
-	if err := handlers.WaitForFile(r.Context(), manifestPath, 10*time.Second); err != nil {
-		handlers.RespondError(w, r, http.StatusServiceUnavailable, "MANIFEST_NOT_READY", "manifest still being generated")
-		return
-	}
-	w.Header().Set("Content-Type", "application/vnd.apple.mpegurl")
-	w.Header().Set("Cache-Control", handlers.CacheControlNoCache)
-	http.ServeFile(w, r, manifestPath)
+	handlers.ServeQualityPlaylist(w, r, ms, item.DurationTicks, "segment%05d.ts")
 }
 
 // Segment serves an HLS segment .ts file for a peer-spawned session.
@@ -274,7 +230,7 @@ func (h *FederationStreamHandler) Segment(w http.ResponseWriter, r *http.Request
 	if peer == nil {
 		return
 	}
-	sess := h.lookupPeerSession(w, r, peer.ID)
+	sess, _ := h.lookupPeerSession(w, r, peer.ID)
 	if sess == nil {
 		return
 	}
@@ -286,98 +242,34 @@ func (h *FederationStreamHandler) Segment(w http.ResponseWriter, r *http.Request
 	if segmentFile == "" {
 		return
 	}
-	if !validSegmentName.MatchString(segmentFile) {
+	if !handlers.ValidSegmentName(segmentFile) {
 		handlers.RespondError(w, r, http.StatusBadRequest, "INVALID_SEGMENT", "invalid segment filename")
 		return
 	}
 
-	ms, ok := h.streams.GetSession(sessionRequest(sess, quality).SessionKey())
+	req := sessionRequest(sess, quality)
+	key := req.SessionKey()
+	ms, ok := h.streams.GetSession(key)
 	if !ok {
-		ms = h.resumeSession(w, r, sess, quality, segmentFile)
-		if ms == nil {
+		// El limpiador de inactivas la cerró mientras el amigo tenía el
+		// vídeo en pausa: el manifest VOD no se vuelve a pedir, así que se
+		// recrea en ese punto.
+		idx, ok := handlers.SegmentNumber(segmentFile)
+		if !ok {
+			handlers.RespondError(w, r, http.StatusNotFound, "SESSION_NOT_FOUND", "no active transcode session")
 			return
 		}
+		req.StartTime = float64(idx) * handlers.SegmentDurationSeconds
+		var err error
+		if ms, err = h.streams.StartSession(r.Context(), req); err != nil {
+			handlers.HandleServiceError(w, r, err)
+			return
+		}
+		key = ms.ID
+		h.logger.Info("federation: stream session resumed after idle cleanup",
+			"peer_id", sess.PeerID, "item_id", sess.ItemID, "segment", idx)
 	}
-
-	if ms.SegmentPlan() != nil {
-		h.serveSegmentedRemux(w, r, ms, segmentFile)
-		return
-	}
-
-	segmentPath := filepath.Join(ms.OutputDir, segmentFile)
-	if filepath.Dir(segmentPath) != ms.OutputDir {
-		handlers.RespondError(w, r, http.StatusBadRequest, "INVALID_SEGMENT", "invalid segment path")
-		return
-	}
-	if err := handlers.WaitForFile(r.Context(), segmentPath, 30*time.Second); err != nil {
-		handlers.RespondError(w, r, http.StatusNotFound, "SEGMENT_NOT_FOUND", "segment not available")
-		return
-	}
-
-	w.Header().Set("Content-Type", "video/mp2t")
-	w.Header().Set("Cache-Control", handlers.CacheControlHourly)
-	http.ServeFile(w, r, segmentPath)
-}
-
-// resumeSession recrea la sesión de ffmpeg que el limpiador de inactivas
-// cerró mientras el amigo tenía el vídeo en pausa (mismo fallo que en el
-// stream local: el manifest VOD no se vuelve a pedir y todo daba
-// SESSION_NOT_FOUND). Vuelve a comprobar el permiso de reproducir: pudo
-// retirarse durante la pausa. nil = respuesta ya escrita.
-func (h *FederationStreamHandler) resumeSession(w http.ResponseWriter, r *http.Request, sess *federation.PeerStreamSession, quality, segmentFile string) *stream.ManagedSession {
-	m := remuxSegmentIndex.FindStringSubmatch(segmentFile)
-	if len(m) != 2 {
-		handlers.RespondError(w, r, http.StatusNotFound, "SESSION_NOT_FOUND", "no active transcode session")
-		return nil
-	}
-	idx, _ := strconv.Atoi(m[1])
-	item, err := h.items.GetByID(r.Context(), sess.ItemID)
-	if err != nil {
-		handlers.RespondError(w, r, http.StatusNotFound, "ITEM_NOT_FOUND", "item not found")
-		return nil
-	}
-	share, err := h.mgr.GetLibraryShare(r.Context(), sess.PeerID, item.LibraryID)
-	if err != nil || share == nil || !share.CanPlay {
-		handlers.RespondError(w, r, http.StatusNotFound, "ITEM_NOT_FOUND", "item not found")
-		return nil
-	}
-	req := sessionRequest(sess, quality)
-	req.StartTime = float64(idx) * 6 // rejilla de 6 s del transcode
-	ms, err := h.streams.StartSession(r.Context(), req)
-	if err != nil {
-		handlers.HandleServiceError(w, r, err)
-		return nil
-	}
-	h.logger.Info("federation: stream session resumed after idle cleanup", "peer_id", sess.PeerID, "item_id", sess.ItemID, "segment", idx)
-	return ms
-}
-
-// serveSegmentedRemux sirve (generándolo si hace falta) un segmento de un
-// remux por segmentos para un peer.
-func (h *FederationStreamHandler) serveSegmentedRemux(w http.ResponseWriter, r *http.Request, ms *stream.ManagedSession, segmentFile string) {
-	m := remuxSegmentIndex.FindStringSubmatch(segmentFile)
-	if len(m) != 2 {
-		handlers.RespondError(w, r, http.StatusNotFound, "SEGMENT_NOT_FOUND", "segment not available")
-		return
-	}
-	idx, err := strconv.Atoi(m[1])
-	if err != nil {
-		handlers.RespondError(w, r, http.StatusBadRequest, "INVALID_SEGMENT", "invalid segment index")
-		return
-	}
-	path, err := ms.EnsureSegment(r.Context(), idx)
-	switch {
-	case err == nil:
-		w.Header().Set("Content-Type", "video/mp2t")
-		w.Header().Set("Cache-Control", handlers.CacheControlHourly)
-		http.ServeFile(w, r, path)
-	case stream.IsSegmentOutOfRange(err):
-		handlers.RespondError(w, r, http.StatusNotFound, "SEGMENT_NOT_FOUND", "segment not available")
-	case r.Context().Err() != nil:
-	default:
-		h.logger.Warn("federation: segmented remux failed", "segment", idx, "error", err)
-		handlers.RespondError(w, r, http.StatusServiceUnavailable, "SEGMENT_FAILED", "could not produce segment")
-	}
+	handlers.ServeSegment(w, r, h.streams, h.logger, key, ms, segmentFile)
 }
 
 // Subtitles lists the embedded subtitle tracks of the item backing
@@ -392,16 +284,11 @@ func (h *FederationStreamHandler) Subtitles(w http.ResponseWriter, r *http.Reque
 	if peer == nil {
 		return
 	}
-	sess := h.lookupPeerSession(w, r, peer.ID)
+	sess, item := h.lookupPeerSession(w, r, peer.ID)
 	if sess == nil {
 		return
 	}
-	if h.mediaStreams == nil {
-		handlers.RespondData(w, http.StatusOK, []map[string]any{})
-		return
-	}
-
-	mediaStreams, err := h.mediaStreams.ListByItem(r.Context(), sess.ItemID)
+	mediaStreams, err := h.mediaStreams.ListByItem(r.Context(), item.ID)
 	if err != nil {
 		handlers.HandleServiceError(w, r, err)
 		return
@@ -435,7 +322,7 @@ func (h *FederationStreamHandler) SubtitleTrack(w http.ResponseWriter, r *http.R
 	if peer == nil {
 		return
 	}
-	sess := h.lookupPeerSession(w, r, peer.ID)
+	sess, item := h.lookupPeerSession(w, r, peer.ID)
 	if sess == nil {
 		return
 	}
@@ -449,11 +336,6 @@ func (h *FederationStreamHandler) SubtitleTrack(w http.ResponseWriter, r *http.R
 		return
 	}
 
-	item, err := h.items.GetByID(r.Context(), sess.ItemID)
-	if err != nil {
-		handlers.RespondError(w, r, http.StatusNotFound, "SESSION_NOT_FOUND", "session no longer valid")
-		return
-	}
 	if item.Path == "" {
 		handlers.RespondError(w, r, http.StatusNotFound, "FILE_NOT_FOUND", "media file not available")
 		return
@@ -471,44 +353,48 @@ func (h *FederationStreamHandler) SubtitleTrack(w http.ResponseWriter, r *http.R
 	_, _ = io.Copy(w, vttData)
 }
 
-// lookupPeerSession resolves the session UUID from the URL and
-// asserts it belongs to the calling peer. Returns nil and writes a
-// 404 on any mismatch -- session not found, expired, or owned by a
-// different peer all conflate to "session not found" so a malicious
-// peer can't enumerate other peers' session UUIDs.
-func (h *FederationStreamHandler) lookupPeerSession(w http.ResponseWriter, r *http.Request, peerID string) *federation.PeerStreamSession {
+// lookupPeerSession busca la sesión de la URL y comprueba que es de este
+// amigo y que todavía puede ver el elemento: retirar una biblioteca corta
+// también lo que se está viendo. En cualquier otro caso escribe un 404 y
+// devuelve nil; "no existe" y "es de otro" no se distinguen, para que
+// nadie pueda tantear sesiones ajenas.
+func (h *FederationStreamHandler) lookupPeerSession(w http.ResponseWriter, r *http.Request, peerID string) (*federation.PeerStreamSession, *librarymodel.Item) {
 	sid := handlers.RequireParam(w, r, "sessionId")
 	if sid == "" {
-		return nil
+		return nil, nil
 	}
 	s := h.mgr.LookupPeerStreamSession(sid)
 	if s == nil || s.PeerID != peerID {
 		handlers.RespondError(w, r, http.StatusNotFound, "SESSION_NOT_FOUND", "session not found")
-		return nil
+		return nil, nil
 	}
-	return s
+	item := h.playableItem(w, r, peerID, s.ItemID)
+	if item == nil {
+		return nil, nil
+	}
+	return s, item
 }
 
-// generatePeerMasterPlaylist mirrors stream.GenerateMasterPlaylist
-// but emits relative variant URLs scoped to the federation session.
-// Kept inline (rather than parametrising the stream package) because
-// the scope is small and the federation surface is the only consumer.
-func generatePeerMasterPlaylist(sessionID string) string {
-	var b strings.Builder
-	b.WriteString("#EXTM3U\n")
-	for _, name := range []string{"1080p", "720p", "480p", "360p"} {
-		p, ok := stream.Profiles[name]
-		if !ok {
-			continue
-		}
-		bandwidth := stream.ParseBitrate(p.VideoBitrate) + stream.ParseBitrate(p.AudioBitrate)
-		fmt.Fprintf(&b, "#EXT-X-STREAM-INF:BANDWIDTH=%d,RESOLUTION=%dx%d,FRAME-RATE=%d,NAME=\"%s\"\n",
-			bandwidth, p.Width, p.Height, p.MaxFrameRate, p.Name)
-		// Relative URL: the peer's HLS client resolves it against the
-		// master URL it loaded (which already encodes the session id).
-		fmt.Fprintf(&b, "%s/index.m3u8\n", name)
+// playableItem devuelve el elemento si este amigo puede reproducirlo. Si
+// no, escribe el error: el mismo 404 para "no existe" y "no lo compartes",
+// para que no se puedan enumerar ids.
+func (h *FederationStreamHandler) playableItem(w http.ResponseWriter, r *http.Request, peerID, itemID string) *librarymodel.Item {
+	item, err := h.items.GetByID(r.Context(), itemID)
+	if err != nil {
+		handlers.RespondError(w, r, http.StatusNotFound, "ITEM_NOT_FOUND", "item not found")
+		return nil
 	}
-	return b.String()
+	share, err := h.mgr.GetLibraryShare(r.Context(), peerID, item.LibraryID)
+	if err != nil {
+		h.logger.Error("federation: get share for stream", "error", err, "peer_id", peerID, "library_id", item.LibraryID)
+		handlers.RespondError(w, r, http.StatusInternalServerError, "INTERNAL_ERROR", "share lookup failed")
+		return nil
+	}
+	if share == nil || !share.CanPlay {
+		handlers.RespondError(w, r, http.StatusNotFound, "ITEM_NOT_FOUND", "item not found")
+		return nil
+	}
+	return item
 }
 
 // capabilitiesFromWire maps the JSON wire shape into the
@@ -523,6 +409,9 @@ func capabilitiesFromWire(c *federation.PeerStreamCapabilities) *stream.Capabili
 		VideoCodecs: sliceToSet(c.Video),
 		AudioCodecs: sliceToSet(c.Audio),
 		Containers:  sliceToSet(c.Container),
+		HDRFormats:  sliceToSet(c.HDR),
+
+		MaxAudioChannels: c.Channels,
 	}
 }
 

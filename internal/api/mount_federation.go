@@ -83,6 +83,7 @@ func mountFederationPublic(r chi.Router, deps Dependencies, fedImgSrv *media.Ima
 		// libraries / items que no tenga compartidos.
 		r.Get("/peer/libraries", pubFed.ListLibraries)
 		r.Get("/peer/libraries/{libraryID}/items", pubFed.ListLibraryItems)
+		r.Get("/peer/items/{itemId}", pubFed.GetItem)
 		r.Get("/peer/search", pubFed.SearchLibraries)
 		r.Get("/peer/recent", pubFed.ListRecent)
 
@@ -178,6 +179,7 @@ func mountAdminAuthAndFederation(r chi.Router, deps Dependencies) {
 		// JWT. Same-origin (no CORS), y el peer nunca ve la IP /
 		// UA del usuario.
 		r.Get("/{peerID}/items/{itemId}/poster", mePeers.ProxyPeerItemPoster)
+		r.Get("/{peerID}/items/{itemId}", mePeers.GetPeerItem)
 		// Temporadas / episodios de una serie compartida (sin caché).
 		r.Get("/{peerID}/items/{itemId}/children", mePeers.BrowsePeerItemChildren)
 		// Streaming proxy (Phase 5). El HLS player del usuario

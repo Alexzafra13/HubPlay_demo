@@ -479,7 +479,7 @@ func TestStreamHandler_Segment_ResumesReapedSession(t *testing.T) {
 		t.Fatalf("status: got %d want 200 (%s)", rr.Code, rr.Body.String())
 	}
 	if got.UserID != "user-1" || got.ItemID != "item-1" || got.ProfileName != "720p" ||
-		got.AudioStreamIndex != 1 || got.BurnSubIndex != 2 || got.StartTime != 150*segmentDurationSeconds {
+		got.AudioStreamIndex != 1 || got.BurnSubIndex != 2 || got.StartTime != 150*handlers.SegmentDurationSeconds {
 		t.Errorf("StartSession con %+v", got)
 	}
 }
@@ -855,25 +855,6 @@ func TestStreamHandler_SubtitleTrack_CachesEveryTextTrackOnFirstMiss(t *testing.
 }
 
 // ─── Pure helpers ───────────────────────────────────────────────────────────
-
-func TestValidSegmentName(t *testing.T) {
-	accept := []string{"segment00000.ts", "segment12345.ts", "segment99999.ts", "stream.m3u8"}
-	reject := []string{
-		"", "evil.sh", "../etc/passwd", "segment.ts", "segment1.ts",
-		"segment000001.ts", "SEGMENT00001.ts", "stream.m3u", "foo/segment00001.ts",
-		"segment00001.ts.sh",
-	}
-	for _, name := range accept {
-		if !validSegmentName.MatchString(name) {
-			t.Errorf("accept %q: should match but didn't", name)
-		}
-	}
-	for _, name := range reject {
-		if validSegmentName.MatchString(name) {
-			t.Errorf("reject %q: matched but shouldn't", name)
-		}
-	}
-}
 
 func TestContainerToMIME(t *testing.T) {
 	cases := map[string]string{

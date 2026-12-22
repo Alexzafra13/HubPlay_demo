@@ -78,14 +78,27 @@ func (h *FederationAdminHandler) SendPairingRequest(w http.ResponseWriter, r *ht
 		handlers.RespondError(w, r, http.StatusBadRequest, "FEDERATION_BASE_URL_REQUIRED", "base_url required")
 		return
 	}
-	pending, err := h.mgr.SendPairingRequest(r.Context(), body.BaseURL, claims.UserID)
+	pending, err := h.mgr.SendPairingRequest(r.Context(), body.BaseURL, deriveURLFromRequest(r))
 	if err != nil {
 		// Detalle al log; mensaje generico al cliente (audit olor F16-6).
 		status, code := http.StatusBadGateway, "PEER_PROBE_FAILED"
 		msg := "could not reach the peer; check the URL and try again"
-		if errors.Is(err, domain.ErrAlreadyExists) {
+		switch {
+		case errors.Is(err, domain.ErrAlreadyExists):
 			status, code = http.StatusConflict, "PEER_ALREADY_PAIRED"
 			msg = "this peer is already paired or has a pending request"
+		case errors.Is(err, domain.ErrPeerURLUnsafe):
+			status, code = http.StatusBadRequest, "PEER_URL_UNSAFE"
+			msg = "this address cannot be used"
+		case errors.Is(err, domain.ErrValidation):
+			status, code = http.StatusBadRequest, "PEER_IS_SELF"
+			msg = "this address is this same server"
+		case errors.Is(err, domain.ErrPairingRequestsDisabled):
+			status, code = http.StatusForbidden, "PAIRING_REQUESTS_DISABLED"
+			msg = "the other server is not accepting pairing requests"
+		case errors.Is(err, domain.ErrPairingRequestQuotaExceeded):
+			status, code = http.StatusTooManyRequests, "QUOTA_EXCEEDED"
+			msg = "the other server has too many pending requests; try again later"
 		}
 		h.logger.Warn("federation: send pairing request failed", "base_url", body.BaseURL, "error", err)
 		handlers.RespondError(w, r, status, code, msg)

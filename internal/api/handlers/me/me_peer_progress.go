@@ -220,10 +220,10 @@ func (h *MePeersHandler) PeerContinueWatching(w http.ResponseWriter, r *http.Req
 		entry.EpisodeNumber = row.EpisodeNumber
 		switch {
 		case row.HasPoster:
-			entry.PosterURL = "/api/v1/me/peers/" + row.PeerID + "/items/" + row.RemoteItemID + "/poster"
+			entry.PosterURL = peerPosterURL(row.PeerID, row.RemoteItemID)
 		case row.SeriesID != "":
 			// Un episodio no está en la caché: se usa el póster de su serie.
-			entry.PosterURL = "/api/v1/me/peers/" + row.PeerID + "/items/" + row.SeriesID + "/poster"
+			entry.PosterURL = peerPosterURL(row.PeerID, row.SeriesID)
 		}
 		out = append(out, entry)
 	}

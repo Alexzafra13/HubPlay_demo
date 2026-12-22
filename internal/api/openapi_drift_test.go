@@ -248,6 +248,7 @@ var outOfScopeExact = map[string]string{
 	"GET /peer/ping":                                              "p2p liveness",
 	"GET /peer/libraries":                                         "p2p catalog",
 	"GET /peer/libraries/{libraryID}/items":                       "p2p catalog",
+	"GET /peer/items/{itemId}":                                    "p2p catalog",
 	"GET /peer/search":                                            "p2p catalog search",
 	"GET /peer/recent":                                            "p2p recently-added rail",
 	"POST /peer/stream/{itemId}/session":                          "p2p stream session start",

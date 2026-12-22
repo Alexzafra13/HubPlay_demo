@@ -44,7 +44,7 @@ export function inviteErrorMessage(err: unknown, t: TFunction): string {
       });
     case "PEER_ALREADY_PAIRED":
       return t("admin.federation.link.errAlready", {
-        defaultValue: "Ya estás conectado con este servidor.",
+        defaultValue: "Ya estáis conectados. Si uno de los dos desconectó al otro, desconectadlo también en el otro servidor y repetid la invitación.",
       });
     case "INVITE_IS_OWN":
       return t("admin.federation.link.errOwn", {

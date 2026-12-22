@@ -4,8 +4,8 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
+	"net/url"
 	"strconv"
-	"time"
 
 	"hubplay/internal/api/handlers"
 	"hubplay/internal/domain"
@@ -18,7 +18,7 @@ import (
 // can browse what the admin has shared with paired peers.
 //
 // The handlers here translate user requests into outbound peer JWT
-// calls via Manager.BrowsePeerLibraries / BrowsePeerItems. The user
+// calls via Manager.FetchPeerLibraries / BrowsePeerItems. The user
 // never directly handles peer JWTs — they belong to the server.
 type MePeersHandler struct {
 	mgr    *federation.Manager
@@ -122,14 +122,9 @@ func (h *MePeersHandler) BrowsePeerLibraries(w http.ResponseWriter, r *http.Requ
 	if peerID == "" {
 		return
 	}
-	libs, err := h.mgr.BrowsePeerLibraries(r.Context(), peerID)
+	libs, err := h.mgr.FetchPeerLibraries(r.Context(), peerID)
 	if err != nil {
-		if errors.Is(err, domain.ErrPeerNotFound) {
-			handlers.RespondError(w, r, http.StatusNotFound, "PEER_NOT_FOUND", "peer not found")
-			return
-		}
-		h.logger.Warn("federation: browse peer libraries", "peer_id", peerID, "error", err)
-		handlers.RespondError(w, r, http.StatusBadGateway, "PEER_UNREACHABLE", err.Error())
+		h.respondPeerError(w, r, "browse peer libraries", peerID, err)
 		return
 	}
 	handlers.RespondData(w, http.StatusOK, libs)
@@ -181,19 +176,52 @@ func paletteFromShared(it *federation.SharedItem) *peerItemPalette {
 	return &peerItemPalette{Vibrant: it.PosterColor, Muted: it.PosterColorMuted}
 }
 
-// BrowsePeerItems returns paginated items in a peer's library. Reads
-// through the catalog cache: serves from cache if fresh, otherwise
-// fetches live and writes to cache.
-//
-// Response includes a `from_cache` flag so the UI can show a
-// "cached / offline" badge when serving stale data because peer is
-// unreachable.
-//
-// Per-item `poster_url` is synthesized on this side as a same-origin
-// path; the user's browser fetches the bytes via our proxy without
-// learning the peer's hostname. Items where the peer reported
-// has_poster=false get no poster_url (the card falls back to the
-// dominant-colour placeholder).
+// peerItemToWire pinta un elemento de un amigo. El póster es una ruta
+// nuestra: el navegador nunca habla con el servidor del amigo.
+func peerItemToWire(peerID string, it *federation.SharedItem) peerItemWire {
+	row := peerItemWire{
+		ID:             it.ID,
+		Type:           it.Type,
+		Title:          it.Title,
+		Year:           it.Year,
+		Overview:       it.Overview,
+		BackdropColors: paletteFromShared(it),
+		SeasonNumber:   it.SeasonNumber,
+		EpisodeNumber:  it.EpisodeNumber,
+		DurationTicks:  it.DurationTicks,
+	}
+	if it.HasPoster {
+		row.PosterURL = peerPosterURL(peerID, it.ID)
+	}
+	return row
+}
+
+func peerPosterURL(peerID, itemID string) string {
+	return "/api/v1/me/peers/" + peerID + "/items/" + url.PathEscape(itemID) + "/poster"
+}
+
+func peerItemsToWire(peerID string, items []*federation.SharedItem) []peerItemWire {
+	out := make([]peerItemWire, 0, len(items))
+	for _, it := range items {
+		out = append(out, peerItemToWire(peerID, it))
+	}
+	return out
+}
+
+// respondPeerError traduce un fallo al hablar con un amigo: 404 si no lo
+// es (o dejó de serlo), 502 si no contestó o dijo que no. El detalle, que
+// puede llevar direcciones internas, solo va al log.
+func (h *MePeersHandler) respondPeerError(w http.ResponseWriter, r *http.Request, what, peerID string, err error) {
+	if errors.Is(err, domain.ErrPeerNotFound) {
+		handlers.RespondError(w, r, http.StatusNotFound, "PEER_NOT_FOUND", "peer not found")
+		return
+	}
+	h.logger.Warn("federation: "+what, "peer_id", peerID, "path", r.URL.Path, "error", err)
+	handlers.RespondError(w, r, http.StatusBadGateway, "PEER_UNREACHABLE", federation.PeerErrorMessage(err))
+}
+
+// BrowsePeerItems devuelve una página de la biblioteca de un amigo.
+// `from_cache` avisa de que no contesta y se enseña la copia guardada.
 func (h *MePeersHandler) BrowsePeerItems(w http.ResponseWriter, r *http.Request) {
 	peerID := handlers.RequireParam(w, r, "peerID")
 	if peerID == "" {
@@ -207,35 +235,35 @@ func (h *MePeersHandler) BrowsePeerItems(w http.ResponseWriter, r *http.Request)
 
 	result, err := h.mgr.BrowsePeerItems(r.Context(), peerID, libraryID, offset, limit)
 	if err != nil {
-		h.logger.Warn("federation: browse peer items",
-			"peer_id", peerID, "library_id", libraryID, "error", err)
-		handlers.RespondError(w, r, http.StatusBadGateway, "PEER_UNREACHABLE", err.Error())
+		h.respondPeerError(w, r, "browse peer items", peerID, err)
 		return
 	}
-
-	out := make([]peerItemWire, 0, len(result.Items))
-	for _, it := range result.Items {
-		row := peerItemWire{
-			ID:             it.ID,
-			Type:           it.Type,
-			Title:          it.Title,
-			Year:           it.Year,
-			Overview:       it.Overview,
-			BackdropColors: paletteFromShared(it),
-		}
-		if it.HasPoster {
-			row.PosterURL = "/api/v1/me/peers/" + peerID + "/items/" + it.ID + "/poster"
-		}
-		out = append(out, row)
-	}
-
-	handlers.RespondJSON(w, http.StatusOK, map[string]any{
-		"data": map[string]any{
-			"items":      out,
-			"total":      result.Total,
-			"from_cache": result.FromCache,
-		},
+	handlers.RespondData(w, http.StatusOK, map[string]any{
+		"items":      peerItemsToWire(peerID, result.Items),
+		"total":      result.Total,
+		"from_cache": result.FromCache,
 	})
+}
+
+// GetPeerItem devuelve un solo elemento de un amigo, esté en la página del
+// catálogo que esté.
+//
+// GET /api/v1/me/peers/{peerID}/items/{itemId}
+func (h *MePeersHandler) GetPeerItem(w http.ResponseWriter, r *http.Request) {
+	peerID := handlers.RequireParam(w, r, "peerID")
+	if peerID == "" {
+		return
+	}
+	itemID := handlers.RequireParam(w, r, "itemId")
+	if itemID == "" {
+		return
+	}
+	item, err := h.mgr.BrowsePeerItem(r.Context(), peerID, itemID)
+	if err != nil {
+		h.respondPeerError(w, r, "get peer item", peerID, err)
+		return
+	}
+	handlers.RespondData(w, http.StatusOK, peerItemToWire(peerID, item))
 }
 
 // BrowsePeerItemChildren lista las temporadas de una serie de un peer,
@@ -256,60 +284,25 @@ func (h *MePeersHandler) BrowsePeerItemChildren(w http.ResponseWriter, r *http.R
 	}
 	children, err := h.mgr.FetchPeerItemChildren(r.Context(), peerID, itemID)
 	if err != nil {
-		h.logger.Warn("federation: browse peer item children",
-			"peer_id", peerID, "item_id", itemID, "error", err)
-		handlers.RespondError(w, r, http.StatusBadGateway, "PEER_UNREACHABLE", err.Error())
+		h.respondPeerError(w, r, "browse peer item children", peerID, err)
 		return
 	}
-	out := make([]peerItemWire, 0, len(children))
-	for _, it := range children {
-		row := peerItemWire{
-			ID:            it.ID,
-			Type:          it.Type,
-			Title:         it.Title,
-			Year:          it.Year,
-			Overview:      it.Overview,
-			SeasonNumber:  it.SeasonNumber,
-			EpisodeNumber: it.EpisodeNumber,
-			DurationTicks: it.DurationTicks,
-		}
-		if it.HasPoster {
-			row.PosterURL = "/api/v1/me/peers/" + peerID + "/items/" + it.ID + "/poster"
-		}
-		out = append(out, row)
-	}
-	handlers.RespondJSON(w, http.StatusOK, map[string]any{
-		"data": map[string]any{
-			"items": out,
-			"total": len(out),
-		},
+	handlers.RespondData(w, http.StatusOK, map[string]any{
+		"items": peerItemsToWire(peerID, children),
+		"total": len(children),
 	})
 }
 
-// peerSearchHitWire is the user-facing federated-search row. Adds the
-// peer attribution that BrowsePeerItems doesn't need (single peer
-// is implicit in the path) so the UI can render an origin badge and
-// route the click into the right peer's detail view.
-//
-// BackdropColors mirrors peerItemWire — same rationale, same shape, so
-// the rail/grid components don't fork their palette plumbing by surface.
+// peerSearchHitWire es un elemento más de quién es: en la búsqueda y en
+// "Novedades" se mezclan varios amigos.
 type peerSearchHitWire struct {
-	PeerID         string           `json:"peer_id"`
-	PeerName       string           `json:"peer_name"`
-	LibraryID      string           `json:"library_id,omitempty"`
-	ID             string           `json:"id"`
-	Type           string           `json:"type"`
-	Title          string           `json:"title"`
-	Year           int              `json:"year,omitempty"`
-	Overview       string           `json:"overview,omitempty"`
-	PosterURL      string           `json:"poster_url,omitempty"`
-	BackdropColors *peerItemPalette `json:"backdrop_colors,omitempty"`
+	PeerID    string `json:"peer_id"`
+	PeerName  string `json:"peer_name"`
+	LibraryID string `json:"library_id,omitempty"`
+	peerItemWire
 }
 
-// SearchPeers fans out a query string to every paired peer in
-// parallel and aggregates the hits. A peer that is offline / slow /
-// errors is silently skipped so a single misbehaving peer cannot
-// blank a federated search result page.
+// SearchPeers busca en todos los amigos. El que no contesta se omite.
 //
 // GET /api/v1/me/peers/search?q=<query>&limit=<perPeerLimit>
 func (h *MePeersHandler) SearchPeers(w http.ResponseWriter, r *http.Request) {
@@ -318,90 +311,45 @@ func (h *MePeersHandler) SearchPeers(w http.ResponseWriter, r *http.Request) {
 		handlers.RespondError(w, r, http.StatusBadRequest, "INVALID_REQUEST", "q required")
 		return
 	}
-	// Per-peer limit caps how many hits each peer can contribute. A
-	// global limit on the aggregated set would let a chatty peer
-	// crowd quieter ones out of the results; per-peer fairness gives
-	// every paired server a slice of the page.
-	perPeerLimit, _ := strconv.Atoi(r.URL.Query().Get("limit"))
-	if perPeerLimit <= 0 || perPeerLimit > 50 {
-		perPeerLimit = 10
-	}
-
-	hits, err := h.mgr.SearchAllPeers(r.Context(), query, perPeerLimit, 2*time.Second)
-	if err != nil {
-		h.logger.Warn("federation: search all peers", "error", err)
-		handlers.RespondError(w, r, http.StatusInternalServerError, "INTERNAL_ERROR", err.Error())
-		return
-	}
-
-	out := make([]peerSearchHitWire, 0, len(hits))
-	for _, h := range hits {
-		row := peerSearchHitWire{
-			PeerID:         h.Peer.ID,
-			PeerName:       h.Peer.Name,
-			LibraryID:      h.Item.LibraryID,
-			ID:             h.Item.ID,
-			Type:           h.Item.Type,
-			Title:          h.Item.Title,
-			Year:           h.Item.Year,
-			Overview:       h.Item.Overview,
-			BackdropColors: paletteFromShared(h.Item),
-		}
-		if h.Item.HasPoster {
-			row.PosterURL = "/api/v1/me/peers/" + h.Peer.ID + "/items/" + h.Item.ID + "/poster"
-		}
-		out = append(out, row)
-	}
-	handlers.RespondJSON(w, http.StatusOK, map[string]any{
-		"data": map[string]any{
-			"hits": out,
-		},
-	})
+	hits, err := h.mgr.SearchAllPeers(r.Context(), query, perPeerLimit(r, 10))
+	h.respondPeerHits(w, r, hits, err)
 }
 
-// RecentPeers fans out a "what's new?" request to every paired peer
-// and aggregates the hits with origin attribution. Powers the home
-// page's "Recently added on peers" rail. Wire shape mirrors the
-// federated-search response so the frontend reuses the same hit
-// type: a peer that times out / errors is silently skipped.
+// RecentPeers junta lo último añadido en todos los amigos, con la misma
+// forma que SearchPeers.
 //
 // GET /api/v1/me/peers/recent?limit=<perPeerLimit>
 func (h *MePeersHandler) RecentPeers(w http.ResponseWriter, r *http.Request) {
-	perPeerLimit, _ := strconv.Atoi(r.URL.Query().Get("limit"))
-	if perPeerLimit <= 0 || perPeerLimit > 50 {
-		perPeerLimit = 12
-	}
+	hits, err := h.mgr.RecentFromAllPeers(r.Context(), perPeerLimit(r, 12))
+	h.respondPeerHits(w, r, hits, err)
+}
 
-	hits, err := h.mgr.RecentFromAllPeers(r.Context(), perPeerLimit, 2*time.Second)
+// perPeerLimit lee `?limit=`: es por amigo, para que uno con mucho
+// catálogo no tape a los demás.
+func perPeerLimit(r *http.Request, def int) int {
+	n, err := strconv.Atoi(r.URL.Query().Get("limit"))
+	if err != nil || n <= 0 || n > 50 {
+		return def
+	}
+	return n
+}
+
+func (h *MePeersHandler) respondPeerHits(w http.ResponseWriter, r *http.Request, hits []*federation.SharedItemFromPeer, err error) {
 	if err != nil {
-		h.logger.Warn("federation: recent all peers", "error", err)
-		handlers.RespondError(w, r, http.StatusInternalServerError, "INTERNAL_ERROR", err.Error())
+		h.logger.Error("federation: ask all peers", "path", r.URL.Path, "error", err)
+		handlers.RespondError(w, r, http.StatusInternalServerError, "INTERNAL_ERROR", "failed to query peers")
 		return
 	}
-
 	out := make([]peerSearchHitWire, 0, len(hits))
-	for _, h := range hits {
-		row := peerSearchHitWire{
-			PeerID:         h.Peer.ID,
-			PeerName:       h.Peer.Name,
-			LibraryID:      h.Item.LibraryID,
-			ID:             h.Item.ID,
-			Type:           h.Item.Type,
-			Title:          h.Item.Title,
-			Year:           h.Item.Year,
-			Overview:       h.Item.Overview,
-			BackdropColors: paletteFromShared(h.Item),
-		}
-		if h.Item.HasPoster {
-			row.PosterURL = "/api/v1/me/peers/" + h.Peer.ID + "/items/" + h.Item.ID + "/poster"
-		}
-		out = append(out, row)
+	for _, hit := range hits {
+		out = append(out, peerSearchHitWire{
+			PeerID:       hit.Peer.ID,
+			PeerName:     hit.Peer.Name,
+			LibraryID:    hit.Item.LibraryID,
+			peerItemWire: peerItemToWire(hit.Peer.ID, hit.Item),
+		})
 	}
-	handlers.RespondJSON(w, http.StatusOK, map[string]any{
-		"data": map[string]any{
-			"hits": out,
-		},
-	})
+	handlers.RespondData(w, http.StatusOK, map[string]any{"hits": out})
 }
 
 // RefreshPeerLibrary purges the cache for (peer, library) so the next

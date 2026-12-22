@@ -4,12 +4,24 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
 	neturl "net/url"
 	"strconv"
+	"time"
 )
+
+// peerStreamHeaderTimeout: el amigo puede retener la respuesta hasta 30 s
+// mientras su ffmpeg prepara el segmento pedido (ver federation_stream.go).
+const peerStreamHeaderTimeout = 45 * time.Second
+
+func newStreamClient() *http.Client {
+	t := http.DefaultTransport.(*http.Transport).Clone()
+	t.ResponseHeaderTimeout = peerStreamHeaderTimeout
+	return &http.Client{Transport: t, CheckRedirect: federationCheckRedirect}
+}
 
 // PeerStreamSessionRequest is the JSON body POSTed by us (peer A) to a
 // remote peer (peer B) when a local user clicks play on a remote item.
@@ -31,6 +43,10 @@ type PeerStreamCapabilities struct {
 	Video     []string `json:"video,omitempty"`
 	Audio     []string `json:"audio,omitempty"`
 	Container []string `json:"container,omitempty"`
+	// Sin estos dos, a una tele con HDR y 5.1 le llegaba vídeo SDR en
+	// estéreo desde el servidor de un amigo.
+	HDR      []string `json:"hdr,omitempty"`
+	Channels int      `json:"channels,omitempty"`
 }
 
 // PeerStreamSessionResponse is the body the remote peer returns when
@@ -54,15 +70,27 @@ type PeerStreamSessionResponse struct {
 // remote-side transcode budget full -- all surface via decodeRemoteError
 // so the caller's log sees the actual remote refusal.
 func (m *Manager) StartPeerStreamSession(ctx context.Context, peerID, itemID string, body PeerStreamSessionRequest) (*PeerStreamSessionResponse, error) {
-	peer, err := m.repo.GetPeerByID(ctx, peerID)
+	out, err := m.startPeerStreamSession(ctx, peerID, itemID, body)
+	var rej *peerRejection
+	if c := body.Capabilities; c != nil && (len(c.HDR) > 0 || c.Channels > 0) &&
+		errors.As(err, &rej) && rej.status == http.StatusBadRequest {
+		// Un amigo con una versión anterior rechaza los campos que no
+		// conoce: se le repite sin ellos.
+		old := *c
+		old.HDR, old.Channels = nil, 0
+		body.Capabilities = &old
+		return m.startPeerStreamSession(ctx, peerID, itemID, body)
+	}
+	return out, err
+}
+
+func (m *Manager) startPeerStreamSession(ctx context.Context, peerID, itemID string, body PeerStreamSessionRequest) (*PeerStreamSessionResponse, error) {
+	peer, err := m.pairedPeer(ctx, peerID)
 	if err != nil {
 		return nil, err
 	}
-	if peer == nil || peer.Status != PeerPaired {
-		return nil, fmt.Errorf("peer %s not paired", peerID)
-	}
 
-	url, err := joinBaseURL(peer.BaseURL, fmt.Sprintf("/api/v1/peer/stream/%s/session", itemID))
+	url, err := joinBaseURL(peer.BaseURL, "/api/v1/peer/stream/"+neturl.PathEscape(itemID)+"/session")
 	if err != nil {
 		return nil, err
 	}
@@ -82,7 +110,7 @@ func (m *Manager) StartPeerStreamSession(ctx context.Context, peerID, itemID str
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("Accept", "application/json")
 
-	resp, err := m.httpClt.Do(req)
+	resp, err := m.streamClt.Do(req)
 	if err != nil {
 		m.metrics.OutboundRequest("stream_session", "transport_error")
 		return nil, fmt.Errorf("start peer stream session %s: %w", peerID, err)
@@ -100,7 +128,7 @@ func (m *Manager) StartPeerStreamSession(ctx context.Context, peerID, itemID str
 	}
 	m.metrics.OutboundRequest("stream_session", "ok")
 	var out PeerStreamSessionResponse
-	if err := json.NewDecoder(resp.Body).Decode(&out); err != nil {
+	if err := json.NewDecoder(io.LimitReader(resp.Body, peerJSONLimit)).Decode(&out); err != nil {
 		return nil, fmt.Errorf("decode session response: %w", err)
 	}
 	return &out, nil
@@ -143,12 +171,9 @@ func (m *Manager) ProxyPeerItemPoster(ctx context.Context, peerID, itemID string
 // state is keyed on session_id (not on the issuing JWT) so a fresh
 // token resumes the same session cleanly.
 func (m *Manager) ProxyPeerStreamRequest(ctx context.Context, peerID, path string) (*http.Response, error) {
-	peer, err := m.repo.GetPeerByID(ctx, peerID)
+	peer, err := m.pairedPeer(ctx, peerID)
 	if err != nil {
 		return nil, err
-	}
-	if peer == nil || peer.Status != PeerPaired {
-		return nil, fmt.Errorf("peer %s not paired", peerID)
 	}
 
 	url, err := joinBaseURL(peer.BaseURL, path)
@@ -207,5 +232,5 @@ func (m *Manager) proxyPeerAttempt(ctx context.Context, peerID, url string) (*ht
 		return nil, err
 	}
 	req.Header.Set("Authorization", "Bearer "+tok)
-	return m.httpClt.Do(req)
+	return m.streamClt.Do(req)
 }

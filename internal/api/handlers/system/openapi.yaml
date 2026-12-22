@@ -2817,6 +2817,31 @@ paths:
                   total: { type: integer }
                   from_cache: { type: boolean, description: "true when served from local cache (peer offline or fresh-enough)" }
 
+  /me/peers/{peerID}/items/{itemId}:
+    parameters:
+      - { name: peerID, in: path, required: true, schema: { type: string } }
+      - { name: itemId, in: path, required: true, schema: { type: string } }
+    get:
+      tags: [federation]
+      summary: One item shared by a peer
+      description: |
+        Asks the peer first. If it does not answer (or runs a version
+        without this route), the locally saved catalog is used.
+      responses:
+        "200":
+          description: Item
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { $ref: "#/components/schemas/PeerItem" }
+        "502":
+          description: Peer unreachable, or it does not share / know the item
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ErrorEnvelope" }
+
   /me/peers/{peerID}/items/{itemId}/children:
     parameters:
       - { name: peerID, in: path, required: true, schema: { type: string } }
