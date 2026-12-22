@@ -163,6 +163,15 @@ func (r *HubTVRepository) PutDay(ctx context.Context, channelID string, d HubTVD
 	return nil
 }
 
+// UpdateDay cambia un día guardado (se repuso un programa que ya no está).
+func (r *HubTVRepository) UpdateDay(ctx context.Context, channelID string, d HubTVDayRow) error {
+	if _, err := r.db.ExecContext(ctx, rewritePlaceholders(r.driver,
+		`UPDATE hubtv_days SET plan_json = ? WHERE channel_id = ? AND day = ?`), d.PlanJSON, channelID, d.Day); err != nil {
+		return fmt.Errorf("update hubtv day: %w", err)
+	}
+	return nil
+}
+
 // DeleteDaysAfter: al cambiar un canal se rehacen los días que no han
 // empezado; el de hoy se queda (lo puede estar viendo alguien).
 func (r *HubTVRepository) DeleteDaysAfter(ctx context.Context, channelID, day string) error {

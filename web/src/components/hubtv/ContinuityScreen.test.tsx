@@ -19,7 +19,7 @@ function show(promos: HubTVSlot[], minutes = 10, premieres: HubTVPremiere[] = []
   const filler: HubTVSlot = { start: now.toISOString(), end: new Date(now.getTime() + minutes * 60_000).toISOString(), kind: "filler" };
   return render(
     <QueryClientProvider client={new QueryClient()}>
-      <ContinuityScreen channelName="HubPlay Cine" filler={filler} promos={promos} premieres={premieres} chrome={false} />
+      <ContinuityScreen channelName="HubPlay Cine" filler={filler} skew={0} promos={promos} premieres={premieres} chrome={false} />
     </QueryClientProvider>,
   );
 }

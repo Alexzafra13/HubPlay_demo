@@ -101,4 +101,8 @@ func TestLibraryCatalog(t *testing.T) {
 	if len(picked.Movies) != 0 || len(picked.Series) != 1 {
 		t.Errorf("solo la serie: %+v", picked)
 	}
+	// m2 ya no tiene fichero; "nada", ni ficha.
+	if got, err := src.Available(ctx, []string{"m1", "m2", "nada"}); err != nil || len(got) != 1 || got["m1"] != "lib" {
+		t.Errorf("disponibles: %v %v", got, err)
+	}
 }

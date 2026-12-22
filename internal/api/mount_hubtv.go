@@ -10,14 +10,14 @@ import (
 // mountHubTV: HubPlay TV. Ver los canales, cualquiera; crearlos y
 // cambiarlos, el admin.
 func mountHubTV(r chi.Router, deps Dependencies) {
-	if deps.HubTV.Service == nil || deps.Catalog.Items == nil || deps.Catalog.Images == nil || deps.Catalog.Metadata == nil {
+	if deps.HubTV.Service == nil || deps.Catalog.Items == nil || deps.Catalog.Images == nil || deps.Catalog.Metadata == nil || deps.Catalog.Libraries == nil {
 		return
 	}
 	var tmdb hubtvh.TMDb
 	if deps.Providers.Manager != nil {
 		tmdb = deps.Providers.Manager
 	}
-	h := hubtvh.NewHandler(deps.HubTV.Service, deps.Catalog.Items, deps.Catalog.Images, deps.Catalog.Metadata, tmdb, deps.Infra.Logger)
+	h := hubtvh.NewHandler(deps.HubTV.Service, deps.Catalog.Items, deps.Catalog.Images, deps.Catalog.Metadata, deps.Catalog.Libraries, tmdb, deps.Infra.Logger)
 	r.Get("/hubtv/channels", h.Channels)
 	r.Get("/hubtv/channels/{id}/now", h.Now)
 	r.Get("/hubtv/channels/{id}/guide", h.Guide)

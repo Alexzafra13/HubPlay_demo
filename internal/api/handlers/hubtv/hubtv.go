@@ -24,8 +24,8 @@ type Service interface {
 	Create(ctx context.Context, c hubtv.Channel) (hubtv.Channel, error)
 	Update(ctx context.Context, c hubtv.Channel) (hubtv.Channel, error)
 	Delete(ctx context.Context, id string) error
-	Guide(ctx context.Context, id string, from, to time.Time) ([]hubtv.Slot, error)
-	Now(ctx context.Context, id string) (hubtv.Slot, time.Duration, hubtv.Slot, error)
+	Guide(ctx context.Context, id string, from, to time.Time, can hubtv.CanSee) ([]hubtv.Slot, error)
+	Now(ctx context.Context, id string, can hubtv.CanSee) (hubtv.Slot, time.Duration, hubtv.Slot, error)
 	Preview(ctx context.Context, c hubtv.Channel, from time.Time, n int) ([]hubtv.Day, error)
 }
 
@@ -48,6 +48,7 @@ type Handler struct {
 	items  Items
 	images Images
 	meta   Metadata
+	access handlers.LibraryAccessService
 	clock  func() time.Time
 	logger *slog.Logger
 	// Tráileres de estrenos; nil sin TMDb.
@@ -55,8 +56,22 @@ type Handler struct {
 	premieres premiereCache
 }
 
-func NewHandler(svc Service, items Items, images Images, meta Metadata, tmdb TMDb, logger *slog.Logger) *Handler {
-	return &Handler{svc: svc, items: items, images: images, meta: meta, tmdb: tmdb, clock: time.Now, logger: logger.With("module", "hubtv-api")}
+func NewHandler(svc Service, items Items, images Images, meta Metadata, access handlers.LibraryAccessService, tmdb TMDb, logger *slog.Logger) *Handler {
+	return &Handler{svc: svc, items: items, images: images, meta: meta, access: access, tmdb: tmdb, clock: time.Now, logger: logger.With("module", "hubtv-api")}
+}
+
+// canSee: las bibliotecas de quien pregunta; lo demás le sale como hueco
+// (el reproductor le daría un error).
+func (h *Handler) canSee(r *http.Request) hubtv.CanSee {
+	seen := map[string]bool{}
+	return func(libraryID string) bool {
+		ok, asked := seen[libraryID]
+		if !asked {
+			ok = handlers.CanAccessLibrary(r, h.access, h.logger, libraryID)
+			seen[libraryID] = ok
+		}
+		return ok
+	}
 }
 
 const (
@@ -105,6 +120,7 @@ type channelOut struct {
 }
 
 // Channels: los canales encendidos con lo que echan ahora y lo siguiente.
+// Sin nada que quien mira pueda ver hoy ni mañana, el canal no sale.
 func (h *Handler) Channels(w http.ResponseWriter, r *http.Request) {
 	chans, err := h.svc.List(r.Context())
 	if err != nil {
@@ -115,12 +131,16 @@ func (h *Handler) Channels(w http.ResponseWriter, r *http.Request) {
 	var slots []hubtv.Slot
 	type pair struct{ now, next int }
 	idx := make([]pair, 0, len(chans))
+	can := h.canSee(r)
 	for _, c := range chans {
 		if !c.Enabled {
 			continue
 		}
-		cur, _, next, err := h.svc.Now(r.Context(), c.ID)
+		cur, _, next, err := h.svc.Now(r.Context(), c.ID, can)
 		p := pair{-1, -1}
+		if err == nil && cur.Kind == hubtv.KindFiller && next.Start.IsZero() {
+			continue
+		}
 		if err == nil {
 			slots = append(slots, cur, next)
 			p = pair{len(slots) - 2, len(slots) - 1}
@@ -147,7 +167,8 @@ func (h *Handler) Channels(w http.ResponseWriter, r *http.Request) {
 // reproductor arranca el programa desde offset_s.
 func (h *Handler) Now(w http.ResponseWriter, r *http.Request) {
 	id := chi.URLParam(r, "id")
-	cur, off, next, err := h.svc.Now(r.Context(), id)
+	can := h.canSee(r)
+	cur, off, next, err := h.svc.Now(r.Context(), id, can)
 	if err != nil {
 		handlers.HandleServiceError(w, r, err)
 		return
@@ -158,7 +179,7 @@ func (h *Handler) Now(w http.ResponseWriter, r *http.Request) {
 		resp["next"] = s[1]
 	}
 	if cur.Kind == hubtv.KindFiller {
-		promos, err := h.promos(r.Context(), id, cur.End)
+		promos, err := h.promos(r.Context(), id, cur.End, can)
 		if err != nil {
 			handlers.HandleServiceError(w, r, err)
 			return
@@ -170,8 +191,8 @@ func (h *Handler) Now(w http.ResponseWriter, r *http.Request) {
 
 // promos: lo que se anuncia en un hueco: primero lo que viene (sea lo que
 // sea) y luego las películas de las próximas horas, con su tráiler.
-func (h *Handler) promos(ctx context.Context, id string, from time.Time) ([]slotOut, error) {
-	slots, err := h.svc.Guide(ctx, id, from, from.Add(promoAhead))
+func (h *Handler) promos(ctx context.Context, id string, from time.Time, can hubtv.CanSee) ([]slotOut, error) {
+	slots, err := h.svc.Guide(ctx, id, from, from.Add(promoAhead), can)
 	if err != nil {
 		return nil, err
 	}
@@ -225,7 +246,7 @@ func (h *Handler) Guide(w http.ResponseWriter, r *http.Request) {
 		handlers.HandleServiceError(w, r, domain.NewValidation(map[string]string{"to": "after from, 72 h max"}))
 		return
 	}
-	slots, err := h.svc.Guide(r.Context(), chi.URLParam(r, "id"), from, to)
+	slots, err := h.svc.Guide(r.Context(), chi.URLParam(r, "id"), from, to, h.canSee(r))
 	if err != nil {
 		handlers.HandleServiceError(w, r, err)
 		return

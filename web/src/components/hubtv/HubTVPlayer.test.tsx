@@ -160,7 +160,7 @@ describe("HubTVPlayer", () => {
     apiMock.getHubTVNow.mockResolvedValue({ now: movie, offset_s: 10 });
     renderPlayer();
     await screen.findByTestId("player");
-    apiMock.getHubTVNow.mockResolvedValue({ now: { ...movie, item_id: "m2" }, offset_s: 0 });
+    apiMock.getHubTVNow.mockResolvedValue({ now: { ...movie, item_id: "m2", start: movie.end, end: "2027-03-11T01:00:00Z" }, offset_s: 0 });
     await act(async () => (playerProps.last?.onEnded as () => void)());
     await waitFor(() => expect((playerProps.last?.slot as { item_id: string }).item_id).toBe("m2"));
   });
@@ -181,7 +181,7 @@ describe("HubTVPlayer", () => {
     tunes.length = 0;
     const start = new Date(Date.now() + 9_400).toISOString();
     const night = { ...movie, start, end: "2099-01-01T00:00:00Z", session: "prime" };
-    apiMock.getHubTVNow.mockResolvedValue({ now: { start: "2027-03-10T21:50:00Z", end: start, kind: "filler" }, offset_s: 60, next: night });
+    apiMock.getHubTVNow.mockResolvedValue({ now: { start: new Date(Date.now() - 60_000).toISOString(), end: start, kind: "filler" }, offset_s: 60, next: night });
     renderPlayer();
     await waitFor(() => expect(screen.getByText("Cine de noche")).toBeInTheDocument(), { timeout: 2_000 });
     expect(tunes).toEqual(["/hubtv/ident.mp3"]);
@@ -201,6 +201,7 @@ describe("HubTVPlayer", () => {
     renderPlayer();
     await screen.findByTestId("player");
     expect(tunes).toEqual([]);
+    apiMock.getHubTVNow.mockResolvedValue({ now: { ...movie, item_id: "m2", start: movie.end, end: "2027-03-11T01:00:00Z" }, offset_s: 0 });
     await act(async () => (playerProps.last?.onEnded as () => void)());
     expect(tunes).toEqual(["/hubtv/ident-short.mp3"]);
     await screen.findByTestId("player");
@@ -208,5 +209,48 @@ describe("HubTVPlayer", () => {
     await act(async () => (playerProps.last?.onEnded as () => void)());
     expect(tunes).toHaveLength(1);
     await waitFor(() => expect(playerProps.last?.muted).toBe(true));
+  });
+
+  it("con el reloj del PC adelantado el hueco dura lo que toca (no entra en bucle)", async () => {
+    // El hueco de 10 min empezó hace 1, pero este reloj va 30 min por delante.
+    const start = Date.now() - 31 * 60_000;
+    apiMock.getHubTVNow.mockResolvedValue({
+      now: { start: new Date(start).toISOString(), end: new Date(start + 600_000).toISOString(), kind: "filler" },
+      offset_s: 60,
+      next: movie,
+    });
+    renderPlayer();
+    await screen.findByText("A continuación");
+    await new Promise((r) => setTimeout(r, 1_500));
+    expect(apiMock.getHubTVNow).toHaveBeenCalledTimes(1);
+  });
+
+  it("sin señal lo dice y vuelve sola", async () => {
+    apiMock.getHubTVNow.mockRejectedValueOnce(new Error("red"));
+    apiMock.getHubTVNow.mockResolvedValue({ now: movie, offset_s: 10 });
+    renderPlayer();
+    expect(await screen.findByText("Sin señal. Volviendo a conectar…")).toBeInTheDocument();
+    expect(await screen.findByTestId("player", {}, { timeout: 4_000 })).toBeInTheDocument();
+  }, 8_000);
+
+  it("un programa que falla tres veces seguidas deja paso a la continuidad", async () => {
+    apiMock.getHubTVNow.mockResolvedValue({ now: movie, offset_s: 10, next: { ...movie, item_id: "m2", title: "Interstellar", logo_url: "/img/inter" } });
+    renderPlayer();
+    for (let i = 0; i < 3; i++) {
+      await screen.findByTestId("player");
+      act(() => (playerProps.last?.onError as () => void)());
+      if (i < 2) fireEvent.click(await screen.findByRole("button", { name: "Reintentar" }));
+    }
+    expect(await screen.findByAltText("Interstellar")).toBeInTheDocument();
+    expect(screen.queryByTestId("player")).toBeNull();
+  });
+
+  it("un fichero más corto que su franja espera a lo siguiente en vez de repetir su final", async () => {
+    apiMock.getHubTVNow.mockResolvedValue({ now: movie, offset_s: 7190, next: { ...movie, item_id: "m2", title: "Interstellar", logo_url: "/img/inter", start: movie.end } });
+    renderPlayer();
+    await screen.findByTestId("player");
+    await act(async () => (playerProps.last?.onEnded as () => void)());
+    expect(await screen.findByAltText("Interstellar")).toBeInTheDocument();
+    expect(screen.queryByTestId("player")).toBeNull();
   });
 });

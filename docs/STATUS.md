@@ -153,8 +153,18 @@ Camino a 1.0: `docs/ROADMAP.md` → "Versión 1.0".
      últimos 9 s del hueco, y cartel "Esta noche en…" (`TonightBoard`).
      Pueden llegar más músicas (fondo del cartel, otros canales).
      Van delante del 1 como 0-1, 0-2… (`hubtvNumber`). No marcan
-     nada como visto: decidido, el canal es independiente. Siguiente: la
-     app de TV.
+     nada como visto: decidido, el canal es independiente.
+     Revisión (2026-12-22): arreglados 5 fallos (fichero borrado, sin
+     señal, reloj del PC mal, app escondida, sin acceso a la biblioteca).
+     Pendiente, por orden: lista de canales sobre el vídeo (ahora y
+     después); huecos más cortos en canales de series (con capítulos de 45
+     min, 20 min de media y hasta 43: encajar como `packing`); subtítulos
+     solos si no hay audio en tu idioma; marca y color por canal; "A
+     continuación" en los créditos; volumen igualado (oírlo antes en la
+     tele). Detalles: la web se come los primeros segundos al encadenar;
+     avisar de que editar cuenta desde mañana y "Rehacer desde ahora";
+     números de canal repetidos; "T1 · E2" en inglés; misma película en
+     dos canales el mismo día.
 4. **App de TV** (`Hubplay_Demo_Android`, en su main):
    HubPlay TV está completo (canales, cortinilla con sintonía, logo, "A
    continuación", cartel y tráileres en los huecos), **sin probar en la

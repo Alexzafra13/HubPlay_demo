@@ -28,8 +28,13 @@ import { Ident } from "./Ident";
 interface Tuned extends HubTVNow {
   /** Cuándo se sintonizó (para el rótulo de entrada). */
   at: number;
+  /** Lo que adelanta el reloj de este aparato al del canal (ms). Con el
+   *  del PC mal, los huecos acababan al instante, una y otra vez. */
+  skew: number;
   source: PlayerSourceInfo | null;
   startPosition: number;
+  /** Hasta cuándo no hay vídeo (hora del canal, ms); null = lo hay. */
+  gapEnd: number | null;
 }
 
 // La cortinilla dura al menos esto, y hasta que el vídeo ya se ve.
@@ -40,6 +45,13 @@ const SESSION_IDENT_MS = 5_000;
 const SESSION_START_S = 60;
 // Deslizar en vertical al menos esto cambia de canal (móvil).
 const SWIPE_PX = 70;
+
+/** Sin señal se vuelve a intentar solo, cada vez más espaciado. */
+const RECONNECT_MS = [3_000, 5_000, 10_000, 20_000, 30_000];
+/** Fallos seguidos de un programa para darlo por roto: hueco, y otra
+ *  oportunidad cada tanto (puede ser el servidor, que está a tope). */
+const BROKEN_AFTER = 3;
+const BROKEN_MS = 5 * 60_000;
 
 // Los mandos se esconden solos.
 const HIDE_MS = 3_000;
@@ -147,6 +159,16 @@ function ChannelScreen({
   // se ve su vídeo.
   const [presented, setPresented] = useState<HubTVSlot | null>(null);
   const playTune = useIdentMusic(muted);
+  // Fallos seguidos del programa que toca, e intentos sin señal.
+  const strikes = useRef({ start: "", count: 0 });
+  const attempts = useRef(0);
+  const strike = (start: string) => {
+    if (strikes.current.start !== start) strikes.current = { start, count: 0 };
+    return ++strikes.current.count >= BROKEN_AFTER;
+  };
+  // El que acaba de terminar: un fichero que dura menos que su franja no
+  // vuelve a poner su final una y otra vez.
+  const finished = useRef("");
   // Lo siguiente, con su cortinilla y el corte de la sintonía.
   const retune = () => {
     setFailed(false);
@@ -159,25 +181,58 @@ function ChannelScreen({
   const {
     data: tuned,
     isError: error,
+    errorUpdatedAt,
     refetch,
   } = useQuery({
     queryKey: ["hubtv", "tune", channel.id, tuneCount],
     queryFn: async (): Promise<Tuned> => {
       const asked = Date.now();
       const n = await api.getHubTVNow(channel.id);
+      const channelNow = new Date(n.now.start).getTime() + n.offset_s * 1000;
+      const skew = Date.now() - channelNow;
+      const { start, kind, item_id } = n.now;
+      let gapEnd: number | null = null;
       let source: PlayerSourceInfo | null = null;
-      if (n.now.kind !== "filler" && n.now.item_id) {
-        const audio = await resolveAudioStreamIndex(n.now.item_id, preferredAudio);
-        source = await resolvePlayerSource(n.now.item_id, audio, -1);
+      if (kind === "filler" || !item_id || start === finished.current) {
+        gapEnd = new Date(n.now.end).getTime();
+      } else if (strikes.current.start !== start || strikes.current.count < BROKEN_AFTER) {
+        try {
+          const audio = await resolveAudioStreamIndex(item_id, preferredAudio);
+          source = await resolvePlayerSource(item_id, audio, -1);
+        } catch (e) {
+          if (!strike(start)) throw e;
+        }
+      }
+      if (gapEnd === null && !source) {
+        // Roto: hueco, y dentro de un rato una oportunidad más.
+        strikes.current.count = BROKEN_AFTER - 1;
+        gapEnd = Math.min(new Date(n.now.end).getTime(), channelNow + BROKEN_MS);
       }
       // Lo que tardó en contestar también ha pasado en el canal.
-      return { ...n, at: Date.now(), source, startPosition: n.offset_s + (Date.now() - asked) / 1000 };
+      return { ...n, at: Date.now(), skew, source, gapEnd, startPosition: n.offset_s + (Date.now() - asked) / 1000 };
     },
     staleTime: Infinity,
     gcTime: 0,
     retry: false,
     refetchOnWindowFocus: false,
   });
+
+  // Se pierde la señal: como la tele, vuelve sola.
+  const lost = error || failed;
+  const reconnect = useEffectEvent(() => {
+    if (error) {
+      void refetch();
+      return;
+    }
+    setFailed(false);
+    setTuneCount((n) => n + 1);
+  });
+  useEffect(() => {
+    if (!lost) return;
+    const wait = RECONNECT_MS[Math.min(attempts.current++, RECONNECT_MS.length - 1)];
+    const id = setTimeout(() => reconnect(), wait);
+    return () => clearTimeout(id);
+  }, [lost, errorUpdatedAt]);
 
   // La continuidad acaba a su hora: se sintoniza lo siguiente. Si es una
   // cita del canal, los últimos segundos son para presentarla con la
@@ -191,9 +246,12 @@ function ChannelScreen({
     else retune();
   });
   useEffect(() => {
-    if (!tuned || tuned.now.kind !== "filler") return;
-    const left = Math.max(0, new Date(tuned.now.end).getTime() - Date.now());
-    const session = tuned.next?.session && left >= FULL_TUNE_MS ? tuned.next : null;
+    if (!tuned || tuned.gapEnd === null) return;
+    attempts.current = 0;
+    const left = Math.max(0, tuned.gapEnd - (Date.now() - tuned.skew));
+    // Solo si lo siguiente es la cita (no una nueva oportunidad a lo roto).
+    const opensNext = tuned.gapEnd === new Date(tuned.now.end).getTime();
+    const session = opensNext && tuned.next?.session && left >= FULL_TUNE_MS ? tuned.next : null;
     const ids = [setTimeout(() => gapOver(session !== null), left + 500)];
     if (session) ids.push(setTimeout(() => present(session), left - FULL_TUNE_MS));
     return () => ids.forEach(clearTimeout);
@@ -228,15 +286,19 @@ function ChannelScreen({
     };
   }, [channels, channel.id, onSwitch]);
 
-  if (error || failed) {
+  if (lost) {
     return (
-      <div className="absolute inset-0 flex flex-col items-center justify-center gap-4 bg-black text-white">
+      <div role="status" className="absolute inset-0 flex flex-col items-center justify-center gap-4 bg-black text-white">
         <p>{t("hubtv.tuneError")}</p>
         <div className="flex gap-3">
-          <button type="button" onClick={() => {
+          <button
+            type="button"
+            onClick={() => {
               setFailed(false);
               void refetch();
-            }} className="rounded-full bg-white/15 px-5 py-2 font-semibold hover:bg-white/25">
+            }}
+            className="rounded-full bg-white/15 px-5 py-2 font-semibold hover:bg-white/25"
+          >
             {t("common.retry")}
           </button>
           <button type="button" onClick={onClose} className="rounded-full px-5 py-2 text-white/80 hover:text-white">
@@ -249,18 +311,18 @@ function ChannelScreen({
   const slot = tuned?.now;
   const next = tuned?.next;
   const key = `${tuneCount}:${slot?.item_id ?? "filler"}`;
-  const playing = tuned != null && (tuned.now.kind === "filler" || !tuned.source || playingKey === key);
+  const playing = tuned != null && (!tuned.source || playingKey === key);
   const opens = slot?.session && tuned!.offset_s < SESSION_START_S;
   const identOn = presented !== null || !playing || now - identSince < (opens ? SESSION_IDENT_MS : IDENT_MS);
   // Como la tele: lo que se ve no se rotula; solo se anuncia la película
   // que viene (la de la tarde o la noche). Con los mandos a la vista se
   // aparta: ahí está el botón de cerrar.
-  const announce = tuned != null && next?.kind === "movie" && !chrome && announcesNext((now - tuned.at) / 1000, secondsLeft(tuned.now, now));
+  const announce = tuned != null && next?.kind === "movie" && !chrome && announcesNext((now - tuned.at) / 1000, secondsLeft(tuned.now, now - tuned.skew));
 
   return (
     <>
-      {!tuned || !slot || (presented && slot.kind === "filler") ? null : slot.kind === "filler" || !tuned.source ? (
-        <ContinuityScreen channelName={channel.name} filler={slot} promos={tuned.promos ?? (next ? [next] : [])} premieres={premieres} chrome={chrome} />
+      {!tuned || !slot || (presented && !tuned.source) ? null : !tuned.source ? (
+        <ContinuityScreen channelName={channel.name} filler={slot} skew={tuned.skew} promos={tuned.promos ?? (next ? [next] : [])} premieres={premieres} chrome={chrome} />
       ) : (
         <TVScreen
           key={slot.item_id}
@@ -268,12 +330,22 @@ function ChannelScreen({
           channelName={channel.name}
           source={tuned.source}
           startPosition={tuned.startPosition}
-          onEnded={retune}
+          skew={tuned.skew}
+          onEnded={() => {
+            finished.current = slot.start;
+            retune();
+          }}
           onPlaying={() => {
+            attempts.current = 0;
+            strikes.current.count = 0;
             setPlayingKey(key);
             setPresented(null);
           }}
-          onError={() => setFailed(true)}
+          onError={() => {
+            // Con la red caída también falla: si vuelve, no llega a tres.
+            if (strike(slot.start)) retune();
+            else setFailed(true);
+          }}
           chrome={chrome}
           full={full}
           muted={muted}
@@ -288,7 +360,7 @@ function ChannelScreen({
       ) : (
         <div className="pointer-events-none absolute inset-0 z-10">
           <ChannelBug />
-          {next && slot?.kind !== "filler" && <NextBanner slot={next} label={t("hubtv.next")} when={clockLabel(next.start, i18n.language)} visible={announce} />}
+          {next && tuned?.source && <NextBanner slot={next} label={t("hubtv.next")} when={clockLabel(next.start, i18n.language)} visible={announce} />}
         </div>
       )}
     </>

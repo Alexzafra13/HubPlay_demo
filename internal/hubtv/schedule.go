@@ -117,6 +117,8 @@ type Slot struct {
 	// Session: si abre una cita del canal. No se guarda: sale de la
 	// plantilla y de la hora.
 	Session Session `json:"-"`
+	// LibraryID: su biblioteca, para saber quién puede verlo. Tampoco se guarda.
+	LibraryID string `json:"-"`
 }
 
 // State pasa de un día al siguiente.

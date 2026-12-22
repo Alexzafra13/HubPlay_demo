@@ -533,7 +533,7 @@ paths:
     get:
       tags: [livetv]
       summary: What a HubPlay TV channel is airing, how far in, and what is next
-      description: The player starts the item at offset_s, like tuning in mid-programme.
+      description: "The player starts the item at offset_s, like tuning in mid-programme. Programmes in libraries the caller cannot access come as gaps (kind=filler)."
       responses:
         "200":
           description: Now airing

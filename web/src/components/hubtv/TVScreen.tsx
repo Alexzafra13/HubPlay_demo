@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useEffectEvent, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { Maximize, Minimize, Volume2, VolumeX } from "lucide-react";
 import { api } from "@/api/client";
@@ -20,6 +20,7 @@ export function TVScreen({
   channelName,
   source,
   startPosition,
+  skew,
   onEnded,
   onPlaying,
   onError,
@@ -33,6 +34,8 @@ export function TVScreen({
   channelName: string;
   source: PlayerSourceInfo;
   startPosition: number;
+  /** Lo que adelanta este reloj al del canal (ms). */
+  skew: number;
   onEnded: () => void;
   /** El vídeo ya se ve (se quita la cortinilla). */
   onPlaying: () => void;
@@ -48,7 +51,7 @@ export function TVScreen({
   const { t, i18n } = useTranslation();
   const itemId = slot.item_id!;
   const videoRef = useRef<HTMLVideoElement>(null);
-  const now = useNowTick(15_000);
+  const now = useNowTick(15_000) - skew;
 
   const { error } = useHls({
     videoRef,
@@ -63,9 +66,10 @@ export function TVScreen({
   // Al cambiar de programa o salir, se suelta el ffmpeg de este.
   useEffect(() => () => void api.stopStreamSession(itemId).catch(() => {}), [itemId]);
 
+  const fail = useEffectEvent(onError);
   useEffect(() => {
-    if (error) onError();
-  }, [error, onError]);
+    if (error) fail();
+  }, [error]);
 
   return (
     <div className="absolute inset-0 bg-black">

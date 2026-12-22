@@ -2237,7 +2237,7 @@
     "title": "HubPlay TV",
     "now": "Ahora",
     "next": "A continuación",
-    "tuneError": "No se pudo sintonizar el canal",
+    "tuneError": "Sin señal. Volviendo a conectar…",
     "inMinutes_one": "En {{count}} minuto",
     "inMinutes_other": "En {{count}} minutos",
     "later": "Más tarde",

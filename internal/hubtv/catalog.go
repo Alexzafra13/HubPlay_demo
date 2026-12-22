@@ -18,6 +18,11 @@ type LibraryCatalog struct {
 	Collections *db.CollectionRepository
 }
 
+// Available: de esos programas, los que se pueden emitir, y su biblioteca.
+func (c LibraryCatalog) Available(ctx context.Context, itemIDs []string) (map[string]string, error) {
+	return c.Items.AvailableLibraries(ctx, itemIDs)
+}
+
 const ticksPerSecond = 10_000_000
 
 func (c LibraryCatalog) Catalog(ctx context.Context, content Content) (Catalog, error) {

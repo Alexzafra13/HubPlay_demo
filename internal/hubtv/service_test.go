@@ -5,6 +5,7 @@ import (
 	"errors"
 	"io"
 	"log/slog"
+	"slices"
 	"testing"
 	"time"
 
@@ -17,11 +18,22 @@ import (
 type countingCatalog struct {
 	cat   Catalog
 	calls int
+	gone  map[string]bool
 }
 
 func (c *countingCatalog) Catalog(context.Context, Content) (Catalog, error) {
 	c.calls++
 	return c.cat, nil
+}
+
+func (c *countingCatalog) Available(_ context.Context, ids []string) (map[string]string, error) {
+	out := map[string]string{}
+	for _, id := range ids {
+		if !c.gone[id] {
+			out[id] = "lib-" + id[:1] // "lib-m" las películas, "lib-s" las series
+		}
+	}
+	return out, nil
 }
 
 func newTestService(t *testing.T, now time.Time) (*Service, *countingCatalog, *clock.Mock, *db.HubTVRepository) {
@@ -40,7 +52,7 @@ func TestService_NowGeneraElDiaUnaVezYLoGuarda(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	cur, off, next, err := s.Now(ctx, ch.ID)
+	cur, off, next, err := s.Now(ctx, ch.ID, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -52,7 +64,7 @@ func TestService_NowGeneraElDiaUnaVezYLoGuarda(t *testing.T) {
 		t.Errorf("después de las 21:30 viene %v", next.Start)
 	}
 	calls := cat.calls
-	again, _, _, _ := s.Now(ctx, ch.ID)
+	again, _, _, _ := s.Now(ctx, ch.ID, nil)
 	if cat.calls != calls || again.ItemID != cur.ItemID {
 		t.Errorf("la segunda vez no se genera: %d→%d", calls, cat.calls)
 	}
@@ -67,13 +79,13 @@ func TestService_GuiaDeMananaSigueAHoy(t *testing.T) {
 	s, _, clk, _ := newTestService(t, now)
 	ctx := context.Background()
 	ch, _ := s.Create(ctx, Channel{Name: "Series", Template: TemplateSeries, Options: Options{AdvanceEpisodes: true}})
-	today, err := s.Guide(ctx, ch.ID, time.Date(2027, 3, 10, 0, 0, 0, 0, madrid), time.Date(2027, 3, 11, 0, 0, 0, 0, madrid))
+	today, err := s.Guide(ctx, ch.ID, time.Date(2027, 3, 10, 0, 0, 0, 0, madrid), time.Date(2027, 3, 11, 0, 0, 0, 0, madrid), nil)
 	if err != nil || len(today) == 0 {
 		t.Fatal(err)
 	}
 	// Al día siguiente se pide mañana: empieza donde acabó hoy.
 	clk.CurrentTime = now.AddDate(0, 0, 1)
-	tomorrow, err := s.Guide(ctx, ch.ID, time.Date(2027, 3, 11, 0, 0, 0, 0, madrid), time.Date(2027, 3, 12, 0, 0, 0, 0, madrid))
+	tomorrow, err := s.Guide(ctx, ch.ID, time.Date(2027, 3, 11, 0, 0, 0, 0, madrid), time.Date(2027, 3, 12, 0, 0, 0, 0, madrid), nil)
 	if err != nil || len(tomorrow) == 0 {
 		t.Fatal(err)
 	}
@@ -87,7 +99,7 @@ func TestService_EditarRehaceLosDiasSiguientesNoElDeHoy(t *testing.T) {
 	s, _, _, repo := newTestService(t, now)
 	ctx := context.Background()
 	ch, _ := s.Create(ctx, Channel{Name: "Cine", Template: TemplateCinema})
-	if _, _, _, err := s.Now(ctx, ch.ID); err != nil {
+	if _, _, _, err := s.Now(ctx, ch.ID, nil); err != nil {
 		t.Fatal(err)
 	}
 	ch.Template = TemplateGeneral
@@ -112,7 +124,7 @@ func TestService_Validacion(t *testing.T) {
 	if !errors.As(err, &app) || app.HTTPStatus != 400 {
 		t.Errorf("err = %v", err)
 	}
-	if _, _, _, err := s.Now(context.Background(), "nope"); !errors.Is(err, domain.ErrNotFound) {
+	if _, _, _, err := s.Now(context.Background(), "nope", nil); !errors.Is(err, domain.ErrNotFound) {
 		t.Errorf("no existe: %v", err)
 	}
 }
@@ -161,7 +173,7 @@ func TestService_CitasDelCanal(t *testing.T) {
 	for _, onTheHour := range []bool{true, false} {
 		ch, _ := s.Create(ctx, Channel{Name: "Cine", Template: TemplateCinema, Options: Options{OnTheHour: onTheHour}})
 		for range 2 { // la segunda vez sale de la base de datos
-			slots, err := s.Guide(ctx, ch.ID, now, now.Add(24*time.Hour))
+			slots, err := s.Guide(ctx, ch.ID, now, now.Add(24*time.Hour), nil)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -175,5 +187,91 @@ func TestService_CitasDelCanal(t *testing.T) {
 				t.Errorf("en punto %v: %v", onTheHour, got)
 			}
 		}
+	}
+}
+
+// Se borra la película que se está emitiendo: en su rato va otra cosa, a
+// las mismas horas, y lo demás del día no se mueve. Queda guardado.
+func TestService_ReponeLoBorrado(t *testing.T) {
+	now := time.Date(2027, 3, 10, 22, 30, 0, 0, madrid)
+	s, cat, _, _ := newTestService(t, now)
+	ctx := context.Background()
+	ch, _ := s.Create(ctx, Channel{Name: "Cine", Template: TemplateCinema, Options: Options{OnTheHour: true, NoRepeatDays: 7}})
+	from, to := time.Date(2027, 3, 10, 0, 0, 0, 0, madrid), time.Date(2027, 3, 11, 0, 0, 0, 0, madrid)
+	before, _ := s.Guide(ctx, ch.ID, from, to, nil)
+	lost, _, _, _ := s.Now(ctx, ch.ID, nil)
+
+	cat.gone = map[string]bool{lost.ItemID: true}
+	cat.cat.Movies = slices.DeleteFunc(cat.cat.Movies, func(m Movie) bool { return m.ID == lost.ItemID })
+	cur, off, _, err := s.Now(ctx, ch.ID, nil)
+	if err != nil || cur.Kind == KindFiller || cur.ItemID == lost.ItemID || off < 0 {
+		t.Fatalf("ahora %+v (%v) %v", cur, off, err)
+	}
+	after, _ := s.Guide(ctx, ch.ID, from, to, nil)
+	kept := map[string]time.Time{}
+	for i, sl := range after {
+		kept[sl.ItemID] = sl.Start
+		if i > 0 && !sl.Start.Equal(after[i-1].End) {
+			t.Errorf("salto en %v", sl.Start)
+		}
+	}
+	for _, sl := range before {
+		if sl.Kind != KindFiller && sl.ItemID != lost.ItemID && !kept[sl.ItemID].Equal(sl.Start) {
+			t.Errorf("%s se movió de %v a %v", sl.ItemID, sl.Start, kept[sl.ItemID])
+		}
+	}
+	calls := cat.calls
+	if again, _, _, _ := s.Now(ctx, ch.ID, nil); again.ItemID != cur.ItemID || cat.calls != calls {
+		t.Errorf("se guarda: %+v, %d consultas más", again, cat.calls-calls)
+	}
+}
+
+// Con el disco sin montar no hay nada que poner: hueco, pero la parrilla
+// sigue ahí cuando vuelve.
+func TestService_DiscoSinMontarNoBorraElDia(t *testing.T) {
+	s, cat, _, _ := newTestService(t, time.Date(2027, 3, 10, 22, 30, 0, 0, madrid))
+	ctx := context.Background()
+	ch, _ := s.Create(ctx, Channel{Name: "Cine", Template: TemplateThematic})
+	was, _, _, _ := s.Now(ctx, ch.ID, nil)
+	full := cat.cat
+
+	cat.cat, cat.gone = Catalog{}, map[string]bool{}
+	for _, m := range full.Movies {
+		cat.gone[m.ID] = true
+	}
+	for _, sr := range full.Series {
+		for _, e := range sr.Episodes {
+			cat.gone[e.ID] = true
+		}
+	}
+	if cur, _, _, err := s.Now(ctx, ch.ID, nil); err != nil || cur.Kind != KindFiller {
+		t.Errorf("sin disco: %+v %v", cur, err)
+	}
+	cat.cat, cat.gone = full, nil
+	if cur, _, _, _ := s.Now(ctx, ch.ID, nil); cur.ItemID != was.ItemID {
+		t.Errorf("al volver: %+v, antes %+v", cur, was)
+	}
+}
+
+// A quien no tiene la biblioteca de películas le salen como hueco, y lo
+// siguiente es lo primero que sí puede ver.
+func TestService_LoQueNoPuedeVerEsHueco(t *testing.T) {
+	now := time.Date(2027, 3, 10, 22, 5, 0, 0, madrid)
+	s, _, _, _ := newTestService(t, now)
+	ctx := context.Background()
+	ch, _ := s.Create(ctx, Channel{Name: "General", Template: TemplateGeneral, Options: Options{OnTheHour: true}})
+	can := func(lib string) bool { return lib == "lib-s" }
+	cur, off, next, err := s.Now(ctx, ch.ID, can)
+	if err != nil || cur.Kind != KindFiller || cur.ItemID != "" || off != now.Sub(cur.Start) || next.Kind != KindEpisode {
+		t.Errorf("ahora %+v (%v), luego %+v %v", cur, off, next, err)
+	}
+	slots, _ := s.Guide(ctx, ch.ID, now.Add(-22*time.Hour), now, can)
+	for i, sl := range slots {
+		if sl.Kind == KindMovie || i > 0 && sl.Kind == KindFiller && slots[i-1].Kind == KindFiller {
+			t.Errorf("%+v", sl)
+		}
+	}
+	if own, _, _, _ := s.Now(ctx, ch.ID, nil); own.Kind != KindMovie {
+		t.Errorf("para los demás sigue: %+v", own)
 	}
 }

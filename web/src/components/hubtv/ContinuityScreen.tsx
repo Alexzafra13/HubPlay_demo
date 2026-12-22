@@ -75,6 +75,7 @@ function Promo({
   slot,
   first,
   filler,
+  skew,
   trailerKey: wanted,
   sound,
   onSound,
@@ -84,6 +85,7 @@ function Promo({
   slot: HubTVSlot;
   first: boolean;
   filler: HubTVSlot;
+  skew: number;
   trailerKey: string | null;
   sound: boolean;
   onSound: () => void;
@@ -92,7 +94,7 @@ function Promo({
 }) {
   const { t, i18n } = useTranslation();
   const now = useNowTick(1_000);
-  const minutes = Math.ceil(secondsLeft(filler, now) / 60);
+  const minutes = Math.ceil(secondsLeft(filler, now - skew) / 60);
   // Se decide al empezar la promo: uno en marcha no se corta.
   const [trailerKey] = useState(wanted);
   const [trailer, setTrailer] = useState<"off" | "loading" | "playing">(trailerKey ? "loading" : "off");
@@ -150,9 +152,11 @@ function Promo({
   );
 }
 
-export function ContinuityScreen({ channelName, filler, promos, premieres, chrome }: {
+export function ContinuityScreen({ channelName, filler, skew, promos, premieres, chrome }: {
   channelName: string;
   filler: HubTVSlot;
+  /** Lo que adelanta este reloj al del canal (ms). */
+  skew: number;
   promos: HubTVSlot[];
   premieres: HubTVPremiere[];
   /** Los mandos, a la vista. */
@@ -162,7 +166,7 @@ export function ContinuityScreen({ channelName, filler, promos, premieres, chrom
   const [sound, setSound] = useState(false);
   const pick = (turn: number) => ({
     turn,
-    ...gapItem(turn, promos, premieres, filler.start, secondsLeft(filler, Date.now()) >= MIN_TRAILER_S),
+    ...gapItem(turn, promos, premieres, filler.start, secondsLeft(filler, Date.now() - skew) >= MIN_TRAILER_S),
   });
   // Lo que se ve queda fijado al empezar: si los estrenos llegan a mitad
   // no cambian lo que hay en pantalla.
@@ -183,6 +187,7 @@ export function ContinuityScreen({ channelName, filler, promos, premieres, chrom
           slot={item.promo}
           first={item.first}
           filler={filler}
+          skew={skew}
           trailerKey={withTrailer && item.promo.trailer?.site === "YouTube" && !shouldSkipTrailer(!trailersEnabled) ? item.promo.trailer.key : null}
           {...shared}
         />

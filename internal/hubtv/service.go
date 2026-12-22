@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"log/slog"
+	"slices"
 	"strings"
 	"time"
 
@@ -43,7 +44,13 @@ type Channel struct {
 // CatalogSource arma el catálogo de un canal desde la biblioteca.
 type CatalogSource interface {
 	Catalog(ctx context.Context, c Content) (Catalog, error)
+	// Available: de esos programas, los que siguen teniendo su fichero, y
+	// la biblioteca de cada uno.
+	Available(ctx context.Context, itemIDs []string) (map[string]string, error)
 }
+
+// CanSee: si quien mira tiene acceso a esa biblioteca; nil = a todas.
+type CanSee func(libraryID string) bool
 
 // Service: canales y su parrilla. Genera cada día la primera vez que se
 // pide y lo guarda; no tiene nada en marcha.
@@ -159,12 +166,12 @@ func (s *Service) Delete(ctx context.Context, id string) error {
 
 // Guide: la parrilla de los días que tocan [from, to] (los genera si
 // hace falta).
-func (s *Service) Guide(ctx context.Context, id string, from, to time.Time) ([]Slot, error) {
+func (s *Service) Guide(ctx context.Context, id string, from, to time.Time, can CanSee) ([]Slot, error) {
 	ch, err := s.Get(ctx, id)
 	if err != nil {
 		return nil, err
 	}
-	days, err := s.days(ctx, ch, midnight(from.In(s.loc)), midnight(to.In(s.loc)))
+	days, err := s.days(ctx, ch, midnight(from.In(s.loc)), midnight(to.In(s.loc)), can)
 	if err != nil {
 		return nil, err
 	}
@@ -180,7 +187,7 @@ func (s *Service) Guide(ctx context.Context, id string, from, to time.Time) ([]S
 }
 
 // Now: qué echa el canal ahora, por dónde va y lo siguiente.
-func (s *Service) Now(ctx context.Context, id string) (now Slot, offset time.Duration, next Slot, err error) {
+func (s *Service) Now(ctx context.Context, id string, can CanSee) (now Slot, offset time.Duration, next Slot, err error) {
 	ch, err := s.Get(ctx, id)
 	if err != nil {
 		return Slot{}, 0, Slot{}, err
@@ -188,7 +195,7 @@ func (s *Service) Now(ctx context.Context, id string) (now Slot, offset time.Dur
 	t := s.clock.Now().In(s.loc)
 	today := midnight(t)
 	// Ayer también: lo que empezó anoche puede seguir.
-	days, err := s.days(ctx, ch, today.AddDate(0, 0, -1), today.AddDate(0, 0, 1))
+	days, err := s.days(ctx, ch, today.AddDate(0, 0, -1), today.AddDate(0, 0, 1), can)
 	if err != nil {
 		return Slot{}, 0, Slot{}, err
 	}
@@ -221,8 +228,9 @@ func (s *Service) Preview(ctx context.Context, c Channel, from time.Time, n int)
 }
 
 // days: los días [from, to] del canal; genera y guarda los que falten,
-// enlazando con el último guardado.
-func (s *Service) days(ctx context.Context, ch Channel, from, to time.Time) ([]Day, error) {
+// enlazando con el último guardado. Lo que ya no se puede emitir se
+// repone, y lo que quien mira no puede ver queda como hueco.
+func (s *Service) days(ctx context.Context, ch Channel, from, to time.Time, can CanSee) ([]Day, error) {
 	stored, err := s.repo.Days(ctx, ch.ID, from.Format(time.DateOnly), to.Format(time.DateOnly))
 	if err != nil {
 		return nil, err
@@ -257,6 +265,14 @@ func (s *Service) days(ctx context.Context, ch Channel, from, to time.Time) ([]D
 		have[key] = d
 		out = append(out, d)
 	}
+	if err := s.repair(ctx, ch, out, cat); err != nil {
+		return nil, err
+	}
+	if can != nil {
+		for i := range out {
+			out[i] = Hide(out[i], func(sl Slot) bool { return !can(sl.LibraryID) })
+		}
+	}
 	if ch.Options.OnTheHour {
 		blocks, _ := TemplateBlocks(ch.Template)
 		for _, d := range out {
@@ -266,6 +282,76 @@ func (s *Service) days(ctx context.Context, ch Channel, from, to time.Time) ([]D
 		}
 	}
 	return out, nil
+}
+
+// repair repone en days los programas por emitir cuyo fichero ya no está y
+// anota la biblioteca de cada uno. cat: el catálogo si ya se pidió.
+func (s *Service) repair(ctx context.Context, ch Channel, days []Day, cat *Catalog) error {
+	libs, err := s.available(ctx, days)
+	if err != nil {
+		return err
+	}
+	now := s.clock.Now()
+	gone := func(sl Slot) bool {
+		_, ok := libs[sl.ItemID]
+		return sl.Kind != KindFiller && !ok && sl.End.After(now)
+	}
+	repaired := false
+	for i, d := range days {
+		if !slices.ContainsFunc(d.Slots, gone) {
+			continue
+		}
+		if cat == nil {
+			c, err := s.catalog.Catalog(ctx, ch.Content)
+			if err != nil {
+				return err
+			}
+			cat = &c
+		}
+		date, err := time.ParseInLocation(time.DateOnly, d.Date, s.loc)
+		if err != nil {
+			return fmt.Errorf("hubtv day %s: %w", d.Date, err)
+		}
+		blocks, _ := TemplateBlocks(ch.Template)
+		days[i] = Repair(ch.ID, date, d, blocks, ch.Options, *cat, gone)
+		repaired = true
+		// Sin nada que poner puede ser un disco sin montar: el día se deja
+		// como estaba, por si vuelve.
+		if len(cat.Movies)+len(cat.Series) == 0 {
+			continue
+		}
+		b, err := json.Marshal(days[i])
+		if err != nil {
+			return err
+		}
+		if err := s.repo.UpdateDay(ctx, ch.ID, db.HubTVDayRow{Day: d.Date, PlanJSON: string(b)}); err != nil {
+			return err
+		}
+		s.logger.Info("hubtv day repaired", "channel", ch.Name, "day", d.Date)
+	}
+	if repaired {
+		if libs, err = s.available(ctx, days); err != nil {
+			return err
+		}
+	}
+	for _, d := range days {
+		for i := range d.Slots {
+			d.Slots[i].LibraryID = libs[d.Slots[i].ItemID]
+		}
+	}
+	return nil
+}
+
+func (s *Service) available(ctx context.Context, days []Day) (map[string]string, error) {
+	var ids []string
+	for _, d := range days {
+		for _, sl := range d.Slots {
+			if sl.ItemID != "" {
+				ids = append(ids, sl.ItemID)
+			}
+		}
+	}
+	return s.catalog.Available(ctx, ids)
 }
 
 // generate: el día `date`, siguiendo al anterior (guardado o recién

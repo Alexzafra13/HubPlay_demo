@@ -8,11 +8,13 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/go-chi/chi/v5"
 
+	"hubplay/internal/auth"
 	"hubplay/internal/clock"
 	"hubplay/internal/db"
 	"hubplay/internal/hubtv"
@@ -28,6 +30,19 @@ func (oneSeries) Catalog(context.Context, hubtv.Content) (hubtv.Catalog, error) 
 		{ID: "e1", Duration: 30 * time.Minute}, {ID: "e2", Duration: 30 * time.Minute},
 	}}}}, nil
 }
+
+func (oneSeries) Available(_ context.Context, ids []string) (map[string]string, error) {
+	out := map[string]string{}
+	for _, id := range ids {
+		out[id] = "series"
+	}
+	return out, nil
+}
+
+// fakeAccess: las bibliotecas del usuario "u".
+type fakeAccess map[string]bool
+
+func (f fakeAccess) UserHasAccess(_ context.Context, _, lib string) (bool, error) { return f[lib], nil }
 
 type fakeItems map[string]*librarymodel.Item
 
@@ -67,7 +82,7 @@ func newTestHandler(t *testing.T) (*Handler, *hubtv.Service) {
 		"e1": {ID: "e1", Type: "episode", Title: "Piloto", SeasonNumber: &one, EpisodeNumber: &one},
 		"e2": {ID: "e2", Type: "episode", Title: "El del sonograma", SeasonNumber: &one, EpisodeNumber: &two},
 	}
-	h := NewHandler(svc, items, fakeImages{}, fakeMeta{}, nil, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	h := NewHandler(svc, items, fakeImages{}, fakeMeta{}, fakeAccess{"series": true}, nil, slog.New(slog.NewTextHandler(io.Discard, nil)))
 	h.clock = func() time.Time { return now }
 	return h, svc
 }
@@ -83,6 +98,7 @@ func call(h http.HandlerFunc, method, target, id string, body any) *httptest.Res
 		rc.URLParams.Add("id", id)
 		req = req.WithContext(context.WithValue(req.Context(), chi.RouteCtxKey, rc))
 	}
+	req = req.WithContext(auth.WithClaims(req.Context(), &auth.Claims{UserID: "u", Role: "user"}))
 	rec := httptest.NewRecorder()
 	h(rec, req)
 	return rec
@@ -189,11 +205,11 @@ type gapService struct{ Service }
 
 var gapStart = time.Date(2027, 3, 10, 14, 50, 0, 0, time.UTC)
 
-func (gapService) Now(context.Context, string) (hubtv.Slot, time.Duration, hubtv.Slot, error) {
+func (gapService) Now(context.Context, string, hubtv.CanSee) (hubtv.Slot, time.Duration, hubtv.Slot, error) {
 	return hubtv.Slot{Start: gapStart, End: gapStart.Add(10 * time.Minute), Kind: hubtv.KindFiller}, 0, hubtv.Slot{}, nil
 }
 
-func (gapService) Guide(_ context.Context, _ string, from, _ time.Time) ([]hubtv.Slot, error) {
+func (gapService) Guide(_ context.Context, _ string, from, _ time.Time, _ hubtv.CanSee) ([]hubtv.Slot, error) {
 	at := func(m int) time.Time { return from.Add(time.Duration(m) * time.Minute) }
 	return []hubtv.Slot{
 		{Start: at(0), End: at(30), Kind: hubtv.KindEpisode, ItemID: "e1", SeriesID: "s1"},
@@ -224,5 +240,21 @@ func TestNow_PromosEnElHueco(t *testing.T) {
 	}
 	if p[0].Trailer != nil || p[1].Trailer == nil || p[1].Trailer.Key != "abc" || p[2].Trailer != nil {
 		t.Errorf("tráileres: %s", rec.Body.String())
+	}
+}
+
+// Un canal con todo en bibliotecas a las que no tiene acceso no le sale, y
+// si lo abre por su dirección no ve títulos.
+func TestChannels_SinAccesoNoSale(t *testing.T) {
+	h, svc := newTestHandler(t)
+	ch, _ := svc.Create(context.Background(), hubtv.Channel{Name: "S", Template: hubtv.TemplateThematic, Enabled: true})
+	h.access = fakeAccess{}
+	if body := call(h.Channels, http.MethodGet, "/hubtv/channels", "", nil).Body.String(); strings.TrimSpace(body) != `{"data":[]}` {
+		t.Errorf("canales: %s", body)
+	}
+	for name, get := range map[string]http.HandlerFunc{"now": h.Now, "guide": h.Guide} {
+		if rec := call(get, http.MethodGet, "/x", ch.ID, nil); rec.Code != 200 || strings.Contains(rec.Body.String(), "Friends") {
+			t.Errorf("%s: %d %s", name, rec.Code, rec.Body.String())
+		}
 	}
 }

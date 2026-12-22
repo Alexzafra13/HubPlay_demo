@@ -2237,7 +2237,7 @@
     "title": "HubPlay TV",
     "now": "Now",
     "next": "Up next",
-    "tuneError": "Couldn't tune in to the channel",
+    "tuneError": "No signal. Reconnecting…",
     "inMinutes_one": "In {{count}} minute",
     "inMinutes_other": "In {{count}} minutes",
     "later": "Later",

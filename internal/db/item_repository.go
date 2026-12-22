@@ -294,6 +294,33 @@ func (r *ItemRepository) ChildCountsByParents(ctx context.Context, parentIDs []s
 	return out, rows.Err()
 }
 
+// AvailableLibraries: de esos ítems, los que siguen teniendo su fichero, con
+// la biblioteca de cada uno. Los borrados y los que faltan no salen.
+func (r *ItemRepository) AvailableLibraries(ctx context.Context, ids []string) (map[string]string, error) {
+	out := make(map[string]string, len(ids))
+	if len(ids) == 0 {
+		return out, nil
+	}
+	args := make([]any, len(ids))
+	for i, id := range ids {
+		args[i] = id
+	}
+	rows, err := r.db.QueryContext(ctx, rewritePlaceholders(r.driver(),
+		"SELECT id, library_id FROM items WHERE is_available AND id IN ("+strings.TrimSuffix(strings.Repeat("?,", len(ids)), ",")+")"), args...)
+	if err != nil {
+		return nil, fmt.Errorf("available libraries: %w", err)
+	}
+	defer rows.Close() //nolint:errcheck
+	for rows.Next() {
+		var id, lib string
+		if err := rows.Scan(&id, &lib); err != nil {
+			return nil, fmt.Errorf("scan available library: %w", err)
+		}
+		out[id] = lib
+	}
+	return out, rows.Err()
+}
+
 func (r *ItemRepository) GetChildren(ctx context.Context, parentID string) ([]*librarymodel.Item, error) {
 	if r.useSQLite() {
 		rows, err := r.sq.GetItemChildren(ctx, sql.NullString{String: parentID, Valid: parentID != ""})
