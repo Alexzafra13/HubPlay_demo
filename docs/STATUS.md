@@ -29,9 +29,17 @@ un servidor ya instalado no cambia hasta que se actualiza (ver abajo).
 **Auditoría por bloques** (2026-12-22). En `main`: repaso general, bloque 1
 (conversión, "Seguir viendo", reproductor), 2 (usuarios, permisos y
 subidas), 3 (escáner, metadatos y base de datos) y 4 (resto de IPTV y
-federación) y 5 (web de admin). El 6, app de TV (repo
-`Hubplay_Demo_Android`), hecho en su rama y sin probar en la tele: qué
-mirar, en su `docs/memory/project-status.md`.
+federación), 5 (web de admin) y 6 (app de TV, repo `Hubplay_Demo_Android`).
+
+**Ahora: instalar y probar**, con Claude Code en el PC del usuario. Los
+pasos (servidor, app por adb, lista de pruebas y qué guardar si falla)
+están en el §0 de `docs/memory/project-status.md` del repo de la app; lo
+del servidor y la web, en la lista de abajo y el punto 1.
+
+**Después**, por orden: lo que falle al probar; las tres decisiones ya
+tomadas (buscar "Decidido el 2026-12-22"); encadenar temporadas; el menú de
+calidad; apagar sin esperar 30 s; igualar "visto" (app 95 %, servidor
+90 %); Dependabot; partir ficheros grandes de la app; podar este fichero.
 
 Lo que nota quien lo usa, por probar en el servidor:
 - La web ya dice qué sabe reproducir: HEVC sin convertir donde se pueda, y
@@ -75,11 +83,6 @@ Lo que nota quien lo usa, por probar en el servidor:
   fallos al cambiar algo se ven; Registros enseña lo de todos los módulos;
   editar una biblioteca ya no pierde sus demás carpetas; la web en inglés
   ya no sale medio en español.
-
-Los arreglos de la app de TV (HEVC/4K, HDR y Dolby tal cual; barra con el
-tiempo real; elegir audio y fuente) ya están en `main` del servidor; mirar
-si la rama `claude/hubplay-tv` de la app está en el suyo. Sin probar en la
-tele.
 
 Camino a 1.0: `docs/ROADMAP.md` → "Versión 1.0".
 
@@ -225,7 +228,7 @@ Los heredados de audits antiguos están sin verificar.
 - Upstream IPTV finito que ffmpeg procesa entero → 502.
 - IPTV con QSV no fija `-b:v`: desde ffmpeg 7 eso es CQP, no VBR.
 - Los canales `rtmp`/`rtsp`/`udp` de una lista se importan y no se pueden
-  ver: soportarlos con ffmpeg o no importarlos. Decidir.
+  ver. Decidido el 2026-12-22: no importarlos, y decir cuántos se saltan.
 - Un nombre de canal con coma se corta (se toma lo de tras la última).
 - Tests que faltan: trickplay TryLock.
 
@@ -253,7 +256,8 @@ Los heredados de audits antiguos están sin verificar.
 - Quien es desconectado no se entera: sigue viendo al amigo como conectado
   hasta que lo desconecta también. Avisarle o detectarlo por el 401.
 - Peticiones de emparejamiento: la web ya no las envía, solo las acepta.
-  Quitarlas y quedarse con los enlaces de invitación. Decidir.
+  Decidido el 2026-12-22: quitarlas y quedarse con los enlaces de
+  invitación.
 
 **Torrent**
 - Dos pestañas del mismo navegador con el mismo título cuentan como un
@@ -286,8 +290,8 @@ Los heredados de audits antiguos están sin verificar.
 - TV en directo: "canal anterior" falla con el canal fuera del filtro.
 - Fase 2 del rediseño del admin. Páginas grandes sin tests.
 - Cualquier admin, sin permiso concreto, puede cambiar los ajustes del
-  sistema, las fuentes (add-ons) y los canales de HubPlay TV. Decidir si
-  pasan a ser solo del propietario.
+  sistema, las fuentes (add-ons) y los canales de HubPlay TV. Decidido el
+  2026-12-22: solo el propietario.
 
 **Otros:** `CODEOWNERS`; activar el aviso privado de vulnerabilidades
 en GitHub (lo cita `SECURITY.md`).
