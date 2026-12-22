@@ -181,7 +181,7 @@ func (r *DeviceCodeRepository) TouchPollAt(ctx context.Context, deviceCode strin
 }
 
 // DeleteExpired sweeps rows past their TTL or already consumed. Run by
-// a periodic background job.
+// the daily retention sweep.
 func (r *DeviceCodeRepository) DeleteExpired(ctx context.Context, olderThan time.Time) error {
 	if r.useSQLite() {
 		return r.sq.DeleteExpiredDeviceCodes(ctx, olderThan)

@@ -424,17 +424,3 @@ func (h *UploadBrowseHandler) resolveLibrary(w http.ResponseWriter, r *http.Requ
 	handlers.RespondError(w, r, http.StatusNotFound, "NOT_FOUND", "library not found or not accessible")
 	return nil, false
 }
-
-// Helper para tests: expone resolveLibrary con un nombre estable.
-func (h *UploadBrowseHandler) ResolveLibraryForTests(ctx context.Context, userID, libID string) (*librarymodel.Library, error) {
-	libs, err := h.libraries.ListForUser(ctx, userID)
-	if err != nil {
-		return nil, err
-	}
-	for _, l := range libs {
-		if l.ID == libID {
-			return l, nil
-		}
-	}
-	return nil, os.ErrNotExist
-}

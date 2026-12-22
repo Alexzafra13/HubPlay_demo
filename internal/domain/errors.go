@@ -284,25 +284,6 @@ func NewUnsupportedCodec(codec string) *AppError {
 	}
 }
 
-// NewUploadQuotaExceeded se devuelve cuando el reserve atómico no toca
-// fila — sea porque can_upload está apagado, sea porque (used+delta)
-// excede quota. El detalle entra en Details para que el frontend pueda
-// pintar un mensaje útil ("ocupado 9/10 GB, este archivo son 2 GB").
-func NewUploadQuotaExceeded(requested, used, quota int64) *AppError {
-	return &AppError{
-		Code:       "UPLOAD_QUOTA_EXCEEDED",
-		HTTPStatus: http.StatusForbidden,
-		Message:    "upload would exceed quota or permission is revoked",
-		Hint:       "ask an administrator to increase your upload quota",
-		Details: map[string]any{
-			"requested_bytes": requested,
-			"used_bytes":      used,
-			"quota_bytes":     quota,
-		},
-		kind: ErrUploadQuotaExceeded,
-	}
-}
-
 func NewFileNotAvailable(itemID string) *AppError {
 	return &AppError{
 		Code:       "FILE_NOT_FOUND",

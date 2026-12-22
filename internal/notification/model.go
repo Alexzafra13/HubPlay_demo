@@ -55,8 +55,3 @@ type Notification struct {
 	CreatedAt time.Time
 	ReadAt    *time.Time
 }
-
-// IsRead devuelve si el usuario ya marco la notificacion como leida.
-func (n *Notification) IsRead() bool {
-	return n.ReadAt != nil
-}

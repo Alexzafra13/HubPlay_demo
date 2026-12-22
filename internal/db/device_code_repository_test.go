@@ -34,3 +34,52 @@ func TestDeviceCodeRepository_ConsumeIsSingleUse(t *testing.T) {
 		t.Fatalf("segundo Consume = %v, %v; want false, nil", second, err)
 	}
 }
+
+// El barrido quita los caducados y los ya usados, y respeta el código que
+// alguien está tecleando en ese momento.
+func TestDeviceCodeRepository_DeleteExpiredKeepsPending(t *testing.T) {
+	database := testutil.NewTestDB(t)
+	repo := db.NewDeviceCodeRepository(testutil.Driver(), database)
+	ctx := context.Background()
+	now := time.Now().UTC().Truncate(time.Second)
+
+	for code, expires := range map[string]time.Time{
+		"caducado":  now.Add(-time.Minute),
+		"usado":     now.Add(10 * time.Minute),
+		"pendiente": now.Add(10 * time.Minute),
+	} {
+		if err := repo.Insert(ctx, &authmodel.DeviceCode{
+			DeviceCode: code, UserCode: code, DeviceName: "TV",
+			ExpiresAt: expires, CreatedAt: now.Add(-time.Hour),
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if ok, err := repo.Consume(ctx, "usado", now); err != nil || !ok {
+		t.Fatalf("Consume = %v, %v", ok, err)
+	}
+
+	if err := repo.DeleteExpired(ctx, now); err != nil {
+		t.Fatal(err)
+	}
+
+	var left []string
+	rows, err := database.QueryContext(ctx, "SELECT device_code FROM device_codes")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rows.Close() //nolint:errcheck
+	for rows.Next() {
+		var code string
+		if err := rows.Scan(&code); err != nil {
+			t.Fatal(err)
+		}
+		left = append(left, code)
+	}
+	if err := rows.Err(); err != nil {
+		t.Fatal(err)
+	}
+	if len(left) != 1 || left[0] != "pendiente" {
+		t.Errorf("quedan %v, want [pendiente]", left)
+	}
+}
