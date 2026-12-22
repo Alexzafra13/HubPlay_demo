@@ -248,21 +248,20 @@ func (p *Prober) probeOne(parent context.Context, streamURL string) probeOutcome
 		return probeOutcome{kind: probeKindFail, err: fmt.Errorf("HTTP %d", resp.StatusCode)}
 	}
 
-	// For HLS playlists, validate the magic. For TS segments and
-	// other binary streams, a 2xx with non-empty body is enough —
-	// we can't cheaply validate every container.
+	if !looksLikeHLS(streamURL, resp.Header.Get("Content-Type")) {
+		// Un directo manda a su ritmo: con que llegue algo, funciona.
+		// Esperar los 64 KB daba por caídas las radios (128 kbit/s).
+		if _, err := io.ReadFull(resp.Body, make([]byte, 1)); err != nil {
+			return probeOutcome{kind: probeKindFail, err: fmt.Errorf("read body: %w", err)}
+		}
+		return probeOutcome{kind: probeKindOK}
+	}
 	body, err := io.ReadAll(io.LimitReader(resp.Body, proberMaxBody))
 	if err != nil {
 		return probeOutcome{kind: probeKindFail, err: fmt.Errorf("read body: %w", err)}
 	}
-	if len(body) == 0 {
-		return probeOutcome{kind: probeKindFail, err: fmt.Errorf("empty response body")}
-	}
-
-	if looksLikeHLS(streamURL, resp.Header.Get("Content-Type")) {
-		if !hasHLSMagic(body) {
-			return probeOutcome{kind: probeKindFail, err: fmt.Errorf("invalid HLS manifest")}
-		}
+	if !hasHLSMagic(body) {
+		return probeOutcome{kind: probeKindFail, err: fmt.Errorf("invalid HLS manifest")}
 	}
 
 	return probeOutcome{kind: probeKindOK}

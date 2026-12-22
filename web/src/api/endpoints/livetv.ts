@@ -25,6 +25,9 @@ import type { Http } from "../http";
 // hay margen y los lotes van en paralelo.
 const SCHEDULE_BATCH = 1000;
 
+// Bajar una guía o una lista grande puede tardar minutos.
+const REFRESH_TIMEOUT_MS = 10 * 60_000;
+
 export function livetvApi(h: Http) {
   const lib = (id: string, rest: string) => `/libraries/${id}${rest}`;
   const channel = (id: string, rest = "") => `/channels/${encodeURIComponent(id)}${rest}`;
@@ -192,11 +195,13 @@ export function livetvApi(h: Http) {
       const form = new FormData();
       form.append("file", file);
       return h.post<{ channels: number }>(lib(libraryId, "/iptv/playlist"), form, {
-        timeoutMs: 10 * 60_000,
+        timeoutMs: REFRESH_TIMEOUT_MS,
       });
     },
     refreshEPG: (libraryId: string) =>
-      h.post<{ programs_imported: number }>(lib(libraryId, "/iptv/refresh-epg")),
+      h.post<{ programs_imported: number }>(lib(libraryId, "/iptv/refresh-epg"), undefined, {
+        timeoutMs: REFRESH_TIMEOUT_MS,
+      }),
     /** Responde en ~12 s; guardar puede tardar minutos. */
     preflightM3U: (input: PreflightRequest) =>
       h.post<PreflightResult>("/iptv/preflight", input),
@@ -214,6 +219,8 @@ export function livetvApi(h: Http) {
     },
     /** 204 (null) si la tarea aún no existe. */
     runScheduledJobNow: (libraryId: string, kind: IPTVScheduledJobKind) =>
-      h.post<IPTVScheduledJob | null>(lib(libraryId, `/schedule/${kind}/run`)),
+      h.post<IPTVScheduledJob | null>(lib(libraryId, `/schedule/${kind}/run`), undefined, {
+        timeoutMs: REFRESH_TIMEOUT_MS,
+      }),
   };
 }

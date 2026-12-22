@@ -1,6 +1,7 @@
 package iptv
 
 import (
+	"fmt"
 	"testing"
 
 	iptvmodel "hubplay/internal/iptv/model"
@@ -38,6 +39,18 @@ func indexFrom(channels ...*iptvmodel.Channel) *channelIndex {
 	return buildChannelIndex(channels)
 }
 
+// soleMatch devuelve el único canal que casa ("" si ninguno).
+func soleMatch(epgID string, names []string, idx *channelIndex) string {
+	got := matchChannel(epgID, names, idx)
+	if len(got) == 0 {
+		return ""
+	}
+	if len(got) > 1 {
+		return fmt.Sprintf("%v", got)
+	}
+	return got[0].channelID
+}
+
 func TestMatchChannel_ExactPaths(t *testing.T) {
 	t.Parallel()
 
@@ -48,34 +61,34 @@ func TestMatchChannel_ExactPaths(t *testing.T) {
 	)
 
 	t.Run("exact tvg-id wins", func(t *testing.T) {
-		if got := matchChannel("La1.es@HD", nil, idx); got != "ch-la1" {
+		if got := soleMatch("La1.es@HD", nil, idx); got != "ch-la1" {
 			t.Errorf("got %q, want ch-la1", got)
 		}
 	})
 
 	t.Run("davidmuma-style EPG id matches by display-name after quality strip", func(t *testing.T) {
-		got := matchChannel("La 1 HD", []string{"La 1 HD", "La 1", "La 1 SD"}, idx)
+		got := soleMatch("La 1 HD", []string{"La 1 HD", "La 1", "La 1 SD"}, idx)
 		if got != "ch-la1" {
 			t.Errorf("got %q, want ch-la1", got)
 		}
 	})
 
 	t.Run("accent-folded match", func(t *testing.T) {
-		got := matchChannel("3CatInfo Catalunya", []string{"3Cat Cameres del temps"}, idx)
+		got := soleMatch("3CatInfo Catalunya", []string{"3Cat Cameres del temps"}, idx)
 		if got != "ch-3cat" {
 			t.Errorf("got %q, want ch-3cat", got)
 		}
 	})
 
 	t.Run("no match returns empty", func(t *testing.T) {
-		got := matchChannel("CNN USA", []string{"CNN", "CNN International"}, idx)
+		got := soleMatch("CNN USA", []string{"CNN", "CNN International"}, idx)
 		if got != "" {
 			t.Errorf("got %q, want empty", got)
 		}
 	})
 
 	t.Run("xmltv display-name matches tvg-id directly", func(t *testing.T) {
-		got := matchChannel("doesnt-matter", []string{"La1.es@HD"}, idx)
+		got := soleMatch("doesnt-matter", []string{"La1.es@HD"}, idx)
 		if got != "ch-la1" {
 			t.Errorf("got %q, want ch-la1", got)
 		}
@@ -96,14 +109,14 @@ func TestMatchChannel_Aliases(t *testing.T) {
 	// EPG side spells the digit as a word; index resolves via alias
 	// registration at build time ("la uno" ↦ "la 1" canonical).
 	t.Run("spelled-out digit (la uno → la 1)", func(t *testing.T) {
-		got := matchChannel("La Uno", []string{"La Uno"}, idx)
+		got := soleMatch("La Uno", []string{"La Uno"}, idx)
 		if got != "ch-la1" {
 			t.Errorf("got %q, want ch-la1", got)
 		}
 	})
 
 	t.Run("antena tres → antena 3", func(t *testing.T) {
-		got := matchChannel("antena.tres", []string{"Antena Tres"}, idx)
+		got := soleMatch("antena.tres", []string{"Antena Tres"}, idx)
 		if got != "ch-a3" {
 			t.Errorf("got %q, want ch-a3", got)
 		}
@@ -111,7 +124,7 @@ func TestMatchChannel_Aliases(t *testing.T) {
 
 	// Hub has concatenated form, EPG has spaced variant.
 	t.Run("tele cinco ↔ telecinco", func(t *testing.T) {
-		got := matchChannel("tele5.es", []string{"Tele Cinco"}, idx)
+		got := soleMatch("tele5.es", []string{"Tele Cinco"}, idx)
 		if got != "ch-t5" {
 			t.Errorf("got %q, want ch-t5", got)
 		}
@@ -119,18 +132,18 @@ func TestMatchChannel_Aliases(t *testing.T) {
 
 	// Hub has concatenated "laSexta", EPG has "la 6" or "la seis".
 	t.Run("la 6 / la seis → lasexta", func(t *testing.T) {
-		got := matchChannel("lasexta.es", []string{"La 6"}, idx)
+		got := soleMatch("lasexta.es", []string{"La 6"}, idx)
 		if got != "ch-l6" {
 			t.Errorf("got %q, want ch-l6 via 'la 6' alias", got)
 		}
-		got = matchChannel("lasexta.es", []string{"La Seis"}, idx)
+		got = soleMatch("lasexta.es", []string{"La Seis"}, idx)
 		if got != "ch-l6" {
 			t.Errorf("got %q, want ch-l6 via 'la seis' alias", got)
 		}
 	})
 
 	t.Run("movistar laliga → movistar la liga", func(t *testing.T) {
-		got := matchChannel("m+laliga", []string{"Movistar LaLiga"}, idx)
+		got := soleMatch("m+laliga", []string{"Movistar LaLiga"}, idx)
 		if got != "ch-mll" {
 			t.Errorf("got %q, want ch-mll", got)
 		}
@@ -142,7 +155,7 @@ func TestMatchChannel_Aliases(t *testing.T) {
 		idxAlias := indexFrom(
 			&iptvmodel.Channel{ID: "ch-la1", Name: "La Uno"},
 		)
-		got := matchChannel("la1.es", []string{"La 1"}, idxAlias)
+		got := soleMatch("la1.es", []string{"La 1"}, idxAlias)
 		if got != "ch-la1" {
 			t.Errorf("got %q, want ch-la1", got)
 		}
@@ -161,7 +174,7 @@ func TestMatchChannel_ChannelNumber(t *testing.T) {
 			&iptvmodel.Channel{ID: "ch-b", Name: "Channel B", Number: 2},
 			&iptvmodel.Channel{ID: "ch-c", Name: "Channel C", Number: 3},
 		)
-		if got := matchChannel("chan-2", []string{"2"}, idx); got != "" {
+		if got := soleMatch("chan-2", []string{"2"}, idx); got != "" {
 			t.Errorf("positional number should not match; got %q", got)
 		}
 	})
@@ -174,7 +187,7 @@ func TestMatchChannel_ChannelNumber(t *testing.T) {
 			&iptvmodel.Channel{ID: "ch-a3", Name: "Antena 3 HD", Number: 205},
 			&iptvmodel.Channel{ID: "ch-t5", Name: "Telecinco", Number: 302},
 		)
-		got := matchChannel("unknown-id", []string{"205"}, idx)
+		got := soleMatch("unknown-id", []string{"205"}, idx)
 		if got != "ch-a3" {
 			t.Errorf("got %q, want ch-a3 via channel number 205", got)
 		}
@@ -188,11 +201,11 @@ func TestMatchChannel_ChannelNumber(t *testing.T) {
 			&iptvmodel.Channel{ID: "ch-y", Name: "Y", Number: 500},
 			&iptvmodel.Channel{ID: "ch-z", Name: "Z", Number: 777}, // forces non-positional
 		)
-		if got := matchChannel("unknown", []string{"500"}, idx); got != "" {
+		if got := soleMatch("unknown", []string{"500"}, idx); got != "" {
 			t.Errorf("ambiguous number should not bind; got %q", got)
 		}
 		// Z's unique number still works.
-		if got := matchChannel("unknown", []string{"777"}, idx); got != "ch-z" {
+		if got := soleMatch("unknown", []string{"777"}, idx); got != "ch-z" {
 			t.Errorf("unique 777 should bind ch-z; got %q", got)
 		}
 	})
@@ -211,7 +224,7 @@ func TestMatchChannel_FuzzyFallback(t *testing.T) {
 
 	t.Run("1-edit typo accepted", func(t *testing.T) {
 		// "Teleciinco" (one extra 'i') vs "telecinco"
-		got := matchChannel("teleciinco.es", []string{"Teleciinco"}, idx)
+		got := soleMatch("teleciinco.es", []string{"Teleciinco"}, idx)
 		if got != "ch-t5" {
 			t.Errorf("got %q, want ch-t5 via fuzzy", got)
 		}
@@ -220,7 +233,7 @@ func TestMatchChannel_FuzzyFallback(t *testing.T) {
 	t.Run("2-edit typo in long name accepted", func(t *testing.T) {
 		// "Disovery Chanel" vs "discovery channel" — 2 deletions,
 		// 17 chars → ratio 2/17 ≈ 0.12, under the 0.15 cap.
-		got := matchChannel("disovery", []string{"Disovery Chanel"}, idx)
+		got := soleMatch("disovery", []string{"Disovery Chanel"}, idx)
 		if got != "ch-discovery" {
 			t.Errorf("got %q, want ch-discovery via fuzzy", got)
 		}
@@ -232,7 +245,7 @@ func TestMatchChannel_FuzzyFallback(t *testing.T) {
 		shortIdx := indexFrom(
 			&iptvmodel.Channel{ID: "ch-cin", Name: "CIN"},
 		)
-		got := matchChannel("CNN", []string{"CNN"}, shortIdx)
+		got := soleMatch("CNN", []string{"CNN"}, shortIdx)
 		if got != "" {
 			t.Errorf("short stems should not fuzzy-match; got %q", got)
 		}
@@ -241,7 +254,7 @@ func TestMatchChannel_FuzzyFallback(t *testing.T) {
 	t.Run("over-threshold edit distance refused", func(t *testing.T) {
 		// "Cuatro" vs "telecinco" — both valid channel names with no
 		// shared structure. Must NOT bind.
-		got := matchChannel("cuatro.es", []string{"Cuatro"}, idx)
+		got := soleMatch("cuatro.es", []string{"Cuatro"}, idx)
 		if got != "" {
 			t.Errorf("unrelated channel should not fuzzy-match; got %q", got)
 		}
@@ -256,7 +269,7 @@ func TestMatchChannel_FuzzyFallback(t *testing.T) {
 		mpIdx := indexFrom(
 			&iptvmodel.Channel{ID: "ch-mp", Name: "Movistar Plus+"},
 		)
-		got := matchChannel("movistar.plus+", []string{"Movistar Pluz+"}, mpIdx)
+		got := soleMatch("movistar.plus+", []string{"Movistar Pluz+"}, mpIdx)
 		if got != "ch-mp" {
 			t.Errorf("got %q, want ch-mp via fuzzy over multi-byte", got)
 		}
@@ -269,7 +282,7 @@ func TestMatchChannel_FuzzyFallback(t *testing.T) {
 			&iptvmodel.Channel{ID: "ch-x", Name: "ABCDEFGX"},
 			&iptvmodel.Channel{ID: "ch-y", Name: "ABCDEFGY"},
 		)
-		got := matchChannel("abcdefgh", []string{"ABCDEFGH"}, tieIdx)
+		got := soleMatch("abcdefgh", []string{"ABCDEFGH"}, tieIdx)
 		if got != "" {
 			t.Errorf("ambiguous fuzzy should not bind; got %q", got)
 		}

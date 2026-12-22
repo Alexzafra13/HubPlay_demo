@@ -185,9 +185,11 @@ func (e *upstreamStatusError) permanent() bool {
 	return e.status >= 400 && e.status < 500 && e.status != http.StatusTooManyRequests
 }
 
+var reconnectBackoffs = []time.Duration{time.Second, 2 * time.Second, 4 * time.Second, 8 * time.Second}
+
 // streamWithReconnect handles upstream connection with exponential backoff reconnection.
 func (p *StreamProxy) streamWithReconnect(ctx context.Context, w http.ResponseWriter, channelID, streamURL string) error {
-	backoffs := []time.Duration{1 * time.Second, 2 * time.Second, 4 * time.Second, 8 * time.Second}
+	backoffs := reconnectBackoffs
 	attempt := 0
 
 	for {
@@ -203,6 +205,13 @@ func (p *StreamProxy) streamWithReconnect(ctx context.Context, w http.ResponseWr
 		if errors.As(err, &statusErr) && statusErr.permanent() {
 			p.reportOutcome(context.Background(), ctx, channelID, err)
 			return fmt.Errorf("stream %s: permanent upstream error: %w", channelID, err)
+		}
+
+		// Tras un buen rato emitiendo, el corte es nuevo: sin esto un canal
+		// que se cortaba cinco veces en una tarde se quedaba parado.
+		var dropped *streamDroppedError
+		if errors.As(err, &dropped) && dropped.flowing >= steadyStream {
+			attempt = 0
 		}
 
 		if attempt >= len(backoffs) {
@@ -362,6 +371,19 @@ var upstreamStallTimeout = 30 * time.Second
 
 var errUpstreamStalled = errors.New("upstream stalled")
 
+// steadyStream: con este tiempo recibiendo datos seguidos, la conexión fue
+// buena y el siguiente corte empieza la cuenta de reintentos de cero.
+var steadyStream = time.Minute
+
+// streamDroppedError es un directo que se cortó después de emitir flowing.
+type streamDroppedError struct {
+	flowing time.Duration
+	err     error
+}
+
+func (e *streamDroppedError) Error() string { return e.err.Error() }
+func (e *streamDroppedError) Unwrap() error { return e.err }
+
 // pipeStream copia el upstream a la respuesta con flush. cancel corta la
 // petición al upstream si se para (ver upstreamStallTimeout).
 func (p *StreamProxy) pipeStream(w http.ResponseWriter, body io.Reader, cancel context.CancelFunc) error {
@@ -374,13 +396,19 @@ func (p *StreamProxy) pipeStream(w http.ResponseWriter, body io.Reader, cancel c
 	})
 	defer watchdog.Stop()
 
+	start := time.Now()
+	lastData := start
+	dropped := func(err error) error {
+		return &streamDroppedError{flowing: lastData.Sub(start), err: err}
+	}
 	for {
 		n, readErr := body.Read(buf)
 		if n > 0 {
 			watchdog.Reset(upstreamStallTimeout)
+			lastData = time.Now()
 		}
 		if readErr != nil && stalled.Load() {
-			return errUpstreamStalled
+			return dropped(errUpstreamStalled)
 		}
 		if n > 0 {
 			if _, writeErr := w.Write(buf[:n]); writeErr != nil {
@@ -392,9 +420,9 @@ func (p *StreamProxy) pipeStream(w http.ResponseWriter, body io.Reader, cancel c
 		}
 		if readErr != nil {
 			if readErr == io.EOF {
-				return fmt.Errorf("upstream closed connection")
+				readErr = errors.New("upstream closed connection")
 			}
-			return readErr
+			return dropped(readErr)
 		}
 	}
 }
@@ -410,43 +438,26 @@ func (p *StreamProxy) ProxyURL(ctx context.Context, w http.ResponseWriter, chann
 		return &CircuitOpenError{ChannelID: channelID, RetryAfter: retryAfter}
 	}
 
-	upstream, err := url.QueryUnescape(rawURL)
-	if err != nil {
-		return fmt.Errorf("invalid url: %w", err)
-	}
-
-	// Validate it's an HTTP(S) URL
-	parsed, err := url.Parse(upstream)
+	// rawURL llega ya decodificada del query param: decodificarla otra vez
+	// estropeaba los tokens con "+" o "%2B" (403 del proveedor).
+	parsed, err := url.Parse(rawURL)
 	if err != nil || (parsed.Scheme != "http" && parsed.Scheme != "https") {
 		return fmt.Errorf("invalid upstream URL scheme")
 	}
 
-	p.logger.Debug("proxying URL", "channel", channelID, "url", redactURL(upstream))
+	p.logger.Debug("proxying URL", "channel", channelID, "url", redactURL(rawURL))
 
-	resp, finalURL, err := p.fetchUpstream(ctx, upstream)
+	resp, finalURL, err := p.fetchUpstream(ctx, rawURL)
 	if err != nil {
-		p.logger.Warn("proxy URL fetch failed", "channel", channelID, "url", redactURL(upstream), "error", err)
-		// Flag the channel for the health system. Without this, a
-		// channel whose master playlist works but whose variants fail
-		// upstream (Pluto stitcher with bad embedPartner, expired
-		// session tokens, geo-blocked CDN edges …) keeps showing as
-		// "ok" forever because ProxyStream never re-runs after the
-		// initial handshake. We do NOT record success on the happy
-		// path of this handler — segment 200s don't prove the channel
-		// is healthy, and counting them would let a flaky variant
-		// reset the counter between failures. The prober's next pass
-		// is the canonical "healthy again" signal.
-		// Skip ctx-cancel — that's the user changing channel, not
-		// upstream rot, and counting it would punish zapping.
-		if !errors.Is(ctx.Err(), context.Canceled) {
-			// Breaker tracks segment-level failures: a fetch that
-			// reaches the network and 5xx's means the URL is dead
-			// right now, regardless of whether we tag the channel
-			// as "unhealthy" in the DB (the prober owns that).
-			p.breaker.RecordFailure(channelID)
-			if p.reporter != nil {
-				p.reporter.RecordProbeFailure(ctx, channelID, err)
-			}
+		p.logger.Warn("proxy URL fetch failed", "channel", channelID, "url", redactURL(rawURL), "error", err)
+		// Al historial del canal solo va un fallo cuando son varios
+		// seguidos (se abre el circuito): los aciertos de aquí no lo ponen
+		// a cero, y contando cada segmento perdido tres tropiezos en horas
+		// ocultaban un canal que funcionaba. Cambiar de canal cancela la
+		// petición y no cuenta.
+		if !errors.Is(ctx.Err(), context.Canceled) &&
+			p.breaker.recordFailure(channelID) && p.reporter != nil {
+			p.reporter.RecordProbeFailure(ctx, channelID, err)
 		}
 		http.Error(w, "upstream error", http.StatusBadGateway)
 		return nil

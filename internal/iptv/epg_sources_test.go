@@ -333,6 +333,9 @@ func TestReorderEPGSources_RejectsMismatchedList(t *testing.T) {
 	if err := svc.ReorderEPGSources(ctx, libID, []string{a.ID, b.ID, "ghost"}); err == nil {
 		t.Error("expected error when reorder list includes unknown id")
 	}
+	if err := svc.ReorderEPGSources(ctx, libID, []string{a.ID, a.ID}); err == nil {
+		t.Error("una guía repetida deja otra sin orden: debe dar error")
+	}
 
 	// Valid reorder should succeed and flip priorities.
 	if err := svc.ReorderEPGSources(ctx, libID, []string{b.ID, a.ID}); err != nil {

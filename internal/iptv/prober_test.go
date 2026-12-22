@@ -321,3 +321,22 @@ func TestProber_FailureForwardsError(t *testing.T) {
 		t.Fatal("expected non-nil error forwarded to reporter")
 	}
 }
+
+// Una radio (128 kbit/s) tarda 4 s en mandar los 64 KB que se esperaban:
+// se daba por caída y desaparecía de la lista.
+func TestProber_DirectoLentoFunciona(t *testing.T) {
+	t.Parallel()
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "audio/mpeg")
+		_, _ = w.Write([]byte("ID3"))
+		w.(http.Flusher).Flush()
+		<-r.Context().Done()
+	}))
+	defer srv.Close()
+	p := NewProber(nil, newFakeReporter())
+	p.SetTimeout(500 * time.Millisecond)
+	summary := p.ProbeChannels(context.Background(), []*iptvmodel.Channel{{ID: "radio", StreamURL: srv.URL + "/radio"}})
+	if summary.OK != 1 {
+		t.Errorf("summary = %+v, want 1 ok", summary)
+	}
+}

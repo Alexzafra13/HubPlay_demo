@@ -296,6 +296,24 @@ func TestTransmuxManager_GetOrStart_SpawnsAndBecomesReady(t *testing.T) {
 	}
 }
 
+// ffmpeg escribe el primer segmento antes que la lista: pedirla en ese
+// hueco daba 500.
+func TestHasSegment_EsperaTambienALaLista(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "seg-00000.ts"), []byte("TS"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if hasSegment(dir) {
+		t.Error("sin index.m3u8 aún no se puede servir")
+	}
+	if err := os.WriteFile(filepath.Join(dir, "index.m3u8"), []byte("#EXTM3U"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if !hasSegment(dir) {
+		t.Error("con segmento y lista ya se puede")
+	}
+}
+
 func TestTransmuxManager_GetOrStart_Coalesces_OneFFmpegPerChannel(t *testing.T) {
 	m := newTestManager(t, "ok", 0)
 	t.Cleanup(m.Shutdown)

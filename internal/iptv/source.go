@@ -24,6 +24,9 @@ import (
 // favoritos.
 var errNoChannels = errors.New("la fuente no devolvió ningún canal")
 
+// errAllFiltered: lo mismo, pero porque los filtros los quitan todos.
+var errAllFiltered = errors.New("los filtros (idioma, películas y series, adultos) no dejan ningún canal: no se ha cambiado nada, revisa el idioma de la biblioteca")
+
 // fetchChannels baja los canales de la fuente de la biblioteca. La URL de la
 // guía solo la anuncian las listas M3U.
 func (s *Service) fetchChannels(ctx context.Context, lib *librarymodel.Library) ([]*iptvmodel.Channel, string, error) {
@@ -53,6 +56,9 @@ func (s *Service) fetchChannels(ctx context.Context, lib *librarymodel.Library) 
 			continue
 		}
 		kept = append(kept, ch)
+	}
+	if len(kept) == 0 {
+		return nil, "", errAllFiltered
 	}
 	s.logger.Info("IPTV source read", "library", lib.ID, "source", lib.SourceType,
 		"channels", len(kept), "skipped", len(chs)-len(kept))
@@ -238,10 +244,17 @@ func (s *Service) fetchTuner(ctx context.Context, lib *librarymodel.Library) ([]
 	return out, nil
 }
 
-// probeable: un sintonizador tiene 2-4 receptores; comprobar sus canales los
-// ocuparía todos, cortaría a quien esté viendo la tele y los daría por caídos.
+// probeable: un sintonizador tiene 2-4 receptores y una cuenta Xtream suele
+// dejar una sola conexión; comprobar sus canales las ocuparía todas,
+// cortaría a quien esté viendo la tele y los daría por caídos. "get.php" es
+// la lista de una cuenta Xtream puesta como M3U normal.
 func probeable(lib *librarymodel.Library) bool {
-	return lib.SourceType != librarymodel.SourceHDHomeRun
+	switch lib.SourceType {
+	case librarymodel.SourceHDHomeRun, librarymodel.SourceXtream:
+		return false
+	}
+	u, err := url.Parse(lib.M3UURL)
+	return err != nil || !strings.HasSuffix(u.Path, "/get.php")
 }
 
 // IsTunerURL dice si la URL es del sintonizador que el admin puso en la
