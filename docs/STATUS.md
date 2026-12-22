@@ -29,8 +29,9 @@ un servidor ya instalado no cambia hasta que se actualiza (ver abajo).
 **Auditoría por bloques** (2026-12-22). En `main`: repaso general, bloque 1
 (conversión, "Seguir viendo", reproductor), 2 (usuarios, permisos y
 subidas), 3 (escáner, metadatos y base de datos) y 4 (resto de IPTV y
-federación) y 5 (web de admin). En curso el 6: app de TV (repo
-`Hubplay_Demo_Android`; su estado, en `docs/memory/project-status.md`).
+federación) y 5 (web de admin). El 6, app de TV (repo
+`Hubplay_Demo_Android`), hecho en su rama y sin probar en la tele: qué
+mirar, en su `docs/memory/project-status.md`.
 
 Lo que nota quien lo usa, por probar en el servidor:
 - La web ya dice qué sabe reproducir: HEVC sin convertir donde se pueda, y
@@ -62,6 +63,7 @@ Lo que nota quien lo usa, por probar en el servidor:
   puestas a mano. "Identificar" una serie rehace también sus episodios.
 - "Saltar intro" ya no se salta la escena de antes de la cabecera.
 - "Porque viste…" vuelve a salir (daba error 500 desde el bloque 2).
+- Una serie sin empezar arranca en la temporada 1, no en Especiales.
 - TV en directo: la guía de una biblioteca no mezcla la de otra ni repite
   programas; un canal que falla un rato no se queda marcado como caído.
 - Servidores amigos (actualizar los dos): se ve la biblioteca entera (a la
@@ -154,7 +156,7 @@ Camino a 1.0: `docs/ROADMAP.md` → "Versión 1.0".
      encadenar; avisar de que editar cuenta desde mañana y "Rehacer desde
      ahora"; números de canal repetidos; "T1 · E2" en inglés; misma
      película en dos canales el mismo día.
-4. **App de TV** (`Hubplay_Demo_Android`, en su main):
+4. **App de TV** (`Hubplay_Demo_Android`):
    HubPlay TV está completo (canales, cortinilla con sintonía, logo, "A
    continuación", cartel y tráileres en los huecos), **sin probar en la
    tele**: lo siguiente es probarlo (lista en sus notas). Al empezar, pedir que se añada ese repo (con
