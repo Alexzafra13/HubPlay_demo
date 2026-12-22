@@ -257,6 +257,14 @@ func (s *Service) days(ctx context.Context, ch Channel, from, to time.Time) ([]D
 		have[key] = d
 		out = append(out, d)
 	}
+	if ch.Options.OnTheHour {
+		blocks, _ := TemplateBlocks(ch.Template)
+		for _, d := range out {
+			for i := range d.Slots {
+				d.Slots[i].Session = sessionAt(blocks, d.Slots[i], s.loc)
+			}
+		}
+	}
 	return out, nil
 }
 

@@ -40,20 +40,36 @@ export function shortName(name: string): string {
   return rest || name;
 }
 
+const isNight = (slot: HubTVSlot) => {
+  const h = new Date(slot.start).getHours();
+  return h >= 20 || h < 6;
+};
+
 /** Cómo se anuncia una promo: la primera es lo que viene; de las demás,
  *  "Esta noche" si empieza de noche. */
 export function promoLabel(slot: HubTVSlot, first: boolean): "next" | "tonight" | "later" {
   if (first) return "next";
-  const h = new Date(slot.start).getHours();
-  return h >= 20 || h < 6 ? "tonight" : "later";
+  return isNight(slot) ? "tonight" : "later";
 }
 
-/** Lo que pasa en un hueco: una promo del canal o un estreno de cine. */
-type GapItem = { promo: HubTVSlot; first: boolean } | { premiere: HubTVPremiere };
+/** El cartel "Esta noche en…": hasta tres películas con su hora. Si no
+ *  hay dos de noche, las que vienen; con una sola no hay cartel. */
+function boardOf(promos: HubTVSlot[]): { board: HubTVSlot[]; tonight: boolean } | null {
+  const movies = promos.filter((s) => s.kind === "movie");
+  const night = movies.filter(isNight);
+  const tonight = night.length >= 2;
+  const board = (tonight ? night : movies).slice(0, 3);
+  return board.length >= 2 ? { board, tonight } : null;
+}
+
+/** Lo que pasa en un hueco: una promo del canal, un estreno de cine o el
+ *  cartel de la noche. */
+type GapItem = { promo: HubTVSlot; first: boolean } | { premiere: HubTVPremiere } | { board: HubTVSlot[]; tonight: boolean };
 
 /** Qué toca en cada turno de un hueco. Primera vuelta: lo que viene y,
  *  alternando con las demás promos, estrenos, cada cosa con su tráiler
- *  si da tiempo (`fits`). Después, las promos sin tráiler. Cada hueco
+ *  si da tiempo (`fits`), y el cartel en tercer lugar. Después, las
+ *  promos sin tráiler y el cartel. Cada hueco
  *  empieza por otro estreno (según su hora), para que quien ve dos
  *  películas seguidas no vea los mismos. Habiendo estrenos, lo que viene
  *  se anuncia sin su tráiler: está a punto de empezar. */
@@ -65,15 +81,19 @@ export function gapItem(turn: number, promos: HubTVSlot[], premieres: HubTVPremi
     if (i < promos.length) firstPass.push({ promo: promos[i], first: i === 0 });
     if (i < n) firstPass.push({ premiere: premieres[(from + i) % premieres.length] });
   }
+  const board = boardOf(promos);
+  if (board) firstPass.splice(2, 0, board);
   if (turn < firstPass.length) {
     const item = firstPass[turn];
     if ("promo" in item) return { item, withTrailer: fits && !(item.first && n > 0) };
+    if ("board" in item) return { item, withTrailer: false };
     if (fits) return { item, withTrailer: true };
     // Ya no da tiempo a un estreno: lo que viene.
     return promos.length ? { item: { promo: promos[0], first: true }, withTrailer: false } : { withTrailer: false };
   }
   if (!promos.length) return { withTrailer: false };
-  const i = turn % promos.length;
+  const i = (turn - firstPass.length) % (promos.length + (board ? 1 : 0));
+  if (board && i === promos.length) return { item: board, withTrailer: false };
   return { item: { promo: promos[i], first: i === 0 }, withTrailer: false };
 }
 

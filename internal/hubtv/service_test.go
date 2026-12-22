@@ -151,3 +151,29 @@ func TestService_CineAntiguoConTraileres(t *testing.T) {
 		t.Error("lo quitó el admin")
 	}
 }
+
+// La película de las 22:00 abre "cine de noche", también en los días ya
+// guardados; las demás no, ni en un canal sin horas en punto.
+func TestService_CitasDelCanal(t *testing.T) {
+	now := time.Date(2027, 3, 10, 12, 0, 0, 0, madrid)
+	s, _, _, _ := newTestService(t, now)
+	ctx := context.Background()
+	for _, onTheHour := range []bool{true, false} {
+		ch, _ := s.Create(ctx, Channel{Name: "Cine", Template: TemplateCinema, Options: Options{OnTheHour: onTheHour}})
+		for range 2 { // la segunda vez sale de la base de datos
+			slots, err := s.Guide(ctx, ch.ID, now, now.Add(24*time.Hour))
+			if err != nil {
+				t.Fatal(err)
+			}
+			got := map[string]Session{}
+			for _, sl := range slots {
+				if sl.Session != "" {
+					got[sl.Start.In(madrid).Format("15:04")] = sl.Session
+				}
+			}
+			if onTheHour && (len(got) != 2 || got["15:00"] != SessionAfternoon || got["22:00"] != SessionPrime) || !onTheHour && len(got) != 0 {
+				t.Errorf("en punto %v: %v", onTheHour, got)
+			}
+		}
+	}
+}

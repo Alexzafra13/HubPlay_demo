@@ -145,7 +145,14 @@ Camino a 1.0: `docs/ROADMAP.md` → "Versión 1.0".
      los canales de cine): pausa de 4 min entre películas y, en los
      huecos, lo de cartelera y próximamente de TMDb con tráiler en el
      idioma de la app (`premieres.go`). Sin probar con TMDb real (aquí no
-     hay clave): el log "hubtv premieres" dice cuántos salen. Siguiente: marcar visto si se ve entero, números de
+     hay clave): el log "hubtv premieres" dice cuántos salen. Grafismo de cadena
+     (2026-12-22): cortinilla animada con la sintonía del usuario (hecha
+     con Suno, `web/public/hubtv/`: entera para las citas, corte de 3 s
+     entre programas, nada al entrar o hacer zapping), citas con nombre
+     ("Cine de noche"; `Session` en las plantillas) presentadas en los
+     últimos 9 s del hueco, y cartel "Esta noche en…" (`TonightBoard`).
+     Pueden llegar más músicas (fondo del cartel, otros canales).
+     Siguiente: marcar visto si se ve entero, números de
      canal sin chocar con los IPTV, y la app de TV.
 4. **App de TV** (`Hubplay_Demo_Android`): al empezar, pedir que se añada
    ese repo (con escritura) y leer su `docs/memory/project-status.md`. En

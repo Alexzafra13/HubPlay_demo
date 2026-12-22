@@ -19,7 +19,7 @@ function show(promos: HubTVSlot[], minutes = 10, premieres: HubTVPremiere[] = []
   const filler: HubTVSlot = { start: now.toISOString(), end: new Date(now.getTime() + minutes * 60_000).toISOString(), kind: "filler" };
   return render(
     <QueryClientProvider client={new QueryClient()}>
-      <ContinuityScreen filler={filler} promos={promos} premieres={premieres} chrome={false} />
+      <ContinuityScreen channelName="HubPlay Cine" filler={filler} promos={promos} premieres={premieres} chrome={false} />
     </QueryClientProvider>,
   );
 }
@@ -39,14 +39,18 @@ beforeEach(async () => {
 afterEach(() => vi.useRealTimers());
 
 describe("ContinuityScreen", () => {
-  it("sin tráiler van pasando: lo que viene, más tarde, esta noche, y vuelta a empezar", () => {
+  it("sin tráiler van pasando: lo que viene, más tarde, el cartel, esta noche, y vuelta a empezar", () => {
     show([promo("Origen", 15), promo("Dune", 18), promo("Alien", 22)]);
     expect(screen.getByText("A continuación")).toBeInTheDocument();
     expect(screen.getByText("Origen")).toBeInTheDocument();
     act(() => void vi.advanceTimersByTime(12_000));
     expect(screen.getByText("Más tarde")).toBeInTheDocument();
     expect(screen.getByText("Dune")).toBeInTheDocument();
+    // El cartel con las que vienen (solo una es de noche).
     act(() => void vi.advanceTimersByTime(12_000));
+    expect(screen.getByText("A continuación en HubPlay Cine")).toBeInTheDocument();
+    expect(screen.getAllByRole("listitem").map((x) => x.textContent)).toEqual(["Origen15:00", "Dune18:00", "Alien22:00"]);
+    act(() => void vi.advanceTimersByTime(14_000));
     expect(screen.getByText("Esta noche")).toBeInTheDocument();
     act(() => void vi.advanceTimersByTime(12_000));
     expect(screen.getByText("Origen")).toBeInTheDocument();
@@ -111,6 +115,9 @@ describe("ContinuityScreen", () => {
     youtube({ event: "onStateChange", info: 1 });
     expect(screen.getByText(first === "Estreno" ? "2 de abril" : "En cines")).toBeInTheDocument();
     youtube({ event: "onStateChange", info: 0 });
+    // El cartel (tercero) y luego la siguiente promo.
+    expect(screen.getAllByRole("listitem")).toHaveLength(2);
+    act(() => void vi.advanceTimersByTime(14_000));
     expect(screen.getByText("Dune")).toBeInTheDocument();
     act(() => void vi.advanceTimersByTime(12_000));
     expect(screen.getByText(titles.find((x) => x !== first)!)).toBeInTheDocument();
@@ -124,5 +131,13 @@ describe("ContinuityScreen", () => {
     act(() => void vi.advanceTimersByTime(12_000));
     expect(frame()).toBeNull();
     expect(screen.getByText("Origen")).toBeInTheDocument();
+  });
+
+  it("con dos o más películas de noche: Esta noche en el canal, con el nombre de la cita", () => {
+    show([promo("Origen", 18), promo("Dune", 20), { ...promo("Alien", 22), session: "prime" }]);
+    act(() => void vi.advanceTimersByTime(24_000));
+    act(() => void vi.advanceTimersByTime(12_000));
+    expect(screen.getByText("Esta noche en HubPlay Cine")).toBeInTheDocument();
+    expect(screen.getAllByRole("listitem").map((x) => x.textContent)).toEqual(["Dune20:00", "Cine de nocheAlien22:00"]);
   });
 });

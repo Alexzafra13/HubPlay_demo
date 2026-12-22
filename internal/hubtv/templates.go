@@ -22,8 +22,8 @@ var templates = map[string][]Block{
 	// Cine: películas todo el día; sobremesa a las 15:00 y estreno a las 22:00.
 	TemplateCinema: {
 		{Start: 0, Kind: BlockMovies, Pick: PickRandom},
-		{Start: at(15, 0), Kind: BlockMovies, Pick: PickRandom, Fixed: true},
-		{Start: at(22, 0), Kind: BlockMovies, Pick: PickPremiere, Fixed: true},
+		{Start: at(15, 0), Kind: BlockMovies, Pick: PickRandom, Fixed: true, Session: SessionAfternoon},
+		{Start: at(22, 0), Kind: BlockMovies, Pick: PickPremiere, Fixed: true, Session: SessionPrime},
 	},
 	// Series: maratón por la mañana, episodios por la tarde y noche; los
 	// viernes y sábados, película a las 22:00.
@@ -31,16 +31,16 @@ var templates = map[string][]Block{
 		{Start: 0, Kind: BlockSeries},
 		{Start: at(9, 0), Kind: BlockSeries, Fixed: true},
 		{Start: at(16, 0), Kind: BlockSeries, Fixed: true},
-		{Start: at(22, 0), Kind: BlockMovies, Pick: PickPremiere, Fixed: true, Weekdays: weekend},
+		{Start: at(22, 0), Kind: BlockMovies, Pick: PickPremiere, Fixed: true, Session: SessionPrime, Weekdays: weekend},
 	},
 	// Generalista: series por la mañana, película a las 15:00, series por
 	// la tarde, estreno a las 22:00 y reposiciones de madrugada.
 	TemplateGeneral: {
 		{Start: 0, Kind: BlockAny, Pick: PickRandom},
 		{Start: at(9, 0), Kind: BlockSeries, Fixed: true},
-		{Start: at(15, 0), Kind: BlockMovies, Pick: PickRandom, Fixed: true},
+		{Start: at(15, 0), Kind: BlockMovies, Pick: PickRandom, Fixed: true, Session: SessionAfternoon},
 		{Start: at(17, 0), Kind: BlockSeries, Fixed: true},
-		{Start: at(22, 0), Kind: BlockMovies, Pick: PickPremiere, Fixed: true},
+		{Start: at(22, 0), Kind: BlockMovies, Pick: PickPremiere, Fixed: true, Session: SessionPrime},
 	},
 	// Temático: lo elegido (una saga, un género, una serie) todo el día.
 	TemplateThematic: {
@@ -51,9 +51,9 @@ var templates = map[string][]Block{
 	TemplateKids: {
 		{Start: 0, Kind: BlockAny, Pick: PickRandom},
 		{Start: at(8, 0), Kind: BlockSeries, Fixed: true},
-		{Start: at(15, 0), Kind: BlockMovies, Pick: PickRandom, Fixed: true},
+		{Start: at(15, 0), Kind: BlockMovies, Pick: PickRandom, Fixed: true, Session: SessionAfternoon},
 		{Start: at(17, 0), Kind: BlockSeries, Fixed: true},
-		{Start: at(20, 0), Kind: BlockMovies, Pick: PickPremiere, Fixed: true},
+		{Start: at(20, 0), Kind: BlockMovies, Pick: PickPremiere, Fixed: true, Session: SessionFamily},
 	},
 }
 

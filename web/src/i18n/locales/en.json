@@ -2243,6 +2243,13 @@
     "later": "Later",
     "tonight": "Tonight",
     "inTheaters": "In theaters",
-    "comingSoon": "Coming soon to theaters"
+    "comingSoon": "Coming soon to theaters",
+    "tonightOn": "Tonight on {{name}}",
+    "nextOn": "Up next on {{name}}",
+    "session": {
+      "afternoon": "Matinee",
+      "prime": "Movie night",
+      "family": "Family movie"
+    }
   }
 }

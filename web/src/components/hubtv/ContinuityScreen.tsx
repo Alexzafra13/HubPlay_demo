@@ -10,6 +10,7 @@ import { clockLabel, dateLabel, gapItem, promoLabel, secondsLeft } from "./broad
 import { NextBanner } from "./NextBanner";
 import { PromoTrailer } from "./PromoTrailer";
 import { TitleMark } from "./TitleMark";
+import { TonightBoard } from "./TonightBoard";
 
 // El hueco antes de un programa que empieza en punto, como en la tele:
 // van pasando promos. Primero lo que viene y luego las películas de más
@@ -96,7 +97,10 @@ function Promo({
   const [trailerKey] = useState(wanted);
   const [trailer, setTrailer] = useState<"off" | "loading" | "playing">(trailerKey ? "loading" : "off");
   const onTrailer = trailer === "playing";
-  const label = t(`hubtv.${promoLabel(slot, first)}`);
+  const when = promoLabel(slot, first);
+  const session = slot.session && t(`hubtv.session.${slot.session}`);
+  // "A continuación · Cine de noche"; más tarde, el nombre solo.
+  const label = !session ? t(`hubtv.${when}`) : when === "next" ? `${t("hubtv.next")} · ${session}` : session;
 
   // Sin tráiler (o si no se pudo ver), la imagen un rato y a la siguiente.
   const done = useEffectEvent(onDone);
@@ -146,7 +150,8 @@ function Promo({
   );
 }
 
-export function ContinuityScreen({ filler, promos, premieres, chrome }: {
+export function ContinuityScreen({ channelName, filler, promos, premieres, chrome }: {
+  channelName: string;
   filler: HubTVSlot;
   promos: HubTVSlot[];
   premieres: HubTVPremiere[];
@@ -169,6 +174,9 @@ export function ContinuityScreen({ filler, promos, premieres, chrome }: {
   return (
     <div className="absolute inset-0 overflow-hidden bg-black">
       {item && "premiere" in item && <Premiere key={turn} premiere={item.premiere} {...shared} />}
+      {item && "board" in item && (
+        <TonightBoard key={turn} slots={item.board} tonight={item.tonight} channelName={channelName} onDone={next} />
+      )}
       {item && "promo" in item && (
         <Promo
           key={turn}

@@ -84,6 +84,8 @@ type slotOut struct {
 	PosterURL   string    `json:"poster_url,omitempty"`
 	BackdropURL string    `json:"backdrop_url,omitempty"`
 	LogoURL     string    `json:"logo_url,omitempty"`
+	// Session: la cita del canal que abre ("prime": cine de noche).
+	Session string `json:"session,omitempty"`
 	// Trailer: solo en las promos.
 	Trailer *trailerOut `json:"trailer,omitempty"`
 }
@@ -347,7 +349,7 @@ func (h *Handler) enrich(ctx context.Context, slots []hubtv.Slot) []slotOut {
 
 	out := make([]slotOut, len(slots))
 	for i, s := range slots {
-		o := slotOut{Start: s.Start, End: s.End, Kind: string(s.Kind), ItemID: s.ItemID, SeriesID: s.SeriesID}
+		o := slotOut{Start: s.Start, End: s.End, Kind: string(s.Kind), ItemID: s.ItemID, SeriesID: s.SeriesID, Session: string(s.Session)}
 		if it := get(s.ItemID); it != nil {
 			o.Title, o.Year = it.Title, it.Year
 			o.PosterURL = img(it.ID, "primary")

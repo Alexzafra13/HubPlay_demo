@@ -79,7 +79,19 @@ type Block struct {
 	Pick     Pick
 	Fixed    bool
 	Weekdays []time.Weekday
+	// Session: el nombre de su primer programa ("Cine de noche"); el
+	// cliente pone el texto en su idioma.
+	Session Session
 }
+
+// Session: una cita del canal, siempre a la misma hora.
+type Session string
+
+const (
+	SessionAfternoon Session = "afternoon" // sesión de tarde
+	SessionPrime     Session = "prime"     // cine de noche
+	SessionFamily    Session = "family"    // cine en familia
+)
 
 // Options: los ajustes del canal que ve el admin.
 type Options struct {
@@ -102,6 +114,9 @@ type Slot struct {
 	Kind     Kind      `json:"kind"`
 	ItemID   string    `json:"item_id,omitempty"`
 	SeriesID string    `json:"series_id,omitempty"`
+	// Session: si abre una cita del canal. No se guarda: sale de la
+	// plantilla y de la hora.
+	Session Session `json:"-"`
 }
 
 // State pasa de un día al siguiente.
@@ -420,11 +435,30 @@ func (g *generator) blockAt(t time.Time) Block {
 	return cur
 }
 
-// startOf: la hora de reloj de la franja ese día. Con time.Date y no
-// sumando a medianoche: el día del cambio de hora, sumar 22 h daba las 23:00.
+// sessionAt: la cita que abre una película que empieza a esa hora.
+func sessionAt(blocks []Block, s Slot, loc *time.Location) Session {
+	if s.Kind != KindMovie {
+		return ""
+	}
+	t := s.Start.In(loc)
+	for _, b := range activeBlocks(blocks, t.Weekday()) {
+		if b.Fixed && t.Equal(clockAt(t, b.Start)) {
+			return b.Session
+		}
+	}
+	return ""
+}
+
+// clockAt: esa hora de reloj del día de t. Con time.Date y no sumando a
+// medianoche: el día del cambio de hora, sumar 22 h daba las 23:00.
+func clockAt(t time.Time, at time.Duration) time.Time {
+	y, m, d := t.Date()
+	return time.Date(y, m, d, int(at/time.Hour), int(at%time.Hour/time.Minute), 0, 0, t.Location())
+}
+
+// startOf: la hora de reloj de la franja ese día.
 func (g *generator) startOf(b Block) time.Time {
-	y, m, d := g.date.Date()
-	return time.Date(y, m, d, int(b.Start/time.Hour), int(b.Start%time.Hour/time.Minute), 0, 0, g.date.Location())
+	return clockAt(g.date, b.Start)
 }
 
 // nextFixed: inicio de la próxima franja en punto tras t, dentro del día.

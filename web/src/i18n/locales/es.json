@@ -2243,6 +2243,13 @@
     "later": "Más tarde",
     "tonight": "Esta noche",
     "inTheaters": "En cines",
-    "comingSoon": "Próximamente en cines"
+    "comingSoon": "Próximamente en cines",
+    "tonightOn": "Esta noche en {{name}}",
+    "nextOn": "A continuación en {{name}}",
+    "session": {
+      "afternoon": "Sesión de tarde",
+      "prime": "Cine de noche",
+      "family": "Cine en familia"
+    }
   }
 }

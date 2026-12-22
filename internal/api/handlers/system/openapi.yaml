@@ -3715,6 +3715,7 @@ components:
         poster_url: { type: string }
         backdrop_url: { type: string }
         logo_url: { type: string, description: "Clearlogo of the movie or series" }
+        session: { type: string, enum: [afternoon, prime, family], description: "The movie opens a named session of the channel (always at the same time)" }
         trailer:
           type: object
           description: "Promos only"

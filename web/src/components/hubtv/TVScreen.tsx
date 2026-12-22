@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { Maximize, Minimize, Volume2, VolumeX } from "lucide-react";
 import { api } from "@/api/client";
@@ -25,6 +25,8 @@ export function TVScreen({
   onError,
   chrome,
   full,
+  muted,
+  onMuted,
   onToggleFull,
 }: {
   slot: HubTVSlot;
@@ -38,13 +40,14 @@ export function TVScreen({
   /** Los mandos, a la vista. */
   chrome: boolean;
   full: boolean;
+  muted: boolean;
+  onMuted: (muted: boolean) => void;
   /** Ausente donde el navegador no la tiene (iPhone). */
   onToggleFull?: () => void;
 }) {
   const { t, i18n } = useTranslation();
   const itemId = slot.item_id!;
   const videoRef = useRef<HTMLVideoElement>(null);
-  const [muted, setMuted] = useState(false);
   const now = useNowTick(15_000);
 
   const { error } = useHls({
@@ -99,7 +102,7 @@ export function TVScreen({
           </div>
           <button
             type="button"
-            onClick={() => setMuted((m) => !m)}
+            onClick={() => onMuted(!muted)}
             aria-label={muted ? t("playerControls.unmute") : t("playerControls.mute")}
             className="pointer-events-auto flex size-11 items-center justify-center rounded-full bg-black/40 text-white backdrop-blur hover:bg-black/60"
           >

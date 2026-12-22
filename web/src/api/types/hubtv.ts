@@ -17,6 +17,8 @@ export interface HubTVSlot {
   backdrop_url?: string;
   /** El logo de la película o la serie (clearlogo). */
   logo_url?: string;
+  /** La cita del canal que abre ("prime": cine de noche). */
+  session?: "afternoon" | "prime" | "family";
   /** Solo en las promos. */
   trailer?: { site: string; key: string };
 }

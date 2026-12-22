@@ -1,9 +1,9 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useEffectEvent, useRef, useState } from "react";
 import { X } from "lucide-react";
 import { useQuery } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { api } from "@/api/client";
-import type { HubTVChannelNow, HubTVNow } from "@/api/types";
+import type { HubTVSlot, HubTVChannelNow, HubTVNow } from "@/api/types";
 import { useAudioLang } from "@/components/online/audioLang";
 import { useNowTick } from "@/hooks/useNowTick";
 import {
@@ -16,6 +16,7 @@ import { TVScreen } from "./TVScreen";
 import { ChannelBug } from "./ChannelBug";
 import { ContinuityScreen } from "./ContinuityScreen";
 import { NextBanner } from "./NextBanner";
+import { FULL_TUNE_MS, useIdentMusic } from "./useIdentMusic";
 import { usePremieres } from "./usePremieres";
 import { Ident } from "./Ident";
 
@@ -32,7 +33,11 @@ interface Tuned extends HubTVNow {
 }
 
 // La cortinilla dura al menos esto, y hasta que el vídeo ya se ve.
-const IDENT_MS = 2_500;
+const IDENT_MS = 3_000;
+/** La de una cita ("Cine de noche"): hay que leer el nombre. */
+const SESSION_IDENT_MS = 5_000;
+/** Entrando más tarde que esto, la cita ya ha pasado. */
+const SESSION_START_S = 60;
 // Deslizar en vertical al menos esto cambia de canal (móvil).
 const SWIPE_PX = 70;
 
@@ -56,6 +61,8 @@ export function HubTVPlayer(props: HubTVPlayerProps) {
   const box = useRef<HTMLDivElement>(null);
   const [chrome, setChrome] = useState(true);
   const [full, setFull] = useState(false);
+  // Aquí y no en el vídeo: silenciado sigue al cambiar de programa.
+  const [muted, setMuted] = useState(false);
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
 
   const hideLater = useCallback(() => {
@@ -101,7 +108,7 @@ export function HubTVPlayer(props: HubTVPlayerProps) {
   return (
     <div ref={box} className="fixed inset-0 z-50 select-none bg-black" onPointerMove={wake} onClick={wake}>
       {/* Otro canal: se empieza de cero, con su cortinilla. */}
-      <ChannelScreen key={channel.id} {...props} chrome={chrome} full={full} onToggleFull={document.fullscreenEnabled ? toggleFull : undefined} />
+      <ChannelScreen key={channel.id} {...props} chrome={chrome} full={full} muted={muted} onMuted={setMuted} onToggleFull={document.fullscreenEnabled ? toggleFull : undefined} />
       <button
         type="button"
         onClick={onClose}
@@ -121,8 +128,10 @@ function ChannelScreen({
   onClose,
   chrome,
   full,
+  muted,
+  onMuted,
   onToggleFull,
-}: HubTVPlayerProps & { chrome: boolean; full: boolean; onToggleFull?: () => void }) {
+}: HubTVPlayerProps & { chrome: boolean; full: boolean; muted: boolean; onMuted: (m: boolean) => void; onToggleFull?: () => void }) {
   const { t, i18n } = useTranslation();
   // Se piden al entrar para tenerlos cuando llegue la pausa.
   const premieres = usePremieres(channel.id);
@@ -134,10 +143,17 @@ function ChannelScreen({
   // Cortinilla: desde cuándo, y qué programa ya se está viendo.
   const [identSince, setIdentSince] = useState(() => Date.now());
   const [playingKey, setPlayingKey] = useState<string | null>(null);
+  // La cita que se está presentando, antes de que empiece y hasta que
+  // se ve su vídeo.
+  const [presented, setPresented] = useState<HubTVSlot | null>(null);
+  const playTune = useIdentMusic(muted);
+  // Lo siguiente, con su cortinilla y el corte de la sintonía.
   const retune = () => {
     setFailed(false);
+    setPresented(null);
     setIdentSince(Date.now());
     setTuneCount((n) => n + 1);
+    playTune("short");
   };
   const now = useNowTick(1_000);
   const {
@@ -163,12 +179,24 @@ function ChannelScreen({
     refetchOnWindowFocus: false,
   });
 
-  // La continuidad acaba a su hora: se sintoniza lo siguiente.
+  // La continuidad acaba a su hora: se sintoniza lo siguiente. Si es una
+  // cita del canal, los últimos segundos son para presentarla con la
+  // sintonía entera, y la película empieza en punto.
+  const present = useEffectEvent((session: HubTVSlot) => {
+    setPresented(session);
+    playTune("full");
+  });
+  const gapOver = useEffectEvent((presenting: boolean) => {
+    if (presenting) setTuneCount((n) => n + 1);
+    else retune();
+  });
   useEffect(() => {
     if (!tuned || tuned.now.kind !== "filler") return;
-    const ms = Math.max(0, new Date(tuned.now.end).getTime() - Date.now()) + 500;
-    const id = setTimeout(() => setTuneCount((n) => n + 1), ms);
-    return () => clearTimeout(id);
+    const left = Math.max(0, new Date(tuned.now.end).getTime() - Date.now());
+    const session = tuned.next?.session && left >= FULL_TUNE_MS ? tuned.next : null;
+    const ids = [setTimeout(() => gapOver(session !== null), left + 500)];
+    if (session) ids.push(setTimeout(() => present(session), left - FULL_TUNE_MS));
+    return () => ids.forEach(clearTimeout);
   }, [tuned]);
 
   // Zapping entre los canales de HubPlay TV: ↑/↓ o deslizar en vertical.
@@ -218,27 +246,21 @@ function ChannelScreen({
       </div>
     );
   }
-  if (!tuned) {
-    return (
-      <div className="absolute inset-0" aria-busy="true">
-        <Ident channel={channel} />
-      </div>
-    );
-  }
-
-  const { now: slot, next } = tuned;
-  const key = `${tuneCount}:${slot.item_id ?? "filler"}`;
-  const playing = slot.kind === "filler" || !tuned.source || playingKey === key;
-  const identOn = !playing || now - identSince < IDENT_MS;
+  const slot = tuned?.now;
+  const next = tuned?.next;
+  const key = `${tuneCount}:${slot?.item_id ?? "filler"}`;
+  const playing = tuned != null && (tuned.now.kind === "filler" || !tuned.source || playingKey === key);
+  const opens = slot?.session && tuned!.offset_s < SESSION_START_S;
+  const identOn = presented !== null || !playing || now - identSince < (opens ? SESSION_IDENT_MS : IDENT_MS);
   // Como la tele: lo que se ve no se rotula; solo se anuncia la película
   // que viene (la de la tarde o la noche). Con los mandos a la vista se
   // aparta: ahí está el botón de cerrar.
-  const announce = next?.kind === "movie" && !chrome && announcesNext((now - tuned.at) / 1000, secondsLeft(slot, now));
+  const announce = tuned != null && next?.kind === "movie" && !chrome && announcesNext((now - tuned.at) / 1000, secondsLeft(tuned.now, now));
 
   return (
     <>
-      {slot.kind === "filler" || !tuned.source ? (
-        <ContinuityScreen filler={slot} promos={tuned.promos ?? (next ? [next] : [])} premieres={premieres} chrome={chrome} />
+      {!tuned || !slot || (presented && slot.kind === "filler") ? null : slot.kind === "filler" || !tuned.source ? (
+        <ContinuityScreen channelName={channel.name} filler={slot} promos={tuned.promos ?? (next ? [next] : [])} premieres={premieres} chrome={chrome} />
       ) : (
         <TVScreen
           key={slot.item_id}
@@ -247,21 +269,26 @@ function ChannelScreen({
           source={tuned.source}
           startPosition={tuned.startPosition}
           onEnded={retune}
-          onPlaying={() => setPlayingKey(key)}
+          onPlaying={() => {
+            setPlayingKey(key);
+            setPresented(null);
+          }}
           onError={() => setFailed(true)}
           chrome={chrome}
           full={full}
+          muted={muted}
+          onMuted={onMuted}
           onToggleFull={onToggleFull}
         />
       )}
       {identOn ? (
         <div className="absolute inset-0 z-20">
-          <Ident channel={channel} upcoming={slot.kind === "filler" ? undefined : slot.subtitle ? `${slot.title} · ${slot.subtitle}` : slot.title} />
+          <Ident key={presented?.start ?? tuneCount} channel={channel} slot={presented ? presented : opens ? slot : slot && { ...slot, session: undefined }} />
         </div>
       ) : (
         <div className="pointer-events-none absolute inset-0 z-10">
           <ChannelBug />
-          {next && slot.kind !== "filler" && <NextBanner slot={next} label={t("hubtv.next")} when={clockLabel(next.start, i18n.language)} visible={announce} />}
+          {next && slot?.kind !== "filler" && <NextBanner slot={next} label={t("hubtv.next")} when={clockLabel(next.start, i18n.language)} visible={announce} />}
         </div>
       )}
     </>

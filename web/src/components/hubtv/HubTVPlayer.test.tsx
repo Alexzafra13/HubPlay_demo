@@ -28,6 +28,13 @@ vi.mock("./TVScreen", () => ({
   },
 }));
 
+const tunes: string[] = [];
+vi.stubGlobal("Audio", class {
+  constructor(src: string) { tunes.push(src); }
+  play = () => Promise.resolve();
+  pause = () => {};
+});
+
 // El vídeo "ya se ve": lo que haría el <video> al empezar.
 async function startPlaying() {
   await act(async () => (playerProps.last?.onPlaying as () => void)());
@@ -168,5 +175,38 @@ describe("HubTVPlayer", () => {
     expect(await screen.findByText("A continuación")).toBeInTheDocument();
     expect(screen.getByAltText("Origen")).toHaveAttribute("src", "/img/logo");
     expect(screen.queryByTestId("player")).toBeNull();
+  });
+
+  it("una cita se presenta en los últimos segundos del hueco con la sintonía, hasta que se ve la película", async () => {
+    tunes.length = 0;
+    const start = new Date(Date.now() + 9_400).toISOString();
+    const night = { ...movie, start, end: "2099-01-01T00:00:00Z", session: "prime" };
+    apiMock.getHubTVNow.mockResolvedValue({ now: { start: "2027-03-10T21:50:00Z", end: start, kind: "filler" }, offset_s: 60, next: night });
+    renderPlayer();
+    await waitFor(() => expect(screen.getByText("Cine de noche")).toBeInTheDocument(), { timeout: 2_000 });
+    expect(tunes).toEqual(["/hubtv/ident.mp3"]);
+    const ident = screen.getByRole("status", { name: "HubPlay Cine" });
+    apiMock.getHubTVNow.mockResolvedValue({ now: night, offset_s: 0 });
+    await screen.findByTestId("player", {}, { timeout: 11_000 });
+    // La misma cortinilla, sin volver a empezar ni sonar otra vez.
+    expect(screen.getByRole("status", { name: "HubPlay Cine" })).toBe(ident);
+    expect(tunes).toHaveLength(1);
+    await startPlaying();
+    expect(screen.queryByRole("status", { name: "HubPlay Cine" })).toBeNull();
+  }, 15_000);
+
+  it("la sintonía corta suena entre programas, no al entrar, y silenciado no", async () => {
+    tunes.length = 0;
+    apiMock.getHubTVNow.mockResolvedValue({ now: movie, offset_s: 10 });
+    renderPlayer();
+    await screen.findByTestId("player");
+    expect(tunes).toEqual([]);
+    await act(async () => (playerProps.last?.onEnded as () => void)());
+    expect(tunes).toEqual(["/hubtv/ident-short.mp3"]);
+    await screen.findByTestId("player");
+    act(() => (playerProps.last?.onMuted as (m: boolean) => void)(true));
+    await act(async () => (playerProps.last?.onEnded as () => void)());
+    expect(tunes).toHaveLength(1);
+    await waitFor(() => expect(playerProps.last?.muted).toBe(true));
   });
 });
