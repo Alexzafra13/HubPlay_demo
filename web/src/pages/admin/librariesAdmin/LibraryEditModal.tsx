@@ -15,9 +15,12 @@ import { useTranslation } from "react-i18next";
 import { Button, Input, Sheet } from "@/components/common";
 import { FolderBrowserContent } from "@/components/setup/FolderBrowser";
 import { useUpdateLibrary, usePrefetchBrowseLibraryDirectories } from "@/api/hooks";
-import type { Library } from "@/api/types";
+import type { IPTVSourceType, Library } from "@/api/types";
+import { SOURCE_OPTIONS } from "./constants";
 import { LanguageMultiSelect } from "./LanguageMultiSelect";
+import { EMPTY_SOURCE_FIELDS, resolveSource } from "./liveTvFormState";
 import { PreflightButton } from "./PreflightButton";
+import { EpgField, SourceFields, SourceTabs } from "./SourceFields";
 import { TLSInsecureToggle } from "./TLSInsecureToggle";
 
 interface LibraryEditModalProps {
@@ -31,7 +34,8 @@ export function LibraryEditModal({ target, onClose }: LibraryEditModalProps) {
 
   const [name, setName] = useState("");
   const [path, setPath] = useState("");
-  const [m3uURL, setM3UURL] = useState("");
+  const [sourceType, setSourceType] = useState<IPTVSourceType>("m3u");
+  const [fields, setFields] = useState(EMPTY_SOURCE_FIELDS);
   const [epgURL, setEPGURL] = useState("");
   const [languageFilter, setLanguageFilter] = useState<string[]>([]);
   const [tlsInsecure, setTLSInsecure] = useState(false);
@@ -53,7 +57,15 @@ export function LibraryEditModal({ target, onClose }: LibraryEditModalProps) {
     }
     setName(target.name);
     setPath((target.paths ?? [])[0] ?? "");
-    setM3UURL(target.m3u_url ?? "");
+    setSourceType(target.source_type ?? "m3u");
+    setFields({
+      ...EMPTY_SOURCE_FIELDS,
+      m3uURL: target.m3u_url ?? "",
+      baseURL: target.base_url ?? "",
+      username: target.username ?? "",
+      xtreamFormat: target.xtream_format ?? "api",
+      tunerURL: target.tuner_url ?? "",
+    });
     setEPGURL(target.epg_url ?? "");
     setLanguageFilter(target.language_filter ?? []);
     setTLSInsecure(target.tls_insecure ?? false);
@@ -66,17 +78,21 @@ export function LibraryEditModal({ target, onClose }: LibraryEditModalProps) {
     void prefetchBrowse();
   }, [target, prefetchBrowse]);
 
+  // Con una cuenta ya guardada, la contraseña vacía es la de siempre.
+  const keepsPassword = target?.source_type === "xtream";
+  const source = resolveSource(sourceType, fields, t, keepsPassword);
+
   function submit() {
     if (!target || !name.trim()) return;
 
     if (target.content_type === "livetv") {
-      if (!m3uURL.trim()) return;
+      if (!source.ok) return;
       updateLibrary.mutate(
         {
           id: target.id,
           data: {
             name: name.trim(),
-            m3u_url: m3uURL.trim(),
+            ...source.source,
             epg_url: epgURL.trim(),
             language_filter: languageFilter,
             tls_insecure: tlsInsecure,
@@ -154,26 +170,14 @@ export function LibraryEditModal({ target, onClose }: LibraryEditModalProps) {
 
           {target?.content_type === "livetv" ? (
             <>
-              <Input
-                label={t("admin.libraries.m3uUrl", { defaultValue: "URL M3U" })}
-                placeholder="https://ejemplo.com/playlist.m3u"
-                value={m3uURL}
-                onChange={(e) => setM3UURL(e.target.value)}
-                required
+              <SourceTabs value={sourceType} options={SOURCE_OPTIONS} onChange={setSourceType} />
+              <SourceFields
+                type={sourceType}
+                value={fields}
+                onChange={(p) => setFields((prev) => ({ ...prev, ...p }))}
+                keepsPassword={keepsPassword}
               />
-              <div className="flex flex-col gap-1">
-                <Input
-                  label={t("admin.libraries.epgUrl", { defaultValue: "URL EPG (opcional)" })}
-                  placeholder="https://ejemplo.com/epg.xml"
-                  value={epgURL}
-                  onChange={(e) => setEPGURL(e.target.value)}
-                />
-                <p className="text-[11px] leading-snug text-text-muted">
-                  {t("admin.libraries.epgURLHint", {
-                    defaultValue: "Si el M3U trae url-tvg en su cabecera, se auto-detecta.",
-                  })}
-                </p>
-              </div>
+              <EpgField type={sourceType} value={epgURL} onChange={setEPGURL} />
 
               <LanguageMultiSelect
                 value={languageFilter}
@@ -185,7 +189,11 @@ export function LibraryEditModal({ target, onClose }: LibraryEditModalProps) {
                 onChange={setTLSInsecure}
               />
 
-              <PreflightButton m3uURL={m3uURL} tlsInsecure={tlsInsecure} />
+              <PreflightButton
+                source={source.ok ? source.source : null}
+                tlsInsecure={tlsInsecure}
+                libraryId={target.id}
+              />
             </>
           ) : (
             <div className="flex flex-col gap-2">

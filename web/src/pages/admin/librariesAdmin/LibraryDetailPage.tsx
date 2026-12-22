@@ -136,7 +136,7 @@ function LivetvHeaderActions({ library }: { library: Library }) {
   const refreshM3U = useRefreshM3U();
   const refreshEPG = useRefreshEPG();
   const { data: sources = [] } = useLibraryEPGSources(library.id);
-  const hasGuide = sources.length > 0 || !!library.epg_url;
+  const hasGuide = sources.length > 0 || !!library.epg_url || library.source_type === "xtream";
   const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null);
 
   return (

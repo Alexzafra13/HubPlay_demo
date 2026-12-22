@@ -248,7 +248,7 @@ func classifyPreflightError(err error, elapsed time.Duration) PreflightResult {
 	default:
 		return PreflightResult{
 			Status:    PreflightUnknown,
-			Message:   fmt.Sprintf("Error inesperado: %v", err),
+			Message:   fmt.Sprintf("Error inesperado: %v", redactNetErr(err)),
 			ElapsedMS: elapsedMS,
 		}
 	}

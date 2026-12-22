@@ -4,8 +4,10 @@
 
 -- name: InsertLibrary :exec
 INSERT INTO libraries (id, name, content_type, scan_mode, scan_interval,
-    m3u_url, epg_url, refresh_interval, language_filter, tls_insecure, created_at, updated_at)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+    m3u_url, epg_url, refresh_interval, language_filter, tls_insecure,
+    source_type, source_url, source_username, source_password, xtream_format,
+    created_at, updated_at)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
 
 -- name: InsertLibraryPath :exec
 INSERT INTO library_paths (library_id, path) VALUES (?, ?);
@@ -15,6 +17,7 @@ SELECT id, name, content_type, scan_mode, COALESCE(scan_interval, '6h') AS scan_
        COALESCE(m3u_url, '') AS m3u_url, COALESCE(epg_url, '') AS epg_url,
        COALESCE(refresh_interval, '24h') AS refresh_interval,
        language_filter, tls_insecure,
+       source_type, source_url, source_username, source_password, xtream_format,
        created_at, updated_at
 FROM libraries
 WHERE id = ?;
@@ -24,6 +27,7 @@ SELECT id, name, content_type, scan_mode, COALESCE(scan_interval, '6h') AS scan_
        COALESCE(m3u_url, '') AS m3u_url, COALESCE(epg_url, '') AS epg_url,
        COALESCE(refresh_interval, '24h') AS refresh_interval,
        language_filter, tls_insecure,
+       source_type, source_url, source_username, source_password, xtream_format,
        created_at, updated_at
 FROM libraries
 ORDER BY name;
@@ -31,7 +35,8 @@ ORDER BY name;
 -- name: UpdateLibrary :execrows
 UPDATE libraries SET name = ?, content_type = ?, scan_mode = ?, scan_interval = ?,
        m3u_url = ?, epg_url = ?, refresh_interval = ?, language_filter = ?,
-       tls_insecure = ?, updated_at = ?
+       tls_insecure = ?, source_type = ?, source_url = ?, source_username = ?,
+       source_password = ?, xtream_format = ?, updated_at = ?
 WHERE id = ?;
 
 -- name: DeleteLibrary :execrows

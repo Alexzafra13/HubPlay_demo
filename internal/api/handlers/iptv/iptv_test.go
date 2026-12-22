@@ -237,8 +237,8 @@ func (s *iptvFakeService) RefreshEPG(_ context.Context, _ string) (int, error) {
 	return s.refreshEPGCount, s.refreshEPGErr
 }
 
-func (s *iptvFakeService) PreflightCheck(_ context.Context, m3uURL string, _ bool) iptv.PreflightResult {
-	return iptv.PreflightResult{Status: iptv.PreflightOK, Message: "fake ok", BodyHint: m3uURL}
+func (s *iptvFakeService) PreflightSource(_ context.Context, lib *librarymodel.Library) iptv.PreflightResult {
+	return iptv.PreflightResult{Status: iptv.PreflightOK, Message: "fake ok", BodyHint: lib.M3UURL}
 }
 
 // ─── Favorites (fake) ───────────────────────────────────────────────────────

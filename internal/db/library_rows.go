@@ -14,7 +14,10 @@ func libraryFromSqliteGetRow(r sqlc.GetLibraryByIDRow) librarymodel.Library {
 		ScanInterval: r.ScanInterval, M3UURL: r.M3uUrl, EPGURL: r.EpgUrl,
 		RefreshInterval: r.RefreshInterval, LanguageFilter: r.LanguageFilter,
 		TLSInsecure: r.TlsInsecure != 0,
-		CreatedAt:   r.CreatedAt, UpdatedAt: r.UpdatedAt,
+		SourceType:  r.SourceType, SourceURL: r.SourceUrl,
+		SourceUsername: r.SourceUsername, SourcePassword: r.SourcePassword,
+		XtreamFormat: r.XtreamFormat,
+		CreatedAt:    r.CreatedAt, UpdatedAt: r.UpdatedAt,
 	}
 }
 
@@ -24,7 +27,10 @@ func libraryFromSqliteListRow(r sqlc.ListLibrariesRow) librarymodel.Library {
 		ScanInterval: r.ScanInterval, M3UURL: r.M3uUrl, EPGURL: r.EpgUrl,
 		RefreshInterval: r.RefreshInterval, LanguageFilter: r.LanguageFilter,
 		TLSInsecure: r.TlsInsecure != 0,
-		CreatedAt:   r.CreatedAt, UpdatedAt: r.UpdatedAt,
+		SourceType:  r.SourceType, SourceURL: r.SourceUrl,
+		SourceUsername: r.SourceUsername, SourcePassword: r.SourcePassword,
+		XtreamFormat: r.XtreamFormat,
+		CreatedAt:    r.CreatedAt, UpdatedAt: r.UpdatedAt,
 	}
 }
 
@@ -34,7 +40,10 @@ func libraryFromPgGetRow(r sqlc_pg.GetLibraryByIDRow) librarymodel.Library {
 		ScanInterval: r.ScanInterval, M3UURL: r.M3uUrl, EPGURL: r.EpgUrl,
 		RefreshInterval: r.RefreshInterval, LanguageFilter: r.LanguageFilter,
 		TLSInsecure: r.TlsInsecure != 0,
-		CreatedAt:   r.CreatedAt, UpdatedAt: r.UpdatedAt,
+		SourceType:  r.SourceType, SourceURL: r.SourceUrl,
+		SourceUsername: r.SourceUsername, SourcePassword: r.SourcePassword,
+		XtreamFormat: r.XtreamFormat,
+		CreatedAt:    r.CreatedAt, UpdatedAt: r.UpdatedAt,
 	}
 }
 
@@ -44,7 +53,10 @@ func libraryFromPgListRow(r sqlc_pg.ListLibrariesRow) librarymodel.Library {
 		ScanInterval: r.ScanInterval, M3UURL: r.M3uUrl, EPGURL: r.EpgUrl,
 		RefreshInterval: r.RefreshInterval, LanguageFilter: r.LanguageFilter,
 		TLSInsecure: r.TlsInsecure != 0,
-		CreatedAt:   r.CreatedAt, UpdatedAt: r.UpdatedAt,
+		SourceType:  r.SourceType, SourceURL: r.SourceUrl,
+		SourceUsername: r.SourceUsername, SourcePassword: r.SourcePassword,
+		XtreamFormat: r.XtreamFormat,
+		CreatedAt:    r.CreatedAt, UpdatedAt: r.UpdatedAt,
 	}
 }
 
@@ -56,4 +68,12 @@ func boolToInt64(b bool) int64 {
 		return 1
 	}
 	return 0
+}
+
+// sourceType: las bibliotecas creadas sin tipo son listas M3U.
+func sourceType(lib *librarymodel.Library) string {
+	if lib.SourceType == "" {
+		return librarymodel.SourceM3U
+	}
+	return lib.SourceType
 }

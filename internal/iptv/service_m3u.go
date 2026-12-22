@@ -67,15 +67,15 @@ func (s *Service) RunRefreshM3U(ctx context.Context, libraryID string) (int, err
 	if err != nil {
 		return 0, fmt.Errorf("get library: %w", err)
 	}
-	if lib.M3UURL == "" {
-		return 0, fmt.Errorf("library %s has no M3U URL configured", libraryID)
+	if lib.M3UURL == "" && lib.SourceURL == "" {
+		return 0, fmt.Errorf("library %s has no IPTV source configured", libraryID)
 	}
 
 	log := s.logger.With("library_id", libraryID)
-	log.Info("refreshing M3U playlist", "url", redactURL(lib.M3UURL))
+	log.Info("refreshing IPTV channels", "source", lib.SourceType, "url", redactURL(playlistURL(lib)))
 
-	// 1. Fetch + parse del M3U stream.
-	dbChannels, playlistEPGURL, err := s.fetchAndParseM3U(ctx, libraryID, lib)
+	// 1. Bajar y filtrar los canales de la fuente.
+	dbChannels, playlistEPGURL, err := s.fetchChannels(ctx, lib)
 	if err != nil {
 		return 0, err
 	}
@@ -103,7 +103,7 @@ func (s *Service) RunRefreshM3U(ctx context.Context, libraryID string) (int, err
 	// 5. Disparar tareas background (EPG + probe). La guía se baja si hay
 	// alguna configurada, no solo si la trae la lista: el alta de admin la
 	// pone a mano y, si no, no había programación hasta el programador.
-	s.triggerPostImportTasks(libraryID, epgDiscovered || s.hasEPGConfigured(ctx, lib))
+	s.triggerPostImportTasks(lib, epgDiscovered || s.hasEPGConfigured(ctx, lib))
 
 	return len(dbChannels), nil
 }
@@ -112,7 +112,8 @@ func (s *Service) RunRefreshM3U(ctx context.Context, libraryID string) (int, err
 // VOD y de idioma. Devuelve canales listos para persistir y la URL
 // EPG descubierta (si existe).
 func (s *Service) fetchAndParseM3U(ctx context.Context, libraryID string, lib *librarymodel.Library) ([]*iptvmodel.Channel, string, error) {
-	body, err := s.fetchURL(ctx, lib.M3UURL, lib.TLSInsecure)
+	listURL := playlistURL(lib)
+	body, err := s.fetchURL(ctx, listURL, lib.TLSInsecure)
 	if err != nil {
 		return nil, "", fmt.Errorf("fetch M3U: %w", err)
 	}
@@ -143,29 +144,13 @@ func (s *Service) fetchAndParseM3U(ctx context.Context, libraryID string, lib *l
 		parsed = append(parsed, ch)
 		return nil
 	})
-	dbChannels := make([]*iptvmodel.Channel, 0, len(parsed))
-	for i, ch := range tidyChannels(parsed) {
-		dbChannels = append(dbChannels, &iptvmodel.Channel{
-			ID:        generateID(),
-			LibraryID: libraryID,
-			Name:      ch.Name,
-			Number:    assignNumber(ch.Number, i+1),
-			GroupName: ch.GroupName,
-			LogoURL:   ch.LogoURL,
-			StreamURL: ch.StreamURL,
-			TvgID:     ch.TvgID,
-			Language:  ch.Language,
-			Country:   ch.Country,
-			IsActive:  true,
-			AddedAt:   now,
-		})
-	}
+	dbChannels := toDBChannels(libraryID, parsed, now)
 
 	// Tolerar descargas truncadas: si ya hay suficientes canales, commitear.
 	if parseErr != nil {
 		if errors.Is(parseErr, ErrNotM3U) {
 			s.logger.Error("M3U source did not return a playlist",
-				"library", libraryID, "url", redactURL(lib.M3UURL), "hint", "HTML/error page received")
+				"library", libraryID, "url", redactURL(listURL), "hint", "HTML/error page received")
 			return nil, "", fmt.Errorf("the M3U URL returned an HTML page, not a playlist — "+
 				"likely causes: account suspended, IP blocked, bad credentials, or rate-limit. "+
 				"Verify the URL in a browser. Underlying: %w", parseErr)
@@ -187,6 +172,28 @@ func (s *Service) fetchAndParseM3U(ctx context.Context, libraryID string, lib *l
 	}
 
 	return dbChannels, playlistEPGURL, nil
+}
+
+// toDBChannels limpia y numera los canales de una fuente.
+func toDBChannels(libraryID string, parsed []M3UChannel, now time.Time) []*iptvmodel.Channel {
+	out := make([]*iptvmodel.Channel, 0, len(parsed))
+	for i, ch := range tidyChannels(parsed) {
+		out = append(out, &iptvmodel.Channel{
+			ID:        generateID(),
+			LibraryID: libraryID,
+			Name:      ch.Name,
+			Number:    assignNumber(ch.Number, i+1),
+			GroupName: ch.GroupName,
+			LogoURL:   ch.LogoURL,
+			StreamURL: ch.StreamURL,
+			TvgID:     ch.TvgID,
+			Language:  ch.Language,
+			Country:   ch.Country,
+			IsActive:  true,
+			AddedAt:   now,
+		})
+	}
+	return out
 }
 
 // qualityRank ordena las calidades que detecta SanitizeChannelName; sin
@@ -261,7 +268,8 @@ func (s *Service) reapplyOverrides(ctx context.Context, libraryID string) {
 // solo si la biblioteca no tiene una configurada. Devuelve true si
 // se descubrió y persistió una URL nueva.
 func (s *Service) persistDiscoveredEPG(ctx context.Context, libraryID, playlistEPGURL string, lib *librarymodel.Library) bool {
-	if playlistEPGURL == "" || lib.EPGURL != "" {
+	// La guía de Xtream se deduce de la cuenta (ver ownGuideURL).
+	if playlistEPGURL == "" || lib.EPGURL != "" || lib.SourceType == librarymodel.SourceXtream {
 		return false
 	}
 	now := time.Now()
@@ -280,7 +288,7 @@ func (s *Service) persistDiscoveredEPG(ctx context.Context, libraryID, playlistE
 // hasEPGConfigured dice si la biblioteca tiene alguna guía: la URL de la
 // biblioteca o fuentes del catálogo.
 func (s *Service) hasEPGConfigured(ctx context.Context, lib *librarymodel.Library) bool {
-	if lib.EPGURL != "" {
+	if lib.EPGURL != "" || ownGuideURL(lib) != "" {
 		return true
 	}
 	sources, err := s.epgSources.ListByLibrary(ctx, lib.ID)
@@ -289,9 +297,9 @@ func (s *Service) hasEPGConfigured(ctx context.Context, lib *librarymodel.Librar
 
 // triggerPostImportTasks dispara EPG refresh y probe activo en
 // background. Usa SpawnBackground para que Shutdown drene la goroutine.
-func (s *Service) triggerPostImportTasks(libraryID string, refreshEPG bool) {
+func (s *Service) triggerPostImportTasks(lib *librarymodel.Library, refreshEPG bool) {
 	if refreshEPG {
-		id := libraryID
+		id := lib.ID
 		s.SpawnBackground(func(bgCtx context.Context) {
 			ctx, cancel := context.WithTimeout(bgCtx, 5*time.Minute)
 			defer cancel()
@@ -302,8 +310,8 @@ func (s *Service) triggerPostImportTasks(libraryID string, refreshEPG bool) {
 		})
 	}
 
-	if s.proberWorker != nil {
-		id := libraryID
+	if s.proberWorker != nil && probeable(lib) {
+		id := lib.ID
 		s.SpawnBackground(func(bgCtx context.Context) {
 			ctx, cancel := context.WithTimeout(bgCtx, 30*time.Minute)
 			defer cancel()

@@ -3,7 +3,7 @@
 > Leer al empezar; actualizar al cerrar. Solo lo vivo (lo hecho está en
 > el git log). Una línea por punto, máximo ~150 líneas.
 
-Última actualización: **2026-12-16**.
+Última actualización: **2026-12-22**.
 
 ## Cómo retomar
 
@@ -185,6 +185,13 @@ Camino a 1.0: `docs/ROADMAP.md` → "Versión 1.0".
    (Senado 1–8) y otros espejos (Alcarria TV 1–2), y TDTChannels no los
    distingue. Con TDTChannels e iptv-org a la vez, cada canal sale dos
    veces. EnerGeek Retro/Fan: no se sabe si el doblaje es latino.
+
+7. **Listas IPTV propias (2026-12-22):** M3U, Xtream Codes y HDHomeRun en
+   "Agregar biblioteca", en la lista personal de un usuario y al editar.
+   Probado con servidores simulados; **falta con una cuenta y un
+   sintonizador reales**. Pendiente: películas y series de Xtream (hoy
+   solo se importan los canales); al cambiar la clave de Xtream cambian
+   las URLs y se pierden logos y guías puestos a mano por canal.
 
 ## Revisión del proyecto
 

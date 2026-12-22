@@ -3910,6 +3910,10 @@ components:
         name: { type: string }
         content_type: { type: string, enum: [movies, shows, music, livetv] }
         item_count: { type: integer }
+        source_type:
+          type: string
+          enum: [m3u, xtream, hdhomerun]
+          description: "Solo livetv. La direccion de la fuente (m3u_url, base_url, tuner_url, username) solo la reciben los admin; la clave de Xtream no se devuelve nunca"
 
     PaginatedItemsEnvelope:
       type: object

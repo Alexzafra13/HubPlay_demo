@@ -366,11 +366,11 @@ describe("UsersAdmin (mobile)", () => {
     const nameInput = await screen.findByLabelText(/^nombre$|^name$/i);
     expect((nameInput as HTMLInputElement).value).toMatch(/Bob/);
 
-    // Switch to the "Personalizada" tab so the M3U URL input replaces
-    // the public-iptv-org picker. The shared livetv subform defaults
+    // Switch to the "M3U" tab so the M3U URL input replaces the
+    // public-iptv-org picker. The shared livetv subform defaults
     // to "Público" on open.
     fireEvent.click(
-      screen.getByRole("tab", { name: /personalizada|custom/i }),
+      screen.getByRole("tab", { name: "M3U" }),
     );
 
     const m3uInput = await screen.findByLabelText(/url m3u|m3u url/i);
@@ -443,7 +443,7 @@ describe("UsersAdmin (mobile)", () => {
       screen.getByRole("menuitem", { name: /lista iptv personal|personal iptv/i }),
     );
     fireEvent.click(
-      screen.getByRole("tab", { name: /personalizada|custom/i }),
+      screen.getByRole("tab", { name: "M3U" }),
     );
 
     const m3uInput = await screen.findByLabelText(/url m3u|m3u url/i);

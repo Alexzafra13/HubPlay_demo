@@ -13,13 +13,14 @@ import (
 	"hubplay/internal/api/handlers"
 	"hubplay/internal/iptv"
 	iptvmodel "hubplay/internal/iptv/model"
+	"hubplay/internal/library"
 	librarymodel "hubplay/internal/library/model"
 )
 
 // iptvAdminOps es el contrato mínimo para los endpoints admin IPTV
 // (refresh M3U/EPG, preflight, import público). 7 de ~50 métodos.
 type iptvAdminOps interface {
-	PreflightCheck(ctx context.Context, m3uURL string, tlsInsecure bool) iptv.PreflightResult
+	PreflightSource(ctx context.Context, lib *librarymodel.Library) iptv.PreflightResult
 	TryAcquireRefresh(libraryID string) (func(), error)
 	RunRefreshM3U(ctx context.Context, libraryID string) (int, error)
 	PublishRefreshFailed(libraryID string, err error)
@@ -47,26 +48,31 @@ func (h *iptvAdminHandler) auditEmit() handlers.AuditEmitter {
 // PreflightM3U probes an M3U URL on the operator's behalf so the
 // admin UI can show "this is fine" / "provider is hung" / "got HTML
 // instead of a playlist" before they commit a save. Bounded to ~12s
-// — see iptv.PreflightCheck for the verdict taxonomy.
+// — see iptv.PreflightSource for the verdict taxonomy.
 //
 // Admin-only because the request body comes verbatim from the
 // caller and a public endpoint would let any unauthenticated user
 // turn the server into a generic HTTP probe (SSRF-adjacent).
 func (h *iptvAdminHandler) PreflightM3U(w http.ResponseWriter, r *http.Request) {
 	var req struct {
+		// Al editar: con ella, una contraseña vacía es la ya guardada.
+		LibraryID   string `json:"library_id"`
 		M3UURL      string `json:"m3u_url"`
 		TLSInsecure bool   `json:"tls_insecure"`
+		library.SourceFields
 	}
 	if err := handlers.DecodeJSON(w, r, &req); err != nil {
 		handlers.RespondError(w, r, http.StatusBadRequest, "INVALID_BODY", "invalid JSON body")
 		return
 	}
-	if req.M3UURL == "" {
-		handlers.RespondError(w, r, http.StatusBadRequest, "MISSING_URL", "m3u_url is required")
+	lib := &librarymodel.Library{ID: req.LibraryID, M3UURL: req.M3UURL, TLSInsecure: req.TLSInsecure}
+	req.ApplyTo(lib)
+	if lib.M3UURL == "" && lib.SourceURL == "" {
+		handlers.RespondError(w, r, http.StatusBadRequest, "MISSING_URL", "the source URL is required")
 		return
 	}
 
-	result := h.svc.PreflightCheck(r.Context(), req.M3UURL, req.TLSInsecure)
+	result := h.svc.PreflightSource(r.Context(), lib)
 	handlers.RespondJSON(w, http.StatusOK, result)
 }
 

@@ -1,7 +1,7 @@
-import { describe, it, expect, vi } from "vitest";
+import { describe, it, expect, vi, beforeAll } from "vitest";
 import { useState } from "react";
 import { fireEvent, render, screen } from "@testing-library/react";
-import "@/i18n";
+import i18n from "@/i18n";
 import { makeInitialLiveTvFormState } from "./liveTvFormState";
 
 vi.mock("@/api/hooks", () => ({
@@ -35,6 +35,8 @@ function Harness() {
 
 const state = () => JSON.parse(screen.getByTestId("state").textContent ?? "{}");
 
+beforeAll(() => i18n.changeLanguage("es"));
+
 describe("LiveTvFormFields", () => {
   it("al elegir España propone TDTChannels con su guía y deja cambiar a iptv-org", () => {
     render(<Harness />);
@@ -44,5 +46,26 @@ describe("LiveTvFormFields", () => {
 
     fireEvent.click(screen.getByRole("radio", { name: /iptv-org/ }));
     expect(state()).toMatchObject({ listSource: "iptv-org", listM3U: "https://iptv-org/es.m3u", listEPG: "" });
+  });
+
+  it("ofrece M3U, Xtream y HDHomeRun, cada uno con sus campos", () => {
+    render(<Harness />);
+    fireEvent.click(screen.getByRole("tab", { name: "M3U" }));
+    expect(screen.getByLabelText("URL M3U")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("tab", { name: "HDHomeRun" }));
+    fireEvent.change(screen.getByLabelText("Dirección del sintonizador"), {
+      target: { value: "http://192.168.1.5:9995" },
+    });
+    expect(state()).toMatchObject({ liveSource: "hdhomerun", tunerURL: "http://192.168.1.5:9995" });
+
+    fireEvent.click(screen.getByRole("tab", { name: "Xtream Codes" }));
+    expect(screen.queryByLabelText("URL M3U")).toBeNull();
+    fireEvent.change(screen.getByLabelText("Servidor"), {
+      target: { value: "http://tv:8080/get.php?username=pepe&password=clave&type=m3u_plus" },
+    });
+    expect(screen.getByLabelText("Servidor")).toHaveValue("http://tv:8080");
+    expect(screen.getByLabelText("Usuario")).toHaveValue("pepe");
+    expect(screen.getByLabelText("Contraseña")).toHaveValue("clave");
   });
 });

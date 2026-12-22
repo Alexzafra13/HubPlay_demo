@@ -18,6 +18,7 @@ import { queryKeys } from "../queryKeys";
 import {
   ApiError,
   type ImportPublicIPTVResponse,
+  type PreflightRequest,
   type PreflightResult,
   type PublicCountry,
 } from "../types";
@@ -58,7 +59,7 @@ export function usePreflightM3U() {
   return useMutation<
     PreflightResult,
     Error,
-    { m3u_url: string; tls_insecure: boolean }
+    PreflightRequest
   >({
     mutationFn: (input) => api.preflightM3U(input),
   });

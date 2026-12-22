@@ -16,22 +16,23 @@ export function scanStatusVariant(status: string) {
   }
 }
 
-// originLabel returns the secondary identity of a library: the M3U host
+// originLabel returns the secondary identity of a library: the source host
 // for IPTV, the first filesystem path for media. Truncated on purpose —
 // the full value lives in the tooltip (originTitle).
 export function originLabel(lib: Library): string {
   if (lib.content_type === "livetv") {
-    if (!lib.m3u_url) return "";
+    const url = originTitle(lib);
+    if (!url) return "";
     try {
-      return new URL(lib.m3u_url).host;
+      return new URL(url).host;
     } catch {
-      return lib.m3u_url;
+      return url;
     }
   }
   return (lib.paths ?? [])[0] ?? "";
 }
 
 export function originTitle(lib: Library): string {
-  if (lib.content_type === "livetv") return lib.m3u_url ?? "";
+  if (lib.content_type === "livetv") return lib.m3u_url || lib.base_url || lib.tuner_url || "";
   return (lib.paths ?? []).join(", ");
 }

@@ -268,11 +268,16 @@ func (s *Service) fetchURL(ctx context.Context, url string, tlsInsecure bool) (i
 
 	if resp.StatusCode != http.StatusOK {
 		_ = resp.Body.Close()
-		return nil, fmt.Errorf("fetch %s: status %d", redactURL(url), resp.StatusCode)
+		return nil, fmt.Errorf("fetch %s: %w", redactURL(url), statusError(resp.StatusCode))
 	}
 
 	return maybeDecompress(resp.Body, resp.Header.Get("Content-Encoding"), url)
 }
+
+// statusError es la respuesta HTTP distinta de 200 de una fuente.
+type statusError int
+
+func (e statusError) Error() string { return fmt.Sprintf("status %d", int(e)) }
 
 // insecureFetchClient lazily builds (and caches) an HTTP client whose
 // transport accepts any server certificate. Same timeout budget as
@@ -310,7 +315,7 @@ func maybeDecompress(body io.ReadCloser, contentEncoding, url string) (io.ReadCl
 		gz, err := gzip.NewReader(body)
 		if err != nil {
 			_ = body.Close()
-			return nil, fmt.Errorf("gunzip %s: %w", url, err)
+			return nil, fmt.Errorf("gunzip %s: %w", redactURL(url), err)
 		}
 		return &gzipCloser{Reader: gz, underlying: body}, nil
 	}
@@ -323,7 +328,7 @@ func maybeDecompress(body io.ReadCloser, contentEncoding, url string) (io.ReadCl
 		gz, err := gzip.NewReader(br)
 		if err != nil {
 			_ = body.Close()
-			return nil, fmt.Errorf("gunzip %s: %w", url, err)
+			return nil, fmt.Errorf("gunzip %s: %w", redactURL(url), err)
 		}
 		return &gzipCloser{Reader: gz, underlying: body}, nil
 	}

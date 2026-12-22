@@ -1,5 +1,6 @@
 import type {
   CreateUserResponse,
+  IPTVSource,
   Library,
   MySession,
   NotificationsResponse,
@@ -81,9 +82,8 @@ export function usersApi(h: Http) {
 
     createPersonalIPTVLibrary: (
       userId: string,
-      data: {
+      data: IPTVSource & {
         name: string;
-        m3u_url: string;
         epg_url?: string;
         language_filter?: string[];
         tls_insecure?: boolean;

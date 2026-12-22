@@ -1,6 +1,13 @@
 import type { TFunction } from "i18next";
 import { describe, it, expect } from "vitest";
-import { formFieldsKey, makeInitialLiveTvFormState, resolveLiveTvForm } from "./liveTvFormState";
+import {
+  EMPTY_SOURCE_FIELDS,
+  formFieldsKey,
+  makeInitialLiveTvFormState,
+  parseXtreamURL,
+  resolveLiveTvForm,
+  resolveSource,
+} from "./liveTvFormState";
 
 describe("formFieldsKey", () => {
   it("cambia al editar un campo de TV en directo", () => {
@@ -25,7 +32,7 @@ describe("resolveLiveTvForm", () => {
   it("usa la lista elegida del país y su guía", () => {
     const r = resolveLiveTvForm(spain, t);
     expect(r.ok && r.payload).toMatchObject({
-      m3u_url: "https://tdt/tv.m3u8",
+      source: { m3u_url: "https://tdt/tv.m3u8" },
       epg_url: "https://tdt/TV.xml.gz",
     });
   });
@@ -38,8 +45,52 @@ describe("resolveLiveTvForm", () => {
   it("sin listas del país cae en iptv-org", () => {
     const r = resolveLiveTvForm({ ...makeInitialLiveTvFormState(), country: "fr" }, t);
     expect(r.ok && r.payload).toMatchObject({
-      m3u_url: "https://iptv-org.github.io/iptv/countries/fr.m3u",
+      source: { m3u_url: "https://iptv-org.github.io/iptv/countries/fr.m3u" },
       epg_url: undefined,
     });
+  });
+});
+
+describe("resolveSource", () => {
+  const t = ((k: string) => k) as unknown as TFunction;
+  const xtream = { ...EMPTY_SOURCE_FIELDS, baseURL: "http://tv:8080", username: "pepe", password: "x" };
+
+  it("cada tipo envía solo sus campos", () => {
+    const all = { ...xtream, m3uURL: "http://x/l.m3u", tunerURL: "http://192.168.1.5:9995" };
+    expect(resolveSource("m3u", all, t)).toEqual({
+      ok: true,
+      source: { source_type: "m3u", m3u_url: "http://x/l.m3u" },
+    });
+    expect(resolveSource("hdhomerun", all, t)).toEqual({
+      ok: true,
+      source: { source_type: "hdhomerun", tuner_url: "http://192.168.1.5:9995" },
+    });
+    expect(resolveSource("xtream", all, t)).toEqual({
+      ok: true,
+      source: {
+        source_type: "xtream",
+        base_url: "http://tv:8080",
+        username: "pepe",
+        password: "x",
+        xtream_format: "api",
+      },
+    });
+  });
+
+  it("la contraseña es obligatoria al crear y opcional al editar", () => {
+    const sin = { ...xtream, password: "" };
+    expect(resolveSource("xtream", sin, t).ok).toBe(false);
+    const r = resolveSource("xtream", sin, t, true);
+    expect(r.ok && r.source.password).toBe(undefined);
+    expect(r.ok).toBe(true);
+  });
+
+  it("reparte la URL completa de una cuenta Xtream", () => {
+    expect(parseXtreamURL("http://tv:8080/get.php?username=pepe&password=a%2Fb&type=m3u_plus")).toEqual({
+      baseURL: "http://tv:8080",
+      username: "pepe",
+      password: "a/b",
+    });
+    expect(parseXtreamURL("http://tv:8080")).toBeNull();
   });
 });

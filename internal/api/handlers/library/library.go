@@ -145,7 +145,7 @@ func (h *LibraryHandler) Create(w http.ResponseWriter, r *http.Request) {
 	}
 	h.auditEmit().LogLibraryCreated(r.Context(), r, lib.ID, lib.Name, lib.ContentType)
 
-	handlers.RespondData(w, http.StatusCreated, libraryResponse(lib))
+	handlers.RespondData(w, http.StatusCreated, libraryResponse(lib, true))
 }
 
 func (h *LibraryHandler) List(w http.ResponseWriter, r *http.Request) {
@@ -170,7 +170,7 @@ func (h *LibraryHandler) List(w http.ResponseWriter, r *http.Request) {
 
 	items := make([]map[string]any, len(libs))
 	for i, lib := range libs {
-		resp := libraryResponse(lib)
+		resp := libraryResponse(lib, claims.Role == "admin")
 		count, _ := h.lib.ItemCount(r.Context(), lib.ID)
 		resp["item_count"] = count
 		items[i] = resp
@@ -196,7 +196,8 @@ func (h *LibraryHandler) Get(w http.ResponseWriter, r *http.Request) {
 
 	count, _ := h.lib.ItemCount(r.Context(), id)
 
-	resp := libraryResponse(lib)
+	claims := auth.GetClaims(r.Context())
+	resp := libraryResponse(lib, claims != nil && claims.Role == "admin")
 	resp["item_count"] = count
 	handlers.RespondData(w, http.StatusOK, resp)
 }
@@ -219,7 +220,7 @@ func (h *LibraryHandler) Update(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	handlers.RespondData(w, http.StatusOK, libraryResponse(lib))
+	handlers.RespondData(w, http.StatusOK, libraryResponse(lib, true))
 }
 
 func (h *LibraryHandler) Delete(w http.ResponseWriter, r *http.Request) {
@@ -256,7 +257,10 @@ func (h *LibraryHandler) Scan(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-func libraryResponse(lib *librarymodel.Library) map[string]any {
+// libraryResponse: la fuente IPTV solo se enseña a los admin (admin=true);
+// las URLs de las listas suelen llevar el usuario y la clave dentro. La
+// contraseña de Xtream no se devuelve a nadie.
+func libraryResponse(lib *librarymodel.Library, admin bool) map[string]any {
 	// Check which paths are accessible
 	pathStatus := make([]map[string]any, len(lib.Paths))
 	for i, p := range lib.Paths {
@@ -267,23 +271,34 @@ func libraryResponse(lib *librarymodel.Library) map[string]any {
 		}
 	}
 
-	return map[string]any{
-		"id":           lib.ID,
-		"name":         lib.Name,
-		"content_type": lib.ContentType,
-		"scan_mode":    lib.ScanMode,
-		"paths":        lib.Paths,
-		"path_status":  pathStatus,
-		"created_at":   lib.CreatedAt,
-		"updated_at":   lib.UpdatedAt,
-		// IPTV-specific fields — always present but empty for non-livetv
-		// libraries. Exposed so the admin UI can render the right actions
-		// (refresh M3U / refresh EPG) and show configuration at a glance.
-		"m3u_url":         lib.M3UURL,
-		"epg_url":         lib.EPGURL,
+	resp := map[string]any{
+		"id":              lib.ID,
+		"name":            lib.Name,
+		"content_type":    lib.ContentType,
+		"scan_mode":       lib.ScanMode,
+		"paths":           lib.Paths,
+		"path_status":     pathStatus,
+		"created_at":      lib.CreatedAt,
+		"updated_at":      lib.UpdatedAt,
 		"language_filter": splitLanguageFilter(lib.LanguageFilter),
 		"tls_insecure":    lib.TLSInsecure,
 	}
+	if lib.ContentType == "livetv" {
+		resp["source_type"] = lib.SourceType
+	}
+	if admin {
+		resp["m3u_url"] = lib.M3UURL
+		resp["epg_url"] = lib.EPGURL
+		switch lib.SourceType {
+		case librarymodel.SourceXtream:
+			resp["base_url"] = lib.SourceURL
+			resp["username"] = lib.SourceUsername
+			resp["xtream_format"] = lib.XtreamFormat
+		case librarymodel.SourceHDHomeRun:
+			resp["tuner_url"] = lib.SourceURL
+		}
+	}
+	return resp
 }
 
 // splitLanguageFilter inverts library.normaliseLanguageFilter for the

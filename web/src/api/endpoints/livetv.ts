@@ -12,6 +12,7 @@ import type {
   IPTVScheduledJobKind,
   LibraryEPGSource,
   PatchChannelRequest,
+  PreflightRequest,
   PreflightResult,
   PublicCountry,
   PublicEPGSource,
@@ -189,7 +190,7 @@ export function livetvApi(h: Http) {
     refreshEPG: (libraryId: string) =>
       h.post<{ programs_imported: number }>(lib(libraryId, "/iptv/refresh-epg")),
     /** Responde en ~12 s; guardar puede tardar minutos. */
-    preflightM3U: (input: { m3u_url: string; tls_insecure: boolean }) =>
+    preflightM3U: (input: PreflightRequest) =>
       h.post<PreflightResult>("/iptv/preflight", input),
     getPublicCountries: () => h.get<PublicCountry[]>("/iptv/public/countries"),
     importPublicIPTV: (country: string, name?: string, source?: string) =>

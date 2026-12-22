@@ -1,7 +1,7 @@
 // LiveTvFormFields — controlled subform with all the livetv-specific
-// inputs of the admin "create library" flow: public lists vs
-// custom source picker, kind tabs (country / category / language /
-// region), M3U / EPG URLs, language allowlist, TLS-insecure toggle
+// inputs of the admin "create library" flow: public lists or
+// your own source (M3U, Xtream Codes, HDHomeRun), kind tabs (country /
+// category / language / region), EPG URL, language allowlist, TLS-insecure toggle
 // and the preflight probe button.
 //
 // Shared by the full-page admin form (LibraryNewPage) and by the
@@ -23,13 +23,15 @@ import type { PublicSource } from "@/api/types";
 import { FilteredSelect } from "./FilteredSelect";
 import { LanguageMultiSelect } from "./LanguageMultiSelect";
 import { PreflightButton } from "./PreflightButton";
+import { EpgField, SourceFields, SourceTabs } from "./SourceFields";
 import { TLSInsecureToggle } from "./TLSInsecureToggle";
 import {
   IPTV_ORG_CATEGORIES,
   IPTV_ORG_LANGUAGES,
   IPTV_ORG_REGIONS,
+  SOURCE_OPTIONS,
 } from "./constants";
-import type { LiveTvFormState } from "./liveTvFormState";
+import { resolveSource, type LiveTvFormState } from "./liveTvFormState";
 
 interface Props {
   value: LiveTvFormState;
@@ -65,48 +67,18 @@ export function LiveTvFormFields({
   const countrySources =
     publicCountries.data?.find((c) => c.code === value.country)?.sources ?? [];
 
+  const own = value.liveSource === "public" ? null : resolveSource(value.liveSource, value, t);
+
   return (
     <>
-      <div
-        role="tablist"
-        aria-label={t("admin.libraries.livetvSource", {
-          defaultValue: "Fuente",
-        })}
-        className="flex gap-1 rounded-(--radius-md) border border-border bg-bg-surface p-1"
-      >
-        <button
-          type="button"
-          role="tab"
-          aria-selected={value.liveSource === "public"}
-          onClick={() => patch({ liveSource: "public" })}
-          className={[
-            "flex-1 rounded-(--radius-sm) px-3 py-1.5 text-xs font-medium transition-colors",
-            value.liveSource === "public"
-              ? "bg-accent/15 text-accent"
-              : "text-text-secondary hover:text-text-primary",
-          ].join(" ")}
-        >
-          {t("admin.libraries.livetvPublic", {
-            defaultValue: "Pública",
-          })}
-        </button>
-        <button
-          type="button"
-          role="tab"
-          aria-selected={value.liveSource === "custom"}
-          onClick={() => patch({ liveSource: "custom" })}
-          className={[
-            "flex-1 rounded-(--radius-sm) px-3 py-1.5 text-xs font-medium transition-colors",
-            value.liveSource === "custom"
-              ? "bg-accent/15 text-accent"
-              : "text-text-secondary hover:text-text-primary",
-          ].join(" ")}
-        >
-          {t("admin.libraries.livetvCustom", {
-            defaultValue: "Personalizada",
-          })}
-        </button>
-      </div>
+      <SourceTabs
+        value={value.liveSource}
+        options={[
+          { value: "public", label: t("admin.libraries.livetvPublic", { defaultValue: "Pública" }) },
+          ...SOURCE_OPTIONS,
+        ]}
+        onChange={(liveSource) => patch({ liveSource })}
+      />
 
       {value.liveSource === "public" ? (
         <div className="flex flex-col gap-3">
@@ -253,31 +225,14 @@ export function LiveTvFormFields({
           )}
         </div>
       ) : (
-        <Input
-          label={t("admin.libraries.m3uUrl", { defaultValue: "URL M3U" })}
-          placeholder="https://ejemplo.com/playlist.m3u"
-          value={value.m3uURL}
-          onChange={(e) => patch({ m3uURL: e.target.value })}
-          required
-        />
+        <SourceFields type={value.liveSource} value={value} onChange={patch} />
       )}
 
-      <div className="flex flex-col gap-1">
-        <Input
-          label={t("admin.libraries.epgUrl", {
-            defaultValue: "URL EPG (opcional)",
-          })}
-          placeholder="https://ejemplo.com/epg.xml"
-          value={value.epgURL}
-          onChange={(e) => patch({ epgURL: e.target.value })}
-        />
-        <p className="text-[11px] leading-snug text-text-muted">
-          {t("admin.libraries.epgURLHint", {
-            defaultValue:
-              "Si el M3U trae url-tvg en su cabecera, se auto-detecta.",
-          })}
-        </p>
-      </div>
+      <EpgField
+        type={value.liveSource === "public" ? "m3u" : value.liveSource}
+        value={value.epgURL}
+        onChange={(epgURL) => patch({ epgURL })}
+      />
 
       <LanguageMultiSelect
         value={value.languageFilter}
@@ -288,11 +243,8 @@ export function LiveTvFormFields({
         onChange={(v) => patch({ tlsInsecure: v })}
       />
 
-      {showPreflight && value.liveSource === "custom" && (
-        <PreflightButton
-          m3uURL={value.m3uURL}
-          tlsInsecure={value.tlsInsecure}
-        />
+      {showPreflight && own && (
+        <PreflightButton source={own.ok ? own.source : null} tlsInsecure={value.tlsInsecure} />
       )}
     </>
   );

@@ -203,7 +203,7 @@ export function LibraryCard({
                 size="sm"
                 isLoading={refreshM3U.isPending && refreshM3U.variables === lib.id}
                 onClick={doRefreshM3U}
-                title={lib.m3u_url || undefined}
+                title={originTitle(lib) || undefined}
               >
                 {t("admin.libraries.refreshM3U", { defaultValue: "Actualizar canales" })}
               </Button>

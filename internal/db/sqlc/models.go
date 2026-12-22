@@ -393,6 +393,11 @@ type Library struct {
 	UpdatedAt       time.Time      `json:"updated_at"`
 	LanguageFilter  string         `json:"language_filter"`
 	TlsInsecure     int64          `json:"tls_insecure"`
+	SourceType      string         `json:"source_type"`
+	SourceUrl       string         `json:"source_url"`
+	SourceUsername  string         `json:"source_username"`
+	SourcePassword  string         `json:"source_password"`
+	XtreamFormat    string         `json:"xtream_format"`
 }
 
 type LibraryAccess struct {

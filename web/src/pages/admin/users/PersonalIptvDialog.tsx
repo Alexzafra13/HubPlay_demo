@@ -41,7 +41,7 @@ export function PersonalIptvDialog({ user, onClose }: Props) {
       {
         userId: user.id,
         name: name.trim(),
-        m3uUrl: resolved.payload.m3u_url,
+        source: resolved.payload.source,
         epgUrl: resolved.payload.epg_url,
         languageFilter: resolved.payload.language_filter,
         tlsInsecure: resolved.payload.tls_insecure,

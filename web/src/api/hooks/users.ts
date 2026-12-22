@@ -9,6 +9,7 @@ import { api } from "../client";
 import { queryKeys } from "../queryKeys";
 import type {
   CreateUserResponse,
+  IPTVSource,
   Library,
   ProfileSummary,
   ResetPasswordResponse,
@@ -96,16 +97,16 @@ export function useCreatePersonalIPTVLibrary() {
     {
       userId: string;
       name: string;
-      m3uUrl: string;
+      source: IPTVSource;
       epgUrl?: string;
       languageFilter?: string[];
       tlsInsecure?: boolean;
     }
   >({
-    mutationFn: ({ userId, name, m3uUrl, epgUrl, languageFilter, tlsInsecure }) =>
+    mutationFn: ({ userId, name, source, epgUrl, languageFilter, tlsInsecure }) =>
       api.createPersonalIPTVLibrary(userId, {
         name,
-        m3u_url: m3uUrl,
+        ...source,
         epg_url: epgUrl || undefined,
         language_filter:
           languageFilter && languageFilter.length > 0 ? languageFilter : undefined,

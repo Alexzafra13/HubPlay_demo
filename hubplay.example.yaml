@@ -115,7 +115,8 @@ iptv:
   # link-local, RFC1918 (LAN) o multicast. Esto evita que un M3U
   # malicioso haga que el server alcance servicios internos.
   # Actívalo SÓLO si tus fuentes IPTV viven en la LAN o loopback —
-  # p.ej. tuners HDHomeRun / tvheadend en 192.168.x.x o 10.x.x.x.
+  # p.ej. tvheadend en 192.168.x.x o 10.x.x.x. Un HDHomeRun dado de alta
+  # como tal en Bibliotecas no lo necesita.
   allow_private_upstreams: false
 
   transmux:

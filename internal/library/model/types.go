@@ -23,6 +23,19 @@ import "time"
 
 // ─── core: library + item + media stream ────────────────────────────
 
+// Tipos de fuente de una biblioteca livetv.
+const (
+	SourceM3U       = "m3u"
+	SourceXtream    = "xtream"
+	SourceHDHomeRun = "hdhomerun"
+)
+
+// Formas de pedir los canales a un servidor Xtream.
+const (
+	XtreamAPI     = "api"      // player_api.php
+	XtreamM3UPlus = "m3u_plus" // get.php, para paneles sin API
+)
+
 // Library es la unidad de organización top-level del catálogo: un
 // directorio (o conjunto de paths) escaneado periódicamente que
 // produce items de un único content_type. M3UURL / EPGURL solo
@@ -38,6 +51,11 @@ type Library struct {
 	RefreshInterval string
 	LanguageFilter  string
 	TLSInsecure     bool
+	SourceType      string // SourceM3U, SourceXtream o SourceHDHomeRun
+	SourceURL       string // servidor Xtream o sintonizador HDHomeRun
+	SourceUsername  string
+	SourcePassword  string // no sale nunca en la API ni en los logs
+	XtreamFormat    string
 	CreatedAt       time.Time
 	UpdatedAt       time.Time
 	Paths           []string // populated by GetByID/List

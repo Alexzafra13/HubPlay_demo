@@ -89,6 +89,10 @@ func (s *Service) runRefreshEPG(ctx context.Context, libraryID string) (int, err
 			ID: "", LibraryID: libraryID, URL: lib.EPGURL, Priority: 0,
 		}}
 	}
+	// La del propio servidor va la última: cubre lo que no cubran las demás.
+	if own := ownGuideURL(lib); own != "" {
+		sources = append(sources, &iptvmodel.LibraryEPGSource{LibraryID: libraryID, URL: own})
+	}
 	if len(sources) == 0 {
 		return 0, fmt.Errorf("library %s has no EPG sources configured", libraryID)
 	}
