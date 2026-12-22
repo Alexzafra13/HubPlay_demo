@@ -28,9 +28,8 @@ un servidor ya instalado no cambia hasta que se actualiza (ver abajo).
 ## Próxima sesión
 
 Los 13 fallos de la revisión del 2026-12-22 están arreglados. Los dos
-últimos (App de TV) van en las ramas de trabajo de los dos repos
-(`claude/laughing-gates-khzbd9` y `claude/hubplay-tv`), **sin subir a
-`main` ni probar en la tele**:
+últimos (App de TV) están en `main` de los dos repos desde ese día, **sin
+probar en la tele** (qué mirar: `docs/memory/project-status.md` de la app):
 - La app mandaba lo que sabe reproducir en un formato que el servidor no
   entendía: también la biblioteca propia se convertía (HEVC a H.264 y a
   estéreo). Ahora HEVC/4K, HDR y Dolby van tal cual si la tele puede.
