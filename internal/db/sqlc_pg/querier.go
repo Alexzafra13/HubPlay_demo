@@ -35,29 +35,6 @@ type Querier interface {
 	// antes de llamar; aqui solo desreferenciamos.
 	ClearUserAvatarPath(ctx context.Context, id string) error
 	ConsumeDeviceCode(ctx context.Context, arg ConsumeDeviceCodeParams) (int64, error)
-	// Two extra filters vs. the obvious "started but not completed" rail:
-	//   1. Near-complete drop: position >= 90% of duration. Treat as
-	//      effectively done -- the user almost certainly finished and the
-	//      rail showing it as in-progress is noise.
-	//   2. Abandoned drop: last_played_at older than the caller-supplied
-	//      threshold AND position < 50%. The user moved on; the rail
-	//      should not keep nagging about the same start-of-S1E1 forever.
-	// Both checks are integer-safe (ticks * 100 / 90 and ticks * 2 / 1)
-	// and both require a known duration; rows with duration_ticks = 0
-	// are kept (we can't reason about progress without it).
-	//
-	// The abandoned filter is expressed positively (DeMorgan equivalent of
-	// the obvious NOT (...) form) to dodge a sqlc parser bug where ?
-	// placeholders nested inside NOT (...) clauses are silently dropped
-	// from the generated Params struct. The IS NOT NULL guard preserves
-	// the original three-valued-logic behaviour where a NULL last_played_at
-	// excluded the row -- in practice the position_ticks > 0 above means
-	// last_played_at is always set; this is belt and braces. See
-	// docs/CONVENTIONS.md (Regeneracion sqlc section) for the full
-	// story. NOTE: keep this comment pure ASCII -- multi-byte chars
-	// (em-dashes, accents, backticks) trigger another parser bug that
-	// silently truncates queries below.
-	ContinueWatching(ctx context.Context, arg ContinueWatchingParams) ([]ContinueWatchingRow, error)
 	CountAndNewestCachedItems(ctx context.Context, arg CountAndNewestCachedItemsParams) (CountAndNewestCachedItemsRow, error)
 	CountExternalIDsByItem(ctx context.Context, itemID string) (int64, error)
 	CountItemsByLibrary(ctx context.Context, libraryID string) (int64, error)
@@ -316,7 +293,6 @@ type Querier interface {
 	ListEnabledIPTVScheduledJobs(ctx context.Context) ([]IptvScheduledJob, error)
 	ListEpisodeSegmentsByItem(ctx context.Context, itemID string) ([]EpisodeSegment, error)
 	ListExternalIDsByItem(ctx context.Context, itemID string) ([]ExternalID, error)
-	ListFavorites(ctx context.Context, arg ListFavoritesParams) ([]ListFavoritesRow, error)
 	ListFederationAuditEntries(ctx context.Context, arg ListFederationAuditEntriesParams) ([]ListFederationAuditEntriesRow, error)
 	// Cross-peer Continue Watching rail. Only rows that look genuinely
 	// "in progress" are returned: not completed, position > 0, and (when
@@ -326,18 +302,6 @@ type Querier interface {
 	// the progress (061). Rows with neither are dropped rather than
 	// rendered title-less.
 	ListFederationContinueWatching(ctx context.Context, arg ListFederationContinueWatchingParams) ([]ListFederationContinueWatchingRow, error)
-	// Filmography: every movie + series this person has a direct credit
-	// on. Episode-level credits drop through for now (parent series
-	// usually carries the same person at the top level -- TMDb is
-	// consistent there). Sorted newest-first; rows for the same item
-	// but different role (e.g. actor + writer on the same movie) are
-	// returned both -- the caller dedupes keeping the lowest sort_order.
-	//
-	// Primary-image LEFT JOIN powers the poster thumbnail on the actor
-	// page: still one query per page (the JOIN doesn't multiply rows --
-	// there is at most one is_primary=1 row per (item, type='primary')),
-	// the wire just gets one extra nullable column.
-	ListFilmographyByPerson(ctx context.Context, personID string) ([]ListFilmographyByPersonRow, error)
 	// Scheduled IPTV jobs (per-library M3U + EPG refresh automation).
 	//
 	// Table schema: migrations/sqlite/011_iptv_scheduled_jobs.sql.
@@ -408,11 +372,6 @@ type Querier interface {
 	ListSharedLibrariesForPeer(ctx context.Context, peerID string) ([]ListSharedLibrariesForPeerRow, error)
 	ListSharesByPeer(ctx context.Context, peerID string) ([]FederationLibraryShare, error)
 	ListSigningKeys(ctx context.Context) ([]JwtSigningKey, error)
-	// Browse-page listing: every studio that has at least one item linked
-	// to it, ordered by item count desc. The COUNT subquery is fine
-	// (one studio thousand-items at most) and keeps the index touched
-	// to (studio_id) which we already created in 032_studios.sql.
-	ListStudios(ctx context.Context) ([]ListStudiosRow, error)
 	ListUsers(ctx context.Context, arg ListUsersParams) ([]ListUsersRow, error)
 	MarkAllNotificationsReadForUser(ctx context.Context, arg MarkAllNotificationsReadForUserParams) (int64, error)
 	MarkInviteUsed(ctx context.Context, arg MarkInviteUsedParams) (int64, error)

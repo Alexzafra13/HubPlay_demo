@@ -97,7 +97,7 @@ func TestCollectionRepository_EnsureAndList(t *testing.T) {
 	}
 
 	// List: both collections surface, ordered by member count desc.
-	list, err := colRepo.List(context.Background())
+	list, err := colRepo.List(context.Background(), seedAdmin(t, database))
 	if err != nil {
 		t.Fatalf("list: %v", err)
 	}
@@ -122,7 +122,7 @@ func TestCollectionRepository_EnsureAndList(t *testing.T) {
 	users := db.NewUserRepository(testutil.Driver(), database)
 	userData := db.NewUserDataRepository(testutil.Driver(), database)
 	for _, u := range []string{"u-a", "u-b"} {
-		if err := users.Create(context.Background(), &authmodel.User{ID: u, Username: u, PasswordHash: "h", Role: "user", CreatedAt: time.Now(), IsActive: true}); err != nil {
+		if err := users.Create(context.Background(), &authmodel.User{ID: u, Username: u, PasswordHash: "h", Role: "admin", CreatedAt: time.Now(), IsActive: true}); err != nil {
 			t.Fatal(err)
 		}
 	}

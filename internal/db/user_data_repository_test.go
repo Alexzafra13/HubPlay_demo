@@ -29,6 +29,10 @@ func setupUserDataTest(t *testing.T) (*db.UserDataRepository, *db.ItemRepository
 		CreatedAt: now, UpdatedAt: now,
 	})
 
+	if err := repos.Libraries.GrantAccess(context.Background(), "user-1", "lib-ud"); err != nil {
+		t.Fatal(err)
+	}
+
 	// Create items
 	for _, item := range []*librarymodel.Item{
 		{ID: "movie-1", LibraryID: "lib-ud", Type: "movie", Title: "Movie 1",

@@ -8,7 +8,6 @@ import (
 
 	"hubplay/internal/api/handlers"
 	"hubplay/internal/auth"
-	"hubplay/internal/library"
 	librarymodel "hubplay/internal/library/model"
 )
 
@@ -116,7 +115,7 @@ func (h *SearchHandler) Search(w http.ResponseWriter, r *http.Request) {
 		MinRating:             minRating,
 		Limit:                 limit,
 		Offset:                offset,
-		AllowedContentRatings: library.AllowedRatingsAtMost(cap),
+		AllowedContentRatings: librarymodel.AllowedRatingsAtMost(cap),
 	})
 	if err != nil {
 		handlers.HandleServiceError(w, r, err)

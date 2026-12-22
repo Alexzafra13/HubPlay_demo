@@ -112,7 +112,7 @@ type ItemFilter struct {
 	// AllowedContentRatings, when non-nil, restricts the result set
 	// to items whose `content_rating` matches one of the values.
 	// Built upstream from the caller's profile via
-	// library.AllowedRatingsAtMost(profile.max_content_rating). nil
+	// librarymodel.AllowedRatingsAtMost(profile.max_content_rating). nil
 	// = no restriction (caller has no cap or unknown cap → fail-open).
 	AllowedContentRatings []string
 	Limit                 int

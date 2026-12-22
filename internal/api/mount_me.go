@@ -127,7 +127,6 @@ func mountHome(r chi.Router, deps Dependencies) {
 		deps.Catalog.Items,
 		deps.Catalog.Images,
 		deps.Catalog.Metadata,
-		deps.Auth.Users,
 		deps.Infra.Logger,
 	)
 	r.Get("/me/home/layout", homeHandler.GetLayout)

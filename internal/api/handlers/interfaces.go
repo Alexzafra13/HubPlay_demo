@@ -71,6 +71,12 @@ type LibraryAccessService interface {
 	UserHasAccess(ctx context.Context, userID, libraryID string) (bool, error)
 }
 
+// ItemVisibility dice qué items puede ver un usuario: los de sus bibliotecas
+// que no pasen de su edad máxima.
+type ItemVisibility interface {
+	VisibleItems(ctx context.Context, userID string, itemIDs []string) (map[string]bool, error)
+}
+
 // ─── Stream manager ─────────────────────────────────────────────────────────
 
 // StreamManagerService define las operaciones de streaming que necesitan los handlers.

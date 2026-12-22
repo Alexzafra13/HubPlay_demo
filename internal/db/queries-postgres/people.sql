@@ -61,32 +61,4 @@ JOIN people p ON p.id = ip.person_id
 WHERE ip.item_id = $1
 ORDER BY ip.sort_order ASC, p.name ASC;
 
--- Filmography: every movie + series this person has a direct credit
--- on. Episode-level credits drop through for now (parent series
--- usually carries the same person at the top level -- TMDb is
--- consistent there). Sorted newest-first; rows for the same item
--- but different role (e.g. actor + writer on the same movie) are
--- returned both -- the caller dedupes keeping the lowest sort_order.
---
--- Primary-image LEFT JOIN powers the poster thumbnail on the actor
--- page: still one query per page (the JOIN doesn't multiply rows --
--- there is at most one is_primary=1 row per (item, type='primary')),
--- the wire just gets one extra nullable column.
--- name: ListFilmographyByPerson :many
-SELECT
-    i.id AS item_id,
-    i.type,
-    i.title,
-    i.year,
-    ip.role,
-    COALESCE(ip.character_name, '') AS character_name,
-    COALESCE(ip.sort_order, 0) AS sort_order,
-    COALESCE(img.id, '') AS primary_image_id
-FROM item_people ip
-JOIN items i ON i.id = ip.item_id
-LEFT JOIN images img
-    ON img.item_id = i.id AND img.type = 'primary' AND img.is_primary
-WHERE ip.person_id = $1
-  AND i.type IN ('movie', 'series')
-  AND i.is_available
-ORDER BY COALESCE(i.year, 0) DESC, i.title ASC, ip.sort_order ASC;
+-- ListFilmographyByPerson: SQL a mano en people_repository.go.

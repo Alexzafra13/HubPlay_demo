@@ -23,7 +23,7 @@ type StreamHandler struct {
 	manager        handlers.StreamManagerService
 	items          handlers.ItemRepository
 	streams        handlers.MediaStreamRepository
-	access         handlers.LibraryAccessService
+	access         handlers.ItemVisibility
 	settings       settingsReader
 	baseURLDefault string
 	logger         *slog.Logger
@@ -42,7 +42,7 @@ func NewStreamHandler(
 	manager handlers.StreamManagerService,
 	items handlers.ItemRepository,
 	streams handlers.MediaStreamRepository,
-	access handlers.LibraryAccessService,
+	access handlers.ItemVisibility,
 	settings settingsReader,
 	baseURL string,
 	logger *slog.Logger,
@@ -73,8 +73,7 @@ func longResponse(w http.ResponseWriter) {
 	_ = handlers.DisableWriteDeadline(w)
 }
 
-// loadItem lee el item de la ruta y comprueba que el usuario puede ver su
-// biblioteca. Sin acceso responde 404, como si no existiera. nil = respuesta
+// loadItem lee el item de la ruta y comprueba que el usuario puede verlo. Sin acceso responde 404, como si no existiera. nil = respuesta
 // ya escrita.
 func (h *StreamHandler) loadItem(w http.ResponseWriter, r *http.Request) *librarymodel.Item {
 	itemID := handlers.RequireParam(w, r, "itemId")
@@ -86,18 +85,10 @@ func (h *StreamHandler) loadItem(w http.ResponseWriter, r *http.Request) *librar
 		handlers.HandleServiceError(w, r, err)
 		return nil
 	}
-	if !h.authorizeItem(w, r, item) {
+	if !authorizeItem(w, r, h.access, h.logger, item.ID) {
 		return nil
 	}
 	return item
-}
-
-func (h *StreamHandler) authorizeItem(w http.ResponseWriter, r *http.Request, item *librarymodel.Item) bool {
-	if h.access == nil || handlers.CanAccessLibrary(r, h.access, h.logger, item.LibraryID) {
-		return true
-	}
-	handlers.RespondError(w, r, http.StatusNotFound, "NOT_FOUND", "item not found")
-	return false
 }
 
 // trackSelection lee ?audio= y ?subtitle= (índices por tipo). -1 si no

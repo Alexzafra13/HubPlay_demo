@@ -13,6 +13,7 @@ import (
 	"hubplay/internal/clock"
 	"hubplay/internal/config"
 	"hubplay/internal/db"
+	"hubplay/internal/library"
 	librarymodel "hubplay/internal/library/model"
 	"hubplay/internal/stream"
 	"hubplay/internal/testutil"
@@ -51,6 +52,10 @@ func newStreamTestApp(t *testing.T) *streamTestApp {
 	})
 	t.Cleanup(streamMgr.Shutdown)
 
+	libSvc := library.NewService(repos.Libraries, repos.Items, repos.MediaStreams, repos.Images,
+		repos.Channels, repos.ItemValues, nil, nil, slog.Default())
+	t.Cleanup(libSvc.Shutdown)
+
 	router := api.NewRouter(api.Dependencies{
 		Auth: api.AuthDeps{
 			Auth:  authSvc,
@@ -60,6 +65,7 @@ func newStreamTestApp(t *testing.T) *streamTestApp {
 			StreamManager: streamMgr,
 		},
 		Catalog: api.CatalogDeps{
+			Libraries:    libSvc,
 			Items:        repos.Items,
 			MediaStreams: repos.MediaStreams,
 		},

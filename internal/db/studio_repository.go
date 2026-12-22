@@ -29,6 +29,7 @@ type StudioRepository struct {
 	sq *sqlc.Queries
 	pq *sqlc_pg.Queries
 
+	listSQL          string
 	listItemsSQL     string
 	setItemStudioSQL string
 	slugForItemSQL   string
@@ -56,7 +57,16 @@ func NewStudioRepository(driver string, database *sql.DB) *StudioRepository {
 			WHERE m.studio_id = ?
 			  AND i.is_available
 			  AND i.type IN ('movie', 'series')
+			  AND `+visibleTo+`
 			ORDER BY COALESCE(i.year, 0) DESC, i.title ASC`),
+		listSQL: rewritePlaceholders(driver, `
+			SELECT s.id, s.name, s.slug, s.logo_url, COUNT(*) AS item_count
+			FROM studios s
+			JOIN metadata m ON m.studio_id = s.id
+			JOIN items i ON i.id = m.item_id
+			WHERE `+visibleTo+`
+			GROUP BY s.id, s.name, s.slug, s.logo_url
+			ORDER BY item_count DESC, s.name ASC`),
 		setItemStudioSQL: rewritePlaceholders(driver, `UPDATE metadata SET studio_id = NULLIF(?, '') WHERE item_id = ?`),
 		slugForItemSQL: rewritePlaceholders(driver, `SELECT s.slug FROM metadata m
 			JOIN studios s ON s.id = m.studio_id
@@ -270,49 +280,31 @@ func (r *StudioRepository) GetBySlug(ctx context.Context, slug string) (*library
 	return &s, nil
 }
 
-// List returns every studio that has at least one item linked to it,
-// sorted by item count desc. Drives the /studios browse page.
-func (r *StudioRepository) List(ctx context.Context) ([]*librarymodel.StudioListEntry, error) {
-	if r.useSQLite() {
-		rows, err := r.sq.ListStudios(ctx)
-		if err != nil {
-			return nil, fmt.Errorf("list studios: %w", err)
-		}
-		out := make([]*librarymodel.StudioListEntry, 0, len(rows))
-		for _, row := range rows {
-			out = append(out, &librarymodel.StudioListEntry{
-				ID:        row.ID,
-				Name:      row.Name,
-				Slug:      row.Slug,
-				LogoURL:   row.LogoUrl,
-				ItemCount: row.ItemCount,
-			})
-		}
-		return out, nil
-	}
-	rows, err := r.pq.ListStudios(ctx)
+// List devuelve los estudios con algún título que el usuario pueda ver, los
+// que más tienen primero.
+func (r *StudioRepository) List(ctx context.Context, userID string) ([]*librarymodel.StudioListEntry, error) {
+	rows, err := r.db.QueryContext(ctx, r.listSQL, userID)
 	if err != nil {
 		return nil, fmt.Errorf("list studios: %w", err)
 	}
-	out := make([]*librarymodel.StudioListEntry, 0, len(rows))
-	for _, row := range rows {
-		out = append(out, &librarymodel.StudioListEntry{
-			ID:        row.ID,
-			Name:      row.Name,
-			Slug:      row.Slug,
-			LogoURL:   row.LogoUrl,
-			ItemCount: row.ItemCount,
-		})
+	defer rows.Close() //nolint:errcheck
+	out := make([]*librarymodel.StudioListEntry, 0)
+	for rows.Next() {
+		var e librarymodel.StudioListEntry
+		if err := rows.Scan(&e.ID, &e.Name, &e.Slug, &e.LogoURL, &e.ItemCount); err != nil {
+			return nil, fmt.Errorf("scan studio: %w", err)
+		}
+		out = append(out, &e)
 	}
-	return out, nil
+	return out, rows.Err()
 }
 
 // ListItemsForStudio returns the catalogue's items linked to this
 // studio id, sorted year-desc. Raw SQL because the trailing ORDER BY
 // hits the sqlc v1.31.1 truncation bug we work around in two other
 // places already.
-func (r *StudioRepository) ListItemsForStudio(ctx context.Context, studioID string) ([]*librarymodel.StudioItem, error) {
-	rows, err := r.db.QueryContext(ctx, r.listItemsSQL, studioID)
+func (r *StudioRepository) ListItemsForStudio(ctx context.Context, studioID, userID string) ([]*librarymodel.StudioItem, error) {
+	rows, err := r.db.QueryContext(ctx, r.listItemsSQL, studioID, userID)
 	if err != nil {
 		return nil, fmt.Errorf("list items for studio %s: %w", studioID, err)
 	}
