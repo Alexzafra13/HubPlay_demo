@@ -1346,6 +1346,16 @@ func TestIPTVHandler_RefreshEPG_ReportsCount(t *testing.T) {
 	}
 }
 
+// Pedir la guía mientras se importa la lista no es un error del servidor.
+func TestIPTVHandler_RefreshEPG_YaEnMarcha(t *testing.T) {
+	env := newIPTVTestEnv(t)
+	env.svc.refreshEPGErr = fmt.Errorf("library lib-1: %w", iptv.ErrRefreshInProgress)
+	rr := env.do(http.MethodPost, "/api/v1/libraries/lib-1/iptv/refresh-epg", "")
+	if rr.Code != http.StatusConflict || !strings.Contains(rr.Body.String(), "REFRESH_IN_PROGRESS") {
+		t.Fatalf("got %d %s, want 409 REFRESH_IN_PROGRESS", rr.Code, rr.Body.String())
+	}
+}
+
 // Cerrar la pestaña mientras se baja la guía no la deja a medias.
 func TestIPTVHandler_RefreshEPG_SigueSiElNavegadorSeVa(t *testing.T) {
 	env := newIPTVTestEnv(t)

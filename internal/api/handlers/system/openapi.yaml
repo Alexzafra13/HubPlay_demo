@@ -203,6 +203,46 @@ paths:
         "401":
           $ref: "#/components/responses/Unauthorized"
 
+  /auth/switch-profile:
+    post:
+      tags: [auth]
+      summary: Get tokens for another profile of the same account
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [profile_id]
+              properties:
+                profile_id: { type: string }
+                pin: { type: string, description: "Only if the profile has one" }
+                device_name: { type: string }
+                device_id: { type: string }
+      responses:
+        "200":
+          description: Token pair for that profile
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AuthTokenEnvelope" }
+        "401": { description: "Wrong PIN, or not signed in" }
+
+  /me/profiles:
+    get:
+      tags: [auth]
+      summary: Profiles of the caller's account ("who's watching?")
+      responses:
+        "200":
+          description: Main account and its profiles; just one entry when it has none
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items: { $ref: "#/components/schemas/ProfileSummary" }
+
   /auth/logout:
     post:
       tags: [auth]
@@ -3451,6 +3491,72 @@ paths:
                           properties:
                             last_watched_at: { type: string, format: date-time }
 
+  /me/iptv/channels/order:
+    put:
+      tags: [livetv, user-data]
+      summary: Replace the caller's channel order and hidden channels
+      description: |
+        Whole replacement: channels in neither list go back to the
+        admin's position. Other devices get `user.channel.order.updated`
+        on `/me/events`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [ordered_channel_ids, hidden_channel_ids]
+              properties:
+                ordered_channel_ids: { type: array, items: { type: string } }
+                hidden_channel_ids: { type: array, items: { type: string } }
+      responses:
+        "200":
+          description: Saved
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { type: object, properties: { status: { type: string, enum: [ok] } } }
+    delete:
+      tags: [livetv, user-data]
+      summary: Go back to the admin's channel order, nothing hidden
+      responses:
+        "200":
+          description: Reset
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { type: object, properties: { status: { type: string, enum: [ok] } } }
+
+  /me/iptv/channels/{channelId}/visibility:
+    put:
+      tags: [livetv, user-data]
+      summary: Hide or show one channel for the caller
+      parameters:
+        - { name: channelId, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [hidden]
+              properties:
+                hidden: { type: boolean }
+      responses:
+        "200":
+          description: Saved
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { type: object, properties: { status: { type: string, enum: [ok] } } }
+        "403": { description: Channel in a library the caller cannot access }
+
   /favorites/channels:
     get:
       tags: [livetv, user-data]
@@ -4338,6 +4444,21 @@ components:
         duration_ticks: { type: integer, format: int64, description: "Episodes only; 100 ns ticks" }
 
     # ─── Live TV ─────────────────────────────────────────────────────
+    ProfileSummary:
+      type: object
+      required: [id, username, display_name, role, is_active, parent_user_id, has_pin]
+      properties:
+        id: { type: string }
+        username: { type: string }
+        display_name: { type: string }
+        role: { type: string }
+        is_active: { type: boolean }
+        parent_user_id: { type: string, description: "Empty on the main account" }
+        has_pin: { type: boolean }
+        max_content_rating: { type: string }
+        avatar_color: { type: string }
+        avatar_image_url: { type: string }
+
     Channel:
       type: object
       required: [id, name, library_id, health_status]
