@@ -68,7 +68,7 @@ export default function PeerLibraryItemsPage() {
           ← {t("peers.backToList")}
         </Link>
         <p className="mt-4 rounded border border-danger/40 bg-danger/5 p-3 text-sm text-danger">
-          {t("peers.unreachable", { error: String(items.error) })}
+          {t("peers.unreachable")}
         </p>
       </div>
     );

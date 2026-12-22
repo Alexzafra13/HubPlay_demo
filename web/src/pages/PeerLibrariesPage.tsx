@@ -23,7 +23,7 @@ export default function PeerLibrariesPage() {
     return (
       <div className="p-6">
         <p className="rounded border border-danger/40 bg-danger/5 p-3 text-sm text-danger">
-          {t("peers.unreachable", { error: String(libraries.error) })}
+          {t("peers.unreachable")}
         </p>
         <Link to="/peers" className="mt-4 inline-block text-sm text-text-secondary hover:text-text-primary transition-colors">
           ← {t("peers.backToList")}
