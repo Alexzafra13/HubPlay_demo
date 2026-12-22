@@ -1,16 +1,8 @@
 package scanner
 
-// Enrichment de movies + series con metadatos de TMDb. Este fichero
-// cubre el camino del provider para items "raíz" (movies y series — las
-// hojas season/episode tienen flujo propio en enrich_season_episode.go).
-//
-// Tres entry points públicos consumen este código:
-//   - `RefreshMetadata` — refresh global de toda la library (admin).
-//   - `enrichIfMissing` — relleno opportunístico durante el walk.
-//   - `enrichMetadata` — primer enrichment al crear el item.
-//
-// El common ground (`applyMetadata`) se extrajo para que el flujo de
-// "Identify" (rematch manual del operator) reutilice la misma maquinaria.
+// Metadatos de películas y series desde TMDb (temporadas y episodios:
+// enrich_season_episode.go). Todos los caminos piden primero y sustituyen
+// después: con TMDb caído, lo que había se queda.
 
 import (
 	"context"
@@ -18,85 +10,40 @@ import (
 	"fmt"
 	"log/slog"
 	"path/filepath"
-	"strings"
 
 	librarymodel "hubplay/internal/library/model"
 	"hubplay/internal/provider"
 )
 
-// RefreshMetadata: borra images+metadata y re-enriquece desde los providers.
+// RefreshMetadata vuelve a pedir los metadatos de toda la biblioteca.
 //
-// Dispatch por tipo importa: enrichMetadata sólo cubre movies+series (TMDb
-// search por título). Episodes → enrichEpisode (TMDb /tv/../season/N/ep/M);
-// seasons → enrichSeason. Sin el dispatch, refrescar deja episode/season sin
-// stills ni sinopsis.
-//
-// Orden: iterateLibraryItems pasa series → season → episode → movie → audio,
-// así cuando llegamos a season/episode el tmdb id del parent ya está en DB.
+// Se apuntan los ids antes de empezar: refrescar cambia los títulos, que es
+// el orden del listado, y paginando a la vez unos se saltaban y otros se
+// repetían. El orden por tipo (series, temporadas, episodios) hace que el id
+// de la serie ya esté cuando le toca a sus hijos.
 func (s *Scanner) RefreshMetadata(ctx context.Context, lib *librarymodel.Library) error {
 	s.logger.Info("refreshing metadata for library", "library", lib.Name)
 
-	count := 0
-	err := s.iterateLibraryItems(ctx, lib.ID, func(item *librarymodel.Item) {
-		// Lock check: el "Refresh metadata" global respeta los locks
-		// igual que el scan normal. Sin esto el botón de "Refrescar"
-		// destruye silenciosamente cualquier identify manual previo,
-		// que es justo lo que el lock existe para prevenir.
-		if s.metaLocks != nil {
-			if locked, err := s.metaLocks.IsLocked(ctx, item.ID); err == nil && locked {
-				return
-			}
-		}
-		// Borramos imágenes y metadatos para que se vuelvan a generar. Si
-		// el borrado falla, no pasa nada — el upsert posterior sobrescribe.
-		_ = s.images.DeleteByItem(ctx, item.ID)
-		_ = s.metadata.Delete(ctx, item.ID)
-
-		switch item.Type {
-		case "episode":
-			if item.SeasonNumber != nil && item.EpisodeNumber != nil && item.ParentID != "" {
-				s.enrichEpisode(ctx, item, item.ParentID, *item.SeasonNumber, *item.EpisodeNumber)
-			}
-		case "season":
-			if item.SeasonNumber != nil && item.ParentID != "" {
-				s.enrichSeason(ctx, item, item.ParentID, *item.SeasonNumber)
-			}
-		default:
-			s.enrichMetadata(ctx, item)
-		}
-		count++
-	})
-	if err != nil {
+	var ids []string
+	if err := s.iterateLibraryItems(ctx, lib.ID, func(item *librarymodel.Item) {
+		ids = append(ids, item.ID)
+	}); err != nil {
 		return fmt.Errorf("listing items for refresh: %w", err)
 	}
-
-	s.logger.Info("metadata refresh complete", "library", lib.Name, "items", count)
+	for _, id := range ids {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		if err := s.RefreshItemMetadata(ctx, id); err != nil {
+			s.logger.Warn("refresh item failed", "item_id", id, "error", err)
+		}
+	}
+	s.logger.Info("metadata refresh complete", "library", lib.Name, "items", len(ids))
 	return nil
 }
 
-// enrichIfMissing intenta volver a rellenar los metadatos de un elemento
-// al que le faltan (p.ej. porque no había clave de TMDb cuando se escaneó).
-func (s *Scanner) enrichIfMissing(ctx context.Context, item *librarymodel.Item) {
-	if s.providers == nil {
-		return
-	}
-	// Lock check — locked items conservan lo que el humano dejó, aunque
-	// les falten imágenes. El admin pidió este estado explícitamente.
-	if s.metaLocks != nil {
-		if locked, err := s.metaLocks.IsLocked(ctx, item.ID); err == nil && locked {
-			return
-		}
-	}
-	// Si ya tiene alguna imagen, lo damos por hecho.
-	imgs, err := s.images.ListByItem(ctx, item.ID)
-	if err == nil && len(imgs) > 0 {
-		s.fixRawTitle(ctx, item)
-		return
-	}
-	// Debug: se dispara por cada item sin imágenes en cada walk; en una
-	// biblioteca grande recién creada satura. El scan completo ya emite
-	// un Info por library con totales.
-	s.logger.Debug("re-enriching item missing metadata", "title", item.Title, "id", item.ID)
+// enrich pide los metadatos de un item según su tipo.
+func (s *Scanner) enrich(ctx context.Context, item *librarymodel.Item) {
 	switch item.Type {
 	case "episode":
 		if item.SeasonNumber != nil && item.EpisodeNumber != nil && item.ParentID != "" {
@@ -111,36 +58,80 @@ func (s *Scanner) enrichIfMissing(ctx context.Context, item *librarymodel.Item) 
 	}
 }
 
-// fixRawTitle: una película ya identificada (con id de TMDb) que sigue con
-// el nombre del fichero como título toma el de TMDb. Pasaba con las que
-// se identificaron con una versión que solo guardaba el título original:
-// tienen imágenes, así que no se volvían a enriquecer. Solo pide la ficha;
-// imágenes, reparto y saga se quedan como están. Si TMDb falla, se deja
-// para el siguiente escaneo.
-func (s *Scanner) fixRawTitle(ctx context.Context, item *librarymodel.Item) {
-	if item.Type != "movie" || !hasRawFileTitle(item) || s.externalIDs == nil {
+// isLocked: alguien lo identificó o editó a mano; no se pisa.
+func (s *Scanner) isLocked(ctx context.Context, itemID string) bool {
+	if s.metaLocks == nil {
+		return false
+	}
+	locked, err := s.metaLocks.IsLocked(ctx, itemID)
+	return err == nil && locked
+}
+
+// tmdbID: el id de TMDb guardado de un item, o "".
+func (s *Scanner) tmdbID(ctx context.Context, itemID string) string {
+	if s.externalIDs == nil {
+		return ""
+	}
+	ext, err := s.externalIDs.GetByProvider(ctx, itemID, "tmdb")
+	if err != nil || ext == nil {
+		return ""
+	}
+	return ext.ExternalID
+}
+
+// enrichIfMissing vuelve a intentar los metadatos de un item que se quedó
+// sin ellos (p. ej. porque no había clave de TMDb cuando se escaneó).
+func (s *Scanner) enrichIfMissing(ctx context.Context, item *librarymodel.Item) {
+	if s.providers == nil {
 		return
 	}
-	ext, err := s.externalIDs.GetByProvider(ctx, item.ID, "tmdb")
-	if err != nil || ext == nil || ext.ExternalID == "" {
+	locked := s.isLocked(ctx, item.ID)
+	// Con alguna imagen, lo damos por hecho.
+	imgs, err := s.images.ListByItem(ctx, item.ID)
+	if locked || (err == nil && len(imgs) > 0) {
+		s.complete(ctx, item, locked)
 		return
 	}
-	meta, err := s.providers.FetchMetadata(ctx, ext.ExternalID, provider.ItemMovie)
-	if err != nil || meta == nil || meta.Title == "" {
-		s.logger.Warn("failed to fix item title", "item_id", item.ID, "tmdb_id", ext.ExternalID, "error", err)
-		return
+	s.logger.Debug("re-enriching item missing metadata", "title", item.Title, "id", item.ID)
+	s.enrich(ctx, item)
+}
+
+// complete rellena lo que versiones anteriores dejaron a medias en un item
+// ya identificado, sin tocar imágenes ni reparto: el nombre del fichero
+// como título (salvo si está bloqueado), la clasificación por edad y el
+// título de ordenar. Si TMDb falla, se deja para el siguiente escaneo.
+func (s *Scanner) complete(ctx context.Context, item *librarymodel.Item, locked bool) {
+	before := *item
+	rawTitle := item.Type == "movie" && hasRawFileTitle(item) && !locked
+	noRating := (item.Type == "movie" || item.Type == "series") && item.ContentRating == ""
+	if id := s.tmdbID(ctx, item.ID); id != "" && (rawTitle || noRating) {
+		meta, err := s.providers.FetchMetadata(ctx, id, itemTypeForProvider(item.Type))
+		if err != nil || meta == nil {
+			s.logger.Warn("failed to complete item", "item_id", item.ID, "tmdb_id", id, "error", err)
+			return
+		}
+		if rawTitle && meta.Title != "" {
+			item.Title = meta.Title
+			if meta.OriginalTitle != "" {
+				item.OriginalTitle = meta.OriginalTitle
+			}
+		}
+		if noRating {
+			item.ContentRating = meta.ContentRating
+		}
 	}
-	old := item.Title
-	item.Title, item.SortTitle = meta.Title, strings.ToLower(meta.Title)
-	if meta.OriginalTitle != "" {
-		item.OriginalTitle = meta.OriginalTitle
+	item.SortTitle = sortTitle(item.Title)
+	if item.Title == before.Title && item.SortTitle == before.SortTitle && item.ContentRating == before.ContentRating {
+		return
 	}
 	item.UpdatedAt = s.clock.Now()
 	if err := s.items.Update(ctx, item); err != nil {
-		s.logger.Warn("failed to fix item title", "item_id", item.ID, "error", err)
+		s.logger.Warn("failed to complete item", "item_id", item.ID, "error", err)
 		return
 	}
-	s.logger.Info("item title changed", "item_id", item.ID, "from", old, "to", item.Title)
+	if item.Title != before.Title {
+		s.logger.Info("item title changed", "item_id", item.ID, "from", before.Title, "to", item.Title)
+	}
 }
 
 // enrichMetadata busca en TMDb y guarda los metadatos y las imágenes.
@@ -156,14 +147,8 @@ func (s *Scanner) enrichMetadata(ctx context.Context, item *librarymodel.Item) {
 	if item.Type == "episode" || item.Type == "season" {
 		return
 	}
-	// Lock check: si un humano ha identificado / editado este item, no
-	// lo pisamos. El admin desbloquea explícitamente desde la UI si
-	// quiere volver al modo auto. Mismo guard en enrichIfMissing y
-	// RefreshMetadata — ningún camino de scanner toca un locked.
-	if s.metaLocks != nil {
-		if locked, err := s.metaLocks.IsLocked(ctx, item.ID); err == nil && locked {
-			return
-		}
+	if s.isLocked(ctx, item.ID) {
+		return
 	}
 
 	// Título que es aún el nombre del fichero o de la carpeta de la serie:
@@ -171,7 +156,7 @@ func (s *Scanner) enrichMetadata(ctx context.Context, item *librarymodel.Item) {
 	raw := (item.Type == "movie" && hasRawFileTitle(item)) || (item.Type == "series" && item.Year == 0)
 	q := searchName(item)
 	if raw && q.Title != item.Title {
-		item.Title, item.SortTitle = q.Title, strings.ToLower(q.Title)
+		item.Title, item.SortTitle = q.Title, sortTitle(q.Title)
 		if item.Year == 0 {
 			item.Year = q.Year
 		}
@@ -204,17 +189,21 @@ func (s *Scanner) enrichMetadata(ctx context.Context, item *librarymodel.Item) {
 			best, ok = s.searchBest(ctx, log, dir, itemType)
 		}
 	}
+	id := best.ExternalID
 	if !ok {
-		return
+		// Nada convence, pero ya estaba identificado: se queda con el suyo.
+		if id = s.tmdbID(ctx, item.ID); id == "" {
+			return
+		}
 	}
 
-	meta, err := s.providers.FetchMetadata(ctx, best.ExternalID, itemType)
+	meta, err := s.providers.FetchMetadata(ctx, id, itemType)
 	if err != nil || meta == nil {
-		log.Debug("TMDB metadata fetch failed", "external_id", best.ExternalID, "error", err)
+		log.Debug("TMDB metadata fetch failed", "external_id", id, "error", err)
 		return
 	}
 
-	s.applyMetadata(ctx, item, meta, itemType, best.ExternalID)
+	s.applyMetadata(ctx, item, meta, itemType, id)
 }
 
 // searchBest busca en TMDb con título y año y elige con pickMatch; sin
@@ -263,8 +252,13 @@ func (s *Scanner) searchBest(ctx context.Context, log *slog.Logger, q releaseNam
 func (s *Scanner) applyMetadata(ctx context.Context, item *librarymodel.Item, meta *provider.MetadataResult, itemType provider.ItemType, primaryExternalID string) {
 	log := s.logger.With("item_id", item.ID)
 
+	if old := s.tmdbID(ctx, item.ID); old != "" && old != primaryExternalID {
+		s.forgetMatch(ctx, item)
+	}
+
 	if meta.Title != "" {
 		item.Title = meta.Title
+		item.SortTitle = sortTitle(meta.Title)
 		item.OriginalTitle = meta.OriginalTitle
 	}
 	if meta.Year > 0 {
@@ -364,11 +358,47 @@ func (s *Scanner) applyMetadata(ctx context.Context, item *librarymodel.Item, me
 	// URL. Nunca guardamos la URL remota, porque filtraría la IP del
 	// usuario a TMDb cada vez que se viera un póster y rompería la
 	// biblioteca el día que TMDb no respondiera.
-	if len(meta.ExternalIDs) > 0 && s.imageDir != "" && s.pathmap != nil {
+	if len(meta.ExternalIDs) > 0 {
 		s.fetchAndStoreImages(ctx, item.ID, meta.ExternalIDs, itemType)
 	}
 
 	log.Info("enriched metadata", "title", item.Title, "tmdb_id", primaryExternalID, "year", item.Year)
+}
+
+// forgetMatch quita lo que venía de la identificación anterior y la nueva
+// podría no traer (logo, reparto, edad, id de IMDb). De una serie, también
+// las imágenes de sus temporadas y episodios: sin ellas, el siguiente
+// escaneo los pide otra vez con el id nuevo.
+func (s *Scanner) forgetMatch(ctx context.Context, item *librarymodel.Item) {
+	item.ContentRating, item.CommunityRating, item.PremiereDate = "", nil, nil
+	s.removeUnlockedImages(ctx, item.ID)
+	if err := s.externalIDs.DeleteByItem(ctx, item.ID); err != nil {
+		s.logger.Warn("forget match: delete external ids failed", "item_id", item.ID, "error", err)
+	}
+	if s.people != nil {
+		if err := s.people.ReplaceItemPeople(ctx, item.ID, nil); err != nil {
+			s.logger.Warn("forget match: delete people failed", "item_id", item.ID, "error", err)
+		}
+	}
+	if item.Type == "series" {
+		s.forgetChildren(ctx, item.ID)
+	}
+}
+
+func (s *Scanner) forgetChildren(ctx context.Context, parentID string) {
+	children, err := s.items.ListAll(ctx, librarymodel.ItemFilter{ParentID: parentID})
+	if err != nil {
+		s.logger.Warn("forget match: list children failed", "item_id", parentID, "error", err)
+		return
+	}
+	for _, child := range children {
+		if !s.isLocked(ctx, child.ID) {
+			s.removeUnlockedImages(ctx, child.ID)
+		}
+		if child.Type == "season" {
+			s.forgetChildren(ctx, child.ID)
+		}
+	}
 }
 
 // itemTypeForProvider mapea el tipo interno de un item al tipo que entiende

@@ -113,7 +113,7 @@ func mountLibrariesItemsAndIPTV(r chi.Router, deps Dependencies, fedImageDir str
 	// del handler.
 	var identifier media.MetadataIdentifier
 	if deps.Catalog.Scanner != nil {
-		identifier = deps.Catalog.Scanner
+		identifier = seriesIdentifier{Scanner: deps.Catalog.Scanner, libraries: deps.Catalog.Libraries}
 	}
 	itemHandler := media.NewItemHandler(media.ItemHandlerDeps{
 		Lib:          deps.Catalog.Libraries,

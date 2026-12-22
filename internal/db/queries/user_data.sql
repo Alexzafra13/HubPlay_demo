@@ -90,7 +90,7 @@ SELECT
     COUNT(e.id) AS total_episodes,
     COUNT(CASE WHEN ud.completed = 1 THEN 1 END) AS watched_episodes
 FROM items s
-JOIN items e ON e.parent_id = s.id AND e.type = 'episode'
+JOIN items e ON e.parent_id = s.id AND e.type = 'episode' AND e.is_available
 LEFT JOIN user_data ud ON ud.user_id = ? AND ud.item_id = e.id
 WHERE s.parent_id = ? AND s.type = 'season';
 

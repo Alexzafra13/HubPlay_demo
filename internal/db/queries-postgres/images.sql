@@ -36,9 +36,6 @@ FROM images
 WHERE item_id = $1
 ORDER BY is_primary DESC, type;
 
--- name: DeleteImagesByItem :exec
-DELETE FROM images WHERE item_id = $1;
-
 -- name: DeleteImageByID :exec
 DELETE FROM images WHERE id = $1;
 

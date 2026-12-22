@@ -122,6 +122,7 @@ func buildSearchSharedItemsSQL(driver string) string {
 		 WHERE s.peer_id = ?
 		   AND s.can_browse
 		   AND i.parent_id IS NULL
+		   AND i.is_available
 		   AND %s
 		 ORDER BY %s ASC
 		 LIMIT ?`, ftsClause, caseInsensitiveSort(driver, "i.sort_title"))

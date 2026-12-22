@@ -86,10 +86,10 @@ type Querier interface {
 	DeleteEpisodeSegmentsByItemAndSource(ctx context.Context, arg DeleteEpisodeSegmentsByItemAndSourceParams) error
 	DeleteExpiredDeviceCodes(ctx context.Context, expiresAt time.Time) error
 	DeleteExpiredSessions(ctx context.Context) (int64, error)
+	DeleteExternalIDsByItem(ctx context.Context, itemID string) error
 	DeleteFederationProgress(ctx context.Context, arg DeleteFederationProgressParams) error
 	DeleteIPTVScheduledJob(ctx context.Context, arg DeleteIPTVScheduledJobParams) error
 	DeleteImageByID(ctx context.Context, id string) error
-	DeleteImagesByItem(ctx context.Context, itemID string) error
 	DeleteItem(ctx context.Context, id string) (int64, error)
 	// Clear an item's existing cast/crew before re-inserting. Avoids
 	// having to diff the new list against the old one -- re-scans cost a
@@ -106,7 +106,6 @@ type Querier interface {
 	// Table schema: migrations/sqlite/001_initial_schema.sql (CREATE TABLE media_streams).
 	// PK: (item_id, stream_index).
 	DeleteMediaStreamsByItem(ctx context.Context, itemID string) error
-	DeleteMetadata(ctx context.Context, itemID string) error
 	DeleteOldReadNotifications(ctx context.Context, readAt sql.NullTime) (int64, error)
 	// Subquery aliased to 's' because sqlc needs unambiguous column resolution
 	// when the same table appears twice in scope.
@@ -380,6 +379,7 @@ type Querier interface {
 	MarkPlayed(ctx context.Context, arg MarkPlayedParams) error
 	// Sin borrar la fila: tambien guarda el favorito.
 	MarkUnplayed(ctx context.Context, arg MarkUnplayedParams) error
+	MoveItem(ctx context.Context, arg MoveItemParams) error
 	// The default-priority slot for a freshly-added source: one past the
 	// current max, so it runs last and can be reordered from the UI.
 	// COALESCE returns -1 for "no rows yet" so the repo can lift it to 0

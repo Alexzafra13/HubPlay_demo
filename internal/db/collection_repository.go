@@ -52,7 +52,7 @@ func NewCollectionRepository(driver string, database *sql.DB) *CollectionReposit
 			FROM collections c
 			JOIN metadata m ON m.collection_id = c.id
 			JOIN items i ON i.id = m.item_id
-			WHERE `+visibleTo+`
+			WHERE i.is_available AND `+visibleTo+`
 			GROUP BY c.id, c.name, c.poster_url, c.backdrop_url
 			ORDER BY item_count DESC, c.name ASC`),
 		// BOOLEAN predicates are written without `= 1` so the query

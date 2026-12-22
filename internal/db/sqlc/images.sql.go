@@ -66,15 +66,6 @@ func (q *Queries) DeleteImageByID(ctx context.Context, id string) error {
 	return err
 }
 
-const deleteImagesByItem = `-- name: DeleteImagesByItem :exec
-DELETE FROM images WHERE item_id = ?
-`
-
-func (q *Queries) DeleteImagesByItem(ctx context.Context, itemID string) error {
-	_, err := q.db.ExecContext(ctx, deleteImagesByItem, itemID)
-	return err
-}
-
 const getImageByID = `-- name: GetImageByID :one
 SELECT id, item_id, type, path, COALESCE(width, 0) AS width, COALESCE(height, 0) AS height,
        COALESCE(blurhash, '') AS blurhash, COALESCE(provider, '') AS provider,

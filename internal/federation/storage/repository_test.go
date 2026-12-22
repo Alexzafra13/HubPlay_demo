@@ -42,6 +42,7 @@ func TestFederationRepository_SearchSharedItems(t *testing.T) {
 	for _, it := range []librarymodel.Item{
 		{ID: "i-shared-match", LibraryID: "lib-shared", Type: "movie", Title: "Federation Forever", SortTitle: "Federation Forever", Path: "/m1/a.mkv", AddedAt: now, UpdatedAt: now, IsAvailable: true},
 		{ID: "i-shared-miss", LibraryID: "lib-shared", Type: "movie", Title: "Quantum Drift", SortTitle: "Quantum Drift", Path: "/m1/b.mkv", AddedAt: now, UpdatedAt: now, IsAvailable: true},
+		{ID: "i-shared-deleted", LibraryID: "lib-shared", Type: "movie", Title: "Federation Lost", SortTitle: "Federation Lost", Path: "/m1/d.mkv", AddedAt: now, UpdatedAt: now},
 		{ID: "i-private-match", LibraryID: "lib-private", Type: "movie", Title: "Federation Underground", SortTitle: "Federation Underground", Path: "/m2/c.mkv", AddedAt: now, UpdatedAt: now, IsAvailable: true},
 	} {
 		it := it

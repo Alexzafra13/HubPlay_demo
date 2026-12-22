@@ -80,7 +80,9 @@ export function catalogApi(h: Http) {
       h.get<BrowseResponse>("/libraries/browse", path ? { path } : undefined),
 
     refreshLibraryImages: (libraryId: string) =>
-      h.post<{ updated: number }>(`/libraries/${libraryId}/images/refresh`),
+      h.post<{ updated: number }>(`/libraries/${libraryId}/images/refresh`, undefined, {
+        timeoutMs: 10 * 60_000, // recorre la biblioteca entera
+      }),
 
     // ─── Items ───
 

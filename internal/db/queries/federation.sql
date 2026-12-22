@@ -189,7 +189,7 @@ SELECT COUNT(*)
 FROM items i
 JOIN federation_library_shares s ON s.library_id = i.library_id
 WHERE i.library_id = ? AND s.peer_id = ? AND s.can_browse = 1
-  AND i.parent_id IS NULL;
+  AND i.parent_id IS NULL AND i.is_available;
 
 -- name: ListSharedItems :many
 -- Overview lives in the metadata sidecar (LEFT JOIN so items without
@@ -210,7 +210,7 @@ FROM items i
 JOIN federation_library_shares s ON s.library_id = i.library_id
 LEFT JOIN metadata m ON m.item_id = i.id
 WHERE i.library_id = ? AND s.peer_id = ? AND s.can_browse = 1
-  AND i.parent_id IS NULL
+  AND i.parent_id IS NULL AND i.is_available
 ORDER BY i.sort_title COLLATE NOCASE ASC
 LIMIT ? OFFSET ?;
 
@@ -241,7 +241,7 @@ FROM items i
 JOIN federation_library_shares s ON s.library_id = i.library_id
 LEFT JOIN metadata m ON m.item_id = i.id
 WHERE s.peer_id = ? AND s.can_browse = 1
-  AND i.parent_id IS NULL
+  AND i.parent_id IS NULL AND i.is_available
 ORDER BY i.added_at DESC
 LIMIT ?;
 
