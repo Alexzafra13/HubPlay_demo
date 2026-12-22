@@ -17,11 +17,12 @@ import { shortUsername } from "./userTree";
 interface Props extends GroupProps {
   user: User;
   isSelf: boolean;
+  locked: boolean;
   actions: KebabMenuItem[];
 }
 
 /** Usuario en móvil: tarjeta con los mismos controles que la fila de la tabla. */
-export function UserCard({ user, isSelf, actions, ...group }: Props) {
+export function UserCard({ user, isSelf, locked, actions, ...group }: Props) {
   const { t } = useTranslation();
   const isProfile = !!user.parent_user_id;
   const username = shortUsername(user);
@@ -78,15 +79,15 @@ export function UserCard({ user, isSelf, actions, ...group }: Props) {
       </div>
 
       <dl className="grid grid-cols-2 gap-3 text-xs">
-        {field(t("admin.users.role"), <RoleSelect user={user} isSelf={isSelf} className="w-full" />)}
+        {field(t("admin.users.role"), <RoleSelect user={user} isSelf={isSelf} locked={locked} className="w-full" />)}
         {field(
           t("admin.users.rating", { defaultValue: "Edad máxima" }),
-          <RatingSelect user={user} isSelf={isSelf} className="w-full" />,
+          <RatingSelect user={user} isSelf={isSelf} locked={locked} className="w-full" />,
         )}
-        {field(t("admin.users.status", { defaultValue: "Estado" }), <ActiveToggle user={user} isSelf={isSelf} />)}
+        {field(t("admin.users.status", { defaultValue: "Estado" }), <ActiveToggle user={user} isSelf={isSelf} locked={locked} />)}
         {field(
           t("admin.users.access", { defaultValue: "Acceso" }),
-          <AccessSelect user={user} isSelf={isSelf} className="w-full" />,
+          <AccessSelect user={user} isSelf={isSelf} locked={locked} className="w-full" />,
         )}
         <div className="col-span-2 flex flex-col gap-0.5 border-t border-border-subtle pt-2">
           <dt className="text-text-muted">{t("admin.users.created")}</dt>

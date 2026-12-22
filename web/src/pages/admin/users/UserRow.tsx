@@ -16,11 +16,12 @@ import { shortUsername } from "./userTree";
 interface Props extends GroupProps {
   user: User;
   isSelf: boolean;
+  locked: boolean;
   actions: KebabMenuItem[];
 }
 
 /** Usuario en escritorio: una fila de la tabla. */
-export function UserRow({ user, isSelf, actions, ...group }: Props) {
+export function UserRow({ user, isSelf, locked, actions, ...group }: Props) {
   const { t } = useTranslation();
   const isProfile = !!user.parent_user_id;
   const username = shortUsername(user);
@@ -80,16 +81,16 @@ export function UserRow({ user, isSelf, actions, ...group }: Props) {
         </div>
       </td>
       <td className="px-4 py-3">
-        <RoleSelect user={user} isSelf={isSelf} />
+        <RoleSelect user={user} isSelf={isSelf} locked={locked} />
       </td>
       <td className="px-4 py-3">
-        <RatingSelect user={user} isSelf={isSelf} />
+        <RatingSelect user={user} isSelf={isSelf} locked={locked} />
       </td>
       <td className="px-4 py-3">
-        <AccessSelect user={user} isSelf={isSelf} />
+        <AccessSelect user={user} isSelf={isSelf} locked={locked} />
       </td>
       <td className="px-4 py-3">
-        <ActiveToggle user={user} isSelf={isSelf} />
+        <ActiveToggle user={user} isSelf={isSelf} locked={locked} />
       </td>
       <td className="px-4 py-3">
         <div className="flex justify-end">

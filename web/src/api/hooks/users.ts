@@ -341,6 +341,16 @@ export function useSetUserAccess() {
   });
 }
 
+export function useSetUserUpload() {
+  const queryClient = useQueryClient();
+  return useMutation<void, Error, { userId: string; canUpload: boolean; quotaBytes: number }>({
+    mutationFn: ({ userId, canUpload, quotaBytes }) => api.setUserUpload(userId, canUpload, quotaBytes),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: queryKeys.users });
+    },
+  });
+}
+
 // Sube imagen → backend resize 256x256 JPEG → DB. Invalidamos /me +
 // /users + /me/profiles para que cualquier sitio que renderice el
 // avatar (TopBar, lista admin, picker de perfil) refresque ya con

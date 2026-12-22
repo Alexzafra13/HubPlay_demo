@@ -29,7 +29,7 @@ export interface User {
   can_view_audit?: boolean;
   can_upload?: boolean;
 
-  // Solo en /me.
+  // En /me y en la lista de admin.
   upload_quota_bytes?: number;
   upload_used_bytes?: number;
 }
