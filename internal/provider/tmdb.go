@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	librarymodel "hubplay/internal/library/model"
 	"hubplay/internal/logging"
 )
 
@@ -109,14 +110,14 @@ func (t *TMDbProvider) Search(ctx context.Context, query SearchQuery) ([]SearchR
 }
 
 func (t *TMDbProvider) GetMetadata(ctx context.Context, externalID string, itemType ItemType) (*MetadataResult, error) {
-	mediaType := "movie"
+	mediaType, ratings := "movie", "release_dates"
 	if itemType == ItemSeries {
-		mediaType = "tv"
+		mediaType, ratings = "tv", "content_ratings"
 	}
 
 	params := url.Values{
 		"language":           {t.lang},
-		"append_to_response": {"credits,external_ids,videos"},
+		"append_to_response": {"credits,external_ids,videos," + ratings},
 		// Sin esto TMDb da solo los vídeos en `language`: una película sin
 		// tráiler en castellano se quedaba sin ninguno.
 		"include_video_language": {videoLanguages(t.lang)},
@@ -125,6 +126,9 @@ func (t *TMDbProvider) GetMetadata(ctx context.Context, externalID string, itemT
 	var detail tmdbDetail
 	if err := t.get(ctx, fmt.Sprintf("/%s/%s", mediaType, externalID), params, &detail); err != nil {
 		return nil, err
+	}
+	if detail.ID == 0 {
+		return nil, nil // 404: ese id no existe (o TMDb lo borró)
 	}
 
 	result := &MetadataResult{
@@ -157,7 +161,7 @@ func (t *TMDbProvider) GetMetadata(ctx context.Context, externalID string, itemT
 	}
 
 	// Content rating
-	result.ContentRating = detail.ContentRating
+	result.ContentRating = pickContentRating(detail, t.lang)
 
 	// Studio + headline logo. The first production company is the
 	// canonical "studio" we already display as text; the same record
@@ -480,6 +484,32 @@ func pickTrailer(vids []tmdbVideo, lang string) *tmdbVideo {
 		}
 	}
 	return best
+}
+
+// pickContentRating: la clasificación del país del idioma configurado y, si
+// no la tiene o no se entiende, la de EE. UU., que es la que casi nunca falta.
+func pickContentRating(d tmdbDetail, lang string) string {
+	byCountry := make(map[string]string)
+	for _, r := range d.ContentRatings.Results {
+		byCountry[r.Country] = r.Rating
+	}
+	for _, r := range d.ReleaseDates.Results {
+		for _, rel := range r.Releases {
+			if rel.Certification != "" {
+				byCountry[r.Country] = rel.Certification
+				break
+			}
+		}
+	}
+	head, region, _ := strings.Cut(lang, "-")
+	if region == "" {
+		region = head
+	}
+	own, us := byCountry[strings.ToUpper(region)], byCountry["US"]
+	if librarymodel.KnownRating(own) || us == "" {
+		return own
+	}
+	return us
 }
 
 // langHead: "es-ES" → "es" (el idioma de los vídeos de TMDb).
