@@ -274,8 +274,9 @@ func run(configPath string) error {
 		return nil
 	})
 
-	// Poda periódica de EPG y auditoría de federación (tablas que solo crecen).
-	retentionRunner := retention.New(cfg.Retention, iptvMod.Service, federationRepo, clk, logger)
+	// Poda periódica de las tablas que solo crecen: EPG, auditoría de
+	// federación y códigos de emparejado.
+	retentionRunner := retention.New(cfg.Retention, iptvMod.Service, federationRepo, repos.DeviceCodes, clk, logger)
 	retentionRunner.Start(ctx)
 	lc.AddWorker("retention runner", func(context.Context) error {
 		retentionRunner.Stop()

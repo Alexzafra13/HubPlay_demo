@@ -66,7 +66,7 @@ func TestRunner_RunsBothCleanersOnStartup(t *testing.T) {
 		FederationAuditLog: 7 * 24 * time.Hour,
 		SweepInterval:      24 * time.Hour,
 	}
-	r := retention.New(cfg, epg, audit, nil, quietLogger())
+	r := retention.New(cfg, epg, audit, nil, nil, quietLogger())
 
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
@@ -96,7 +96,7 @@ func TestRunner_DisabledOnZeroInterval(t *testing.T) {
 		FederationAuditLog: 30 * 24 * time.Hour,
 		SweepInterval:      0,
 	}
-	r := retention.New(cfg, epg, audit, nil, quietLogger())
+	r := retention.New(cfg, epg, audit, nil, nil, quietLogger())
 	r.Start(context.Background())
 	t.Cleanup(r.Stop)
 
@@ -117,7 +117,7 @@ func TestRunner_NilDepsAreSafe(t *testing.T) {
 		FederationAuditLog: 30 * 24 * time.Hour,
 		SweepInterval:      24 * time.Hour,
 	}
-	r := retention.New(cfg, nil, nil, nil, quietLogger())
+	r := retention.New(cfg, nil, nil, nil, nil, quietLogger())
 	r.Start(context.Background())
 	t.Cleanup(r.Stop)
 	if !r.WaitForSweep(1, 2*time.Second) {
@@ -135,7 +135,7 @@ func TestRunner_OneCleanerFailureDoesNotBlockTheOther(t *testing.T) {
 		FederationAuditLog: 30 * 24 * time.Hour,
 		SweepInterval:      24 * time.Hour,
 	}
-	r := retention.New(cfg, epg, audit, nil, quietLogger())
+	r := retention.New(cfg, epg, audit, nil, nil, quietLogger())
 	r.Start(context.Background())
 	t.Cleanup(r.Stop)
 
@@ -154,7 +154,7 @@ func TestRunner_AuditCutoffDeterministic(t *testing.T) {
 		FederationAuditLog: window,
 		SweepInterval:      24 * time.Hour,
 	}
-	r := retention.New(cfg, nil, audit, clk, quietLogger())
+	r := retention.New(cfg, nil, audit, nil, clk, quietLogger())
 	r.Start(context.Background())
 	t.Cleanup(r.Stop)
 
@@ -168,5 +168,38 @@ func TestRunner_AuditCutoffDeterministic(t *testing.T) {
 	want := now.Add(-window)
 	if !got.Equal(want) {
 		t.Errorf("cutoff = %v, want %v", got, want)
+	}
+}
+
+type fakeCodes struct {
+	mu     sync.Mutex
+	cutoff time.Time
+}
+
+func (f *fakeCodes) DeleteExpired(_ context.Context, olderThan time.Time) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.cutoff = olderThan
+	return nil
+}
+
+// Cada intento de emparejar una tele deja una fila en device_codes: si el
+// barrido no las quita, se acumulan para siempre.
+func TestRunner_PurgesExpiredDeviceCodes(t *testing.T) {
+	t.Parallel()
+	now := time.Date(2026, 6, 1, 12, 0, 0, 0, time.UTC)
+	codes := &fakeCodes{}
+	cfg := config.RetentionConfig{SweepInterval: 24 * time.Hour}
+	r := retention.New(cfg, nil, nil, codes, &clock.Mock{CurrentTime: now}, quietLogger())
+	r.Start(context.Background())
+	t.Cleanup(r.Stop)
+
+	if !r.WaitForSweep(1, 2*time.Second) {
+		t.Fatal("el primer barrido no ha corrido")
+	}
+	codes.mu.Lock()
+	defer codes.mu.Unlock()
+	if !codes.cutoff.Equal(now) {
+		t.Errorf("corte = %v, want %v", codes.cutoff, now)
 	}
 }

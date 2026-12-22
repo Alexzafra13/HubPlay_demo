@@ -65,14 +65,6 @@ func RedactURLError(err error) error {
 	return err
 }
 
-// New devuelve un logger sin anillo en memoria. Casi siempre interesa
-// usar NewWithBuffer; esto queda para tests y herramientas que no
-// necesitan el panel admin de logs.
-func New(cfg Config) *slog.Logger {
-	logger, _ := NewWithBuffer(cfg)
-	return logger
-}
-
 // NewWithBuffer devuelve un logger y un anillo en memoria que alimenta
 // el panel admin "Logs". Cada log va a stdout y también al anillo.
 func NewWithBuffer(cfg Config) (*slog.Logger, *Buffer) {

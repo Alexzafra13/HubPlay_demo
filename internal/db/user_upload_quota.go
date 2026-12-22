@@ -81,8 +81,7 @@ func (r *UserRepository) ReserveUploadBytes(ctx context.Context, id string, delt
 	if rows == 0 {
 		// Sentinel sin envoltorio rico para que callers que solo
 		// quieren distinguir quota-exceeded de errores reales
-		// funcionen con errors.Is. El service re-envuelve con
-		// NewUploadQuotaExceeded antes de exponerlo al HTTP layer.
+		// funcionen con errors.Is.
 		return domain.ErrUploadQuotaExceeded
 	}
 	return nil
