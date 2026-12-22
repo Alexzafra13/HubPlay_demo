@@ -1,4 +1,5 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { X } from "lucide-react";
 import { useQuery } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { api } from "@/api/client";
@@ -10,11 +11,11 @@ import {
   resolvePlayerSource,
   type PlayerSourceInfo,
 } from "@/pages/itemDetail/usePlayback";
-import { bannerAt, secondsLeft } from "./broadcast";
+import { announcesNext, secondsLeft } from "./broadcast";
 import { TVScreen } from "./TVScreen";
 import { ChannelBug } from "./ChannelBug";
 import { ContinuityScreen } from "./ContinuityScreen";
-import { LowerThird } from "./LowerThird";
+import { NextBanner } from "./NextBanner";
 import { Ident } from "./Ident";
 
 // Ver un canal de HubPlay TV: se pregunta qué echan y por qué segundo va
@@ -34,18 +35,93 @@ const IDENT_MS = 2_500;
 // Deslizar en vertical al menos esto cambia de canal (móvil).
 const SWIPE_PX = 70;
 
-export function HubTVPlayer({
-  channel,
-  channels = [],
-  onSwitch,
-  onClose,
-}: {
+// Los mandos se esconden solos.
+const HIDE_MS = 3_000;
+
+interface HubTVPlayerProps {
   channel: HubTVChannelNow;
   /** Los canales de HubPlay TV, para cambiar con ↑/↓ o deslizando. */
   channels?: HubTVChannelNow[];
   onSwitch?: (c: HubTVChannelNow) => void;
   onClose: () => void;
-}) {
+}
+
+/** El marco de la tele: no se desmonta al cambiar de programa ni de
+ *  canal, así que la pantalla completa se mantiene, y va entero en ella
+ *  (vídeo, logo, avisos y cortinilla). */
+export function HubTVPlayer(props: HubTVPlayerProps) {
+  const { channel, onClose } = props;
+  const { t } = useTranslation();
+  const box = useRef<HTMLDivElement>(null);
+  const [chrome, setChrome] = useState(true);
+  const [full, setFull] = useState(false);
+  const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
+
+  const hideLater = useCallback(() => {
+    clearTimeout(timer.current);
+    timer.current = setTimeout(() => setChrome(false), HIDE_MS);
+  }, []);
+  const wake = () => {
+    setChrome(true);
+    hideLater();
+  };
+  useEffect(() => {
+    hideLater();
+    return () => clearTimeout(timer.current);
+  }, [hideLater]);
+
+  // Encima de la página: sin su barra de scroll al lado (en el móvil se veía).
+  useEffect(() => {
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => {
+      document.body.style.overflow = prev;
+    };
+  }, []);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape" && !document.fullscreenElement) onClose();
+    };
+    const onFs = () => setFull(!!document.fullscreenElement);
+    window.addEventListener("keydown", onKey);
+    document.addEventListener("fullscreenchange", onFs);
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      document.removeEventListener("fullscreenchange", onFs);
+    };
+  }, [onClose]);
+
+  const toggleFull = () => {
+    if (document.fullscreenElement) void document.exitFullscreen();
+    else void box.current?.requestFullscreen();
+  };
+
+  return (
+    <div ref={box} className="fixed inset-0 z-50 select-none bg-black" onPointerMove={wake} onClick={wake}>
+      {/* Otro canal: se empieza de cero, con su cortinilla. */}
+      <ChannelScreen key={channel.id} {...props} chrome={chrome} full={full} onToggleFull={document.fullscreenEnabled ? toggleFull : undefined} />
+      <button
+        type="button"
+        onClick={onClose}
+        aria-label={t("common.close")}
+        className={`absolute right-4 top-4 z-30 flex size-10 items-center justify-center rounded-full bg-black/40 text-white backdrop-blur transition-opacity duration-300 hover:bg-black/60 focus-visible:opacity-100 md:right-6 md:top-6 md:size-11 ${chrome ? "opacity-100" : "pointer-events-none opacity-0"}`}
+      >
+        <X className="size-5" />
+      </button>
+    </div>
+  );
+}
+
+function ChannelScreen({
+  channel,
+  channels = [],
+  onSwitch,
+  onClose,
+  chrome,
+  full,
+  onToggleFull,
+}: HubTVPlayerProps & { chrome: boolean; full: boolean; onToggleFull?: () => void }) {
   const { t } = useTranslation();
   const preferredAudio = useAudioLang();
   // Cada sintonización es una petición nueva: al acabar un programa (o
@@ -83,15 +159,6 @@ export function HubTVPlayer({
     retry: false,
     refetchOnWindowFocus: false,
   });
-
-  // Encima de la página: sin su barra de scroll al lado (en el móvil se veía).
-  useEffect(() => {
-    const prev = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
-    return () => {
-      document.body.style.overflow = prev;
-    };
-  }, []);
 
   // La continuidad acaba a su hora: se sintoniza lo siguiente.
   useEffect(() => {
@@ -132,7 +199,7 @@ export function HubTVPlayer({
 
   if (error || failed) {
     return (
-      <div className="fixed inset-0 z-50 flex flex-col items-center justify-center gap-4 bg-black text-white">
+      <div className="absolute inset-0 flex flex-col items-center justify-center gap-4 bg-black text-white">
         <p>{t("hubtv.tuneError")}</p>
         <div className="flex gap-3">
           <button type="button" onClick={() => {
@@ -150,7 +217,7 @@ export function HubTVPlayer({
   }
   if (!tuned) {
     return (
-      <div className="fixed inset-0 z-50" aria-busy="true">
+      <div className="absolute inset-0" aria-busy="true">
         <Ident channel={channel} />
       </div>
     );
@@ -160,26 +227,15 @@ export function HubTVPlayer({
   const key = `${tuneCount}:${slot.item_id ?? "filler"}`;
   const playing = slot.kind === "filler" || !tuned.source || playingKey === key;
   const identOn = !playing || now - identSince < IDENT_MS;
-  // Como la tele: lo que se ve no se rotula; solo se anuncia la
-  // película que viene (la de la tarde o la noche).
-  const banner = bannerAt((now - tuned.at) / 1000, secondsLeft(slot, now), next?.kind === "movie") === "next" ? "next" : null;
+  // Como la tele: lo que se ve no se rotula; solo se anuncia la película
+  // que viene (la de la tarde o la noche). Con los mandos a la vista se
+  // aparta: ahí está el botón de cerrar.
+  const announce = next?.kind === "movie" && !chrome && announcesNext((now - tuned.at) / 1000, secondsLeft(slot, now));
 
   return (
     <>
       {slot.kind === "filler" || !tuned.source ? (
-        <div className="fixed inset-0 z-50">
-          <ContinuityScreen filler={slot} promos={tuned.promos ?? (next ? [next] : [])} />
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label={t("common.close")}
-            className="absolute left-5 top-5 rounded-full bg-black/40 p-2.5 text-white backdrop-blur hover:bg-black/60"
-          >
-            <svg className="size-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} aria-hidden>
-              <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />
-            </svg>
-          </button>
-        </div>
+        <ContinuityScreen filler={slot} promos={tuned.promos ?? (next ? [next] : [])} chrome={chrome} />
       ) : (
         <TVScreen
           key={slot.item_id}
@@ -189,19 +245,20 @@ export function HubTVPlayer({
           startPosition={tuned.startPosition}
           onEnded={retune}
           onPlaying={() => setPlayingKey(key)}
-          onClose={onClose}
           onError={() => setFailed(true)}
+          chrome={chrome}
+          full={full}
+          onToggleFull={onToggleFull}
         />
       )}
-      {identOn && (
-        <div className="fixed inset-0 z-[55]">
+      {identOn ? (
+        <div className="absolute inset-0 z-20">
           <Ident channel={channel} upcoming={slot.kind === "filler" ? undefined : slot.subtitle ? `${slot.title} · ${slot.subtitle}` : slot.title} />
         </div>
-      )}
-      {!identOn && (
-        <div className="pointer-events-none fixed inset-0 z-[60]">
+      ) : (
+        <div className="pointer-events-none absolute inset-0 z-10">
           <ChannelBug />
-          {slot.kind !== "filler" && <LowerThird banner={banner} now={slot} next={next} />}
+          {next && slot.kind !== "filler" && <NextBanner slot={next} label={t("hubtv.next")} visible={announce} />}
         </div>
       )}
     </>

@@ -74,6 +74,10 @@
  * Tailwind v4 theme mapping
  * ============================================ */
 
+/* HubPlay TV: tamaños de pantalla grande para su grafismo. Un móvil en
+   horizontal es ancho pero bajo, y con `md:` salía como en un PC. */
+@custom-variant big (@media (min-width: 48rem) and (min-height: 31rem));
+
 /* Alto de la pantalla visible. En el móvil 100vh incluye la barra del
    navegador y las pantallas a pantalla completa (login) se podían
    desplazar sin motivo; dvh es lo visible, y 100vh queda para

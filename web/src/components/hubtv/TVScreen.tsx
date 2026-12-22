@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { ArrowLeft, Maximize, Minimize, Volume2, VolumeX } from "lucide-react";
+import { Maximize, Minimize, Volume2, VolumeX } from "lucide-react";
 import { api } from "@/api/client";
 import type { HubTVSlot } from "@/api/types";
 import { useHls } from "@/hooks/useHls";
@@ -12,10 +12,8 @@ import { clockLabel, progressOf } from "./broadcast";
 
 // La pantalla de un canal de HubPlay TV, como la tele: el vídeo y nada
 // más (no se adelanta ni se vuelve atrás). Al tocar salen unos mandos
-// mínimos que se esconden solos: volver, qué echan, sonido y pantalla
-// completa. El grafismo (logo del canal, anuncios) va encima, aparte.
-
-const HIDE_MS = 3_000;
+// mínimos: qué echan, sonido y pantalla completa. Cuándo se ven lo dice
+// HubTVPlayer, que pone encima el grafismo y el botón de cerrar.
 
 export function TVScreen({
   slot,
@@ -24,8 +22,10 @@ export function TVScreen({
   startPosition,
   onEnded,
   onPlaying,
-  onClose,
   onError,
+  chrome,
+  full,
+  onToggleFull,
 }: {
   slot: HubTVSlot;
   channelName: string;
@@ -34,16 +34,17 @@ export function TVScreen({
   onEnded: () => void;
   /** El vídeo ya se ve (se quita la cortinilla). */
   onPlaying: () => void;
-  onClose: () => void;
   onError: () => void;
+  /** Los mandos, a la vista. */
+  chrome: boolean;
+  full: boolean;
+  /** Ausente donde el navegador no la tiene (iPhone). */
+  onToggleFull?: () => void;
 }) {
   const { t, i18n } = useTranslation();
   const itemId = slot.item_id!;
   const videoRef = useRef<HTMLVideoElement>(null);
-  const boxRef = useRef<HTMLDivElement>(null);
-  const [chrome, setChrome] = useState(true);
   const [muted, setMuted] = useState(false);
-  const [full, setFull] = useState(false);
   const now = useNowTick(15_000);
 
   const { error } = useHls({
@@ -63,38 +64,8 @@ export function TVScreen({
     if (error) onError();
   }, [error, onError]);
 
-  // Los mandos se esconden solos.
-  useEffect(() => {
-    if (!chrome) return;
-    const id = setTimeout(() => setChrome(false), HIDE_MS);
-    return () => clearTimeout(id);
-  }, [chrome]);
-
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape" && !document.fullscreenElement) onClose();
-    };
-    const onFs = () => setFull(!!document.fullscreenElement);
-    window.addEventListener("keydown", onKey);
-    document.addEventListener("fullscreenchange", onFs);
-    return () => {
-      window.removeEventListener("keydown", onKey);
-      document.removeEventListener("fullscreenchange", onFs);
-    };
-  }, [onClose]);
-
-  const toggleFull = () => {
-    if (document.fullscreenElement) void document.exitFullscreen();
-    else void boxRef.current?.requestFullscreen?.();
-  };
-
   return (
-    <div
-      ref={boxRef}
-      className="fixed inset-0 z-50 select-none bg-black"
-      onPointerMove={() => setChrome(true)}
-      onClick={() => setChrome(true)}
-    >
+    <div className="absolute inset-0 bg-black">
       <video
         ref={videoRef}
         autoPlay
@@ -106,18 +77,11 @@ export function TVScreen({
         className="absolute inset-0 size-full object-contain"
       />
       <div
+        inert={!chrome}
         className={`pointer-events-none absolute inset-0 transition-opacity duration-300 ${chrome ? "opacity-100" : "opacity-0"}`}
       >
         <div className="absolute inset-x-0 top-0 h-32 bg-gradient-to-b from-black/70 to-transparent" />
         <div className="absolute inset-x-0 bottom-0 h-40 bg-gradient-to-t from-black/80 to-transparent" />
-        <button
-          type="button"
-          onClick={onClose}
-          aria-label={t("common.close")}
-          className="pointer-events-auto absolute left-4 top-4 flex size-11 items-center justify-center rounded-full bg-black/40 text-white backdrop-blur hover:bg-black/60 md:left-6 md:top-6"
-        >
-          <ArrowLeft className="size-5" />
-        </button>
         <div className="absolute inset-x-4 bottom-4 flex items-end gap-4 md:inset-x-8 md:bottom-6">
           <div className="min-w-0 flex-1">
             <p className="text-xs font-semibold uppercase tracking-widest text-white/60">{channelName}</p>
@@ -141,14 +105,16 @@ export function TVScreen({
           >
             {muted ? <VolumeX className="size-5" /> : <Volume2 className="size-5" />}
           </button>
-          <button
-            type="button"
-            onClick={toggleFull}
-            aria-label={full ? t("playerControls.exitFullscreen") : t("playerControls.fullscreen")}
-            className="pointer-events-auto flex size-11 items-center justify-center rounded-full bg-black/40 text-white backdrop-blur hover:bg-black/60"
-          >
-            {full ? <Minimize className="size-5" /> : <Maximize className="size-5" />}
-          </button>
+          {onToggleFull && (
+            <button
+              type="button"
+              onClick={onToggleFull}
+              aria-label={full ? t("playerControls.exitFullscreen") : t("playerControls.fullscreen")}
+              className="pointer-events-auto flex size-11 items-center justify-center rounded-full bg-black/40 text-white backdrop-blur hover:bg-black/60"
+            >
+              {full ? <Minimize className="size-5" /> : <Maximize className="size-5" />}
+            </button>
+          )}
         </div>
       </div>
     </div>

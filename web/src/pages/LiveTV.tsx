@@ -457,8 +457,6 @@ export default function LiveTV() {
 
   const hubtvPlayer = hubtvChannel && (
     <HubTVPlayer
-      // Otro canal: otro reproductor, con su cortinilla.
-      key={hubtvChannel.id}
       channel={hubtvChannel}
       channels={[...hub.byId.values()]}
       onSwitch={setHubtvChannel}

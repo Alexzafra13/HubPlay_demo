@@ -12,7 +12,7 @@ export function Ident({ channel, upcoming }: { channel: { name: string; number: 
       style={{ background: `radial-gradient(circle at 50% 45%, ${channel.color || "#0dbfff"}40 0%, #000 65%)` }}
     >
       <div className="animate-[hubtv-ident_1.2s_cubic-bezier(0.2,0.8,0.2,1)_both] motion-reduce:animate-none">
-        <HubTVLogo height={72} className="drop-shadow-[0_6px_30px_rgba(0,0,0,0.6)] md:h-24" />
+        <HubTVLogo className="h-10 drop-shadow-[0_6px_30px_rgba(0,0,0,0.6)] big:h-20" />
       </div>
       <p className="animate-[fade-in_0.6s_ease-out_0.5s_both] text-sm font-semibold tracking-wide text-white/80">
         <span className="tabular-nums text-white/50">{channel.number}</span> · {channel.name}

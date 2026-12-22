@@ -119,8 +119,10 @@ Camino a 1.0: `docs/ROADMAP.md` → "Versión 1.0".
      (`pages/liveTv/hubtvChannels.ts`: id `hubtv:…`, logo el mando de
      HubPlay, su guía de 24 h; sin zapping con los IPTV). Pantalla de
      tele (`TVScreen`): solo el vídeo y la mosca con el logo de HubPlay
-     TV; al tocar, volver, qué echan, sonido y pantalla completa (no se
-     adelanta). Solo se anuncia la película que viene (logo y hora, en
+     TV arriba a la izquierda; al tocar, cerrar (arriba a la derecha), qué
+     echan, sonido y pantalla completa (no se adelanta). "A continuación",
+     arriba a la derecha (`NextBanner`), también sobre los tráileres. Los
+     tamaños grandes van con la variante `big:` (ancho y alto). Solo se anuncia la película que viene (logo y hora, en
      los últimos 3 min); continuidad en los huecos. Sin progreso.
      Cortinilla (`Ident`) al entrar, al acabar cada programa y al cambiar
      de canal: logo animado sobre el color del canal, como mínimo 2,5 s y

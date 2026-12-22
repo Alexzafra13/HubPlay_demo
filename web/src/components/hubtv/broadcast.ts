@@ -3,19 +3,14 @@ import type { HubTVSlot } from "@/api/types";
 // Cuándo sale cada pieza del grafismo de HubPlay TV. Aparte para
 // probarlo sin pintar.
 
-/** Segundos que se ve el rótulo de lo que empieza. */
-const INTRO_SECONDS = 10;
+/** Recién entrado no se anuncia nada todavía. */
+const SETTLE_SECONDS = 10;
 /** Desde cuántos segundos antes del final se anuncia lo siguiente. */
 const NEXT_SECONDS = 180;
 
-export type Banner = "intro" | "next" | null;
-
-/** Qué rótulo toca: al empezar (o al entrar) el de lo que se ve, al
- *  acercarse el final el de lo siguiente. */
-export function bannerAt(elapsedSinceTune: number, remaining: number, hasNext: boolean): Banner {
-  if (elapsedSinceTune < INTRO_SECONDS) return "intro";
-  if (hasNext && remaining <= NEXT_SECONDS && remaining > 0) return "next";
-  return null;
+/** ¿Se anuncia lo siguiente? Al acercarse el final. */
+export function announcesNext(elapsedSinceTune: number, remaining: number): boolean {
+  return elapsedSinceTune >= SETTLE_SECONDS && remaining > 0 && remaining <= NEXT_SECONDS;
 }
 
 /** "22:00" con la hora local del navegador. */

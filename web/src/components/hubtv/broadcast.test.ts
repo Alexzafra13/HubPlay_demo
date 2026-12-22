@@ -1,19 +1,14 @@
 import { describe, expect, it } from "vitest";
 import type { HubTVSlot } from "@/api/types";
-import { bannerAt, progressOf, secondsLeft, shortName } from "./broadcast";
+import { announcesNext, progressOf, secondsLeft, shortName } from "./broadcast";
 
 const slot = (start: string, end: string, extra: Partial<HubTVSlot> = {}): HubTVSlot => ({ start, end, kind: "movie", ...extra });
 
-describe("bannerAt", () => {
-  it("al entrar, el de lo que se ve", () => {
-    expect(bannerAt(3, 3000, true)).toBe("intro");
-  });
-  it("al acercarse el final, lo siguiente si lo hay", () => {
-    expect(bannerAt(600, 120, true)).toBe("next");
-    expect(bannerAt(600, 120, false)).toBeNull();
-  });
-  it("en medio, nada", () => {
-    expect(bannerAt(600, 3000, true)).toBeNull();
+describe("announcesNext", () => {
+  it("solo al acercarse el final, y no recién entrado", () => {
+    expect(announcesNext(600, 120)).toBe(true);
+    expect(announcesNext(600, 3000)).toBe(false);
+    expect(announcesNext(3, 120)).toBe(false);
   });
 });
 

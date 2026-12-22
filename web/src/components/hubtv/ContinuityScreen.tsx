@@ -7,6 +7,7 @@ import { useNowTick } from "@/hooks/useNowTick";
 import { TRAILERS_ENABLED_PREF_KEY } from "@/utils/playbackPrefs";
 import { shouldSkipTrailer } from "@/utils/trailers";
 import { clockLabel, promoLabel, secondsLeft } from "./broadcast";
+import { NextBanner } from "./NextBanner";
 import { PromoTrailer } from "./PromoTrailer";
 import { TitleMark } from "./TitleMark";
 
@@ -29,6 +30,7 @@ function Promo({
   sound,
   onSound,
   onDone,
+  chrome,
 }: {
   slot: HubTVSlot;
   first: boolean;
@@ -37,6 +39,7 @@ function Promo({
   sound: boolean;
   onSound: () => void;
   onDone: () => void;
+  chrome: boolean;
 }) {
   const { t, i18n } = useTranslation();
   const now = useNowTick(1_000);
@@ -45,6 +48,7 @@ function Promo({
   const [trailerKey] = useState(wanted);
   const [trailer, setTrailer] = useState<"off" | "loading" | "playing">(trailerKey ? "loading" : "off");
   const onTrailer = trailer === "playing";
+  const label = t(`hubtv.${promoLabel(slot, first)}`);
 
   // Sin tráiler (o si no se pudo ver), la imagen un rato y a la siguiente.
   useEffect(() => {
@@ -72,23 +76,28 @@ function Promo({
           />
         </div>
       )}
-      <div className={`absolute inset-0 ${onTrailer ? "bg-gradient-to-t from-black/80 via-transparent to-transparent" : "bg-gradient-to-r from-black/90 via-black/50 to-transparent"}`} />
-      {/* Con el tráiler, el rótulo se aparta abajo para dejar verlo. */}
-      <div className={`absolute inset-x-0 flex max-w-3xl flex-col px-8 md:px-16 ${onTrailer ? "bottom-8 gap-2 md:bottom-12" : "inset-y-0 justify-center gap-4"}`}>
-        <span className="text-sm font-bold uppercase tracking-[0.25em] text-white/80">{t(`hubtv.${promoLabel(slot, first)}`)}</span>
-        <TitleMark slot={slot} size={onTrailer ? "md" : "lg"} />
-        {slot.subtitle && <p className="text-lg text-white/80">{slot.subtitle}</p>}
-        <p className="flex items-baseline gap-4">
-          <span className={`font-bold tabular-nums text-white ${onTrailer ? "text-3xl md:text-4xl" : "text-5xl md:text-7xl"}`}>{clockLabel(slot.start, i18n.language)}</span>
-          {first && minutes > 0 && <span className="text-lg text-white/70">{t("hubtv.inMinutes", { count: minutes })}</span>}
-        </p>
-      </div>
+      {onTrailer ? (
+        <NextBanner slot={slot} label={label} visible={!chrome} />
+      ) : (
+        <>
+          <div className="absolute inset-0 bg-gradient-to-r from-black/90 via-black/50 to-transparent" />
+          <div className="absolute inset-0 flex max-w-3xl flex-col justify-center gap-3 px-6 big:gap-4 big:px-16">
+            <span className="text-xs font-bold uppercase tracking-[0.25em] text-white/80 big:text-sm">{label}</span>
+            <TitleMark slot={slot} />
+            {slot.subtitle && <p className="text-white/80 big:text-lg">{slot.subtitle}</p>}
+            <p className="flex items-baseline gap-3 big:gap-4">
+              <span className="text-4xl font-bold tabular-nums text-white big:text-7xl">{clockLabel(slot.start, i18n.language)}</span>
+              {first && minutes > 0 && <span className="text-white/70 big:text-lg">{t("hubtv.inMinutes", { count: minutes })}</span>}
+            </p>
+          </div>
+        </>
+      )}
       {onTrailer && (
         <button
           type="button"
           onClick={onSound}
           aria-label={sound ? t("playerControls.mute") : t("playerControls.unmute")}
-          className="absolute bottom-8 right-6 flex size-11 items-center justify-center rounded-full bg-black/40 text-white backdrop-blur hover:bg-black/60 md:bottom-12 md:right-10"
+          className="absolute bottom-4 right-4 flex size-10 items-center justify-center rounded-full bg-black/40 text-white backdrop-blur hover:bg-black/60 big:bottom-6 big:right-6 big:size-11"
         >
           {sound ? <Volume2 className="size-5" /> : <VolumeX className="size-5" />}
         </button>
@@ -97,7 +106,7 @@ function Promo({
   );
 }
 
-export function ContinuityScreen({ filler, promos }: { filler: HubTVSlot; promos: HubTVSlot[] }) {
+export function ContinuityScreen({ filler, promos, chrome }: { filler: HubTVSlot; promos: HubTVSlot[]; /** Los mandos, a la vista. */ chrome: boolean }) {
   const [trailersEnabled] = useUserPreference<boolean>(TRAILERS_ENABLED_PREF_KEY, true);
   const [turn, setTurn] = useState(0);
   const [sound, setSound] = useState(false);
@@ -124,6 +133,7 @@ export function ContinuityScreen({ filler, promos }: { filler: HubTVSlot; promos
           sound={sound}
           onSound={() => setSound((s) => !s)}
           onDone={next}
+          chrome={chrome}
         />
       )}
     </div>

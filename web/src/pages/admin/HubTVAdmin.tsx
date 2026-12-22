@@ -51,7 +51,7 @@ export default function HubTVAdmin() {
         <Spinner />
       ) : channels.length === 0 ? (
         <EmptyState
-          icon={<HubTVLogo height={40} />}
+          icon={<HubTVLogo className="h-10" />}
           title={t("admin.hubtv.emptyTitle")}
           description={t("admin.hubtv.emptyDesc")}
           action={<Button onClick={create}>{t("admin.hubtv.new")}</Button>}

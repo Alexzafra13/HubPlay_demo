@@ -91,6 +91,39 @@ describe("HubTVPlayer", () => {
     await waitFor(() => expect(screen.queryByRole("status", { name: "HubPlay Cine" })).toBeNull(), { timeout: 5_000 });
   }, 8_000);
 
+  it("tocar saca el botón de cerrar (también durante la cortinilla) y se esconde solo", async () => {
+    apiMock.getHubTVNow.mockResolvedValue({ now: movie, offset_s: 10 });
+    const onClose = vi.fn();
+    renderPlayer({ onClose });
+    await screen.findByTestId("player");
+    expect(screen.getByRole("status", { name: "HubPlay Cine" })).toBeInTheDocument();
+    const close = screen.getByRole("button", { name: "Cerrar" });
+    expect(playerProps.last?.chrome).toBe(true);
+    await waitFor(() => expect(playerProps.last?.chrome).toBe(false), { timeout: 4_000 });
+    fireEvent.click(screen.getByTestId("player"));
+    expect(playerProps.last?.chrome).toBe(true);
+    fireEvent.click(close);
+    expect(onClose).toHaveBeenCalledTimes(1);
+  }, 8_000);
+
+  it("cambiar de canal no desmonta el marco (se mantiene la pantalla completa)", async () => {
+    apiMock.getHubTVNow.mockResolvedValue({ now: movie, offset_s: 10 });
+    const client = new QueryClient();
+    const ui = (c: typeof channel) => (
+      <QueryClientProvider client={client}>
+        <MemoryRouter>
+          <HubTVPlayer channel={c} onClose={vi.fn()} />
+        </MemoryRouter>
+      </QueryClientProvider>
+    );
+    const { container, rerender } = render(ui(channel));
+    await screen.findByTestId("player");
+    const box = container.firstElementChild;
+    rerender(ui({ ...channel, id: "c2", name: "HubPlay Series" }));
+    expect(container.firstElementChild).toBe(box);
+    expect(screen.getByRole("status", { name: "HubPlay Series" })).toBeInTheDocument();
+  });
+
   it("zapping: ↓ pasa al siguiente canal de HubPlay TV", async () => {
     apiMock.getHubTVNow.mockResolvedValue({ now: movie, offset_s: 10 });
     const other = { id: "c2", name: "HubPlay Series", number: 2, color: "#0dbfff" };
