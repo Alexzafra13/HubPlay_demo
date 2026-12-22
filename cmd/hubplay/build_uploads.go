@@ -56,7 +56,7 @@ func buildUploads(ctx context.Context, cfg config.UploadConfig, repos *db.Reposi
 		"staging_dir", stagingDir.Root(),
 		"max_bytes", cfg.MaxBytesPerUpload)
 
-	upload.NewGC(stagingDir, time.Hour, 24*time.Hour, clk, logger).Start(ctx)
+	upload.NewGC(upSvc, time.Hour, 24*time.Hour, logger).Start(ctx)
 
 	return handler, nil
 }

@@ -2,42 +2,24 @@ package upload
 
 import (
 	"context"
+	"encoding/json"
 	"log/slog"
 	"os"
 	"path/filepath"
 	"time"
 
+	tushandler "github.com/tus/tusd/v2/pkg/handler"
+
 	"hubplay/internal/clock"
 )
 
-// GC limpia uploads huérfanos del staging dir — directorios de upload
-// (un nivel por usuario, otro por uploadID) cuyo modtime es más antiguo
-// que `staleAfter`.
-//
-// Por qué existe: si el binario cae mientras un upload está en vuelo,
-// los chunks PATCHed + el .info de tusd quedan en
-// `<staging>/<user>/<id>/`. La pipeline Service.Finish nunca corre,
-// la cuota nunca se libera (ese path es harder de arreglar, ver más
-// abajo), y el blob ocupa espacio para siempre. Operadores reales
-// en self-hosted prefieren un cron que lo limpie automáticamente a
-// tener que rm -rf manual.
-//
-// Política de borrado por seguridad:
-//   - Sólo escanea exactamente DOS niveles bajo staging.Root()
-//     (<user>/<upload>). Cualquier cosa fuera no se toca.
-//   - Confianza en modtime: si todos los ficheros del dir tienen
-//     modtime > staleAfter, lo borra. Un upload "lento" pero vivo
-//     escribe periódicamente y NO cumple esta condición (tus PATCH
-//     actualiza el modtime de los chunks).
-//   - Idempotente: si falla a mitad, la siguiente pasada continúa.
-//
-// Caveat de cuota: el GC NO devuelve la cuota reservada. El user
-// quedó con `upload_used_bytes` incrementado y nunca decrementado
-// porque Service.Aborted/Finish no corrió. Resolverlo bien
-// requeriría leer el .info de tusd (sabemos qué user) + parsear el
-// estado. Lo dejo para una v2; en v1 el operador puede ajustar la
-// cuota a mano si nota drift, y el GC al menos recupera el disco.
+// GC cierra las subidas abandonadas: carpetas `<staging>/<usuario>/<subida>/`
+// sin escribir desde hace más de staleAfter (el servidor se reinició a mitad,
+// o el navegador se cerró). Las da por canceladas con Service.Aborted, que
+// además de borrar los ficheros devuelve la cuota. Una subida viva toca su
+// fichero a cada trozo, así que nunca parece abandonada.
 type GC struct {
+	svc        *Service
 	staging    *StagingDir
 	logger     *slog.Logger
 	interval   time.Duration
@@ -45,28 +27,32 @@ type GC struct {
 	clock      clock.Clock
 }
 
-// NewGC crea el garbage collector. Valores típicos:
-//   - interval   = 1 * time.Hour
-//   - staleAfter = 24 * time.Hour
-//
-// `clk` opcional — default `clock.New()`; inyectable para tests.
-//
-// Demasiado agresivo (e.g. staleAfter=1h) puede borrar uploads
-// pausados que el usuario quería retomar. Demasiado conservador
-// (staleAfter=30d) deja el disco crecer durante meses entre crashes.
-// 24h es el sweet spot — un upload que lleva 24h sin actividad es
-// claramente abandonado, no pausado.
-func NewGC(staging *StagingDir, interval, staleAfter time.Duration, clk clock.Clock, logger *slog.Logger) *GC {
-	if clk == nil {
-		clk = clock.New()
-	}
+// NewGC: staleAfter muy corto borraría subidas en pausa que se quieren
+// retomar; producción usa 24 h.
+func NewGC(svc *Service, interval, staleAfter time.Duration, logger *slog.Logger) *GC {
 	return &GC{
-		staging:    staging,
+		svc:        svc,
+		staging:    svc.staging,
 		logger:     logger.With("module", "upload-gc"),
 		interval:   interval,
 		staleAfter: staleAfter,
-		clock:      clk,
+		clock:      svc.clock,
 	}
+}
+
+// discard cierra una subida abandonada con lo que tusd guardó de ella. Sin
+// `.info` legible no se sabe cuánto reservó: solo se borra.
+func (g *GC) discard(ctx context.Context, userID, uploadID string) error {
+	raw, err := os.ReadFile(g.staging.infoPath(uploadID))
+	if err != nil {
+		return g.staging.RemoveUpload(userID, uploadID)
+	}
+	var info tushandler.FileInfo
+	if err := json.Unmarshal(raw, &info); err != nil {
+		return g.staging.RemoveUpload(userID, uploadID)
+	}
+	g.svc.Aborted(ctx, finishInput(info, g.staging.Root()))
+	return nil
 }
 
 // Start arranca el bucle en una goroutine. Se cancela vía ctx.Done()
@@ -74,10 +60,6 @@ func NewGC(staging *StagingDir, interval, staleAfter time.Duration, clk clock.Cl
 // 30s de retraso para que el boot del server no compita con I/O del
 // GC en el momento crítico de arranque.
 func (g *GC) Start(ctx context.Context) {
-	if g.staging == nil {
-		g.logger.Warn("upload GC not starting — staging dir is nil")
-		return
-	}
 	if g.interval <= 0 || g.staleAfter <= 0 {
 		g.logger.Warn("upload GC disabled — non-positive interval or staleAfter")
 		return
@@ -152,7 +134,7 @@ func (g *GC) sweep(ctx context.Context) {
 			if !stale {
 				continue
 			}
-			if err := os.RemoveAll(uploadDir); err != nil {
+			if err := g.discard(ctx, userEnt.Name(), uploadEnt.Name()); err != nil {
 				g.logger.Warn("sweep: remove failed",
 					"path", uploadDir, "error", err)
 				continue

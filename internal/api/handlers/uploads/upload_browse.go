@@ -204,7 +204,6 @@ func (h *UploadBrowseHandler) CreateFolder(w http.ResponseWriter, r *http.Reques
 		"data": map[string]any{
 			"library_id": lib.ID,
 			"path":       canonical,
-			"abs_path":   filepath.ToSlash(abs),
 		},
 	})
 }
@@ -221,10 +220,8 @@ func (h *UploadBrowseHandler) CreateFolder(w http.ResponseWriter, r *http.Reques
 //   - Idempotente: borrar algo inexistente devuelve 204 igual (mismo
 //     contrato que el repo de cors_origins).
 //
-// Permiso: can_upload (el operador que sube también puede limpiar).
-// Para borrados masivos / library-level CRUD el flag correcto es
-// can_manage_libraries, pero borrar un fichero individual cae en
-// "gestionar mi propia subida".
+// Permiso: can_manage_libraries. Con can_upload bastaba, y quien solo podía
+// subir podía borrar la biblioteca entera.
 func (h *UploadBrowseHandler) DeleteEntry(w http.ResponseWriter, r *http.Request) {
 	lib, ok := h.resolveLibrary(w, r)
 	if !ok {
