@@ -882,7 +882,7 @@ paths:
   /addons/streams/{type}/{id}:
     parameters:
       - { name: type, in: path, required: true, schema: { type: string, enum: [movie, series] } }
-      - { name: id, in: path, required: true, schema: { type: string, example: "tt0903747:1:1" }, description: Movie id, or episode id for series }
+      - { name: id, in: path, required: true, schema: { type: string, example: "tt0903747:1:1" }, description: "Movie id, or episode id for series" }
       - { name: any_lang, in: query, schema: { type: string, enum: ["1"] }, description: "Skip the server's source-language filter (Admin → Sources); pass it to /addons/play too" }
     get:
       tags: [stream]
@@ -994,7 +994,7 @@ paths:
               required: [type, id, key]
               properties:
                 type: { type: string, enum: [movie, series] }
-                id: { type: string, example: "tt36475261:1:2", description: Movie id, or episode id for series }
+                id: { type: string, example: "tt36475261:1:2", description: "Movie id, or episode id for series" }
                 key: { type: string, description: The source key from /addons/streams }
       responses:
         "202":
