@@ -26,9 +26,22 @@ un servidor ya instalado no cambia hasta que se actualiza (ver abajo).
 
 ## Próxima sesión
 
-Auditoría completa del 2026-12-22 (fallos, ficheros grandes, código
-muerto) en la rama `claude/intelligent-lovelace-z802hn`, **sin subir a
-`main`**. Lo que nota quien lo usa, por probar en el servidor:
+**Auditoría por bloques** (2026-12-22), PR #569. Hechos: repaso general y
+bloque 1 (conversión, "Seguir viendo", reproductor). Quedan, en este orden:
+2. usuarios, permisos y subidas (empezar por si "Seguir viendo" y favoritos
+enseñan bibliotecas que ya no se comparten con ese usuario); 3. escáner,
+metadatos y base de datos; 4. resto de IPTV y federación; 5. web de admin;
+6. app de TV (pedir que se añada su repo).
+
+Lo que nota quien lo usa, por probar en el servidor:
+- La web ya dice qué sabe reproducir: HEVC sin convertir donde se pueda, y
+  5.1. Tele y navegador con la misma cuenta no comparten conversión.
+- Anime en 10 bits convertido se ve (salía H.264 que nadie lee); el cine a
+  24 fps ya no da tirones al convertir; subtítulos ASS con apóstrofo en la
+  ruta.
+- Un MP4 con dos idiomas deja elegir; Opus ya no sale mudo.
+- Salir en los créditos (90 %) marca visto y ofrece el siguiente episodio;
+  "A continuación" funciona en Postgres; quitar visto no quita el favorito.
 - Dos aparatos con el mismo título online: cerrar uno no corta al otro.
 - Al cerrar el reproductor se guarda dónde ibas (se perdían hasta 10 s en
   la biblioteca y 15 s en online).
@@ -178,16 +191,18 @@ Claridad, lo siguiente si se sigue por ahí (funciona, sin prisa):
 Los heredados de audits antiguos están sin verificar.
 
 **Reproducción e IPTV**
-- Topes de transcode: se comprueban y se arranca sin reservar el hueco.
-- `ManagedSession.Session`: escrito bajo lock, leído sin él (teórico).
+- El menú de calidad no baja la calidad si el vídeo se sirve copiado: todas
+  las variantes son la misma copia.
+- Federación: no se mandan al amigo los canales ni el HDR del cliente
+  (añadir campos rompe servidores viejos: rechazan los desconocidos).
+- En el último episodio de una temporada no se encadena la siguiente.
 - Descarga de imágenes: resuelve y luego conecta (DNS rebinding); con
   `HTTP(S)_PROXY` el dialer vería la IP del proxy. Decidir.
 - Un filtro de idioma que deja la lista en 0 canales los borra todos:
   ¿avisar antes? Decidir.
 - Upstream IPTV finito que ffmpeg procesa entero → 502.
 - IPTV con QSV no fija `-b:v`: desde ffmpeg 7 eso es CQP, no VBR.
-- Tests que faltan: ffmpeg real en transcode; seek/429/restart con
-  `-race`; trickplay TryLock.
+- Tests que faltan: trickplay TryLock.
 
 **Biblioteca**
 - Carpeta vaciada del todo: sus items no pasan a "no disponible" (a

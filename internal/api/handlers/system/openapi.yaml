@@ -2137,19 +2137,12 @@ paths:
           application/json:
             schema:
               type: object
-              required: [position_seconds]
+              required: [position_ticks]
               properties:
-                position_seconds: { type: number, format: float }
-                duration_seconds: { type: number, format: float, nullable: true }
+                position_ticks: { type: integer, format: int64, description: "1 s = 10 000 000 ticks" }
+                completed: { type: boolean, description: "Past 90 % the server marks it watched on its own" }
       responses:
-        "200":
-          description: Saved
-          content:
-            application/json:
-              schema:
-                type: object
-                properties:
-                  data: { $ref: "#/components/schemas/Progress" }
+        "204": { description: Saved }
 
   /me/progress/{itemId}/played:
     parameters:
@@ -4021,8 +4014,16 @@ components:
           nullable: true
           properties:
             played: { type: boolean }
-            position_seconds: { type: number, format: float }
+            play_count: { type: integer }
             is_favorite: { type: boolean }
+            last_played_at: { type: string, format: date-time, nullable: true }
+            progress:
+              type: object
+              properties:
+                position_ticks: { type: integer, format: int64 }
+                percentage: { type: number, format: float }
+                audio_stream_index: { type: integer, nullable: true }
+                subtitle_stream_index: { type: integer, nullable: true }
 
     ItemDetail:
       allOf:
@@ -4218,22 +4219,25 @@ components:
     # ─── User data ───────────────────────────────────────────────────
     Progress:
       type: object
-      required: [item_id, position_seconds, played]
+      required: [item_id, position_ticks, play_count, completed, is_favorite]
       properties:
-        item_id: { type: string, format: uuid }
-        position_seconds: { type: number, format: float }
-        duration_seconds: { type: number, format: float, nullable: true }
-        played: { type: boolean }
+        item_id: { type: string }
+        position_ticks: { type: integer, format: int64, description: "1 s = 10 000 000 ticks" }
+        play_count: { type: integer }
+        completed: { type: boolean }
         is_favorite: { type: boolean }
-        updated_at: { type: string, format: date-time }
+        liked: { type: boolean, nullable: true }
+        audio_stream_index: { type: integer, nullable: true }
+        subtitle_stream_index: { type: integer, nullable: true }
+        last_played_at: { type: string, format: date-time, nullable: true }
 
     ContinueWatchingEntry:
       allOf:
         - $ref: "#/components/schemas/ItemSummary"
         - type: object
           properties:
-            position_seconds: { type: number, format: float }
-            updated_at: { type: string, format: date-time }
+            position_ticks: { type: integer, format: int64, description: "1 s = 10 000 000 ticks" }
+            last_played_at: { type: string, format: date-time }
             series_id: { type: string, description: "Episodes only" }
             series_title: { type: string, description: "Episodes only" }
             series_year: { type: integer, description: "Episodes only: year of the series" }
