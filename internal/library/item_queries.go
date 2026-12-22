@@ -50,9 +50,8 @@ func newItemQueries(
 	}
 }
 
-// ListItems delega al items repo con filters. Limit clampado a
-// [1, 100] para evitar que un cliente malicioso (o test) pida 10⁶
-// filas en una sola query.
+// ListItems: lo que ve el usuario, sin lo que ya no tiene fichero. Limit
+// acotado a [1, 100] para que nadie pida un millón de filas de una vez.
 func (q *ItemQueries) ListItems(ctx context.Context, filter librarymodel.ItemFilter) ([]*librarymodel.Item, int, error) {
 	if filter.Limit <= 0 {
 		filter.Limit = 20
@@ -60,6 +59,7 @@ func (q *ItemQueries) ListItems(ctx context.Context, filter librarymodel.ItemFil
 	if filter.Limit > 100 {
 		filter.Limit = 100
 	}
+	filter.OnlyAvailable = true
 	return q.items.List(ctx, filter)
 }
 

@@ -39,7 +39,7 @@ SELECT COUNT(*)
 FROM items i
 JOIN federation_library_shares s ON s.library_id = i.library_id
 WHERE i.library_id = $1 AND s.peer_id = $2 AND s.can_browse
-  AND i.parent_id IS NULL
+  AND i.parent_id IS NULL AND i.is_available
 `
 
 type CountSharedItemsParams struct {
@@ -990,7 +990,7 @@ FROM items i
 JOIN federation_library_shares s ON s.library_id = i.library_id
 LEFT JOIN metadata m ON m.item_id = i.id
 WHERE s.peer_id = $1 AND s.can_browse
-  AND i.parent_id IS NULL
+  AND i.parent_id IS NULL AND i.is_available
 ORDER BY i.added_at DESC
 LIMIT $2
 `
@@ -1066,7 +1066,7 @@ FROM items i
 JOIN federation_library_shares s ON s.library_id = i.library_id
 LEFT JOIN metadata m ON m.item_id = i.id
 WHERE i.library_id = $1 AND s.peer_id = $2 AND s.can_browse
-  AND i.parent_id IS NULL
+  AND i.parent_id IS NULL AND i.is_available
 ORDER BY LOWER(i.sort_title) ASC
 LIMIT $3 OFFSET $4
 `

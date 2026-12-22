@@ -263,24 +263,14 @@ func (s *Service) Create(ctx context.Context, req CreateRequest) (*librarymodel.
 
 	s.logger.Info("library created", "library_id", lib.ID, "name", lib.Name, "type", lib.ContentType)
 
-	// Auto-scan the new library (like Jellyfin does on library creation).
-	// Inherits bgCtx so Shutdown can cancel in-flight scans; the WaitGroup
-	// lets Shutdown wait for the goroutine before returning.
-	//
-	// livetv libraries skip this — there are no filesystem paths to scan.
-	// The admin UI triggers the first `iptv/refresh-m3u` right after creation
-	// to populate channels, so nothing is lost by not scanning here.
+	// Primer escaneo, por el mismo camino que los demás: si no quedaba
+	// marcado y el watcher, que ve la carpeta nueva, lanzaba otro a la vez y
+	// cada fichero entraba dos veces. Las de TV no tienen carpetas: sus
+	// canales los trae `iptv/refresh-m3u`.
 	if lib.ScanMode != "manual" && lib.ContentType != "livetv" {
-		log := s.logger.With("library_id", lib.ID)
-		s.bgWG.Add(1)
-		go func() {
-			defer s.bgWG.Done()
-			scanCtx, cancel := s.scanContext()
-			defer cancel()
-			if _, err := s.scanner.ScanLibrary(scanCtx, lib); err != nil {
-				log.Error("auto-scan after creation failed", "error", err)
-			}
-		}()
+		if err := s.Scan(ctx, lib.ID); err != nil {
+			s.logger.Error("first scan failed to start", "library_id", lib.ID, "error", err)
+		}
 	}
 
 	return lib, nil

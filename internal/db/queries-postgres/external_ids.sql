@@ -18,6 +18,9 @@ SELECT item_id, provider, external_id
 FROM external_ids
 WHERE item_id = $1 AND provider = $2;
 
+-- name: DeleteExternalIDsByItem :exec
+DELETE FROM external_ids WHERE item_id = $1;
+
 -- name: CountExternalIDsByItem :one
 SELECT COUNT(*) AS cnt
 FROM external_ids

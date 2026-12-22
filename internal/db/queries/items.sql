@@ -33,6 +33,9 @@ UPDATE items SET title = ?, sort_title = ?, original_title = ?,
        premiere_date = ?, updated_at = ?, is_available = ?
 WHERE id = ?;
 
+-- name: MoveItem :exec
+UPDATE items SET path = ?, parent_id = ? WHERE id = ?;
+
 -- name: DeleteItem :execrows
 DELETE FROM items WHERE id = ?;
 
@@ -40,14 +43,14 @@ DELETE FROM items WHERE id = ?;
 DELETE FROM items WHERE library_id = ?;
 
 -- name: CountItemsByLibrary :one
-SELECT COUNT(*) AS cnt FROM items WHERE library_id = ?;
+SELECT COUNT(*) AS cnt FROM items WHERE library_id = ? AND is_available;
 
 -- name: GetItemChildren :many
 SELECT id, library_id, parent_id, type, title, sort_title, original_title,
        year, path, size, duration_ticks, container, season_number, episode_number,
        community_rating, added_at, updated_at, is_available
 FROM items
-WHERE parent_id = ?
+WHERE parent_id = ? AND is_available
 ORDER BY COALESCE(season_number, 0), COALESCE(episode_number, 0), sort_title;
 
 -- name: SumItemSizesByLibrary :many
@@ -59,5 +62,5 @@ ORDER BY COALESCE(season_number, 0), COALESCE(episode_number, 0), sort_title;
 -- incluso con millones de items.
 SELECT library_id, CAST(COALESCE(SUM(size), 0) AS INTEGER) AS total_bytes, COUNT(*) AS file_count
 FROM items
-WHERE size > 0
+WHERE size > 0 AND is_available
 GROUP BY library_id;

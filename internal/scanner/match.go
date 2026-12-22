@@ -89,17 +89,20 @@ func titleSimilarity(file, candidate string) float64 {
 }
 
 func titleWords(s string) []string {
-	var b strings.Builder
-	for _, r := range norm.NFD.String(strings.ToLower(s)) {
-		switch {
-		case unicode.Is(unicode.Mn, r): // el acento que NFD separa
-		case unicode.IsLetter(r) || unicode.IsDigit(r):
-			b.WriteRune(r)
-		default:
-			b.WriteRune(' ')
+	return strings.FieldsFunc(sortTitle(s), func(r rune) bool {
+		return !unicode.IsLetter(r) && !unicode.IsDigit(r)
+	})
+}
+
+// sortTitle: título para ordenar, en minúsculas y sin acentos ("Águila
+// roja" va en la A, no detrás de la Z).
+func sortTitle(title string) string {
+	return strings.Map(func(r rune) rune {
+		if unicode.Is(unicode.Mn, r) { // el acento que NFD separa
+			return -1
 		}
-	}
-	return strings.Fields(b.String())
+		return r
+	}, norm.NFD.String(strings.ToLower(title)))
 }
 
 func wordSet(words []string) map[string]bool {

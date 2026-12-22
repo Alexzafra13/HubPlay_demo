@@ -64,7 +64,7 @@ func NewStudioRepository(driver string, database *sql.DB) *StudioRepository {
 			FROM studios s
 			JOIN metadata m ON m.studio_id = s.id
 			JOIN items i ON i.id = m.item_id
-			WHERE `+visibleTo+`
+			WHERE i.is_available AND `+visibleTo+`
 			GROUP BY s.id, s.name, s.slug, s.logo_url
 			ORDER BY item_count DESC, s.name ASC`),
 		setItemStudioSQL: rewritePlaceholders(driver, `UPDATE metadata SET studio_id = NULLIF(?, '') WHERE item_id = ?`),

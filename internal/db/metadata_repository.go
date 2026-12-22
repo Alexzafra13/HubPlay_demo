@@ -115,13 +115,6 @@ func (r *MetadataRepository) GetByItemID(ctx context.Context, itemID string) (*l
 	}, nil
 }
 
-func (r *MetadataRepository) Delete(ctx context.Context, itemID string) error {
-	if r.useSQLite() {
-		return r.sq.DeleteMetadata(ctx, itemID)
-	}
-	return r.pq.DeleteMetadata(ctx, itemID)
-}
-
 // GetOverviewBatch returns overview text for a batch of item IDs.
 // Uses raw SQL because sqlc doesn't support dynamic IN() on either dialect.
 func (r *MetadataRepository) GetOverviewBatch(ctx context.Context, itemIDs []string) (map[string]string, error) {

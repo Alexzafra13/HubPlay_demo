@@ -275,7 +275,7 @@ func (r *ItemRepository) ChildCountsByParents(ctx context.Context, parentIDs []s
 		args[i] = id
 	}
 	q := rewritePlaceholders(r.driver(),
-		"SELECT parent_id, COUNT(*) FROM items WHERE parent_id IN ("+placeholders+") GROUP BY parent_id")
+		"SELECT parent_id, COUNT(*) FROM items WHERE is_available AND parent_id IN ("+placeholders+") GROUP BY parent_id")
 	rows, err := r.db.QueryContext(ctx, q, args...)
 	if err != nil {
 		return nil, fmt.Errorf("child counts: %w", err)
