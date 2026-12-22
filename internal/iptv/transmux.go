@@ -336,7 +336,7 @@ func (m *TransmuxManager) GetOrStart(ctx context.Context, channelID, upstreamURL
 		return nil, ErrTooManyReencodeSessions
 	}
 
-	s, err := m.startLocked(channelID, upstreamURL, mode)
+	s, err := m.startLocked(channelID, upstreamURL, streamHeaders(ctx), mode)
 	m.mu.Unlock()
 	if err != nil {
 		// Fallo nuestro (mkdir, pipe, fork), distinto de "crash" (ffmpeg

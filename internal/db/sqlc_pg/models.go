@@ -60,6 +60,8 @@ type Channel struct {
 	LastProbeStatus     string         `json:"last_probe_status"`
 	LastProbeError      string         `json:"last_probe_error"`
 	ConsecutiveFailures int32          `json:"consecutive_failures"`
+	UserAgent           string         `json:"user_agent"`
+	Referrer            string         `json:"referrer"`
 }
 
 type ChannelLogoOverride struct {
@@ -394,6 +396,7 @@ type Library struct {
 	SourceUsername  string         `json:"source_username"`
 	SourcePassword  string         `json:"source_password"`
 	XtreamFormat    string         `json:"xtream_format"`
+	SourceUserAgent string         `json:"source_user_agent"`
 }
 
 type LibraryAccess struct {
@@ -426,6 +429,12 @@ type LibraryEpgSource struct {
 type LibraryPath struct {
 	LibraryID string `json:"library_id"`
 	Path      string `json:"path"`
+}
+
+type LibraryPlaylist struct {
+	LibraryID  string    `json:"library_id"`
+	Content    []byte    `json:"content"`
+	UploadedAt time.Time `json:"uploaded_at"`
 }
 
 type MediaSegment struct {

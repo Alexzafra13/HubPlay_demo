@@ -59,6 +59,7 @@ func (r *LibraryRepository) Create(ctx context.Context, lib *librarymodel.Librar
 			SourceUsername:  lib.SourceUsername,
 			SourcePassword:  lib.SourcePassword,
 			XtreamFormat:    lib.XtreamFormat,
+			SourceUserAgent: lib.SourceUserAgent,
 			CreatedAt:       lib.CreatedAt,
 			UpdatedAt:       lib.UpdatedAt,
 		}); err != nil {
@@ -94,6 +95,7 @@ func (r *LibraryRepository) Create(ctx context.Context, lib *librarymodel.Librar
 		SourceUsername:  lib.SourceUsername,
 		SourcePassword:  lib.SourcePassword,
 		XtreamFormat:    lib.XtreamFormat,
+		SourceUserAgent: lib.SourceUserAgent,
 		CreatedAt:       lib.CreatedAt,
 		UpdatedAt:       lib.UpdatedAt,
 	}); err != nil {
@@ -148,6 +150,7 @@ func (r *LibraryRepository) CreateWithGrant(ctx context.Context, lib *librarymod
 			SourceUsername:  lib.SourceUsername,
 			SourcePassword:  lib.SourcePassword,
 			XtreamFormat:    lib.XtreamFormat,
+			SourceUserAgent: lib.SourceUserAgent,
 			CreatedAt:       lib.CreatedAt,
 			UpdatedAt:       lib.UpdatedAt,
 		}); err != nil {
@@ -188,6 +191,7 @@ func (r *LibraryRepository) CreateWithGrant(ctx context.Context, lib *librarymod
 		SourceUsername:  lib.SourceUsername,
 		SourcePassword:  lib.SourcePassword,
 		XtreamFormat:    lib.XtreamFormat,
+		SourceUserAgent: lib.SourceUserAgent,
 		CreatedAt:       lib.CreatedAt,
 		UpdatedAt:       lib.UpdatedAt,
 	}); err != nil {
@@ -297,6 +301,7 @@ func (r *LibraryRepository) Update(ctx context.Context, lib *librarymodel.Librar
 			SourceUsername:  lib.SourceUsername,
 			SourcePassword:  lib.SourcePassword,
 			XtreamFormat:    lib.XtreamFormat,
+			SourceUserAgent: lib.SourceUserAgent,
 			UpdatedAt:       lib.UpdatedAt,
 			ID:              lib.ID,
 		})
@@ -316,7 +321,7 @@ func (r *LibraryRepository) Update(ctx context.Context, lib *librarymodel.Librar
 				return fmt.Errorf("insert library path: %w", err)
 			}
 		}
-		return tx.Commit()
+		return r.commitUpdate(ctx, tx, lib)
 	}
 
 	qtx := r.pq.WithTx(tx)
@@ -335,6 +340,7 @@ func (r *LibraryRepository) Update(ctx context.Context, lib *librarymodel.Librar
 		SourceUsername:  lib.SourceUsername,
 		SourcePassword:  lib.SourcePassword,
 		XtreamFormat:    lib.XtreamFormat,
+		SourceUserAgent: lib.SourceUserAgent,
 		UpdatedAt:       lib.UpdatedAt,
 		ID:              lib.ID,
 	})
@@ -352,6 +358,17 @@ func (r *LibraryRepository) Update(ctx context.Context, lib *librarymodel.Librar
 			LibraryID: lib.ID, Path: p,
 		}); err != nil {
 			return fmt.Errorf("insert library path: %w", err)
+		}
+	}
+	return r.commitUpdate(ctx, tx, lib)
+}
+
+// commitUpdate borra la lista subida si la biblioteca ya no la usa: suele
+// llevar la clave del proveedor en las URLs.
+func (r *LibraryRepository) commitUpdate(ctx context.Context, tx *sql.Tx, lib *librarymodel.Library) error {
+	if lib.SourceType != librarymodel.SourceM3UFile {
+		if _, err := tx.ExecContext(ctx, r.rewrite(`DELETE FROM library_playlists WHERE library_id = ?`), lib.ID); err != nil {
+			return fmt.Errorf("delete library playlist: %w", err)
 		}
 	}
 	return tx.Commit()

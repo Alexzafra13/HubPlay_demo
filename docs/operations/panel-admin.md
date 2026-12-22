@@ -64,7 +64,7 @@ En **Bibliotecas → Agregar → TV en vivo** se elige la fuente:
 | Fuente | Qué pide |
 |---|---|
 | Pública | País, categoría, idioma o región |
-| M3U | La URL de la lista |
+| M3U | La URL de la lista, o el archivo `.m3u` si te lo pasaron suelto |
 | Xtream Codes | Servidor, usuario y contraseña (o pegar la URL completa) |
 | HDHomeRun | La dirección del sintonizador, p. ej. `http://192.168.1.50:9995` |
 
@@ -72,6 +72,11 @@ La guía (EPG) es opcional en todas; con Xtream se usa la de la cuenta.
 **Probar conexión** dice si la cuenta está activa y cuándo caduca, o
 cuántos canales tiene el sintonizador. La contraseña no se vuelve a
 mostrar: al editar, déjala vacía para conservarla.
+
+- **Archivo M3U:** no se actualiza solo. Si tu proveedor te pasa otro,
+  súbelo desde **Editar**; se conservan favoritos y orden.
+- **User-Agent:** rellénalo solo si tu proveedor lo pide. Lo que diga la
+  propia lista (`#EXTVLCOPT`, `http-referrer`…) se respeta sin hacer nada.
 
 ## Orden de canales (TV en directo)
 

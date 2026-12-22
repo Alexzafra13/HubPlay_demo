@@ -12,7 +12,7 @@ import (
 )
 
 // startLocked lanza ffmpeg y las goroutines que lo vigilan. Requiere m.mu.
-func (m *TransmuxManager) startLocked(channelID, upstreamURL string, mode decodeMode) (*TransmuxSession, error) {
+func (m *TransmuxManager) startLocked(channelID, upstreamURL string, headers StreamHeaders, mode decodeMode) (*TransmuxSession, error) {
 	// Un directorio por arranque: si se cambia de canal rápido, el borrado
 	// del arranque anterior no puede pisar al nuevo.
 	startedAt := m.now()
@@ -23,8 +23,15 @@ func (m *TransmuxManager) startLocked(channelID, upstreamURL string, mode decode
 	}
 
 	ctx, cancel := context.WithCancel(context.Background())
-	args := buildTransmuxFFmpegArgsForMode(upstreamURL, workDir, m.cfg.UserAgent,
+	userAgent := m.cfg.UserAgent
+	if headers.UserAgent != "" {
+		userAgent = headers.UserAgent
+	}
+	args := buildTransmuxFFmpegArgsForMode(upstreamURL, workDir, userAgent,
 		m.cfg.ReencodeEncoder, m.cfg.ReencodeHWAccelInputArgs, mode)
+	if headers.Referrer != "" {
+		args = insertBeforeInput(args, []string{"-referer", headers.Referrer})
+	}
 	cmd := exec.CommandContext(ctx, m.cfg.FFmpegPath, args...)
 	cmd.Dir = workDir
 	cmd.Stdin = nil

@@ -7,6 +7,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { UseQueryOptions } from "@tanstack/react-query";
 import { api } from "../client";
 import { queryKeys } from "../queryKeys";
+import { withPlaylist } from "./media";
 import type {
   CreateUserResponse,
   IPTVSource,
@@ -98,20 +99,21 @@ export function useCreatePersonalIPTVLibrary() {
       userId: string;
       name: string;
       source: IPTVSource;
+      playlist?: File;
       epgUrl?: string;
       languageFilter?: string[];
       tlsInsecure?: boolean;
     }
   >({
-    mutationFn: ({ userId, name, source, epgUrl, languageFilter, tlsInsecure }) =>
-      api.createPersonalIPTVLibrary(userId, {
+    mutationFn: async ({ userId, name, source, playlist, epgUrl, languageFilter, tlsInsecure }) =>
+      withPlaylist(await api.createPersonalIPTVLibrary(userId, {
         name,
         ...source,
         epg_url: epgUrl || undefined,
         language_filter:
           languageFilter && languageFilter.length > 0 ? languageFilter : undefined,
         tls_insecure: tlsInsecure || undefined,
-      }),
+      }), playlist),
     onSuccess: (_lib, vars) => {
       queryClient.invalidateQueries({
         queryKey: queryKeys.userLibraryAccess(vars.userId),

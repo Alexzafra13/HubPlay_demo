@@ -289,6 +289,7 @@ func libraryResponse(lib *librarymodel.Library, admin bool) map[string]any {
 	if admin {
 		resp["m3u_url"] = lib.M3UURL
 		resp["epg_url"] = lib.EPGURL
+		resp["user_agent"] = lib.SourceUserAgent
 		switch lib.SourceType {
 		case librarymodel.SourceXtream:
 			resp["base_url"] = lib.SourceURL

@@ -90,7 +90,8 @@ func (s *Service) runRefreshEPG(ctx context.Context, libraryID string) (int, err
 		}}
 	}
 	// La del propio servidor va la última: cubre lo que no cubran las demás.
-	if own := ownGuideURL(lib); own != "" {
+	own := ownGuideURL(lib)
+	if own != "" {
 		sources = append(sources, &iptvmodel.LibraryEPGSource{LibraryID: libraryID, URL: own})
 	}
 	if len(sources) == 0 {
@@ -133,7 +134,12 @@ func (s *Service) runRefreshEPG(ctx context.Context, libraryID string) (int, err
 	workedCount := 0
 
 	for _, src := range sources {
-		progs, matched, orphans, fetchErr := s.refreshOneSource(ctx, src, idx, ownedByChannel, lib.TLSInsecure)
+		// El User-Agent de la cuenta es solo para su servidor.
+		srcCtx := ctx
+		if own != "" && src.URL == own {
+			srcCtx = WithStreamHeaders(ctx, StreamHeaders{UserAgent: lib.SourceUserAgent})
+		}
+		progs, matched, orphans, fetchErr := s.refreshOneSource(srcCtx, src, idx, ownedByChannel, lib.TLSInsecure)
 		totalOrphans += orphans
 		if fetchErr != nil {
 			log.Warn("EPG source failed",

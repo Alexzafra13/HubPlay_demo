@@ -186,8 +186,10 @@ Camino a 1.0: `docs/ROADMAP.md` → "Versión 1.0".
    distingue. Con TDTChannels e iptv-org a la vez, cada canal sale dos
    veces. EnerGeek Retro/Fan: no se sabe si el doblaje es latino.
 
-7. **Listas IPTV propias (2026-12-22):** M3U, Xtream Codes y HDHomeRun en
-   "Agregar biblioteca", en la lista personal de un usuario y al editar.
+7. **Listas IPTV propias (2026-12-22):** M3U (por URL o subiendo el
+   archivo), Xtream Codes y HDHomeRun en "Agregar biblioteca", en la lista
+   personal de un usuario y al editar. User-Agent y Referer por canal si la
+   lista los trae, o un User-Agent para toda la biblioteca.
    Probado con servidores simulados; **falta con una cuenta y un
    sintonizador reales**. Pendiente: películas y series de Xtream (hoy
    solo se importan los canales); al cambiar la clave de Xtream cambian

@@ -15,6 +15,9 @@ export type SourceFieldsState = {
   password: string;
   xtreamFormat: XtreamFormat;
   tunerURL: string;
+  /** Archivo elegido; se sube después de guardar la biblioteca. */
+  m3uFile: File | null;
+  userAgent: string;
 };
 
 export const EMPTY_SOURCE_FIELDS: SourceFieldsState = {
@@ -24,6 +27,8 @@ export const EMPTY_SOURCE_FIELDS: SourceFieldsState = {
   password: "",
   xtreamFormat: "api",
   tunerURL: "",
+  m3uFile: null,
+  userAgent: "",
 };
 
 export type LiveTvFormState = SourceFieldsState & {
@@ -61,6 +66,7 @@ export function makeInitialLiveTvFormState(): LiveTvFormState {
 
 type LiveTvFormPayload = {
   source: IPTVSource;
+  playlist?: File;
   epg_url?: string;
   language_filter?: string[];
   tls_insecure?: boolean;
@@ -103,24 +109,42 @@ export function parseXtreamURL(raw: string): Partial<SourceFieldsState> | null {
   }
 }
 
-/** Valida los campos del tipo elegido. `editing`: la contraseña guardada
- *  vale si no se escribe otra. */
+/** Una lista M3U empieza por #EXTM3U, pero hay quien lo omite: lo que no
+ *  puede faltar son las entradas. */
+export async function looksLikeM3U(file: File): Promise<boolean> {
+  return (await file.slice(0, 256 * 1024).text()).includes("#EXTINF");
+}
+
+/** Valida los campos del tipo elegido. `saved` es el tipo de la biblioteca
+ *  que se edita: si no cambia, valen la contraseña y el archivo guardados. */
 export function resolveSource(
   type: IPTVSourceType,
   state: SourceFieldsState,
   t: TFunction,
-  editing = false,
-): { ok: true; source: IPTVSource } | { ok: false; error: string } {
+  saved?: IPTVSourceType,
+): { ok: true; source: IPTVSource; playlist?: File } | { ok: false; error: string } {
   const fail = (key: string, defaultValue: string) => ({
     ok: false as const,
     error: t(`admin.libraries.errors.${key}`, { defaultValue }),
   });
 
+  // Al editar va aunque esté vacío, para poder borrarlo.
+  const user_agent = state.userAgent.trim() || (saved ? "" : undefined);
+
+  if (type === "m3u_file") {
+    if (!state.m3uFile && saved !== type) return fail("fileRequired", "Elige el archivo M3U.");
+    return {
+      ok: true,
+      source: { source_type: type, user_agent },
+      playlist: state.m3uFile ?? undefined,
+    };
+  }
+
   if (type === "m3u") {
     if (!state.m3uURL.trim()) return fail("m3uRequired", "La URL del M3U es obligatoria.");
     if (!isHTTPURL(state.m3uURL))
       return fail("m3uInvalid", "La URL del M3U debe empezar por http:// o https://.");
-    return { ok: true, source: { source_type: type, m3u_url: state.m3uURL.trim() } };
+    return { ok: true, source: { source_type: type, m3u_url: state.m3uURL.trim(), user_agent } };
   }
 
   if (type === "hdhomerun") {
@@ -131,7 +155,7 @@ export function resolveSource(
 
   if (!isHTTPURL(state.baseURL))
     return fail("baseInvalid", "Escribe la dirección del servidor, con http:// o https://.");
-  if (!state.username.trim() || (!editing && !state.password.trim()))
+  if (!state.username.trim() || (saved !== type && !state.password.trim()))
     return fail("credentialsRequired", "Escribe el usuario y la contraseña.");
   return {
     ok: true,
@@ -141,6 +165,7 @@ export function resolveSource(
       username: state.username.trim(),
       password: state.password.trim() || undefined,
       xtream_format: state.xtreamFormat,
+      user_agent,
     },
   };
 }
@@ -154,6 +179,7 @@ export function resolveLiveTvForm(
   t: TFunction,
 ): LiveTvFormResolved {
   let source: IPTVSource;
+  let playlist: File | undefined;
   let listEPG = "";
   if (state.liveSource === "public") {
     const pick = state.liveKind === "country" ? state.country : state.livePick;
@@ -179,6 +205,7 @@ export function resolveLiveTvForm(
     const resolved = resolveSource(state.liveSource, state, t);
     if (!resolved.ok) return resolved;
     source = resolved.source;
+    playlist = resolved.playlist;
   }
 
   // Una guía escrita a mano manda sobre la de la lista.
@@ -196,6 +223,7 @@ export function resolveLiveTvForm(
     ok: true,
     payload: {
       source,
+      playlist,
       epg_url: epg || undefined,
       language_filter:
         state.languageFilter.length > 0 ? state.languageFilter : undefined,

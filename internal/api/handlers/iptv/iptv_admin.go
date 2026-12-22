@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"io"
 	"log/slog"
 	"net/http"
 	"time"
@@ -25,6 +26,7 @@ type iptvAdminOps interface {
 	RunRefreshM3U(ctx context.Context, libraryID string) (int, error)
 	PublishRefreshFailed(libraryID string, err error)
 	SpawnBackground(fn func(ctx context.Context))
+	SavePlaylistFile(ctx context.Context, libraryID string, r io.Reader) (int, error)
 	RefreshEPG(ctx context.Context, libraryID string) (int, error)
 	RefreshM3U(ctx context.Context, libraryID string) (int, error)
 	AddEPGSource(ctx context.Context, libraryID, catalogID, customURL string) (*iptvmodel.LibraryEPGSource, error)
@@ -74,6 +76,43 @@ func (h *iptvAdminHandler) PreflightM3U(w http.ResponseWriter, r *http.Request) 
 
 	result := h.svc.PreflightSource(r.Context(), lib)
 	handlers.RespondJSON(w, http.StatusOK, result)
+}
+
+// maxPlaylistUpload: una lista grande con películas ronda los 30 MB.
+const maxPlaylistUpload = 100 << 20
+
+// UploadPlaylist guarda el archivo M3U de la biblioteca (campo "file"). No
+// importa: el cliente pide después refresh-m3u, como con una URL.
+func (h *iptvAdminHandler) UploadPlaylist(w http.ResponseWriter, r *http.Request) {
+	libraryID := handlers.RequireParam(w, r, "id")
+	if libraryID == "" {
+		return
+	}
+	if !canAccessLibrary(r, h.access, h.logger, libraryID) {
+		iptvDenyForbidden(w, r)
+		return
+	}
+	r.Body = http.MaxBytesReader(w, r.Body, maxPlaylistUpload)
+	file, _, err := r.FormFile("file")
+	if err != nil {
+		var tooBig *http.MaxBytesError
+		if errors.As(err, &tooBig) {
+			handlers.RespondError(w, r, http.StatusRequestEntityTooLarge, "REQUEST_TOO_LARGE", "file too large (max 100MB)")
+			return
+		}
+		handlers.RespondError(w, r, http.StatusBadRequest, "VALIDATION_ERROR", "file field is required")
+		return
+	}
+	defer file.Close() //nolint:errcheck
+
+	channels, err := h.svc.SavePlaylistFile(r.Context(), libraryID, file)
+	if err != nil {
+		handlers.HandleServiceError(w, r, err)
+		return
+	}
+	handlers.RespondJSON(w, http.StatusOK, map[string]any{
+		"data": map[string]any{"library_id": libraryID, "channels": channels},
+	})
 }
 
 // refreshM3UAsyncTimeout caps the detached import context. Picked

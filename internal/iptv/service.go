@@ -248,7 +248,8 @@ func (s *Service) fetchURL(ctx context.Context, url string, tlsInsecure bool) (i
 	if err != nil {
 		return nil, fmt.Errorf("create request: %w", err)
 	}
-	req.Header.Set("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36")
+	req.Header.Set("User-Agent", browserUserAgent)
+	streamHeaders(ctx).apply(req)
 	// Accept-Encoding: most EPG hosts publish a `.xml.gz` URL and expect
 	// the client to gunzip. Some also negotiate via Content-Encoding.
 	// We handle both: see maybeDecompress below.

@@ -67,7 +67,7 @@ func (s *Service) RunRefreshM3U(ctx context.Context, libraryID string) (int, err
 	if err != nil {
 		return 0, fmt.Errorf("get library: %w", err)
 	}
-	if lib.M3UURL == "" && lib.SourceURL == "" {
+	if lib.SourceType != librarymodel.SourceM3UFile && lib.M3UURL == "" && lib.SourceURL == "" {
 		return 0, fmt.Errorf("library %s has no IPTV source configured", libraryID)
 	}
 
@@ -75,9 +75,16 @@ func (s *Service) RunRefreshM3U(ctx context.Context, libraryID string) (int, err
 	log.Info("refreshing IPTV channels", "source", lib.SourceType, "url", redactURL(playlistURL(lib)))
 
 	// 1. Bajar y filtrar los canales de la fuente.
-	dbChannels, playlistEPGURL, err := s.fetchChannels(ctx, lib)
+	dbChannels, playlistEPGURL, err := s.fetchChannels(WithStreamHeaders(ctx, StreamHeaders{UserAgent: lib.SourceUserAgent}), lib)
 	if err != nil {
 		return 0, err
+	}
+
+	// El User-Agent de la biblioteca, para los canales que no traen el suyo.
+	for _, ch := range dbChannels {
+		if ch.UserAgent == "" {
+			ch.UserAgent = lib.SourceUserAgent
+		}
 	}
 
 	// 2. Persistir canales en DB.
@@ -113,7 +120,7 @@ func (s *Service) RunRefreshM3U(ctx context.Context, libraryID string) (int, err
 // EPG descubierta (si existe).
 func (s *Service) fetchAndParseM3U(ctx context.Context, libraryID string, lib *librarymodel.Library) ([]*iptvmodel.Channel, string, error) {
 	listURL := playlistURL(lib)
-	body, err := s.fetchURL(ctx, listURL, lib.TLSInsecure)
+	body, err := s.openPlaylist(ctx, lib)
 	if err != nil {
 		return nil, "", fmt.Errorf("fetch M3U: %w", err)
 	}
@@ -186,6 +193,8 @@ func toDBChannels(libraryID string, parsed []M3UChannel, now time.Time) []*iptvm
 			GroupName: ch.GroupName,
 			LogoURL:   ch.LogoURL,
 			StreamURL: ch.StreamURL,
+			UserAgent: ch.Headers.UserAgent,
+			Referrer:  ch.Headers.Referrer,
 			TvgID:     ch.TvgID,
 			Language:  ch.Language,
 			Country:   ch.Country,

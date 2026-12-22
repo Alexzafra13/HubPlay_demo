@@ -3009,6 +3009,39 @@ paths:
   #     302-redirects to `/channels/{id}/hls/index.m3u8`, which spawns a
   #     per-channel ffmpeg transmux session (`-c copy`, low CPU). The
   #     manifest references segments served by `/hls/{segment}`.
+  /libraries/{id}/iptv/playlist:
+    post:
+      tags: [Library]
+      summary: Sube el archivo M3U de una biblioteca m3u_file (admin)
+      description: "Solo lo guarda. Para importar los canales, llamar despues a refresh-m3u"
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file]
+              properties:
+                file: { type: string, format: binary, description: "M3U, hasta 100 MB" }
+      responses:
+        "200":
+          description: Guardado
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      library_id: { type: string }
+                      channels: { type: integer }
+        "400": { description: "No es una lista M3U con canales" }
+        "409": { description: "La biblioteca no es de tipo m3u_file" }
+        "413": { description: "Archivo demasiado grande" }
+
   /libraries/{id}/channels:
     parameters:
       - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
@@ -3912,7 +3945,7 @@ components:
         item_count: { type: integer }
         source_type:
           type: string
-          enum: [m3u, xtream, hdhomerun]
+          enum: [m3u, m3u_file, xtream, hdhomerun]
           description: "Solo livetv. La direccion de la fuente (m3u_url, base_url, tuner_url, username) solo la reciben los admin; la clave de Xtream no se devuelve nunca"
 
     PaginatedItemsEnvelope:

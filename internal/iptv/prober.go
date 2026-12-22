@@ -149,7 +149,7 @@ schedule:
 			defer wg.Done()
 			defer func() { <-sem }()
 
-			outcome := p.probeOne(ctx, ch.StreamURL)
+			outcome := p.probeOne(WithStreamHeaders(ctx, StreamHeaders{ch.UserAgent, ch.Referrer}), ch.StreamURL)
 
 			mu.Lock()
 			switch outcome.kind {
@@ -234,6 +234,7 @@ func (p *Prober) probeOne(parent context.Context, streamURL string) probeOutcome
 	// (some Pluto / Samsung TV streams) don't 403.
 	req.Header.Set("User-Agent", "VLC/3.0.20 LibVLC/3.0.20")
 	req.Header.Set("Accept", "*/*")
+	streamHeaders(ctx).apply(req)
 
 	resp, err := p.client.Do(req)
 	if err != nil {

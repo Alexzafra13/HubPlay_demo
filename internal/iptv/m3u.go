@@ -39,6 +39,7 @@ type M3UChannel struct {
 	GroupName string
 	LogoURL   string
 	StreamURL string
+	Headers   StreamHeaders
 	TvgID     string
 	TvgName   string
 	Language  string
@@ -165,6 +166,12 @@ func ParseM3UStream(r io.Reader, onChannel func(M3UChannel) error) (epgURL strin
 			continue
 		}
 
+		if opt, ok := strings.CutPrefix(line, "#EXTVLCOPT:"); ok && current != nil {
+			key, val, _ := strings.Cut(opt, "=")
+			current.Headers.set(key, val)
+			continue
+		}
+
 		// Skip other directives
 		if strings.HasPrefix(line, "#") {
 			continue
@@ -172,8 +179,8 @@ func ParseM3UStream(r io.Reader, onChannel func(M3UChannel) error) (epgURL strin
 
 		// This is a URL line
 		if current != nil {
-			current.StreamURL = line
-			if isValidStreamURL(line) {
+			current.StreamURL = current.Headers.cutFromURL(line)
+			if isValidStreamURL(current.StreamURL) {
 				if current.TvgID != "" {
 					if seen[current.TvgID] {
 						current = nil
@@ -323,6 +330,8 @@ func parseExtInf(line string) M3UChannel {
 			ch.Language = val
 		case "tvg-country":
 			ch.Country = val
+		case "http-user-agent", "http-referrer":
+			ch.Headers.set(key, val)
 		case "channel-number", "tvg-chno":
 			ch.Number, _ = strconv.Atoi(val)
 		}

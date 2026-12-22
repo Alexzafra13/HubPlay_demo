@@ -187,6 +187,14 @@ export function livetvApi(h: Http) {
     // del timeout del proxy). El final llega por SSE (`playlist.refreshed`).
     refreshM3U: (libraryId: string) =>
       h.post<{ library_id: string; status: string }>(lib(libraryId, "/iptv/refresh-m3u")),
+    /** Solo lo guarda: los canales se importan con refreshM3U. */
+    uploadPlaylist: (libraryId: string, file: File) => {
+      const form = new FormData();
+      form.append("file", file);
+      return h.post<{ channels: number }>(lib(libraryId, "/iptv/playlist"), form, {
+        timeoutMs: 10 * 60_000,
+      });
+    },
     refreshEPG: (libraryId: string) =>
       h.post<{ programs_imported: number }>(lib(libraryId, "/iptv/refresh-epg")),
     /** Responde en ~12 s; guardar puede tardar minutos. */

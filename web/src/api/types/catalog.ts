@@ -1,7 +1,8 @@
 // El servidor convierte el alias antiguo "tvshows" en "shows".
 export type ContentType = "movies" | "shows" | "livetv";
 
-export type IPTVSourceType = "m3u" | "xtream" | "hdhomerun";
+/** m3u_file: el archivo se sube aparte (uploadPlaylist). */
+export type IPTVSourceType = "m3u" | "m3u_file" | "xtream" | "hdhomerun";
 /** m3u_plus: para paneles que no tienen la API de Xtream. */
 export type XtreamFormat = "api" | "m3u_plus";
 
@@ -15,6 +16,8 @@ export interface IPTVSource {
   password?: string;
   xtream_format?: XtreamFormat;
   tuner_url?: string;
+  /** Para los canales que no traen el suyo en la lista. */
+  user_agent?: string;
 }
 
 export interface Library extends Omit<IPTVSource, "password"> {

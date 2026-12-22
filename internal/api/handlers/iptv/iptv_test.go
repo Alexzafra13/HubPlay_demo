@@ -6,7 +6,9 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"log/slog"
+	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -52,6 +54,7 @@ type iptvFakeService struct {
 	// currently held; runRefreshCalls / publishFailedCalls capture
 	// async invocations so tests can wait on them deterministically.
 	busyLibraries       map[string]bool
+	savedPlaylist       string
 	tryAcquireErr       error
 	runRefreshM3UErr    error
 	runRefreshM3UCount  int
@@ -205,6 +208,12 @@ func (s *iptvFakeService) RunRefreshM3U(_ context.Context, libraryID string) (in
 		doneCh <- libraryID
 	}
 	return n, err
+}
+
+func (s *iptvFakeService) SavePlaylistFile(_ context.Context, libraryID string, r io.Reader) (int, error) {
+	b, err := io.ReadAll(r)
+	s.savedPlaylist = libraryID + ":" + string(b)
+	return 3, err
 }
 
 func (s *iptvFakeService) PublishRefreshFailed(libraryID string, err error) {
@@ -765,6 +774,7 @@ func newIPTVTestEnvLogger(t *testing.T, logger *slog.Logger) *iptvTestEnv {
 		r.Get("/libraries/{id}/channels", env.handler.ListChannels)
 		r.Get("/libraries/{id}/channels/groups", env.handler.Groups)
 		r.Post("/libraries/{id}/iptv/refresh-m3u", env.handler.RefreshM3U)
+		r.Post("/libraries/{id}/iptv/playlist", env.handler.UploadPlaylist)
 		r.Post("/libraries/{id}/iptv/refresh-epg", env.handler.RefreshEPG)
 		r.Get("/channels/{channelId}", env.handler.GetChannel)
 		r.Get("/channels/{channelId}/stream", env.handler.Stream)
@@ -1198,6 +1208,27 @@ func TestIPTVHandler_BulkSchedule_POST_UnknownField_400(t *testing.T) {
 		`{"channels":["c-1"],"foo":"bar"}`)
 	if rr.Code != http.StatusBadRequest {
 		t.Fatalf("status: got %d want 400", rr.Code)
+	}
+}
+
+func TestIPTVHandler_UploadPlaylist(t *testing.T) {
+	env := newIPTVTestEnv(t)
+	var body bytes.Buffer
+	mw := multipart.NewWriter(&body)
+	part, _ := mw.CreateFormFile("file", "lista.m3u")
+	_, _ = part.Write([]byte("#EXTM3U"))
+	_ = mw.Close()
+	req := httptest.NewRequest(http.MethodPost, "/api/v1/libraries/lib-1/iptv/playlist", &body)
+	req.Header.Set("Content-Type", mw.FormDataContentType())
+	req = req.WithContext(auth.WithClaims(req.Context(), &auth.Claims{UserID: "u-admin", Role: "admin"}))
+	rr := httptest.NewRecorder()
+	env.router.ServeHTTP(rr, req)
+	if rr.Code != http.StatusOK || env.svc.savedPlaylist != "lib-1:#EXTM3U" {
+		t.Fatalf("status = %d, guardado = %q, body = %s", rr.Code, env.svc.savedPlaylist, rr.Body)
+	}
+
+	if rr := env.do(http.MethodPost, "/api/v1/libraries/lib-1/iptv/playlist", ""); rr.Code != http.StatusBadRequest {
+		t.Errorf("sin archivo: %d, want 400", rr.Code)
 	}
 }
 

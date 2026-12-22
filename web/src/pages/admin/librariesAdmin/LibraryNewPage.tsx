@@ -88,15 +88,11 @@ export default function LibraryNewPage() {
         setValidationError(resolved.error);
         return;
       }
+      const { source, playlist, ...rest } = resolved.payload;
       createLibrary.mutate(
         {
-          name: name.trim(),
-          content_type: "livetv",
-          paths: [],
-          ...resolved.payload.source,
-          epg_url: resolved.payload.epg_url,
-          language_filter: resolved.payload.language_filter,
-          tls_insecure: resolved.payload.tls_insecure,
+          data: { name: name.trim(), content_type: "livetv", paths: [], ...source, ...rest },
+          playlist,
         },
         {
           onSuccess: (lib) => {
@@ -119,7 +115,7 @@ export default function LibraryNewPage() {
       return;
     }
     createLibrary.mutate(
-      { name: name.trim(), content_type: type, paths: [path.trim()] },
+      { data: { name: name.trim(), content_type: type, paths: [path.trim()] } },
       { onSuccess: () => void navigate("/admin/libraries") },
     );
   }

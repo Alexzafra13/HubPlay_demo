@@ -14,14 +14,22 @@ import type { FormEvent } from "react";
 import { useTranslation } from "react-i18next";
 import { Button, Input, Sheet } from "@/components/common";
 import { FolderBrowserContent } from "@/components/setup/FolderBrowser";
-import { useUpdateLibrary, usePrefetchBrowseLibraryDirectories } from "@/api/hooks";
-import type { IPTVSourceType, Library } from "@/api/types";
+import { useRefreshM3U, useUpdateLibrary, usePrefetchBrowseLibraryDirectories } from "@/api/hooks";
+import type { IPTVSource, IPTVSourceType, Library } from "@/api/types";
 import { SOURCE_OPTIONS } from "./constants";
 import { LanguageMultiSelect } from "./LanguageMultiSelect";
 import { EMPTY_SOURCE_FIELDS, resolveSource } from "./liveTvFormState";
 import { PreflightButton } from "./PreflightButton";
 import { EpgField, SourceFields, SourceTabs } from "./SourceFields";
 import { TLSInsecureToggle } from "./TLSInsecureToggle";
+
+/** La contraseña no se recibe: si viene una escrita, cuenta como cambio. */
+function sourceChanged(lib: Library, { password, ...source }: IPTVSource): boolean {
+  return (
+    !!password ||
+    (Object.keys(source) as (keyof typeof source)[]).some((k) => (source[k] ?? "") !== (lib[k] ?? ""))
+  );
+}
 
 interface LibraryEditModalProps {
   target: Library | null;
@@ -31,6 +39,7 @@ interface LibraryEditModalProps {
 export function LibraryEditModal({ target, onClose }: LibraryEditModalProps) {
   const { t } = useTranslation();
   const updateLibrary = useUpdateLibrary();
+  const refreshM3U = useRefreshM3U();
 
   const [name, setName] = useState("");
   const [path, setPath] = useState("");
@@ -65,6 +74,7 @@ export function LibraryEditModal({ target, onClose }: LibraryEditModalProps) {
       username: target.username ?? "",
       xtreamFormat: target.xtream_format ?? "api",
       tunerURL: target.tuner_url ?? "",
+      userAgent: target.user_agent ?? "",
     });
     setEPGURL(target.epg_url ?? "");
     setLanguageFilter(target.language_filter ?? []);
@@ -78,9 +88,9 @@ export function LibraryEditModal({ target, onClose }: LibraryEditModalProps) {
     void prefetchBrowse();
   }, [target, prefetchBrowse]);
 
-  // Con una cuenta ya guardada, la contraseña vacía es la de siempre.
-  const keepsPassword = target?.source_type === "xtream";
-  const source = resolveSource(sourceType, fields, t, keepsPassword);
+  // Lo ya guardado (contraseña, archivo) vale si no se cambia de tipo.
+  const saved = target?.source_type ?? "m3u";
+  const source = resolveSource(sourceType, fields, t, saved);
 
   function submit() {
     if (!target || !name.trim()) return;
@@ -97,8 +107,15 @@ export function LibraryEditModal({ target, onClose }: LibraryEditModalProps) {
             language_filter: languageFilter,
             tls_insecure: tlsInsecure,
           },
+          playlist: source.playlist,
         },
-        { onSuccess: onClose },
+        {
+          onSuccess: () => {
+            // Con otra fuente los canales de antes ya no valen.
+            if (source.playlist || sourceChanged(target, source.source)) refreshM3U.mutate(target.id);
+            onClose();
+          },
+        },
       );
       return;
     }
@@ -175,7 +192,8 @@ export function LibraryEditModal({ target, onClose }: LibraryEditModalProps) {
                 type={sourceType}
                 value={fields}
                 onChange={(p) => setFields((prev) => ({ ...prev, ...p }))}
-                keepsPassword={keepsPassword}
+                onTypeChange={setSourceType}
+                saved={saved}
               />
               <EpgField type={sourceType} value={epgURL} onChange={setEPGURL} />
 
@@ -189,11 +207,13 @@ export function LibraryEditModal({ target, onClose }: LibraryEditModalProps) {
                 onChange={setTLSInsecure}
               />
 
-              <PreflightButton
-                source={source.ok ? source.source : null}
-                tlsInsecure={tlsInsecure}
-                libraryId={target.id}
-              />
+              {sourceType !== "m3u_file" && (
+                <PreflightButton
+                  source={source.ok ? source.source : null}
+                  tlsInsecure={tlsInsecure}
+                  libraryId={target.id}
+                />
+              )}
             </>
           ) : (
             <div className="flex flex-col gap-2">

@@ -16,8 +16,8 @@ func libraryFromSqliteGetRow(r sqlc.GetLibraryByIDRow) librarymodel.Library {
 		TLSInsecure: r.TlsInsecure != 0,
 		SourceType:  r.SourceType, SourceURL: r.SourceUrl,
 		SourceUsername: r.SourceUsername, SourcePassword: r.SourcePassword,
-		XtreamFormat: r.XtreamFormat,
-		CreatedAt:    r.CreatedAt, UpdatedAt: r.UpdatedAt,
+		XtreamFormat: r.XtreamFormat, SourceUserAgent: r.SourceUserAgent,
+		CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt,
 	}
 }
 
@@ -29,8 +29,8 @@ func libraryFromSqliteListRow(r sqlc.ListLibrariesRow) librarymodel.Library {
 		TLSInsecure: r.TlsInsecure != 0,
 		SourceType:  r.SourceType, SourceURL: r.SourceUrl,
 		SourceUsername: r.SourceUsername, SourcePassword: r.SourcePassword,
-		XtreamFormat: r.XtreamFormat,
-		CreatedAt:    r.CreatedAt, UpdatedAt: r.UpdatedAt,
+		XtreamFormat: r.XtreamFormat, SourceUserAgent: r.SourceUserAgent,
+		CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt,
 	}
 }
 
@@ -42,8 +42,8 @@ func libraryFromPgGetRow(r sqlc_pg.GetLibraryByIDRow) librarymodel.Library {
 		TLSInsecure: r.TlsInsecure != 0,
 		SourceType:  r.SourceType, SourceURL: r.SourceUrl,
 		SourceUsername: r.SourceUsername, SourcePassword: r.SourcePassword,
-		XtreamFormat: r.XtreamFormat,
-		CreatedAt:    r.CreatedAt, UpdatedAt: r.UpdatedAt,
+		XtreamFormat: r.XtreamFormat, SourceUserAgent: r.SourceUserAgent,
+		CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt,
 	}
 }
 
@@ -55,8 +55,8 @@ func libraryFromPgListRow(r sqlc_pg.ListLibrariesRow) librarymodel.Library {
 		TLSInsecure: r.TlsInsecure != 0,
 		SourceType:  r.SourceType, SourceURL: r.SourceUrl,
 		SourceUsername: r.SourceUsername, SourcePassword: r.SourcePassword,
-		XtreamFormat: r.XtreamFormat,
-		CreatedAt:    r.CreatedAt, UpdatedAt: r.UpdatedAt,
+		XtreamFormat: r.XtreamFormat, SourceUserAgent: r.SourceUserAgent,
+		CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt,
 	}
 }
 

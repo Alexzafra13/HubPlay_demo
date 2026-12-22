@@ -225,7 +225,12 @@ export function LiveTvFormFields({
           )}
         </div>
       ) : (
-        <SourceFields type={value.liveSource} value={value} onChange={patch} />
+        <SourceFields
+          type={value.liveSource}
+          value={value}
+          onChange={patch}
+          onTypeChange={(liveSource) => patch({ liveSource })}
+        />
       )}
 
       <EpgField
@@ -243,7 +248,7 @@ export function LiveTvFormFields({
         onChange={(v) => patch({ tlsInsecure: v })}
       />
 
-      {showPreflight && own && (
+      {showPreflight && own && value.liveSource !== "m3u_file" && (
         <PreflightButton source={own.ok ? own.source : null} tlsInsecure={value.tlsInsecure} />
       )}
     </>

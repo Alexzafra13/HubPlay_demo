@@ -11,12 +11,13 @@ import (
 // SourceFields son los datos de la fuente IPTV que no son la URL M3U ni la
 // guía (esas van aparte, son anteriores a los tipos).
 type SourceFields struct {
-	SourceType   string `json:"source_type,omitempty"` // m3u (por defecto), xtream, hdhomerun
+	SourceType   string `json:"source_type,omitempty"` // m3u (por defecto), m3u_file, xtream, hdhomerun
 	BaseURL      string `json:"base_url,omitempty"`    // xtream
 	Username     string `json:"username,omitempty"`
 	Password     string `json:"password,omitempty"`
 	XtreamFormat string `json:"xtream_format,omitempty"` // api (por defecto) o m3u_plus
 	TunerURL     string `json:"tuner_url,omitempty"`     // hdhomerun
+	UserAgent    string `json:"user_agent,omitempty"`
 }
 
 // ApplyTo copia los campos en la biblioteca y deja solo los de su tipo: al
@@ -27,6 +28,7 @@ func (f SourceFields) ApplyTo(lib *librarymodel.Library) {
 	lib.SourceUsername = ""
 	lib.SourcePassword = ""
 	lib.XtreamFormat = ""
+	lib.SourceUserAgent = strings.TrimSpace(f.UserAgent)
 	switch f.SourceType {
 	case librarymodel.SourceXtream:
 		lib.M3UURL = ""
@@ -40,6 +42,9 @@ func (f SourceFields) ApplyTo(lib *librarymodel.Library) {
 	case librarymodel.SourceHDHomeRun:
 		lib.M3UURL = ""
 		lib.SourceURL = serverURL(f.TunerURL)
+		lib.SourceUserAgent = ""
+	case librarymodel.SourceM3UFile:
+		lib.M3UURL = ""
 	case "":
 		lib.SourceType = librarymodel.SourceM3U
 	}
@@ -54,6 +59,7 @@ type SourceUpdate struct {
 	Password     *string `json:"password,omitempty"`
 	XtreamFormat *string `json:"xtream_format,omitempty"`
 	TunerURL     *string `json:"tuner_url,omitempty"`
+	UserAgent    *string `json:"user_agent,omitempty"`
 }
 
 func (u SourceUpdate) empty() bool { return u == SourceUpdate{} }
@@ -65,6 +71,7 @@ func (u SourceUpdate) merge(lib *librarymodel.Library) SourceFields {
 		Username:     lib.SourceUsername,
 		Password:     lib.SourcePassword,
 		XtreamFormat: lib.XtreamFormat,
+		UserAgent:    lib.SourceUserAgent,
 	}
 	switch lib.SourceType {
 	case librarymodel.SourceXtream:
@@ -78,6 +85,7 @@ func (u SourceUpdate) merge(lib *librarymodel.Library) SourceFields {
 	}{
 		{&f.SourceType, u.SourceType}, {&f.BaseURL, u.BaseURL}, {&f.Username, u.Username},
 		{&f.XtreamFormat, u.XtreamFormat}, {&f.TunerURL, u.TunerURL},
+		{&f.UserAgent, u.UserAgent},
 	} {
 		if p.src != nil {
 			*p.dst = *p.src
@@ -108,7 +116,13 @@ func serverURL(raw string) string {
 // validateSource comprueba los datos de la fuente según su tipo.
 func validateSource(lib *librarymodel.Library, fields map[string]string) {
 	const badURL = "must be a valid http:// or https:// URL"
+	// Un salto de línea dejaría meter otras cabeceras en la petición.
+	if strings.ContainsAny(lib.SourceUserAgent, "\r\n") {
+		fields["user_agent"] = "must be a single line"
+	}
 	switch lib.SourceType {
+	case librarymodel.SourceM3UFile:
+		// El archivo se sube después, en su propia petición.
 	case librarymodel.SourceM3U:
 		if lib.M3UURL == "" {
 			fields["m3u_url"] = "is required for livetv libraries"
@@ -133,6 +147,6 @@ func validateSource(lib *librarymodel.Library, fields map[string]string) {
 			fields["tuner_url"] = badURL
 		}
 	default:
-		fields["source_type"] = "must be m3u, xtream or hdhomerun"
+		fields["source_type"] = "must be m3u, m3u_file, xtream or hdhomerun"
 	}
 }

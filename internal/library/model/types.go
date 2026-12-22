@@ -26,6 +26,7 @@ import "time"
 // Tipos de fuente de una biblioteca livetv.
 const (
 	SourceM3U       = "m3u"
+	SourceM3UFile   = "m3u_file" // lista subida, en library_playlists
 	SourceXtream    = "xtream"
 	SourceHDHomeRun = "hdhomerun"
 )
@@ -56,6 +57,7 @@ type Library struct {
 	SourceUsername  string
 	SourcePassword  string // no sale nunca en la API ni en los logs
 	XtreamFormat    string
+	SourceUserAgent string // para los canales que no traen el suyo
 	CreatedAt       time.Time
 	UpdatedAt       time.Time
 	Paths           []string // populated by GetByID/List

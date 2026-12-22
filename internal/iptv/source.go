@@ -288,6 +288,8 @@ func (s *Service) PreflightSource(ctx context.Context, lib *librarymodel.Library
 	ctx, cancel := context.WithTimeout(ctx, preflightBudget)
 	defer cancel()
 
+	ctx = WithStreamHeaders(ctx, StreamHeaders{UserAgent: lib.SourceUserAgent})
+
 	var msg string
 	var err error
 	switch {

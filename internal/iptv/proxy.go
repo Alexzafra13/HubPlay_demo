@@ -249,7 +249,7 @@ func (p *StreamProxy) fetchUpstream(ctx context.Context, targetURL string) (*htt
 	}
 
 	// Set headers that many IPTV CDNs expect
-	req.Header.Set("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36")
+	req.Header.Set("User-Agent", browserUserAgent)
 	req.Header.Set("Accept", "*/*")
 	req.Header.Set("Connection", "keep-alive")
 
@@ -258,6 +258,7 @@ func (p *StreamProxy) fetchUpstream(ctx context.Context, targetURL string) (*htt
 		req.Header.Set("Referer", parsed.Scheme+"://"+parsed.Host+"/")
 		req.Header.Set("Origin", parsed.Scheme+"://"+parsed.Host)
 	}
+	streamHeaders(ctx).apply(req)
 
 	// Route redirects through a validator so we don't follow a CDN into a
 	// private-range target. Uses the request-scoped client because the

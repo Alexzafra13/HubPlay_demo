@@ -23,6 +23,7 @@ func TestService_FuentesIPTV(t *testing.T) {
 		"hdhomerun sin URL":    {SourceType: "hdhomerun"},
 		"hdhomerun sin http":   {SourceType: "hdhomerun", TunerURL: "192.168.1.50"},
 		"sin tipo ni m3u":      {},
+		"user-agent 2 líneas":  {SourceType: "m3u_file", UserAgent: "a\nX: 1"},
 		"m3u con otros campos": {SourceType: "m3u", BaseURL: xtream.BaseURL},
 	} {
 		_, err := svc.Create(ctx, library.CreateRequest{Name: "TV", ContentType: "livetv", SourceFields: f})

@@ -364,6 +364,7 @@ func mountIPTVChannels(r chi.Router, deps Dependencies, fedImageDir string) {
 		r.Put("/libraries/{id}/channels/{channelId}/admin-visibility", iptvHandler.SetLibraryChannelVisibility)
 		r.Route("/libraries/{id}/iptv", func(r chi.Router) {
 			r.Post("/refresh-m3u", iptvHandler.RefreshM3U)
+			r.Post("/playlist", iptvHandler.UploadPlaylist)
 			r.Post("/refresh-epg", iptvHandler.RefreshEPG)
 			// Auto-discovery de logos contra iptv-org (database
 			// pública con miles de canales mapeados por tvg-id

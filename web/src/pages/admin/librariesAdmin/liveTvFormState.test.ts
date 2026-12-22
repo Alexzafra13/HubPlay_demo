@@ -80,9 +80,28 @@ describe("resolveSource", () => {
   it("la contraseña es obligatoria al crear y opcional al editar", () => {
     const sin = { ...xtream, password: "" };
     expect(resolveSource("xtream", sin, t).ok).toBe(false);
-    const r = resolveSource("xtream", sin, t, true);
+    const r = resolveSource("xtream", sin, t, "xtream");
     expect(r.ok && r.source.password).toBe(undefined);
     expect(r.ok).toBe(true);
+  });
+
+  it("el archivo es obligatorio salvo si ya hay uno guardado", () => {
+    const state = { ...EMPTY_SOURCE_FIELDS, m3uFile: null };
+    expect(resolveSource("m3u_file", state, t).ok).toBe(false);
+    expect(resolveSource("m3u_file", state, t, "m3u").ok).toBe(false);
+    expect(resolveSource("m3u_file", state, t, "m3u_file").ok).toBe(true);
+    const file = new File(["#EXTM3U"], "l.m3u");
+    expect(resolveSource("m3u_file", { ...state, m3uFile: file }, t)).toEqual({
+      ok: true,
+      source: { source_type: "m3u_file" },
+      playlist: file,
+    });
+  });
+
+  it("al editar, un User-Agent vacío borra el guardado", () => {
+    const state = { ...EMPTY_SOURCE_FIELDS, m3uURL: "http://x/l.m3u" };
+    const r = resolveSource("m3u", state, t, "m3u");
+    expect(r.ok && r.source.user_agent).toBe("");
   });
 
   it("reparte la URL completa de una cuenta Xtream", () => {

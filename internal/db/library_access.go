@@ -183,6 +183,7 @@ func (r *LibraryRepository) ListForUser(ctx context.Context, userID string) ([]*
 		       COALESCE(l.refresh_interval, '24h') AS refresh_interval,
 		       l.language_filter, l.tls_insecure,
 		       l.source_type, l.source_url, l.source_username, l.source_password, l.xtream_format,
+		       l.source_user_agent,
 		       l.created_at, l.updated_at
 		FROM libraries l
 		JOIN users u ON u.id = ?
@@ -206,6 +207,7 @@ func (r *LibraryRepository) ListForUser(ctx context.Context, userID string) ([]*
 			&lib.ScanInterval, &lib.M3UURL, &lib.EPGURL,
 			&lib.RefreshInterval, &langFilter, &tlsInsecure,
 			&lib.SourceType, &lib.SourceURL, &lib.SourceUsername, &lib.SourcePassword, &lib.XtreamFormat,
+			&lib.SourceUserAgent,
 			&lib.CreatedAt, &lib.UpdatedAt,
 		); err != nil {
 			return nil, fmt.Errorf("scan library row: %w", err)
