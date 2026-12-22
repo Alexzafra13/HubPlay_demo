@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 import { ChevronDown, ChevronRight, User as UserIcon } from "lucide-react";
 import type { User } from "@/api/types";
 import {
+  useMe,
   useSetUserAccess,
   useSetUserActive,
   useSetUserContentRating,
@@ -56,11 +57,14 @@ function describeAccess(user: User, t: TFunction): string {
 interface FieldProps {
   user: User;
   isSelf: boolean;
+  /** La cuenta es de otro admin y no se puede tocar. */
+  locked: boolean;
   className?: string;
 }
 
 export function RoleSelect({ user, isSelf, className = "" }: FieldProps) {
   const { t } = useTranslation();
+  const { data: me } = useMe();
   const setRole = useSetUserRole();
   if (user.parent_user_id) return <Dash />;
 
@@ -81,7 +85,7 @@ export function RoleSelect({ user, isSelf, className = "" }: FieldProps) {
     <GlassSelect
       value={user.role}
       onChange={(v) => change(v as "user" | "admin")}
-      disabled={isSelf || user.is_primary}
+      disabled={isSelf || user.is_primary || !me?.is_owner}
       className={`${selectClass} ${className}`}
       label={t("admin.users.role")}
       options={[
@@ -92,7 +96,7 @@ export function RoleSelect({ user, isSelf, className = "" }: FieldProps) {
   );
 }
 
-export function RatingSelect({ user, className = "" }: FieldProps) {
+export function RatingSelect({ user, locked, className = "" }: FieldProps) {
   const { t } = useTranslation();
   const setRating = useSetUserContentRating();
   // Los admins lo ven todo.
@@ -102,6 +106,7 @@ export function RatingSelect({ user, className = "" }: FieldProps) {
   return (
     <GlassSelect
       value={TV_TO_MPAA[current] ?? current}
+      disabled={locked}
       onChange={(v) => setRating.mutate({ userId: user.id, rating: v })}
       className={`${selectClass} ${className}`}
       label={t("admin.users.rating", { defaultValue: "Edad máxima" })}
@@ -113,7 +118,7 @@ export function RatingSelect({ user, className = "" }: FieldProps) {
   );
 }
 
-export function AccessSelect({ user, className = "" }: FieldProps) {
+export function AccessSelect({ user, locked, className = "" }: FieldProps) {
   const { t } = useTranslation();
   const setAccess = useSetUserAccess();
   // Los perfiles heredan el acceso de su cuenta.
@@ -124,6 +129,7 @@ export function AccessSelect({ user, className = "" }: FieldProps) {
     <GlassSelect
       // -1 es el estado actual; elegirlo otra vez no hace nada.
       value={user.access_expires_at ? "-1" : "0"}
+      disabled={locked}
       onChange={(v) => {
         const days = Number(v);
         if (days >= 0) setAccess.mutate({ userId: user.id, durationDays: days });
@@ -141,7 +147,7 @@ export function AccessSelect({ user, className = "" }: FieldProps) {
   );
 }
 
-export function ActiveToggle({ user, isSelf }: FieldProps) {
+export function ActiveToggle({ user, isSelf, locked }: FieldProps) {
   const { t } = useTranslation();
   const setActive = useSetUserActive();
   const inactive = user.is_active === false;
@@ -150,7 +156,7 @@ export function ActiveToggle({ user, isSelf }: FieldProps) {
     : t("admin.users.statusActive", { defaultValue: "Activo" });
   const tone = inactive ? "bg-error/15 text-error" : "bg-success/15 text-success";
 
-  if (isSelf || user.is_primary || user.parent_user_id) {
+  if (isSelf || locked || user.is_primary || user.parent_user_id) {
     return <span className={`inline-block rounded-full px-2 py-0.5 text-[11px] font-medium ${tone}`}>{label}</span>;
   }
   return (

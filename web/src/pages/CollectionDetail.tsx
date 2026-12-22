@@ -11,7 +11,7 @@ import { HeroMenu } from "@/components/media/HeroMenu";
 import { OverviewWithReadMore } from "@/components/media/heroMeta";
 import { MediaGrid } from "@/components/media";
 import { useVibrantColors } from "@/hooks/useVibrantColors";
-import { useAuthStore } from "@/store/auth";
+import { useCan } from "@/hooks/useCan";
 import { buildAuroraStyle } from "./itemDetail/aurora";
 import { formatRuntime, sagaTarget, toMediaItem, yearRange } from "./collectionInfo";
 
@@ -24,7 +24,7 @@ export default function CollectionDetail() {
   const navigate = useNavigate();
   const { id } = useParams<{ id: string }>();
   const { data: collection, isLoading, isError } = useCollection(id ?? "");
-  const isAdmin = useAuthStore((s) => s.user?.role === "admin");
+  const canEditImages = useCan("can_change_artwork");
   const [imagesOpen, setImagesOpen] = useState(false);
 
   const items = useMemo(() => collection?.items ?? [], [collection]);
@@ -118,7 +118,7 @@ export default function CollectionDetail() {
                 progress={items.length > 0 && watched > 0 ? (watched / items.length) * 100 : null}
               />
             )}
-            {isAdmin && (
+            {canEditImages && (
               <HeroMenu
                 items={[
                   {
@@ -139,7 +139,7 @@ export default function CollectionDetail() {
         <MediaGrid items={cards} loading={false} emptyMessage={t("collectionDetail.noItems")} />
       </section>
 
-      {isAdmin && imagesOpen && (
+      {canEditImages && imagesOpen && (
         <CollectionImageEditor isOpen={imagesOpen} onClose={() => setImagesOpen(false)} collection={collection} />
       )}
     </div>
