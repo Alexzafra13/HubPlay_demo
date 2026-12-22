@@ -238,7 +238,7 @@
     "prev": "Previous",
     "next": "Next",
     "pageOf": "Page {{current}} of {{total}}",
-    "unreachable": "Couldn't reach the peer: {{error}}",
+    "unreachable": "Couldn't open this: your friend's server isn't answering or no longer shares it with you.",
     "play": "Play",
     "resume": "Resume {{time}}",
     "playFromStart": "Play from start",

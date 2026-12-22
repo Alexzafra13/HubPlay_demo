@@ -27,10 +27,10 @@ un servidor ya instalado no cambia hasta que se actualiza (ver abajo).
 ## Próxima sesión
 
 **Auditoría por bloques** (2026-12-22). En `main`: repaso general, bloque 1
-(conversión, "Seguir viendo", reproductor) y 2 (usuarios, permisos y
-subidas). Bloque 3 (escáner, metadatos y base de datos): hecho, en PR.
-Quedan, en este orden: 4. resto de IPTV y federación; 5. web de admin;
-6. app de TV (pedir que se añada su repo).
+(conversión, "Seguir viendo", reproductor), 2 (usuarios, permisos y
+subidas) y 3 (escáner, metadatos y base de datos). Bloque 4 (resto de IPTV
+y federación): hecho, en PR. Quedan, en este orden: 5. web de admin; 6. app
+de TV (pedir que se añada su repo).
 
 Lo que nota quien lo usa, por probar en el servidor:
 - La web ya dice qué sabe reproducir: HEVC sin convertir donde se pueda, y
@@ -61,6 +61,12 @@ Lo que nota quien lo usa, por probar en el servidor:
 - "Actualizar metadatos" no pierde carátulas si TMDb falla y respeta las
   puestas a mano. "Identificar" una serie rehace también sus episodios.
 - "Saltar intro" ya no se salta la escena de antes de la cabecera.
+- TV en directo: la guía de una biblioteca no mezcla la de otra ni repite
+  programas; un canal que falla un rato no se queda marcado como caído.
+- Servidores amigos (actualizar los dos): se ve la biblioteca entera (a la
+  segunda visita salían solo 50 títulos), se puede saltar a cualquier punto
+  del vídeo, y un amigo desconectado puede volver (hay que desconectarlo
+  en los dos lados y compartir de nuevo).
 
 Los arreglos de la app de TV (HEVC/4K, HDR y Dolby tal cual; barra con el
 tiempo real; elegir audio y fuente) ya están en `main` del servidor; mirar
@@ -207,15 +213,14 @@ Los heredados de audits antiguos están sin verificar.
 **Reproducción e IPTV**
 - El menú de calidad no baja la calidad si el vídeo se sirve copiado: todas
   las variantes son la misma copia.
-- Federación: no se mandan al amigo los canales ni el HDR del cliente
-  (añadir campos rompe servidores viejos: rechazan los desconocidos).
 - En el último episodio de una temporada no se encadena la siguiente.
 - Descarga de imágenes: resuelve y luego conecta (DNS rebinding); con
   `HTTP(S)_PROXY` el dialer vería la IP del proxy. Decidir.
-- Un filtro de idioma que deja la lista en 0 canales los borra todos:
-  ¿avisar antes? Decidir.
 - Upstream IPTV finito que ffmpeg procesa entero → 502.
 - IPTV con QSV no fija `-b:v`: desde ffmpeg 7 eso es CQP, no VBR.
+- Los canales `rtmp`/`rtsp`/`udp` de una lista se importan y no se pueden
+  ver: soportarlos con ffmpeg o no importarlos. Decidir.
+- Un nombre de canal con coma se corta (se toma lo de tras la última).
 - Tests que faltan: trickplay TryLock.
 
 **Biblioteca**
@@ -237,10 +242,12 @@ Los heredados de audits antiguos están sin verificar.
 
 **Federación**
 - Fallos de auth entre servidores solo van al log (F-7).
-- Revocar deja filas huérfanas (F-8). `advertised_url` se fía de
-  `X-Forwarded-Host` (F-11). `aud` multivaluado (F-12). Goroutines de
-  pairing sin drenar al apagar (F-13).
-- Transcode federado: no se puede saltar más allá de lo codificado.
+- `advertised_url` se fía de `X-Forwarded-Host` (F-11). `aud` multivaluado
+  (F-12). La URL del amigo se comprueba y luego se conecta (DNS rebinding).
+- Quien es desconectado no se entera: sigue viendo al amigo como conectado
+  hasta que lo desconecta también. Avisarle o detectarlo por el 401.
+- Peticiones de emparejamiento: la web ya no las envía, solo las acepta.
+  Quitarlas y quedarse con los enlaces de invitación. Decidir.
 
 **Torrent**
 - Dos pestañas del mismo navegador con el mismo título cuentan como un

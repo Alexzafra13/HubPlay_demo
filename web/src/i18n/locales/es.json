@@ -238,7 +238,7 @@
     "prev": "Anterior",
     "next": "Siguiente",
     "pageOf": "Página {{current}} de {{total}}",
-    "unreachable": "No se ha podido contactar con el peer: {{error}}",
+    "unreachable": "No se ha podido abrir: el servidor de tu amigo no responde o ya no comparte esto contigo.",
     "play": "Reproducir",
     "resume": "Reanudar {{time}}",
     "playFromStart": "Reproducir desde el inicio",
