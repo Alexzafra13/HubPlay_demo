@@ -155,11 +155,10 @@ Camino a 1.0: `docs/ROADMAP.md` → "Versión 1.0".
      Van delante del 1 como 0-1, 0-2… (`hubtvNumber`). No marcan
      nada como visto: decidido, el canal es independiente. Siguiente: la
      app de TV.
-4. **App de TV** (`Hubplay_Demo_Android`, rama `claude/hubplay-tv`):
+4. **App de TV** (`Hubplay_Demo_Android`, en su main):
    HubPlay TV está completo (canales, cortinilla con sintonía, logo, "A
    continuación", cartel y tráileres en los huecos), **sin probar en la
-   tele**: lo siguiente es probarlo (lista en sus notas) y llevarlo a su
-   main. Al empezar, pedir que se añada ese repo (con
+   tele**: lo siguiente es probarlo (lista en sus notas). Al empezar, pedir que se añada ese repo (con
    escritura) y leer su `docs/memory/project-status.md`. En la nube hay
    que instalar SDK y Gradle (su §2).
 5. **Cristal líquido** (cómo está hecho: `ARCHITECTURE.md`; reglas:
