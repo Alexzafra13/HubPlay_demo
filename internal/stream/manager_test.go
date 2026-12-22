@@ -1,6 +1,7 @@
 package stream
 
 import (
+	"context"
 	"errors"
 	"os"
 	"path/filepath"
@@ -182,7 +183,7 @@ func TestManager_StopSessionsByItem_StopsEveryVariant(t *testing.T) {
 	// Distractor for a different item — must be left alone.
 	seed(SessionKey("user1", "item2", "720p", -1, -1), "item2")
 
-	stopped := m.StopSessionsByItem("user1", "item1")
+	stopped := m.StopSessionsByItem("user1", "item1", "")
 	if stopped != 3 {
 		t.Errorf("StopSessionsByItem returned %d, want 3", stopped)
 	}
@@ -1214,7 +1215,7 @@ func TestManager_StopSiblingSessions(t *testing.T) {
 	seedSession(t, m, other, "u1", "i2", d)
 	seedSession(t, m, foreign, "u2", "i1", d)
 
-	m.stopSessions(m.keysForItem("u1", "i1", keep))
+	m.stopSessions(m.leaveItem("u1", "i1", keep, ""))
 
 	if _, ok := m.GetSession(keep); !ok {
 		t.Error("keepKey session must survive")
@@ -1270,5 +1271,27 @@ func TestManager_SegmentPending(t *testing.T) {
 	}
 	if m.SegmentPending("missing", 0) {
 		t.Error("sesión inexistente no está pendiente")
+	}
+}
+
+// La misma cuenta en dos aparatos comparte la conversión: cerrar uno (o que
+// cambie de calidad) no corta al otro.
+func TestManager_DosAparatosCompartenLaSesion(t *testing.T) {
+	m := newTestManager(t)
+	defer m.Shutdown()
+	key := SessionKey("u1", "i1", "720p", -1, -1)
+	seedSession(t, m, key, "u1", "i1", PlaybackDecision{Method: MethodTranscode})
+	req := StartSessionRequest{UserID: "u1", ItemID: "i1", ProfileName: "720p", AudioStreamIndex: -1, BurnSubIndex: -1}
+	for _, v := range []string{"tele", "movil"} {
+		req.Viewer = v
+		if _, err := m.StartSession(context.Background(), req); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if n := m.StopSessionsByItem("u1", "i1", "movil"); n != 0 {
+		t.Errorf("la tele la sigue viendo: paradas %d", n)
+	}
+	if n := m.StopSessionsByItem("u1", "i1", "tele"); n != 1 {
+		t.Errorf("ya no la ve nadie: paradas %d", n)
 	}
 }

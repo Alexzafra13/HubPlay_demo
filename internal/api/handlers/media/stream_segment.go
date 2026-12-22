@@ -75,6 +75,7 @@ func (h *StreamHandler) Segment(w http.ResponseWriter, r *http.Request) {
 			Caps:             stream.CapabilitiesFromRequest(r),
 			AudioStreamIndex: audio,
 			BurnSubIndex:     subtitle,
+			Viewer:           claims.SessionID,
 		}, segmentFile)
 		if ms == nil {
 			return

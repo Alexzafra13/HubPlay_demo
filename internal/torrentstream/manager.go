@@ -105,6 +105,11 @@ type Options struct {
 	// SpareDirs: carpetas de reserva (una por biblioteca, ver SpareDir)
 	// para lo que no cabe en DataDir. Nil: solo DataDir.
 	SpareDirs func() []string
+	// Store: donde se guardan las descargas en cola y en marcha para
+	// seguirlas tras un reinicio (nil: se pierden). Downloaded avisa al
+	// acabar una de esas, con su biblioteca, para escanearla.
+	Store      SwitchStore
+	Downloaded func(libraryID string)
 	// MaxDownloads: descargas a la biblioteca a la vez (por defecto 2); las
 	// demás esperan en cola. No cuentan para MaxSessions.
 	MaxDownloads int
@@ -165,8 +170,10 @@ type Manager struct {
 	dirs     map[string]string
 	storages map[string]storage.ClientImplCloser
 	purged   map[string]bool
-	// dlSlots: descargas a la vez; las demás, en cola.
-	dlSlots chan struct{}
+	// dlRunning: descargas en marcha; dlQueue: las que esperan, por orden
+	// (ver enqueueLocked).
+	dlRunning int
+	dlQueue   []*downloadJob
 	// upload: el límite de subida (se cambia en marcha); incomingAt y
 	// peeredAt: ver NetState.
 	upload     *rate.Limiter
@@ -174,6 +181,8 @@ type Manager struct {
 	peeredAt   *atomic.Int64
 
 	downloads map[string]*downloadJob // keyed by job id
+	dlSeq     int                     // orden de llegada
+	saveMu    sync.Mutex              // una escritura a la vez en Store
 	dlCtx     context.Context         // background ctx for download goroutines
 	dlCancel  context.CancelFunc
 
@@ -304,7 +313,6 @@ func New(opts Options, logger *slog.Logger) (*Manager, error) {
 		dirs:         make(map[string]string),
 		storages:     make(map[string]storage.ClientImplCloser),
 		purged:       map[string]bool{opts.DataDir: true},
-		dlSlots:      make(chan struct{}, opts.MaxDownloads),
 		upload:       upload,
 		incomingAt:   &incomingAt,
 		peeredAt:     &peeredAt,
@@ -317,6 +325,7 @@ func New(opts Options, logger *slog.Logger) (*Manager, error) {
 		downloadTick: time.Second,
 	}
 	go m.reapLoop()
+	m.resumeDownloads()
 	return m, nil
 }
 
@@ -699,15 +708,44 @@ func (m *Manager) reapIdle(now time.Time) {
 const downloadRetention = 10 * time.Minute
 
 // pruneDownloads elimina los jobs terminales que llevan más de
-// downloadRetention en ese estado.
+// downloadRetention en ese estado. Los que se pueden reintentar guardan
+// gigas ya bajados: un día (staleAfter), y se borran con su job.
 func (m *Manager) pruneDownloads(now time.Time) {
+	var old []*downloadJob
 	m.mu.Lock()
-	defer m.mu.Unlock()
 	for id, j := range m.downloads {
-		if st, fin := j.terminalSince(); !isActiveDownload(st) && !fin.IsZero() &&
-			now.Sub(fin) > downloadRetention {
-			delete(m.downloads, id)
+		keep := downloadRetention
+		if j.get().Retryable {
+			keep = staleAfter
 		}
+		if st, fin := j.terminalSince(); !isActiveDownload(st) && !fin.IsZero() && now.Sub(fin) > keep {
+			delete(m.downloads, id)
+			old = append(old, j)
+		}
+	}
+	m.mu.Unlock()
+	for _, j := range old {
+		m.removeLeftover(j)
+	}
+	if len(old) > 0 {
+		m.saveDownloads()
+	}
+}
+
+// removeLeftover borra lo bajado de una descarga que falló al pasar a la
+// biblioteca y ya no se va a reintentar, si nadie más usa ese torrent.
+func (m *Manager) removeLeftover(j *downloadJob) {
+	j.mu.Lock()
+	path, ih := j.leftover, j.infoHash
+	j.mu.Unlock()
+	m.mu.Lock()
+	used := m.holders[ih] > 0
+	m.mu.Unlock()
+	if path == "" || used {
+		return
+	}
+	if err := os.RemoveAll(path); err != nil {
+		m.logger.Warn("torrentstream: scratch cleanup failed", "path", path, "error", err)
 	}
 }
 
@@ -718,21 +756,31 @@ func (m *Manager) pruneDownloads(now time.Time) {
 // (ErrDownloadActive): está a punto de acabar y cortarlo dejaría ficheros
 // a medias en la biblioteca. (false, nil) si el id no existe.
 func (m *Manager) RemoveDownload(id string) (bool, error) {
+	j, err := m.takeDownload(id)
+	if j == nil || err != nil {
+		return false, err
+	}
+	m.removeLeftover(j)
+	m.saveDownloads()
+	return true, nil
+}
+
+func (m *Manager) takeDownload(id string) (*downloadJob, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	j, ok := m.downloads[id]
 	if !ok {
-		return false, nil
+		return nil, nil
 	}
 	switch s := j.get(); {
 	case s.Status == DownloadCopying:
-		return false, ErrDownloadActive
+		return nil, ErrDownloadActive
 	case isActiveDownload(s.Status):
 		j.markCanceled()
 		j.cancel()
 	}
 	delete(m.downloads, id)
-	return true, nil
+	return j, nil
 }
 
 // GetActive returns the session previously started for src, if it is

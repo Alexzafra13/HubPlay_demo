@@ -89,7 +89,7 @@ func (m *fakeStreamManager) StopSession(key string) {
 	m.stopped[key] = true
 }
 
-func (m *fakeStreamManager) StopSessionsByItem(userID, itemID string) int {
+func (m *fakeStreamManager) StopSessionsByItem(userID, itemID, _ string) int {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	prefix := userID + ":" + itemID + ":"

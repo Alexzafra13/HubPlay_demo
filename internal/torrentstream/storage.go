@@ -213,6 +213,22 @@ func (m *Manager) addTorrentIn(uri, dir string) (*torrent.Torrent, error) {
 	return t, nil
 }
 
+// lastWrite: lo último que se escribió dentro de p. La fecha de la carpeta
+// no vale: es de cuando empezó, y una descarga larga parecía un resto.
+func lastWrite(p string) time.Time {
+	var last time.Time
+	_ = filepath.WalkDir(p, func(_ string, d os.DirEntry, err error) error {
+		if err != nil {
+			return nil //nolint:nilerr // lo que no se puede leer no cuenta
+		}
+		if info, err := d.Info(); err == nil && info.ModTime().After(last) {
+			last = info.ModTime()
+		}
+		return nil
+	})
+	return last
+}
+
 // purgeOlder borra lo de dir que no se tocó desde before.
 func purgeOlder(dir string, before time.Time) int {
 	entries, err := os.ReadDir(dir)
@@ -221,8 +237,8 @@ func purgeOlder(dir string, before time.Time) int {
 	}
 	n := 0
 	for _, e := range entries {
-		if info, err := e.Info(); err == nil && info.ModTime().Before(before) {
-			if os.RemoveAll(filepath.Join(dir, e.Name())) == nil {
+		if p := filepath.Join(dir, e.Name()); lastWrite(p).Before(before) {
+			if os.RemoveAll(p) == nil {
 				n++
 			}
 		}

@@ -7,10 +7,10 @@ import (
 )
 
 // StopSessionsByItem detiene todas las sesiones de (userID, itemID)
-// independientemente de profile o audio index. Devuelve el count de
-// sesiones detenidas.
-func (m *Manager) StopSessionsByItem(userID, itemID string) int {
-	keys := m.keysForItem(userID, itemID, "")
+// independientemente de profile o audio index, salvo las que sigue viendo
+// otro aparato. Devuelve el count de sesiones detenidas.
+func (m *Manager) StopSessionsByItem(userID, itemID, viewer string) int {
+	keys := m.leaveItem(userID, itemID, "", viewer)
 	m.stopSessions(keys)
 	return len(keys)
 }

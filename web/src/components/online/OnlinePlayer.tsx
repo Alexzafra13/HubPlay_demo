@@ -257,7 +257,9 @@ export function OnlinePlayer({
     // cuanto se deja de ver: al cerrar, cambiar de fuente o de página, y
     // al cerrar la pestaña o la app (pagehide). Si no, ffmpeg seguía 5 min
     // bajando y escribiendo.
-    const session = /^\/api\/v1\/addons\/hls\/([^/]+)\//.exec(play.url)?.[1];
+    // Un torrent en directo no se convierte, pero ocupa sitio en el cupo.
+    const direct = play.mode === "direct" && candidates[idx]?.torrent ? candidates[idx].key : undefined;
+    const session = /^\/api\/v1\/addons\/hls\/([^/]+)\//.exec(play.url)?.[1] ?? direct;
     let stopped = false;
     const stopSession = () => {
       if (!session || stopped) return;

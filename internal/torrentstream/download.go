@@ -80,6 +80,15 @@ type downloadJob struct {
 	uri    string
 	ft     *FileTarget
 	onDone func(error)
+	seq    int
+	turn   chan struct{} // cerrado: le toca bajar
+	// resumed: viene de antes de un reinicio.
+	resumed bool
+	// leftover: lo bajado que se quedó en disco al fallar.
+	leftover string
+	// reserved: su espacio ya se comprobó y cuenta para las siguientes
+	// (con Manager.mu).
+	reserved bool
 
 	// ctx/cancel: contexto propio del job (hijo de Manager.dlCtx) para que
 	// RemoveDownload pueda cancelar uno solo. canceled marca que lo quitó el
@@ -151,6 +160,7 @@ func (m *Manager) StartDownload(src, destDir string, onDone func(error)) Downloa
 		Status: DownloadQueued,
 	}}
 	m.downloads[j.snap.ID] = j
+	m.enqueueLocked(j)
 	m.mu.Unlock()
 
 	m.publishDownload(j)
@@ -169,11 +179,19 @@ type FileTarget struct {
 	ScratchDir string
 	// Info: lo que enseña la lista de descargas.
 	Info DownloadInfo
+	// LibraryID: la biblioteca de Dest (ver Options.Downloaded).
+	LibraryID string
 }
 
 // StartFileDownload: como StartDownload, con un solo fichero y su nombre en
 // la biblioteca (descargar desde una fuente de un add-on).
 func (m *Manager) StartFileDownload(src string, ft FileTarget, onDone func(error)) DownloadJob {
+	job := m.startFile(src, ft, onDone, false)
+	m.saveDownloads()
+	return job
+}
+
+func (m *Manager) startFile(src string, ft FileTarget, onDone func(error), resumed bool) DownloadJob {
 	key := src + ft.Spec.alias()
 	m.mu.Lock()
 	for _, j := range m.downloads {
@@ -185,14 +203,16 @@ func (m *Manager) StartFileDownload(src string, ft FileTarget, onDone func(error
 		}
 	}
 	ctx, cancel := context.WithCancel(m.dlCtx)
-	j := &downloadJob{src: key, fileKey: ft.Spec.alias(), uri: src, ft: &ft, onDone: onDone, ctx: ctx, cancel: cancel, snap: DownloadJob{
+	j := &downloadJob{src: key, fileKey: ft.Spec.alias(), uri: src, ft: &ft, onDone: onDone, seq: m.dlSeq, resumed: resumed, ctx: ctx, cancel: cancel, snap: DownloadJob{
 		ID:           uuid.NewString(),
 		Name:         filepath.Base(ft.Dest),
 		Dest:         ft.Dest,
 		Status:       DownloadQueued,
 		DownloadInfo: ft.Info,
 	}}
+	m.dlSeq++
 	m.downloads[j.snap.ID] = j
+	m.enqueueLocked(j)
 	m.mu.Unlock()
 
 	m.publishDownload(j)
@@ -273,6 +293,11 @@ func (m *Manager) runDownload(j *downloadJob, src, destDir string, onDone func(e
 			}
 			s.Retryable = keep
 		})
+		if keep {
+			j.mu.Lock()
+			j.leftover = scratchPathIn(m.rootOfTorrent(t), t.Name())
+			j.mu.Unlock()
+		}
 		j.mu.Lock()
 		j.finished = m.now()
 		j.mu.Unlock()
@@ -280,6 +305,9 @@ func (m *Manager) runDownload(j *downloadJob, src, destDir string, onDone func(e
 			m.drop(t, keep)
 		}
 		m.publishDownload(j)
+		if ft != nil {
+			m.saveDownloads()
+		}
 		if onDone != nil {
 			onDone(derr)
 		}
@@ -294,9 +322,9 @@ func (m *Manager) runDownload(j *downloadJob, src, destDir string, onDone func(e
 	}
 
 	// Cola: como mucho MaxDownloads a la vez (sigue "queued" mientras).
+	defer m.leaveQueue(j)
 	select {
-	case m.dlSlots <- struct{}{}:
-		defer func() { <-m.dlSlots }()
+	case <-j.turn:
 	case <-j.ctx.Done():
 		fail(m.downloadErr(j))
 		return
@@ -326,12 +354,16 @@ func (m *Manager) runDownload(j *downloadJob, src, destDir string, onDone func(e
 		return
 	}
 
+	wait := m.opts.MetadataTimeout
+	if j.resumed {
+		wait = max(wait, resumeMetadataWait)
+	}
 	select {
 	case <-t.GotInfo():
 	case <-j.ctx.Done():
 		fail(m.downloadErr(j))
 		return
-	case <-time.After(m.opts.MetadataTimeout):
+	case <-time.After(wait):
 		fail(ErrMetadataTimeout)
 		return
 	}
@@ -341,6 +373,7 @@ func (m *Manager) runDownload(j *downloadJob, src, destDir string, onDone func(e
 	// done/missing: del torrent entero o solo del fichero pedido.
 	done, missing := t.BytesCompleted, t.BytesMissing
 	var file *torrent.File
+	dest := destDir
 	if ft != nil {
 		file, _ = ft.Spec.pick(t)
 		if file == nil {
@@ -350,9 +383,10 @@ func (m *Manager) runDownload(j *downloadJob, src, destDir string, onDone func(e
 		total, name = file.Length(), filepath.Base(ft.Dest)
 		done = file.BytesCompleted
 		missing = func() int64 { return file.Length() - file.BytesCompleted() }
-		// Como al verlo: llenar el disco tumba la base de datos con él.
-		if free, err := freeDisk(filepath.Join(m.opts.DataDir, ".")); err == nil && total+diskMargin > int64(free) {
-			fail(fmt.Errorf("%w: %d MB y quedan %d MB", ErrNoSpace, total>>20, free>>20))
+		// Antes de bajar 12 GB, no después.
+		dest = ft.Dest + strings.ToLower(filepath.Ext(file.Path()))
+		if _, err := os.Stat(dest); err == nil {
+			fail(fmt.Errorf("%w: %s", ErrExists, filepath.Base(dest)))
 			return
 		}
 	}
@@ -371,6 +405,10 @@ func (m *Manager) runDownload(j *downloadJob, src, destDir string, onDone func(e
 		// vez de volver a bajarlo.
 		if onDisk(m.rootOfTorrent(t), file.Path()) {
 			_ = t.VerifyDataContext(j.ctx)
+		}
+		if err := m.reserveSpace(j, missing()); err != nil {
+			fail(err)
+			return
 		}
 		file.Download()
 	} else {
@@ -407,9 +445,7 @@ func (m *Manager) runDownload(j *downloadJob, src, destDir string, onDone func(e
 complete:
 	j.set(func(s *DownloadJob) { s.Status = DownloadCopying })
 	m.publishDownload(j)
-	dest := destDir
 	if ft != nil {
-		dest = ft.Dest + strings.ToLower(filepath.Ext(file.Path()))
 		m.mu.Lock()
 		root := m.rootOf(t.InfoHash().HexString())
 		m.mu.Unlock()

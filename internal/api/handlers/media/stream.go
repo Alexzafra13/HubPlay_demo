@@ -238,6 +238,7 @@ func (h *StreamHandler) QualityPlaylist(w http.ResponseWriter, r *http.Request) 
 		StartTime:        startTime,
 		AudioStreamIndex: audio,
 		BurnSubIndex:     subtitle,
+		Viewer:           claims.SessionID,
 	})
 	if err != nil {
 		h.logger.Error("failed to start session", "error", err)
@@ -313,7 +314,7 @@ func (h *StreamHandler) StopSession(w http.ResponseWriter, r *http.Request) {
 	if claims == nil {
 		return
 	}
-	h.manager.StopSessionsByItem(claims.UserID, itemID)
+	h.manager.StopSessionsByItem(claims.UserID, itemID, claims.SessionID)
 	w.WriteHeader(http.StatusNoContent)
 }
 

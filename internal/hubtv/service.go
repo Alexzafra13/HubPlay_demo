@@ -403,7 +403,13 @@ func (s *Service) generate(ctx context.Context, ch Channel, date time.Time, cat 
 	return d, nil
 }
 
+// put guarda el día. Sin ningún programa (el canal se creó antes que el
+// contenido, o el disco no estaba montado) no se guarda: se rehace en la
+// siguiente petición y el canal arranca en cuanto hay algo que poner.
 func (s *Service) put(ctx context.Context, channelID string, d Day) error {
+	if !slices.ContainsFunc(d.Slots, func(sl Slot) bool { return sl.Kind != KindFiller }) {
+		return nil
+	}
 	b, err := json.Marshal(d)
 	if err != nil {
 		return err

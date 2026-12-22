@@ -268,6 +268,17 @@ describe("OnlinePlayer", () => {
     expect(api.addonStop).not.toHaveBeenCalled();
   });
 
+  it("al cerrar un torrent en directo también lo suelta", async () => {
+    const [first] = cands;
+    vi.mocked(api.getOnlineStreams).mockResolvedValue(streamList([{ ...first, torrent: true }]));
+    vi.mocked(api.addonPlay).mockResolvedValue({ mode: "direct", url: `/api/v1/addons/stream/${first.key}` });
+    const { container, unmount } = renderPlayer();
+    await waitFor(() => expect(container.querySelector("video")?.getAttribute("src")).toContain("/addons/stream/"));
+    vi.mocked(api.addonStop).mockClear();
+    unmount();
+    expect(api.addonStop).toHaveBeenCalledWith(first.key);
+  });
+
   it("avisa si la fuente no tiene audio en el idioma elegido", async () => {
     vi.mocked(api.getOnlineStreams).mockResolvedValue(streamList(cands.slice(0, 1)));
     vi.mocked(api.addonPlay).mockResolvedValue({

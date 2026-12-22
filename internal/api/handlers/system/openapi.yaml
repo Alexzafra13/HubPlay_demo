@@ -1188,6 +1188,8 @@ paths:
       description: |
         The web calls it when the player closes or moves to another
         source, so ffmpeg stops at once instead of after the idle timeout.
+        For a torrent played directly the key is the source key. The torrent
+        itself is released 20 s later unless someone else is using it.
         Unknown keys are a no-op.
       responses:
         "204": { description: Stopped (or nothing to stop) }

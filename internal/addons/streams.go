@@ -436,6 +436,25 @@ type HTTPSource struct {
 	headers           map[string]string
 	// sequential: el origen no admite rangos; Reader lee de corrido.
 	sequential bool
+	// final: adónde llevó la última petición. Con debrid, el enlace del
+	// add-on tarda cerca de un segundo en redirigir, y un salto hacía diez.
+	mu    sync.Mutex
+	final string
+}
+
+// finalURL: la dirección directa si se conoce ("" si no hubo redirección).
+func (h *HTTPSource) finalURL() string {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	return h.final
+}
+
+func (h *HTTPSource) setFinal(u string) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if h.final = u; u == h.rawURL {
+		h.final = ""
+	}
 }
 
 // Sequential: el origen no admite rangos (torrentstream.SequentialSource).
@@ -502,7 +521,7 @@ func openHTTPSource(ctx context.Context, client *http.Client, key, rawURL, name 
 		// reempaqueta a HLS) y no se puede saltar más allá de lo convertido.
 		// Eran la mayoría de las fuentes que se descartaban.
 		return &HTTPSource{key: key, rawURL: rawURL, name: name, length: resp.ContentLength,
-			client: client, headers: headers, sequential: true}, nil
+			client: client, headers: headers, sequential: true, final: resp.Request.URL.String()}, nil
 	}
 	if resp.StatusCode != http.StatusPartialContent {
 		if snippet != "" {
@@ -516,7 +535,8 @@ func openHTTPSource(ctx context.Context, client *http.Client, key, rawURL, name 
 	if err != nil || n <= 0 {
 		return nil, fmt.Errorf("fuente: tamaño desconocido (%q)", total)
 	}
-	return &HTTPSource{key: key, rawURL: rawURL, name: name, length: n, client: client, headers: headers}, nil
+	return &HTTPSource{key: key, rawURL: rawURL, name: name, length: n, client: client, headers: headers,
+		final: resp.Request.URL.String()}, nil
 }
 
 // errorSnippet: el texto de un error del origen en una línea, sin
@@ -563,15 +583,31 @@ type sourceConn struct {
 	cancel context.CancelFunc
 }
 
-// connect pide la fuente desde pos (-1: entera, sin rangos).
+// connect pide la fuente desde pos (-1: entera, sin rangos). Primero a la
+// dirección directa; si ha caducado, por el enlace del add-on, que da otra.
 func (h *HTTPSource) connect(pos int64) (*sourceConn, error) {
+	if final := h.finalURL(); final != "" {
+		if c, err := h.connectTo(final, pos); err == nil {
+			return c, nil
+		}
+		h.setFinal("")
+	}
+	return h.connectTo(h.rawURL, pos)
+}
+
+func (h *HTTPSource) connectTo(target string, pos int64) (*sourceConn, error) {
 	ctx, cancel := context.WithCancel(context.Background())
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, h.rawURL, nil)
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, target, nil)
 	if err != nil {
 		cancel()
 		return nil, err
 	}
 	setHeaders(req, h.headers)
+	if raw, err := url.Parse(h.rawURL); err == nil && raw.Host != req.URL.Host {
+		// Lo que hace Go al redirigir a otro servidor: no darle las claves.
+		req.Header.Del("Authorization")
+		req.Header.Del("Cookie")
+	}
 	want := http.StatusOK
 	if pos >= 0 {
 		want = http.StatusPartialContent
@@ -589,6 +625,12 @@ func (h *HTTPSource) connect(pos int64) (*sourceConn, error) {
 		cancel()
 		return nil, fmt.Errorf("fuente: status %d", resp.StatusCode)
 	}
+	if isPlaceholderVideo(resp.Request.URL) {
+		_ = resp.Body.Close()
+		cancel()
+		return nil, fmt.Errorf("fuente: vídeo de aviso %s", path.Base(resp.Request.URL.Path))
+	}
+	h.setFinal(resp.Request.URL.String())
 	return &sourceConn{body: resp.Body, cancel: cancel}, nil
 }
 

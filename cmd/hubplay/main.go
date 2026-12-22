@@ -222,7 +222,12 @@ func run(configPath string) error {
 
 	// ═══ Torrent (opcional) ═══
 	spare := spareDirs(repos.Libraries)
-	torrentDeps, err := buildTorrent(cfg, eventBus, spare, streamManager, lc, logger)
+	torrentOpts := torrentOptions(cfg, eventBus, spare, repos.Settings, func(libraryID string) {
+		if err := libMod.Service.Scan(ctx, libraryID); err != nil {
+			logger.Warn("escaneo tras una descarga retomada", "library", libraryID, "error", err)
+		}
+	})
+	torrentDeps, err := buildTorrent(cfg, torrentOpts, streamManager, lc, logger)
 	if err != nil {
 		return err
 	}
@@ -232,9 +237,9 @@ func run(configPath string) error {
 	addonsSvc.UseLanguages(ctx, repos.Settings) // idiomas de las fuentes (Admin → Fuentes)
 	// Los torrents de los add-ons (Torrentio sin debrid), con el motor que
 	// se enciende desde Admin → Fuentes.
-	torrentSwitch := buildTorrentSwitch(ctx, cfg, eventBus, spare, torrentDeps.Manager, repos.Settings,
+	torrentSwitch := buildTorrentSwitch(ctx, torrentOpts, torrentDeps.Manager, repos.Settings,
 		addonsSvc.SetTorrents, lc, logger)
-	torrentDir := torrentOptions(cfg, eventBus, spare).DataDir
+	torrentDir := torrentOpts.DataDir
 	// Lo que cabe: en el scratch o en una biblioteca con sitio (el motor
 	// baja ahí lo que no cabe en el scratch).
 	addonsSvc.SetTorrentDisk(func() (int64, error) {

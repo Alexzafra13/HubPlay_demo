@@ -643,19 +643,88 @@ func TestPlay_CupoDeTorrentsLleno(t *testing.T) {
 
 // Cerrar el reproductor (o cambiar de fuente) cierra también el torrent.
 func TestStopHLS_CierraElTorrent(t *testing.T) {
+	const ih = "d8d05ebec7303f05a7243986e8c7d0e201b0ac0d"
 	log := slog.New(slog.NewTextHandler(io.Discard, nil))
-	var closed, stopped []string
-	p := NewPlayer(fakeStreamer{}, fakeVOD{stopped: &stopped}, fakeUsers{}, log)
-	p.SetTorrents(fakeTorrents{closed: &closed})
-	r := chi.NewRouter()
-	r.Delete("/addons/hls/{key}", p.StopHLS)
-	req := httptest.NewRequest(http.MethodDelete, "/addons/hls/abc123", nil)
-	req = req.WithContext(auth.WithClaims(req.Context(), &auth.Claims{UserID: "u1"}))
-	r.ServeHTTP(httptest.NewRecorder(), req)
-	if len(closed) != 1 || closed[0] != "abc123" || len(stopped) != 1 {
-		t.Fatalf("cerrado=%v parado=%v", closed, stopped)
+	ref := addons.TorrentRef{Magnet: "magnet:?xt=urn:btih:x"}
+	st := fakeStreamer{torrents: map[string]addons.TorrentRef{"k1": ref}}
+	for name, res := range map[string]torrentstream.PlayResult{
+		"convertido": {Mode: torrentstream.PlayRemux, HLS: true},
+		"directo":    {Mode: torrentstream.PlayDirect},
+	} {
+		t.Run(name, func(t *testing.T) {
+			var got addons.TorrentRef
+			closed := make(chan string, 4)
+			p := NewPlayer(st, sourceKeyVOD{fakeVOD{res: res}}, fakeUsers{}, log)
+			p.grace = 50 * time.Millisecond
+			p.SetTorrents(chanTorrents{fakeTorrents{got: &got}, closed})
+			r := chi.NewRouter()
+			r.Delete("/addons/hls/{key}", p.StopHLS)
+			stop := func() {
+				req := httptest.NewRequest(http.MethodDelete, "/addons/hls/k1", nil)
+				r.ServeHTTP(httptest.NewRecorder(), req.WithContext(auth.WithClaims(req.Context(), &auth.Claims{UserID: "u1"})))
+			}
+			play(t, p)
+			// Un salto: para y vuelve a pedir el mismo torrent; no se cierra.
+			stop()
+			play(t, p)
+			select {
+			case <-closed:
+				t.Fatal("lo cerró al saltar")
+			case <-time.After(150 * time.Millisecond):
+			}
+			stop()
+			select {
+			case c := <-closed:
+				if c != ih {
+					t.Errorf("cerró %q", c)
+				}
+			case <-time.After(2 * time.Second):
+				t.Fatal("no soltó el torrent")
+			}
+		})
 	}
 }
+
+// Comprobar una descarga no corta a quien está viendo ese torrent.
+func TestInspector_NoCierraLoQueSeVe(t *testing.T) {
+	log := slog.New(slog.NewTextHandler(io.Discard, nil))
+	ref := addons.TorrentRef{Magnet: "magnet:?xt=urn:btih:x"}
+	var got addons.TorrentRef
+	var closed []string
+	p := NewPlayer(fakeStreamer{torrents: map[string]addons.TorrentRef{"k1": ref}}, sourceKeyVOD{}, fakeUsers{}, log)
+	p.SetTorrents(fakeTorrents{got: &got, closed: &closed})
+	inspect := p.Inspector(fakeInspect{})
+	if _, err := inspect(context.Background(), ref); err != nil || len(closed) != 1 {
+		t.Fatalf("sin nadie viéndolo se cierra: %v %v", closed, err)
+	}
+	play(t, p)
+	if _, err := inspect(context.Background(), ref); err != nil || len(closed) != 1 {
+		t.Fatalf("cortó a quien lo veía: %v %v", closed, err)
+	}
+}
+
+type fakeInspect struct{}
+
+func (fakeInspect) Inspect(context.Context, torrentstream.Playable) (torrentstream.MediaInfo, error) {
+	return torrentstream.MediaInfo{}, nil
+}
+
+// sourceKeyVOD: como el real, la sesión se llama como la fuente y no como
+// el torrent.
+type sourceKeyVOD struct{ fakeVOD }
+
+func (v sourceKeyVOD) Prepare(ctx context.Context, s torrentstream.Playable) (torrentstream.PlayResult, error) {
+	res, err := v.fakeVOD.Prepare(ctx, s)
+	res.InfoHash = "k1"
+	return res, err
+}
+
+type chanTorrents struct {
+	fakeTorrents
+	ch chan string
+}
+
+func (c chanTorrents) Close(ih string) { c.ch <- ih }
 
 // segVOD: una sesión cuyos trozos están en dir.
 type segVOD struct {

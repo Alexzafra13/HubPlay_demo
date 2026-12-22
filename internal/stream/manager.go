@@ -88,6 +88,10 @@ type ManagedSession struct {
 	BurnSubtitle *BurnSubtitleSpec
 	Decision     PlaybackDecision
 	LastAccessed time.Time
+	// viewers: los inicios de sesión que la están viendo (con Manager.mu).
+	// La misma cuenta en dos aparatos comparte la conversión, y al cerrar
+	// uno se cortaba el otro.
+	viewers map[string]bool
 
 	// restartMu serializa RestartSessionAt POR sesión. El outer m.mu
 	// solo protege el map; el trabajo ffmpeg cancel+spawn es per-sesión
@@ -290,6 +294,8 @@ type StartSessionRequest struct {
 	StartTime        float64
 	AudioStreamIndex int
 	BurnSubIndex     int
+	// Viewer: el inicio de sesión (aparato) que la pide.
+	Viewer string
 	// RequireHLS: el cliente no puede descargar el fichero tal cual (la
 	// federación solo proxya HLS), así que DirectPlay se rebaja a remux.
 	// No entra en la key: un mismo usuario/item siempre llega por el
@@ -308,6 +314,7 @@ func (m *Manager) StartSession(ctx context.Context, req StartSessionRequest) (*M
 	key := req.sessionKey()
 
 	if ms := m.existingSession(key); ms != nil {
+		m.addViewer(ms, req.Viewer)
 		return ms, nil
 	}
 
@@ -317,7 +324,18 @@ func (m *Manager) StartSession(ctx context.Context, req StartSessionRequest) (*M
 	if err != nil {
 		return nil, err
 	}
-	return v.(*ManagedSession), nil
+	ms := v.(*ManagedSession)
+	m.addViewer(ms, req.Viewer)
+	return ms, nil
+}
+
+func (m *Manager) addViewer(ms *ManagedSession, viewer string) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if ms.viewers == nil {
+		ms.viewers = map[string]bool{}
+	}
+	ms.viewers[viewer] = true
 }
 
 // startSessionSlow busca el item, decide cómo servirlo y arranca ffmpeg.
@@ -360,7 +378,7 @@ func (m *Manager) startSessionSlow(ctx context.Context, key string, req StartSes
 
 	// Al cambiar de calidad o de pista las variantes anteriores seguían vivas
 	// 5 min ocupando huecos, y dos cambios agotaban el límite (PB-10).
-	m.stopSessions(m.keysForItem(req.UserID, req.ItemID, key))
+	m.stopSessions(m.leaveItem(req.UserID, req.ItemID, key, req.Viewer))
 
 	if err := m.checkSessionCaps(req.UserID, decision); err != nil {
 		return nil, err
@@ -381,14 +399,19 @@ func (m *Manager) startSessionSlow(ctx context.Context, key string, req StartSes
 	return m.spawnTranscodeSession(key, req.ItemID, req.StartTime, ms)
 }
 
-// keysForItem devuelve las sesiones de un usuario para un item, salvo `except`.
-func (m *Manager) keysForItem(userID, itemID, except string) []string {
+// leaveItem: viewer deja las sesiones de un usuario para un item, salvo
+// `except`. Devuelve las que ya no ve nadie.
+func (m *Manager) leaveItem(userID, itemID, except, viewer string) []string {
 	prefix := itemPrefix(userID, itemID)
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	var keys []string
-	for k := range m.sessions {
-		if k != except && strings.HasPrefix(k, prefix) {
+	for k, ms := range m.sessions {
+		if k == except || !strings.HasPrefix(k, prefix) {
+			continue
+		}
+		delete(ms.viewers, viewer)
+		if len(ms.viewers) == 0 {
 			keys = append(keys, k)
 		}
 	}

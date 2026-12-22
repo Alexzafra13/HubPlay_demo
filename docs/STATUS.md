@@ -29,20 +29,9 @@ un servidor ya instalado no cambia hasta que se actualiza (ver abajo).
 
 **Fallos de la revisión del 2026-12-22 (sin arreglar; comprobados con
 pruebas o leyendo el código), por orden:**
-- HubPlay TV: un día generado sin contenido se queda vacío hoy y mañana
-  aunque luego lo haya; editar el canal no lo rehace.
-- Torrents: cerrar el reproductor no suelta el torrent (`StopHLS` pasa la
-  clave de la fuente, no el infohash; en directo ni se llama).
-- Descargas: el espacio se mira en el disco del sistema y no en el de la
-  biblioteca; "ya está en la biblioteca" sale tras bajarla entera; una que
-  falló al mover deja sus GB al quitarla o a los 10 min; un reinicio
-  pierde la cola.
-- Debrid: cada petición vuelve a pasar por el enlace del add-on (10 veces
-  en un salto): recordar la dirección final.
 - App de TV: `/addons/play` decide como si fuera un navegador: descarta
   HEVC/4K y deja el sonido en estéreo aunque la tele pueda con ello.
-- Misma cuenta en dos aparatos con el mismo canal convertido: cerrar uno
-  corta el otro (`StopSessionsByItem`).
+- App de TV: barra con el tiempo real al reanudar, y elegir audio y fuente.
 
 Camino a 1.0: `docs/ROADMAP.md` → "Versión 1.0".
 
@@ -68,6 +57,10 @@ Camino a 1.0: `docs/ROADMAP.md` → "Versión 1.0".
      confident TMDB match". Solo afecta a lo nuevo o sin identificar: las
      ya mal emparejadas se corrigen con "Identificar".
    - Online y torrents: lo de la lista "Probar" del punto 2.
+   - Segunda tanda (2026-12-22): reiniciar con una descarga a medias y ver
+     que sigue; saltar en una fuente de debrid (más rápido); el mismo
+     título convertido en dos aparatos y cerrar uno; un canal de HubPlay TV
+     creado sin contenido arranca al añadirlo.
    - Cortes y disco (2026-12-22): una película online que se corta sigue
      sola o pasa a otra fuente donde iba, nunca "termina"; en pausa la
      carpeta `addon-transcode` deja de crecer a los ~10 min por delante.

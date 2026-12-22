@@ -83,16 +83,20 @@ func (e engine) Close(infoHash string) {
 }
 
 // Inspector: abre la fuente con el motor, mira el fichero con ffprobe y la
-// cierra (comprobar antes de descargar).
-func Inspector(t Torrents, vod interface {
+// cierra si nadie la está viendo (comprobar antes de descargar).
+func (p *Player) Inspector(vod interface {
 	Inspect(ctx context.Context, sess torrentstream.Playable) (torrentstream.MediaInfo, error)
 }) func(ctx context.Context, ref addons.TorrentRef) (torrentstream.MediaInfo, error) {
 	return func(ctx context.Context, ref addons.TorrentRef) (torrentstream.MediaInfo, error) {
-		sess, err := t.Open(ctx, ref)
+		sess, err := p.torrents.Open(ctx, ref)
 		if err != nil {
 			return torrentstream.MediaInfo{}, err
 		}
-		defer t.Close(sess.InfoHash())
+		release := p.holdTorrent(sess.InfoHash())
+		defer func() {
+			release()
+			p.closeTorrent(sess.InfoHash())
+		}()
 		return vod.Inspect(ctx, sess)
 	}
 }
@@ -188,10 +192,55 @@ type Player struct {
 	// el reaper la parase (5 min), con el resto de la película en disco.
 	mu   sync.Mutex
 	last map[string]string
+	// torrentOf: el torrent (infohash) de cada sesión que se está viendo;
+	// holding: peticiones en curso de cada torrent. Con las dos se sabe
+	// cuándo nadie lo usa y se puede cerrar.
+	torrentOf map[string]string
+	holding   map[string]int
+	grace     time.Duration // torrentGrace; los tests lo bajan
+}
+
+// torrentGrace: lo que se espera a cerrar un torrent al dejar de verlo. Un
+// salto o un cambio de audio para una conversión y pide otra del mismo:
+// cerrándolo ya, se perdía lo bajado y volvía a empezar.
+const torrentGrace = 20 * time.Second
+
+func (p *Player) holdTorrent(ih string) (release func()) {
+	p.mu.Lock()
+	p.holding[ih]++
+	p.mu.Unlock()
+	return func() {
+		p.mu.Lock()
+		if p.holding[ih]--; p.holding[ih] <= 0 {
+			delete(p.holding, ih)
+		}
+		p.mu.Unlock()
+	}
+}
+
+// watching apunta que esa sesión ve ese torrent.
+func (p *Player) watching(session, ih string) {
+	p.mu.Lock()
+	p.torrentOf[session] = ih
+	p.mu.Unlock()
+}
+
+// closeTorrent lo cierra si no lo usa nadie; si no, ocupaba el cupo 5 min.
+func (p *Player) closeTorrent(ih string) {
+	p.mu.Lock()
+	used := p.holding[ih] > 0
+	for _, other := range p.torrentOf {
+		used = used || other == ih
+	}
+	p.mu.Unlock()
+	if !used {
+		p.torrents.Close(ih)
+	}
 }
 
 func NewPlayer(st Streamer, vod VOD, users UserGetter, logger *slog.Logger) *Player {
-	return &Player{st: st, vod: vod, users: users, logger: logger.With("module", "online-player"), last: map[string]string{}, stall: torrentStall}
+	return &Player{st: st, vod: vod, users: users, logger: logger.With("module", "online-player"), last: map[string]string{}, stall: torrentStall,
+		torrentOf: map[string]string{}, holding: map[string]int{}, grace: torrentGrace}
 }
 
 // SetTorrents: con motor BitTorrent, las fuentes torrent se ven.
@@ -456,9 +505,12 @@ func (p *Player) Play(w http.ResponseWriter, r *http.Request) {
 	// se cierra ya y no ocupa el cupo.
 	used := false
 	if isTorrent && err == nil && p.torrents != nil {
+		ih := src.InfoHash()
+		release := p.holdTorrent(ih)
 		defer func() {
+			release()
 			if !used {
-				p.torrents.Close(src.InfoHash())
+				p.closeTorrent(ih)
 			}
 		}()
 	}
@@ -488,6 +540,9 @@ func (p *Player) Play(w http.ResponseWriter, r *http.Request) {
 	}
 	if p.vod == nil {
 		used = true
+		if isTorrent {
+			p.watching(key, src.InfoHash())
+		}
 		handlers.RespondData(w, http.StatusOK, direct)
 		return
 	}
@@ -553,7 +608,13 @@ func (p *Player) Play(w http.ResponseWriter, r *http.Request) {
 		p.mu.Lock()
 		prev := p.last[key]
 		p.last[key] = res.InfoHash
+		if prev != res.InfoHash {
+			delete(p.torrentOf, prev)
+		}
 		p.mu.Unlock()
+		if isTorrent {
+			p.watching(res.InfoHash, src.InfoHash())
+		}
 		if prev != "" && prev != res.InfoHash {
 			p.vod.Stop(prev)
 		}
@@ -573,6 +634,9 @@ func (p *Player) Play(w http.ResponseWriter, r *http.Request) {
 		// Directo con la primera pista; las demás se piden con ?audio=N.
 		direct.Audio = res.Audio
 		used = true
+		if isTorrent {
+			p.watching(key, src.InfoHash())
+		}
 		handlers.RespondData(w, http.StatusOK, direct)
 	}
 }
@@ -589,22 +653,29 @@ func (p *Player) Stream(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	src.Touch()
+	if _, ok := p.st.Torrent(chi.URLParam(r, "key")); ok {
+		defer p.holdTorrent(src.InfoHash())()
+	}
 	reader := src.Reader()
 	defer reader.Close() //nolint:errcheck
 	http.ServeContent(w, r, src.FileName(), time.Time{}, reader)
 }
 
 // StopHLS: DELETE /addons/hls/{key} — la web cerró el reproductor o
-// cambió de fuente: la conversión se para ya y no a los 5 min sin uso.
+// cambió de fuente: la conversión se para ya y no a los 5 min sin uso. En
+// directo la clave es la de la fuente: solo hay un torrent que soltar.
 func (p *Player) StopHLS(w http.ResponseWriter, r *http.Request) {
 	if !p.allowed(w, r) {
 		return
 	}
 	key := chi.URLParam(r, "key")
-	// Cerrar el reproductor o cambiar de fuente: el torrent tampoco sigue
-	// ocupando el cupo (la clave de la conversión es su infohash).
-	if p.torrents != nil {
-		p.torrents.Close(key)
+	// El torrent tampoco sigue ocupando el cupo.
+	p.mu.Lock()
+	ih, isTorrent := p.torrentOf[key]
+	delete(p.torrentOf, key)
+	p.mu.Unlock()
+	if isTorrent {
+		time.AfterFunc(p.grace, func() { p.closeTorrent(ih) })
 	}
 	if p.vod != nil {
 		p.vod.Stop(key)

@@ -275,3 +275,20 @@ func TestService_LoQueNoPuedeVerEsHueco(t *testing.T) {
 		t.Errorf("para los demás sigue: %+v", own)
 	}
 }
+
+// Un canal creado antes que el contenido (o con el disco sin montar) arranca
+// en cuanto hay algo; antes se quedaba en blanco hasta dos días.
+func TestService_CanalCreadoSinContenidoArrancaAlHaberlo(t *testing.T) {
+	s, cat, _, _ := newTestService(t, time.Date(2027, 3, 10, 21, 30, 0, 0, madrid))
+	ctx := context.Background()
+	full := cat.cat
+	cat.cat = Catalog{}
+	ch, _ := s.Create(ctx, Channel{Name: "Cine", Template: TemplateThematic})
+	if cur, _, _, err := s.Now(ctx, ch.ID, nil); err != nil || cur.Kind != KindFiller {
+		t.Fatalf("sin contenido: %+v %v", cur, err)
+	}
+	cat.cat = full
+	if cur, _, next, err := s.Now(ctx, ch.ID, nil); err != nil || cur.ItemID == "" && next.ItemID == "" {
+		t.Errorf("con contenido: %+v, luego %+v, %v", cur, next, err)
+	}
+}

@@ -85,3 +85,56 @@ func TestSource_MuertaAcabaEnError(t *testing.T) {
 		t.Fatalf("leídos %d, err=%v", len(got), err)
 	}
 }
+
+// Con debrid el enlace del add-on tarda en redirigir: solo se pasa por él
+// al abrir, y otra vez si la dirección directa caduca.
+func TestSource_RecuerdaLaDireccionFinal(t *testing.T) {
+	var links, valid atomic.Int32
+	valid.Store(1)
+	var leaked atomic.Bool
+	file := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("Authorization") != "" {
+			leaked.Store(true)
+		}
+		if r.URL.Path != fmt.Sprintf("/v%d/p.mp4", valid.Load()) {
+			http.Error(w, "caducado", http.StatusForbidden)
+			return
+		}
+		http.ServeContent(w, r, "p.mp4", time.Time{}, strings.NewReader("0123456789"))
+	}))
+	defer file.Close()
+	link := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		links.Add(1)
+		http.Redirect(w, r, fmt.Sprintf("%s/v%d/p.mp4", strings.Replace(file.URL, "127.0.0.1", "localhost", 1), valid.Load()), http.StatusFound)
+	}))
+	defer link.Close()
+	src, err := openHTTPSource(context.Background(), http.DefaultClient, "k", link.URL, "p.mp4", map[string]string{"Authorization": "secreto"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	read := func() {
+		t.Helper()
+		r := src.Reader()
+		defer r.Close() //nolint:errcheck
+		if _, err := r.Seek(5, io.SeekStart); err != nil {
+			t.Fatal(err)
+		}
+		if got, err := io.ReadAll(r); err != nil || string(got) != "56789" {
+			t.Fatalf("%q %v", got, err)
+		}
+	}
+	before := links.Load()
+	read()
+	read()
+	if n := links.Load() - before; n != 0 {
+		t.Errorf("los saltos pasaron %d veces por el enlace", n)
+	}
+	valid.Store(2)
+	read()
+	if n := links.Load() - before; n != 1 {
+		t.Errorf("caducada: %d veces por el enlace, quería 1", n)
+	}
+	if leaked.Load() {
+		t.Error("las claves del add-on llegaron al otro servidor")
+	}
+}

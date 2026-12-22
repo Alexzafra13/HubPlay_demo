@@ -90,7 +90,8 @@ type StreamManagerService interface {
 	// través de calidades y configs de audio. Lo usa el DELETE de
 	// teardown del player para que una sola llamada libere todo el
 	// conjunto que el player acumuló durante los cambios de ABR + pista de audio.
-	StopSessionsByItem(userID, itemID string) int
+	// viewer es el aparato que se va: lo que ve otro sigue.
+	StopSessionsByItem(userID, itemID, viewer string) int
 	ActiveSessions() int
 }
 
