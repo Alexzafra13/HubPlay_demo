@@ -79,7 +79,9 @@ const (
 	// genera la primera vez).
 	maxGuide     = 72 * time.Hour
 	defaultGuide = 24 * time.Hour
-	previewDays  = 7
+	// guideSpan: y como mucho a una semana de hoy, por lo mismo.
+	guideSpan   = 7 * 24 * time.Hour
+	previewDays = 7
 	// En los huecos se anuncian lo siguiente y las películas de las
 	// próximas horas.
 	promoAhead = 12 * time.Hour
@@ -244,6 +246,10 @@ func (h *Handler) Guide(w http.ResponseWriter, r *http.Request) {
 	}
 	if !to.After(from) || to.Sub(from) > maxGuide {
 		handlers.HandleServiceError(w, r, domain.NewValidation(map[string]string{"to": "after from, 72 h max"}))
+		return
+	}
+	if now := h.clock(); from.Before(now.Add(-guideSpan)) || to.After(now.Add(guideSpan)) {
+		handlers.HandleServiceError(w, r, domain.NewValidation(map[string]string{"from": "within 7 days of now"}))
 		return
 	}
 	slots, err := h.svc.Guide(r.Context(), chi.URLParam(r, "id"), from, to, h.canSee(r))

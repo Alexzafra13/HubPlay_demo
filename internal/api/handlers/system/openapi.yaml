@@ -562,7 +562,7 @@ paths:
     get:
       tags: [livetv]
       summary: Schedule of a HubPlay TV channel
-      description: Short breaks between films are counted in the film before them.
+      description: Short breaks between films are counted in the film before them. from and to must be within 7 days of now.
       responses:
         "200":
           description: Slots overlapping [from, to]
