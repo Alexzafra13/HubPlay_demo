@@ -220,6 +220,51 @@ func TestHomeRepository_Recommended_ScoresUnwatchedByGenreOverlap(t *testing.T) 
 	}
 }
 
+// Un episodio visto cuenta como su serie, y la serie no se recomienda a
+// sí misma.
+func TestHomeRepository_BecauseYouWatched(t *testing.T) {
+	repos := setupHomeTrendingTest(t)
+	ctx := context.Background()
+
+	got, err := repos.Home.BecauseYouWatched(ctx, "u-1", 12)
+	if err != nil || got != nil {
+		t.Fatalf("sin nada visto: got %+v, %v; want nil, nil", got, err)
+	}
+
+	now := time.Now().UTC()
+	for _, it := range []librarymodel.Item{
+		{ID: "serie", Type: "series", Title: "Serie"},
+		{ID: "temp", Type: "season", Title: "T1", ParentID: "serie"},
+		{ID: "ep", Type: "episode", Title: "E1", ParentID: "temp"},
+		{ID: "drama", Type: "movie", Title: "Otro drama"},
+		{ID: "comedia", Type: "movie", Title: "Comedia"},
+	} {
+		it.LibraryID, it.SortTitle, it.AddedAt, it.UpdatedAt, it.IsAvailable = "lib-h", it.Title, now, now, true
+		if err := repos.Items.Create(ctx, &it); err != nil {
+			t.Fatalf("create %s: %v", it.ID, err)
+		}
+	}
+	for id, genre := range map[string]string{"serie": "Drama", "drama": "Drama", "comedia": "Comedy"} {
+		if err := repos.ItemValues.SetGenres(ctx, id, []string{genre}); err != nil {
+			t.Fatalf("genres %s: %v", id, err)
+		}
+	}
+	if _, err := repos.UserData.UpdateProgress(ctx, "u-1", "ep", 0, true); err != nil {
+		t.Fatalf("progress: %v", err)
+	}
+
+	got, err = repos.Home.BecauseYouWatched(ctx, "u-1", 12)
+	if err != nil {
+		t.Fatalf("because: %v", err)
+	}
+	if got == nil || got.Seed == nil || got.Seed.ID != "serie" {
+		t.Fatalf("seed = %+v, want serie", got)
+	}
+	if len(got.Items) != 1 || got.Items[0].ID != "drama" {
+		t.Errorf("items = %+v, want solo drama", got.Items)
+	}
+}
+
 // TestHomeRepository_Recommended_ColdStartReturnsNil verifies the
 // cold-start guarantee: a user with no engagement history gets nil
 // (not an error, not a generic catalogue dump). The hero hides the

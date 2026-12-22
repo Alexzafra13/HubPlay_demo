@@ -29,8 +29,8 @@ un servidor ya instalado no cambia hasta que se actualiza (ver abajo).
 **Auditoría por bloques** (2026-12-22). En `main`: repaso general, bloque 1
 (conversión, "Seguir viendo", reproductor), 2 (usuarios, permisos y
 subidas), 3 (escáner, metadatos y base de datos) y 4 (resto de IPTV y
-federación). Bloque 5 (web de admin): hecho, en PR. Queda el 6: app de TV
-(pedir que se añada su repo).
+federación) y 5 (web de admin). En curso el 6: app de TV (repo
+`Hubplay_Demo_Android`; su estado, en `docs/memory/project-status.md`).
 
 Lo que nota quien lo usa, por probar en el servidor:
 - La web ya dice qué sabe reproducir: HEVC sin convertir donde se pueda, y
@@ -61,6 +61,7 @@ Lo que nota quien lo usa, por probar en el servidor:
 - "Actualizar metadatos" no pierde carátulas si TMDb falla y respeta las
   puestas a mano. "Identificar" una serie rehace también sus episodios.
 - "Saltar intro" ya no se salta la escena de antes de la cabecera.
+- "Porque viste…" vuelve a salir (daba error 500 desde el bloque 2).
 - TV en directo: la guía de una biblioteca no mezcla la de otra ni repite
   programas; un canal que falla un rato no se queda marcado como caído.
 - Servidores amigos (actualizar los dos): se ve la biblioteca entera (a la

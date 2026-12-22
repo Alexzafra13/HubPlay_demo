@@ -159,8 +159,6 @@ var outOfScopeExact = map[string]string{
 	"POST /me/notifications/{id}/read": "mark notification read",
 	"POST /me/notifications/read-all":  "mark all notifications read",
 	"GET /users/{id}/avatar":           "avatar serving — public per-user image",
-	"GET /me/profiles":                 "profile selector listing",
-	"POST /auth/switch-profile":        "profile switch",
 
 	// ── System / settings admin ───────────────────────────────────────
 	"GET /admin/system/stats":             "admin observability",
@@ -234,9 +232,6 @@ var outOfScopeExact = map[string]string{
 	// uses to reorder / hide channels for their own account. No third-
 	// party consumer drives them; the React Live TV "Personalise" panel
 	// is the only client.
-	"PUT /me/iptv/channels/order":                  "user channel ordering",
-	"DELETE /me/iptv/channels/order":               "user channel ordering reset",
-	"PUT /me/iptv/channels/{channelId}/visibility": "user channel hide/show",
 
 	// ── Peer-to-peer federation (server-to-server) ────────────────────
 	"GET /federation/info":                                        "p2p server info",
@@ -266,8 +261,8 @@ var outOfScopeExact = map[string]string{
 	// ── IPTV admin channel curation ──────────────────────────────────
 	// Admin overlay of channels per library (Sesión L). Admin-only,
 	// not user-facing; the curation panel at /admin/libraries/{id}
-	// drives them. The matching per-user surface lives at
-	// /me/iptv/channels/* and is also out-of-scope above.
+	// drives them. The per-user surface (/me/iptv/channels/*) is in
+	// the spec: the TV app uses it.
 	"GET /libraries/{id}/channels/admin-view":                   "admin channel curation: view with admin overlay + hidden rows",
 	"PUT /libraries/{id}/channels/order":                        "admin channel reorder + hide",
 	"DELETE /libraries/{id}/channels/order":                     "admin channel reorder reset",

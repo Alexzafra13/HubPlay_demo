@@ -213,6 +213,10 @@ func (h *iptvAdminHandler) RefreshEPG(w http.ResponseWriter, r *http.Request) {
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), refreshM3UAsyncTimeout)
 	defer cancel()
 	count, err := h.svc.RefreshEPG(ctx, libraryID)
+	if errors.Is(err, iptv.ErrRefreshInProgress) {
+		handlers.RespondError(w, r, http.StatusConflict, "REFRESH_IN_PROGRESS", "this library is already being refreshed; try again when it finishes")
+		return
+	}
 	if err != nil {
 		h.logger.Error("EPG refresh failed", "library", libraryID, "error", err)
 		handlers.HandleServiceError(w, r, err)
