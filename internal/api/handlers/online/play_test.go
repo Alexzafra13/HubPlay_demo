@@ -203,7 +203,7 @@ func TestPlay_ElAudioPorIdiomaOPedido(t *testing.T) {
 	}
 	p := NewPlayer(fakeStreamer{}, fakeVOD{res: torrentstream.PlayResult{Mode: torrentstream.PlayRemux, HLS: true, Audio: tracks}}, fakeUsers{}, log)
 	for _, c := range []struct{ query, want string }{
-		{"?lang=es", `"url":"/api/v1/addons/hls/k1/index.m3u8","audio":`},
+		{"?lang=es", `"url":"/api/v1/addons/hls/k1d`}, // cada idioma, su conversión
 		{"?lang=es", `"audio_index":2`},
 		{"?lang=fr", `"audio_index":3`}, // sin francés: inglés antes que la predeterminada
 		{"?audio=0&lang=es", `"url":"/api/v1/addons/hls/k1a0/index.m3u8"`},
