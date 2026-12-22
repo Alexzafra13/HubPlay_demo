@@ -1,24 +1,14 @@
-// Content-rating ranking + filter helpers.
+// Clasificación por edad: orden de las certificaciones para comparar un
+// título con el tope de un perfil.
 //
-// HubPlay's content rating values come from TMDb's certifications,
-// which mix MPAA (movies: G, PG, PG-13, R, NC-17) and the US TV
-// Parental Guidelines (TV-Y, TV-Y7, TV-G, TV-PG, TV-14, TV-MA). The
-// admin Resumen + the per-profile selector both surface ratings as
-// opaque strings; the filter here turns them into a comparable
-// ordinal so we can answer "is this item above the profile's cap?".
-//
-// Anything we don't recognise gets the highest tier — better to over-
-// restrict than to leak content the family didn't expect. A future
-// localisation (BBFC, FSK, ICAA, ...) would extend the table without
-// touching the filter callsites.
+// TMDb las da por país. Se entienden las de EE. UU. (cine y TV) y las de
+// España. Una que no se conoce cuenta como de adultos: mejor ocultar de más
+// que enseñar lo que no toca.
 
 package model
 
-// ratingRank assigns each known certification a tier number. Lower =
-// younger audience. Two systems share the table because in practice
-// both appear in TMDb data and a profile rated for "PG-13" should
-// also see "TV-14" content the same family-friendly tier — we map
-// them to comparable rungs.
+// ratingRank: nivel de cada certificación, de menos a más edad (1 todos,
+// 2 +7, 3 +12/13, 4 +16/17, 5 adultos).
 var ratingRank = map[string]int{
 	// MPAA (movies)
 	"G":     1,
@@ -34,6 +24,19 @@ var ratingRank = map[string]int{
 	"TV-PG": 2,
 	"TV-14": 3,
 	"TV-MA": 4,
+
+	// España, cine y TV
+	"A": 1, "Ai": 1, "APTA": 1, "Apta": 1, "TP": 1, "Infantil": 1,
+	"7": 2, "7i": 2,
+	"10": 3, "12": 3, "13": 3,
+	"16": 4,
+	"18": 5, "X": 5,
+}
+
+// KnownRating dice si esa certificación tiene un nivel propio.
+func KnownRating(rating string) bool {
+	_, ok := ratingRank[rating]
+	return ok
 }
 
 const ratingRankUnknown = 5 // pessimistic — unknown labels treated as adult

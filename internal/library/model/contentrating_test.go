@@ -78,6 +78,8 @@ func TestAllowedRatingsAtMost(t *testing.T) {
 		want := map[string]bool{
 			"G": true, "PG": true, "PG-13": true,
 			"TV-Y": true, "TV-Y7": true, "TV-G": true, "TV-PG": true, "TV-14": true,
+			"A": true, "Ai": true, "APTA": true, "Apta": true, "TP": true, "Infantil": true,
+			"7": true, "7i": true, "10": true, "12": true, "13": true,
 		}
 		for _, r := range got {
 			if !want[r] {
@@ -85,7 +87,7 @@ func TestAllowedRatingsAtMost(t *testing.T) {
 			}
 		}
 		// Spot-check denials.
-		for _, r := range []string{"R", "NC-17", "TV-MA"} {
+		for _, r := range []string{"R", "NC-17", "TV-MA", "16", "18", "X"} {
 			for _, g := range got {
 				if g == r {
 					t.Errorf("PG-13 allow-list incorrectly contains %q", r)

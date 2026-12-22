@@ -90,6 +90,12 @@ type Item struct {
 	IsAvailable     bool
 }
 
+// LibraryFile: un fichero que ya está en la biblioteca.
+type LibraryFile struct {
+	ID   string
+	Path string
+}
+
 // ItemFilter agrupa los parámetros de búsqueda + filtrado + ordenación
 // que el handler list de items pasa al repo. Optional fields zero =
 // sin restricción; AllowedContentRatings nil = sin cap (caller sin
@@ -117,9 +123,11 @@ type ItemFilter struct {
 	AllowedContentRatings []string
 	Limit                 int
 	Offset                int
-	SortBy                string // sort_title, added_at, year
-	SortOrder             string // asc, desc
-	Cursor                string // cursor for keyset pagination (item ID after which to fetch)
+	// OnlyAvailable deja fuera los que ya no tienen su fichero.
+	OnlyAvailable bool
+	SortBy        string // sort_title, added_at, year
+	SortOrder     string // asc, desc
+	Cursor        string // cursor for keyset pagination (item ID after which to fetch)
 }
 
 // LatestSeriesActivity is the rail-ready row for the "series
