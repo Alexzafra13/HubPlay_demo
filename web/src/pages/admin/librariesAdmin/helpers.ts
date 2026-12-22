@@ -18,7 +18,8 @@ export function originLabel(lib: Library): string {
       return url;
     }
   }
-  return (lib.paths ?? [])[0] ?? "";
+  const [first = "", ...rest] = lib.paths ?? [];
+  return rest.length > 0 ? `${first} +${rest.length}` : first;
 }
 
 export function originTitle(lib: Library): string {

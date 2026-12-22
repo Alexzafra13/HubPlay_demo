@@ -11,7 +11,7 @@
 //     error without hitting the API.
 //   - Remove fires removeEPGSource with the row's id.
 
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, beforeAll } from "vitest";
 import {
   render,
   screen,
@@ -19,7 +19,7 @@ import {
   waitFor,
 } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import "@/i18n";
+import i18n from "@/i18n";
 
 const apiMock = vi.hoisted(() => ({
   getEPGCatalog: vi.fn(),
@@ -39,6 +39,8 @@ function wrap(node: React.ReactElement) {
   });
   return <QueryClientProvider client={client}>{node}</QueryClientProvider>;
 }
+
+beforeAll(() => i18n.changeLanguage("es"));
 
 beforeEach(() => {
   apiMock.getEPGCatalog.mockReset();

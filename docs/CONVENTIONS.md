@@ -134,8 +134,13 @@ qué.
   deduplica ahí.
 - React Compiler activo: sin `useMemo`/`useCallback` manuales; estados
   derivados en render, no en `useEffect`.
-- i18n: claves en `es` **y** `en` siempre (si solo existe en `en`, la UI
-  en español la muestra en inglés). `t("clave", { defaultValue })`.
+- i18n: claves en `es` **y** `en` siempre, cada una en su idioma
+  (`i18n/keys.test.ts` lo vigila). `defaultValue` no la sustituye: sale en
+  español también con la web en inglés.
+- Acción sin formulario (interruptor, borrar, reordenar): `mutate` y
+  `<MutationError of={[…]} />`; con `mutateAsync` suelto el fallo no se ve.
+- Secciones de admin: el permiso va en `needs` de `adminNav.ts`, el mismo
+  que pide el servidor.
 - Tests con Vitest + Testing Library: con temporizadores falsos usar
   `fireEvent`, no `user-event` (se cuelga). Fixtures con la forma del
   **wire**, no del tipo TS.

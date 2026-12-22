@@ -29,6 +29,12 @@ describe("textos traducidos", () => {
     expect(flatten(en).sort()).toEqual(flatten(es).sort());
   });
 
+  // Se copiaban las claves nuevas en español a los dos ficheros.
+  it("el inglés no lleva español", () => {
+    const strings = JSON.stringify(en).match(/"[^"]*[áéíóúñ¿¡][^"]*"/gi) ?? [];
+    expect(strings).toEqual([]);
+  });
+
   it("toda clave usada en el código existe", () => {
     const known = new Set(flatten(es));
     const missing = Object.entries(sources).flatMap(([file, src]) =>
