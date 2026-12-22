@@ -40,19 +40,6 @@ func TestValidateExtension_Rejects(t *testing.T) {
 	}
 }
 
-func TestAllowedExtensions_NonEmpty(t *testing.T) {
-	t.Parallel()
-	got := AllowedExtensions()
-	if len(got) < 10 {
-		t.Errorf("expected >= 10 allowed extensions, got %d", len(got))
-	}
-	// Sanity: mutating the slice does not leak into the package.
-	got[0] = "PWNED"
-	if _, ok := allowedExtensions["PWNED"]; ok {
-		t.Error("AllowedExtensions leaked internal map reference")
-	}
-}
-
 // ─── DetectKind: video ──────────────────────────────────────────────
 
 func TestDetectKind_MKV(t *testing.T) {

@@ -241,6 +241,17 @@ func TestService_PreCreate_RejectsNoPermission(t *testing.T) {
 	}
 }
 
+// Sin biblioteca donde dejarlo se dice antes de subir, no después.
+func TestService_PreCreate_SinBiblioteca(t *testing.T) {
+	svc, users, _, _, _, _ := newServiceFixture(t)
+	_, err := svc.PreCreate(context.Background(), upload.PreCreateInput{
+		UserID: "u-alex", UploadID: "up-1", OriginalName: "x.mkv", Size: 100, LibraryIDHint: "otra",
+	})
+	if err == nil || users.used != 0 {
+		t.Errorf("err=%v used=%d", err, users.used)
+	}
+}
+
 func TestService_PreCreate_RejectsBadExtension(t *testing.T) {
 	svc, _, _, _, _, _ := newServiceFixture(t)
 	_, err := svc.PreCreate(context.Background(), upload.PreCreateInput{
@@ -538,6 +549,43 @@ func TestService_Finish_OverwriteFlag(t *testing.T) {
 	body, _ := os.ReadFile(want)
 	if string(body) == "prev" {
 		t.Errorf("overwrite did NOT replace content: %q", body)
+	}
+}
+
+// Dos subidas con el mismo nombre a la vez acaban las dos en la biblioteca.
+func TestService_Finish_MismoNombreALaVez(t *testing.T) {
+	svc, _, _, _, stagingRoot, libDir := newServiceFixture(t)
+	const n = 64
+	var wg sync.WaitGroup
+	for i := range n {
+		id := fmt.Sprintf("up-%d", i)
+		src := filepath.Join(stagingRoot, "u-alex", id, "Movie.mkv")
+		writeFakeMKV(t, src, 1024)
+		wg.Go(func() {
+			if got := svc.Finish(context.Background(), upload.FinishInput{
+				UserID: "u-alex", UploadID: id, OriginalName: "Movie.mkv", SanitizedName: "Movie.mkv",
+				Size: 1024, SourcePath: src,
+			}); got.Outcome != "accepted" {
+				t.Errorf("outcome = %s (%s)", got.Outcome, got.ErrorMessage)
+			}
+		})
+	}
+	wg.Wait()
+	if files, _ := os.ReadDir(libDir); len(files) != n {
+		t.Errorf("%d files in library, want %d", len(files), n)
+	}
+}
+
+// Pisar un fichero es borrarlo: quien solo puede subir no puede.
+func TestService_PreCreate_PisarPideGestionarBibliotecas(t *testing.T) {
+	svc, users, _, _, _, _ := newServiceFixture(t)
+	in := upload.PreCreateInput{UserID: "u-alex", UploadID: "up-1", OriginalName: "x.mkv", Size: 1, Overwrite: true}
+	if res, err := svc.PreCreate(context.Background(), in); err != nil || res.Overwrite {
+		t.Errorf("plain uploader: overwrite=%v err=%v", res.Overwrite, err)
+	}
+	users.user.Role, users.user.CanManageLibraries = "admin", true
+	if res, err := svc.PreCreate(context.Background(), in); err != nil || !res.Overwrite {
+		t.Errorf("library manager: overwrite=%v err=%v", res.Overwrite, err)
 	}
 }
 
