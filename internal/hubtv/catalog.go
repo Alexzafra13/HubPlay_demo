@@ -6,7 +6,6 @@ import (
 	"time"
 
 	"hubplay/internal/db"
-	"hubplay/internal/library"
 	librarymodel "hubplay/internal/library/model"
 )
 
@@ -26,7 +25,7 @@ func (c LibraryCatalog) Available(ctx context.Context, itemIDs []string) (map[st
 const ticksPerSecond = 10_000_000
 
 func (c LibraryCatalog) Catalog(ctx context.Context, content Content) (Catalog, error) {
-	allowed := library.AllowedRatingsAtMost(content.MaxContentRating)
+	allowed := librarymodel.AllowedRatingsAtMost(content.MaxContentRating)
 	exclude := map[string]bool{}
 	for _, id := range content.ExcludeIDs {
 		exclude[id] = true

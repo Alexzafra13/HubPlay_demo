@@ -25,11 +25,11 @@ type RecommendationsHandler struct {
 	lib         itemGetter
 	externalIDs handlers.ExternalIDsRepository
 	providers   handlers.ProviderManager
-	access      handlers.LibraryAccessService
+	access      handlers.ItemVisibility
 	logger      *slog.Logger
 }
 
-func newRecommendationsHandler(lib itemGetter, externalIDs handlers.ExternalIDsRepository, providers handlers.ProviderManager, access handlers.LibraryAccessService, logger *slog.Logger) *RecommendationsHandler {
+func newRecommendationsHandler(lib itemGetter, externalIDs handlers.ExternalIDsRepository, providers handlers.ProviderManager, access handlers.ItemVisibility, logger *slog.Logger) *RecommendationsHandler {
 	return &RecommendationsHandler{
 		lib:         lib,
 		externalIDs: externalIDs,
@@ -68,8 +68,7 @@ func (h *RecommendationsHandler) Recommendations(w http.ResponseWriter, r *http.
 		handlers.RespondError(w, r, http.StatusNotFound, "NOT_FOUND", "item not found")
 		return
 	}
-	if !itemLibraryAuthorized(r, h.access, h.logger, item.LibraryID) {
-		handlers.RespondError(w, r, http.StatusNotFound, "NOT_FOUND", "item not found")
+	if !authorizeItem(w, r, h.access, h.logger, id) {
 		return
 	}
 
@@ -131,7 +130,7 @@ func (h *RecommendationsHandler) Recommendations(w http.ResponseWriter, r *http.
 			entry["rating"] = *rec.Rating
 		}
 		localID, lookupErr := h.externalIDs.GetItemIDByExternalID(r.Context(), "tmdb", rec.ExternalID)
-		if lookupErr == nil && localID != "" {
+		if lookupErr == nil && localID != "" && (h.access == nil || handlers.CanSeeItem(r, h.access, h.logger, localID)) {
 			entry["local_id"] = localID
 			entry["in_library"] = true
 		} else {

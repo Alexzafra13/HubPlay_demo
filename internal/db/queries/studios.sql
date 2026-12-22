@@ -40,22 +40,4 @@ ON CONFLICT(slug) DO UPDATE SET
     logo_url = excluded.logo_url
 WHERE excluded.logo_url <> '';
 
--- name: ListStudios :many
--- Browse-page listing: every studio that has at least one item linked
--- to it, ordered by item count desc. The COUNT subquery is fine
--- (one studio thousand-items at most) and keeps the index touched
--- to (studio_id) which we already created in 032_studios.sql.
-SELECT
-    s.id,
-    s.name,
-    s.slug,
-    s.logo_url,
-    (SELECT COUNT(*) FROM metadata m WHERE m.studio_id = s.id) AS item_count
-FROM studios s
-WHERE EXISTS (SELECT 1 FROM metadata m WHERE m.studio_id = s.id)
-ORDER BY item_count DESC, s.name ASC;
-
--- ListItemsForStudio is intentionally implemented as raw SQL in the
--- repository (studio_repository.go::ListItemsForStudio) - sqlc v1.31.1
--- truncates the trailing identifier of the final query in a file.
--- Same workaround pattern as item_value_repository.go::ListGenres.
+-- List y ListItemsForStudio: SQL a mano en studio_repository.go.

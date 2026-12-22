@@ -103,7 +103,7 @@ func (q *ItemQueries) GetItemImages(ctx context.Context, itemID string) ([]*libr
 // pasar "" deshabilita el filtro (profile sin restricciones / context
 // admin).
 func (q *ItemQueries) LatestItems(ctx context.Context, libraryID string, itemType string, limit int, capRating string) ([]*librarymodel.Item, error) {
-	allowed := AllowedRatingsAtMost(capRating)
+	allowed := librarymodel.AllowedRatingsAtMost(capRating)
 	return q.items.LatestItems(ctx, libraryID, itemType, limit, allowed...)
 }
 

@@ -42,7 +42,7 @@ func groupConcatExpr(driver, col string) string {
 // sqlTrending — rail "Trending": items más reproducidos cross-user.
 // CAST(year AS BIGINT) necesario para Postgres (INTEGER 32-bit);
 // no-op en SQLite.
-const sqlTrending = `
+var sqlTrending = `
 WITH plays AS (
 	SELECT
 		ud.user_id,
@@ -68,12 +68,7 @@ SELECT
 FROM plays p
 JOIN items i ON i.id = p.rollup_id
 WHERE i.is_available
-  AND EXISTS (
-	SELECT 1 FROM library_access la
-	JOIN users u ON u.id = ?
-	WHERE la.library_id = i.library_id
-	  AND la.user_id = COALESCE(u.parent_user_id, u.id)
-  )
+  AND ` + visibleTo + `
 GROUP BY i.id
 ORDER BY votes DESC, last_played_at DESC
 LIMIT ?`
@@ -104,7 +99,7 @@ LIMIT 3`
 
 // sqlRecommendedItemsTpl — template con %%s para IN-list de géneros y
 // %s para groupConcatExpr (inyectado al construir).
-const sqlRecommendedItemsTpl = `
+var sqlRecommendedItemsTpl = `
 SELECT
 	i.id, i.type, i.title, CAST(i.year AS BIGINT) AS year, i.community_rating, i.library_id,
 	COALESCE(i.content_rating, '') AS content_rating,
@@ -120,18 +115,13 @@ WHERE i.is_available
 	ud.item_id IS NULL
 	OR (NOT ud.completed AND (i.duration_ticks = 0 OR ud.position_ticks * 100 < i.duration_ticks * 5))
   )
-  AND EXISTS (
-	SELECT 1 FROM library_access la
-	JOIN users u ON u.id = ?
-	WHERE la.library_id = i.library_id
-	  AND la.user_id = COALESCE(u.parent_user_id, u.id)
-  )
+  AND ` + visibleTo + `
 GROUP BY i.id
 ORDER BY genre_hits DESC, COALESCE(i.community_rating, 0) DESC, i.added_at DESC
 LIMIT ?`
 
 // sqlBecauseSeed — último item completado del usuario (seed para BYW).
-const sqlBecauseSeed = `
+var sqlBecauseSeed = `
 SELECT
 	CASE
 		WHEN i.type = 'episode' AND i.parent_id IS NOT NULL
@@ -145,6 +135,7 @@ SELECT
 FROM user_data ud
 JOIN items i ON i.id = ud.item_id
 WHERE ud.user_id = ? AND ud.completed AND i.is_available
+  AND ` + visibleTo + `
 ORDER BY ud.last_played_at DESC
 LIMIT 1`
 
@@ -162,7 +153,7 @@ GROUP BY i.id`
 
 // sqlBecauseItemsTpl — items similares al seed. Mismo patrón template
 // que sqlRecommendedItemsTpl, con exclusión del seed id.
-const sqlBecauseItemsTpl = `
+var sqlBecauseItemsTpl = `
 SELECT
 	i.id, i.type, i.title, CAST(i.year AS BIGINT) AS year, i.community_rating, i.library_id,
 	COALESCE(i.content_rating, '') AS content_rating,
@@ -178,12 +169,7 @@ WHERE i.is_available
 	ud.item_id IS NULL
 	OR (NOT ud.completed AND (i.duration_ticks = 0 OR ud.position_ticks * 100 < i.duration_ticks * 5))
   )
-  AND EXISTS (
-	SELECT 1 FROM library_access la
-	JOIN users u ON u.id = ?
-	WHERE la.library_id = i.library_id
-	  AND la.user_id = COALESCE(u.parent_user_id, u.id)
-  )
+  AND ` + visibleTo + `
   AND i.id <> ?
 GROUP BY i.id
 ORDER BY genre_hits DESC, COALESCE(i.community_rating, 0) DESC, i.added_at DESC

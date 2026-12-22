@@ -105,21 +105,21 @@ type EpisodeSegmentsRepo interface {
 type PeopleRepo interface {
 	GetByID(ctx context.Context, id string) (*librarymodel.Person, error)
 	ListByItem(ctx context.Context, itemID string) ([]*librarymodel.ItemPersonCredit, error)
-	ListFilmographyByPerson(ctx context.Context, personID string) ([]*librarymodel.FilmographyEntry, error)
+	ListFilmographyByPerson(ctx context.Context, personID, userID string) ([]*librarymodel.FilmographyEntry, error)
 }
 
 // StudiosRepo expone el repo de studios (StudioHandler).
 type StudiosRepo interface {
-	List(ctx context.Context) ([]*librarymodel.StudioListEntry, error)
+	List(ctx context.Context, userID string) ([]*librarymodel.StudioListEntry, error)
 	GetBySlug(ctx context.Context, slug string) (*librarymodel.Studio, error)
-	ListItemsForStudio(ctx context.Context, studioID string) ([]*librarymodel.StudioItem, error)
+	ListItemsForStudio(ctx context.Context, studioID, userID string) ([]*librarymodel.StudioItem, error)
 	SlugForItem(ctx context.Context, itemID string) (string, error)
 }
 
 // CollectionsRepo es el contrato amplio del repo de colecciones.
 type CollectionsRepo interface {
 	GetByID(ctx context.Context, id string) (*librarymodel.Collection, error)
-	List(ctx context.Context) ([]*librarymodel.CollectionListEntry, error)
+	List(ctx context.Context, userID string) ([]*librarymodel.CollectionListEntry, error)
 	ListItemsForCollection(ctx context.Context, collectionID, userID string) ([]*librarymodel.CollectionItem, error)
 }
 

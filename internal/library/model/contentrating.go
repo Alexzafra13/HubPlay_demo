@@ -1,4 +1,4 @@
-// Package library content-rating ranking + filter helpers.
+// Content-rating ranking + filter helpers.
 //
 // HubPlay's content rating values come from TMDb's certifications,
 // which mix MPAA (movies: G, PG, PG-13, R, NC-17) and the US TV
@@ -12,7 +12,7 @@
 // localisation (BBFC, FSK, ICAA, ...) would extend the table without
 // touching the filter callsites.
 
-package library
+package model
 
 // ratingRank assigns each known certification a tier number. Lower =
 // younger audience. Two systems share the table because in practice

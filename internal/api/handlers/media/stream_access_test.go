@@ -22,11 +22,17 @@ type fakeLibraryAccess struct {
 	err   error
 }
 
-func (f *fakeLibraryAccess) UserHasAccess(_ context.Context, userID, libraryID string) (bool, error) {
+// VisibleItems: cada test tiene una sola biblioteca, así que con acceso a
+// alguna se ve todo. "root" es el admin.
+func (f *fakeLibraryAccess) VisibleItems(_ context.Context, userID string, itemIDs []string) (map[string]bool, error) {
 	if f.err != nil {
-		return false, f.err
+		return nil, f.err
 	}
-	return f.allow[userID][libraryID], nil
+	out := map[string]bool{}
+	for _, id := range itemIDs {
+		out[id] = userID == "root" || len(f.allow[userID]) > 0
+	}
+	return out, nil
 }
 
 // ListForUser lets fakeLibraryAccess double as a media.LibraryACL for the

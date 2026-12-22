@@ -9,7 +9,6 @@ import (
 	"hubplay/internal/auth"
 	"hubplay/internal/db"
 	"hubplay/internal/iptv"
-	"hubplay/internal/library"
 )
 
 // ─── GET /me/home/trending ───────────────────────────────────────────
@@ -30,37 +29,11 @@ func (h *HomeHandler) Trending(w http.ResponseWriter, r *http.Request) {
 
 	limit := parseLimit(r, 12, 30)
 
-	// Bump the inner limit when a content cap is active so the post-
-	// fetch filter has headroom — otherwise a kid profile at PG-13
-	// would always come back light if the trending list happens to
-	// be R-heavy that week. 2x is a pragmatic pad; cap is rarely
-	// active so the cost on regular accounts is one extra LIMIT.
-	cap := h.callerCapRating(r.Context())
-	innerLimit := limit
-	if cap != "" {
-		innerLimit = limit * 2
-	}
-
-	rows, err := h.home.Trending(r.Context(), claims.UserID, 7, innerLimit)
+	rows, err := h.home.Trending(r.Context(), claims.UserID, 7, limit)
 	if err != nil {
 		// Al recargar la página el cliente cancela: eso no es un 500.
 		handlers.HandleServiceError(w, r, err)
 		return
-	}
-
-	// Apply the rating cap. AllowedRating returns true when cap is
-	// "" so the no-cap path is a no-op.
-	if cap != "" {
-		filtered := rows[:0]
-		for _, row := range rows {
-			if library.AllowedRating(row.ContentRating, cap) {
-				filtered = append(filtered, row)
-			}
-		}
-		rows = filtered
-	}
-	if len(rows) > limit {
-		rows = rows[:limit]
 	}
 
 	out := make([]map[string]any, 0, len(rows))
@@ -163,33 +136,11 @@ func (h *HomeHandler) Recommended(w http.ResponseWriter, r *http.Request) {
 
 	limit := parseLimit(r, 5, 20)
 
-	// Same headroom trick as Trending: pull 2x when a cap is active
-	// so the post-fetch filter has room to drop blocked items
-	// without leaving the rail empty.
-	cap := h.callerCapRating(r.Context())
-	innerLimit := limit
-	if cap != "" {
-		innerLimit = limit * 2
-	}
-
-	rows, err := h.home.Recommended(r.Context(), claims.UserID, innerLimit)
+	rows, err := h.home.Recommended(r.Context(), claims.UserID, limit)
 	if err != nil {
 		// Al recargar la página el cliente cancela: eso no es un 500.
 		handlers.HandleServiceError(w, r, err)
 		return
-	}
-
-	if cap != "" {
-		filtered := rows[:0]
-		for _, row := range rows {
-			if library.AllowedRating(row.ContentRating, cap) {
-				filtered = append(filtered, row)
-			}
-		}
-		rows = filtered
-	}
-	if len(rows) > limit {
-		rows = rows[:limit]
 	}
 
 	out := make([]map[string]any, 0, len(rows))
@@ -379,13 +330,8 @@ func (h *HomeHandler) BecauseYouWatched(w http.ResponseWriter, r *http.Request) 
 	}
 
 	limit := parseLimit(r, 12, 30)
-	cap := h.callerCapRating(r.Context())
-	innerLimit := limit
-	if cap != "" {
-		innerLimit = limit * 2
-	}
 
-	result, err := h.home.BecauseYouWatched(r.Context(), claims.UserID, innerLimit)
+	result, err := h.home.BecauseYouWatched(r.Context(), claims.UserID, limit)
 	if err != nil {
 		// Al recargar la página el cliente cancela: eso no es un 500.
 		handlers.HandleServiceError(w, r, err)
@@ -403,18 +349,6 @@ func (h *HomeHandler) BecauseYouWatched(w http.ResponseWriter, r *http.Request) 
 	}
 
 	rows := result.Items
-	if cap != "" {
-		filtered := rows[:0]
-		for _, row := range rows {
-			if library.AllowedRating(row.ContentRating, cap) {
-				filtered = append(filtered, row)
-			}
-		}
-		rows = filtered
-	}
-	if len(rows) > limit {
-		rows = rows[:limit]
-	}
 
 	out := make([]map[string]any, 0, len(rows))
 	ids := make([]string, 0, len(rows))

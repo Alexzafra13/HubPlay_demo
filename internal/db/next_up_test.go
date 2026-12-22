@@ -62,6 +62,9 @@ func seedNextUp(t *testing.T, repos *db.Repositories) {
 	}); err != nil {
 		t.Fatal(err)
 	}
+	if err := repos.Libraries.GrantAccess(ctx, "u1", "lib"); err != nil {
+		t.Fatal(err)
+	}
 	add := func(id, typ, parent string, season, episode *int) {
 		t.Helper()
 		if err := repos.Items.Create(ctx, &librarymodel.Item{
