@@ -97,7 +97,7 @@ func Decide(item *librarymodel.Item, streams []*librarymodel.MediaStream, caps *
 	// Gate HDR: fuente con transfer HDR solo puede ir DirectPlay/DirectStream
 	// si el cliente declaró soporte para ese formato exacto. Si no, se
 	// fuerza Transcode con ToneMap=true → zscale a BT.709.
-	hdrOK := videoStream.HDRType == "" || hdrFormatInSet(videoStream.HDRType, eff.HDRFormats)
+	hdrOK := !isHDR(videoStream) || hdrFormatInSet(videoStream.HDRType, eff.HDRFormats)
 
 	// Selección de profile para cualquier path que toque ffmpeg.
 	profile := DefaultProfile()
@@ -139,19 +139,26 @@ func Decide(item *librarymodel.Item, streams []*librarymodel.MediaStream, caps *
 		}
 	}
 
-	// Transcode: codec de video incompatible o fuente HDR sin soporte
-	// en el cliente. Re-encode completo a H.264 + AAC.
+	return transcodeDecision(videoStream, profile, audioChannels)
+}
+
+// transcodeDecision: conversión completa a H.264 + AAC. La salida es
+// siempre SDR, así que una fuente HDR se adapta aunque el cliente sepa
+// HDR; si no, los colores salen lavados.
+func transcodeDecision(video *librarymodel.MediaStream, profile Profile, audioChannels int) PlaybackDecision {
 	return PlaybackDecision{
 		Method:        MethodTranscode,
 		VideoCodec:    "h264",
 		AudioCodec:    "aac",
 		Container:     "mpegts",
 		Profile:       profile,
-		CopyVideo:     false,
-		CopyAudio:     false,
-		ToneMap:       !hdrOK,
+		ToneMap:       isHDR(video),
 		AudioChannels: audioChannels,
 	}
+}
+
+func isHDR(video *librarymodel.MediaStream) bool {
+	return video != nil && video.HDRType != ""
 }
 
 // tsCopyableVideo: el resto (AV1, VP9) ffmpeg lo mete en TS como datos y
@@ -189,14 +196,7 @@ func RequireHLS(d PlaybackDecision, item *librarymodel.Item, streams []*librarym
 	}
 	audioChannels := transcodeAudioChannels(audioStream, eff.MaxAudioChannels)
 	if videoStream == nil || !tsCopyableVideo[videoStream.Codec] || !containerInSet(item.Container, remuxableContainers) {
-		return PlaybackDecision{
-			Method:        MethodTranscode,
-			VideoCodec:    "h264",
-			AudioCodec:    "aac",
-			Container:     "mpegts",
-			Profile:       profile,
-			AudioChannels: audioChannels,
-		}
+		return transcodeDecision(videoStream, profile, audioChannels)
 	}
 	copyAudio := audioStream == nil ||
 		(eff.AudioCodecs[audioStream.Codec] && tsCopyableAudio[audioStream.Codec])

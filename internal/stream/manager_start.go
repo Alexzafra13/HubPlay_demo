@@ -87,6 +87,8 @@ func (m *Manager) decidePlayback(ctx context.Context, item *librarymodel.Item, m
 	if burnSub != nil {
 		decision.Method = MethodTranscode
 		decision.CopyVideo = false
+		video, _ := pickStreams(mediaStreams, -1)
+		decision.ToneMap = isHDR(video)
 	}
 	return decision
 }

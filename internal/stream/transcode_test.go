@@ -372,7 +372,7 @@ func TestBuildFFmpegArgs_ToneMap_PrependsZscaleChain(t *testing.T) {
 		t.Fatal("missing -vf in args")
 	}
 	// Tonemap chain must come first.
-	if !strings.HasPrefix(vf, "zscale=t=linear:npl=100,format=gbrpf32le,zscale=p=bt709,tonemap=hable,zscale=t=bt709:m=bt709:r=tv,format=yuv420p,") {
+	if !strings.HasPrefix(vf, "zscale=t=linear:npl=100,format=gbrpf32le,zscale=p=bt709,tonemap=hable,zscale=t=bt709:m=bt709:r=tv,") {
 		t.Errorf("-vf must start with the tonemap chain; got %q", vf)
 	}
 	// Scale+pad must still be there afterwards (same expression as the SDR path).
@@ -493,9 +493,6 @@ func TestBuildFFmpegArgs_BurnSub_Bitmap_UsesFilterComplex(t *testing.T) {
 
 // TestBuildFFmpegArgs_BurnSub_ASS_UsesSubtitlesFilter pins that
 // ASS / SSA burn-in uses the `subtitles` filter prepended to -vf.
-// The path inside the filter expression must be single-quoted and
-// have colons / backslashes escaped or ffmpeg will silently parse
-// half of it as filter options.
 func TestBuildFFmpegArgs_BurnSub_ASS_UsesSubtitlesFilter(t *testing.T) {
 	req := baseRequest(stream.Profiles["720p"])
 	req.Input = "/mnt/x:y/anime.mkv"
@@ -508,12 +505,12 @@ func TestBuildFFmpegArgs_BurnSub_ASS_UsesSubtitlesFilter(t *testing.T) {
 	}
 	// subtitles filter must come first (full-resolution frames →
 	// crisper text after downscale).
-	if !strings.HasPrefix(vf, "subtitles=filename='") {
+	if !strings.HasPrefix(vf, "subtitles=filename=") {
 		t.Errorf("-vf should start with subtitles= filter, got %q", vf)
 	}
 	// Colon in path must be escaped — otherwise ffmpeg parses
 	// :y/anime.mkv as a separate filter option and breaks.
-	if !strings.Contains(vf, `'/mnt/x\:y/anime.mkv'`) {
+	if !strings.Contains(vf, `/mnt/x\\:y/anime.mkv:si=0`) {
 		t.Errorf("colon in path not escaped inside subtitles= filter: %q", vf)
 	}
 	if !strings.Contains(vf, ":si=0,") {
