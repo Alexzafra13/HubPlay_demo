@@ -89,7 +89,7 @@ info:
 
     Header format mirrors `Accept-CH`/`Vary`:
     ```
-    X-Hubplay-Client-Capabilities: video=h264,hevc,av1; audio=aac,eac3,opus; container=mp4,mkv
+    X-Hubplay-Client-Capabilities: video=h264,hevc,av1; audio=aac,eac3,opus; container=mp4,matroska; hdr=hdr10,hlg; channels=6
     ```
 
     Header absent → conservative web-browser defaults (h264/aac/mp4).
@@ -1102,6 +1102,7 @@ paths:
       - { name: start, in: query, schema: { type: number, minimum: 0 }, description: "Remux only: start the conversion here (seconds), for a jump past what is converted. It starts on the keyframe before; `start` in the answer says where." }
       - { name: reencode, in: query, schema: { type: string, enum: ["1"] }, description: "Transcode even though the server only does it on request (no GPU): the answer to NEEDS_TRANSCODE" }
       - { name: any_lang, in: query, schema: { type: string, enum: ["1"] }, description: "The source was listed with any_lang: its audio tracks are not checked against the chosen languages" }
+      - $ref: "#/components/parameters/ClientCapabilitiesHeader"
     get:
       tags: [stream]
       summary: How to play one source (direct or HLS remux/transcode)
@@ -1112,6 +1113,11 @@ paths:
         Content-Type) is answered as `hls` through `/addons/m3u8/{key}`.
         The add-on's `behaviorHints.proxyHeaders.request` are sent to the
         origin. Any error means: try the next candidate.
+
+        A native client that sends `X-Hubplay-Client-Capabilities` with
+        `matroska` among its containers gets the library's rules: HEVC, HDR
+        and AC3/E-AC3 as they are when it declares them. `direct` then means
+        the file with all its tracks: play the one in `audio_index`.
       responses:
         "200":
           description: Delivery
@@ -1141,7 +1147,7 @@ paths:
                             channels: { type: integer }
                             default: { type: boolean }
                       audio_index: { type: integer, description: The track in the HLS }
-                      duration: { type: number, description: "Remux only: the file's duration (s)" }
+                      duration: { type: number, description: "The file's duration (s); not sent to browsers in direct" }
                       start: { type: number, description: "Remux only: second of the file where the HLS starts (its 0)" }
                       sequential: { type: boolean, description: "The origin has no range support: read from the start, always HLS; seeking only within what is converted" }
         "404":
@@ -3689,7 +3695,8 @@ components:
       description: |
         Semicolon-separated key=value-list of decoder capabilities. Drives
         the DirectPlay/DirectStream/Transcode decision. Format:
-        `video=h264,hevc; audio=aac,eac3; container=mp4,mkv`.
+        `video=h264,hevc; audio=aac,eac3; container=mp4,matroska; hdr=hdr10; channels=6`
+        (containers as ffprobe names them: MKV is `matroska`).
         Header absent → server falls back to conservative web-browser defaults.
 
   responses:

@@ -27,11 +27,14 @@ un servidor ya instalado no cambia hasta que se actualiza (ver abajo).
 
 ## Próxima sesión
 
-**Fallos de la revisión del 2026-12-22 (sin arreglar; comprobados con
-pruebas o leyendo el código), por orden:**
-- App de TV: `/addons/play` decide como si fuera un navegador: descarta
-  HEVC/4K y deja el sonido en estéreo aunque la tele pueda con ello.
-- App de TV: barra con el tiempo real al reanudar, y elegir audio y fuente.
+Los 13 fallos de la revisión del 2026-12-22 están arreglados. Los dos
+últimos (App de TV) van en las ramas de trabajo de los dos repos
+(`claude/laughing-gates-khzbd9` y `claude/hubplay-tv`), **sin subir a
+`main` ni probar en la tele**:
+- La app mandaba lo que sabe reproducir en un formato que el servidor no
+  entendía: también la biblioteca propia se convertía (HEVC a H.264 y a
+  estéreo). Ahora HEVC/4K, HDR y Dolby van tal cual si la tele puede.
+- Barra con el tiempo real al reanudar y saltar; elegir audio y fuente.
 
 Camino a 1.0: `docs/ROADMAP.md` → "Versión 1.0".
 

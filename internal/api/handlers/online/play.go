@@ -3,6 +3,7 @@ package online
 import (
 	"context"
 	"errors"
+	"hash/fnv"
 	"io"
 	"log/slog"
 	"math"
@@ -23,6 +24,8 @@ import (
 	"hubplay/internal/api/handlers"
 	"hubplay/internal/auth"
 	"hubplay/internal/domain"
+	librarymodel "hubplay/internal/library/model"
+	"hubplay/internal/stream"
 	"hubplay/internal/torrentstream"
 )
 
@@ -304,7 +307,7 @@ func (p *Player) Streams(w http.ResponseWriter, r *http.Request) {
 		handlers.HandleServiceError(w, r, err)
 		return
 	}
-	if p.vod != nil && !p.vod.ReencodeAuto() {
+	if caps := tvCaps(r); p.vod != nil && !p.vod.ReencodeAuto() && (caps == nil || !caps.VideoCodecs["hevc"]) {
 		// Sin GPU estas se saltan (o se convierten a mano): al final, para
 		// no gastar segundos analizándolas antes que las que van solas.
 		slices.SortStableFunc(res.Candidates, func(a, b addons.Candidate) int {
@@ -347,6 +350,65 @@ type audioChoice struct {
 	start float64
 	// force: recodificar aunque sin GPU no se haga de oficio.
 	force bool
+	// caps: lo que dice saber reproducir el aparato (la app de TV); nil, un
+	// navegador. capsKey lo distingue: una conversión para la tele puede no
+	// verse en la web.
+	caps    *stream.Capabilities
+	capsKey string
+}
+
+// newChoice: la fuente src tal como la pide r.
+func newChoice(r *http.Request, src torrentstream.Playable, key string) audioChoice {
+	q := r.URL.Query()
+	c := audioChoice{Playable: src, key: key, want: -1, lang: q.Get("lang"), force: q.Get("reencode") == "1"}
+	if v, err := strconv.Atoi(q.Get("audio")); err == nil && v >= 0 {
+		c.want = v
+	}
+	if v, err := strconv.ParseFloat(q.Get("start"), 64); err == nil && v > 0 {
+		c.start = math.Floor(v) // segundos enteros: misma sesión para el mismo salto
+	}
+	if c.caps = tvCaps(r); c.caps != nil {
+		h := fnv.New32a()
+		_, _ = h.Write([]byte(r.Header.Get(stream.HeaderCapabilities)))
+		c.capsKey = strconv.FormatUint(uint64(h.Sum32()), 16)
+	}
+	return c
+}
+
+// tvCaps: las capacidades de un aparato que abre MKV (un reproductor
+// nativo). La web también manda la cabecera, pero su <video> no elige
+// pista en directo ni toca lo que sale de aquí: sigue con sus reglas.
+func tvCaps(r *http.Request) *stream.Capabilities {
+	if c := stream.CapabilitiesFromRequest(r); c != nil && c.Containers["matroska"] {
+		return c
+	}
+	return nil
+}
+
+// Plan: las mismas reglas que con la biblioteca (stream.Decide).
+func (a audioChoice) Plan(info torrentstream.MediaInfo) (torrentstream.Plan, bool) {
+	if a.caps == nil {
+		return torrentstream.Plan{}, false
+	}
+	item := &librarymodel.Item{Container: info.Container}
+	streams := []*librarymodel.MediaStream{{StreamType: "video", Codec: info.VideoCodec, Profile: info.Profile, HDRType: info.HDR}}
+	channels := 0
+	if info.AudioIndex < len(info.Audio) {
+		channels = info.Audio[info.AudioIndex].Channels
+		streams = append(streams, &librarymodel.MediaStream{StreamType: "audio", Codec: info.AudioCodec, Channels: channels})
+	}
+	d := stream.Decide(item, streams, a.caps, "", -1)
+	hls := stream.RequireHLS(d, item, streams, a.caps, "", -1)
+	plan := torrentstream.Plan{Direct: d.Method == stream.MethodDirectPlay, Remux: hls.CopyVideo}
+	switch {
+	case hls.CopyAudio:
+	case channels > 2 && a.caps.AudioCodecs["ac3"]:
+		// DTS o TrueHD a una barra o receptor: en AC3 sigue siendo 5.1.
+		plan.Audio = torrentstream.AudioOut{Codec: "ac3", Channels: min(channels, 6)}
+	default:
+		plan.Audio = torrentstream.AudioOut{Codec: "aac", Channels: hls.AudioChannels}
+	}
+	return plan, true
 }
 
 func (a audioChoice) ForceReencode() bool { return a.force }
@@ -382,6 +444,9 @@ func (a audioChoice) InfoHash() string {
 	}
 	if a.start > 0 {
 		ih += "b" + strconv.Itoa(int(a.start))
+	}
+	if a.capsKey != "" {
+		ih += "c" + a.capsKey
 	}
 	return ih
 }
@@ -546,15 +611,7 @@ func (p *Player) Play(w http.ResponseWriter, r *http.Request) {
 		handlers.RespondData(w, http.StatusOK, direct)
 		return
 	}
-	want := -1
-	if v, err := strconv.Atoi(r.URL.Query().Get("audio")); err == nil && v >= 0 {
-		want = v
-	}
-	choice := audioChoice{Playable: src, key: key, want: want, lang: r.URL.Query().Get("lang"),
-		force: r.URL.Query().Get("reencode") == "1"}
-	if v, err := strconv.ParseFloat(r.URL.Query().Get("start"), 64); err == nil && v > 0 {
-		choice.start = math.Floor(v) // segundos enteros: misma sesión para el mismo salto
-	}
+	choice := newChoice(r, src, key)
 	var watch *stallWatch
 	if isTorrent {
 		watch = newStallWatch(src)
@@ -631,8 +688,12 @@ func (p *Player) Play(w http.ResponseWriter, r *http.Request) {
 		// disable_reencode: ni a mano.
 		handlers.RespondError(w, r, http.StatusUnprocessableEntity, "TRANSCODE_DISABLED", "recodificar está apagado en este servidor")
 	default:
-		// Directo con la primera pista; las demás se piden con ?audio=N.
+		// La web oye la primera pista y pide otra con ?audio=N; la app de
+		// TV pone ella la que se dice aquí.
 		direct.Audio = res.Audio
+		if choice.caps != nil {
+			direct.AudioIndex, direct.Duration = res.AudioIndex, res.Duration
+		}
 		used = true
 		if isTorrent {
 			p.watching(key, src.InfoHash())

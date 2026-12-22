@@ -8,8 +8,7 @@ import (
 // buildVODRemuxArgs builds the ffmpeg argv for the remux path: repackage a
 // browser-decodable H.264 stream from `inputURL` into a growing HLS playlist
 // in `workDir`, copying video byte-for-byte (near-zero CPU). Audio is copied
-// when it's already AAC and cheaply re-encoded to AAC otherwise (AC3/DTS/… do
-// not play in every browser).
+// or re-encoded as `out` says (AC3/DTS/… do not play in every browser).
 //
 // Unlike the IPTV transmux (live, sliding window) this is VOD over our own
 // localhost torrent reader:
@@ -18,7 +17,7 @@ import (
 //     player can seek across the whole title as it transcodes;
 //   - the input reader blocks until the needed pieces land (SetResponsive),
 //     so ffmpeg naturally paces with the download.
-func buildVODRemuxArgs(inputURL, workDir string, audio int, start float64, audioNeedsTranscode bool) []string {
+func buildVODRemuxArgs(inputURL, workDir string, audio int, start float64, out AudioOut) []string {
 	args := []string{
 		"-hide_banner",
 		"-loglevel", "warning",
@@ -33,11 +32,7 @@ func buildVODRemuxArgs(inputURL, workDir string, audio int, start float64, audio
 		"-map", audioMap(audio),
 		"-c:v", "copy",
 	)
-	if audioNeedsTranscode {
-		args = append(args, "-c:a", "aac", "-ac", "2", "-b:a", "160k")
-	} else {
-		args = append(args, "-c:a", "copy")
-	}
+	args = append(args, out.args()...)
 	args = append(args, vodHLSOutputArgs(workDir)...)
 	return args
 }
@@ -48,7 +43,7 @@ func buildVODRemuxArgs(inputURL, workDir string, audio int, start float64, audio
 // "h264_vaapi"/"h264_nvenc"/"h264_qsv"/"h264_videotoolbox"); `hwAccelInputArgs`
 // are the matching `-hwaccel …` decode-side flags that MUST precede `-i` so
 // the decoder runs on the same accelerator. Mirrors the IPTV reencode path.
-func buildVODReencodeArgs(inputURL, workDir string, audio int, start float64, encoder string, hwAccelInputArgs []string) []string {
+func buildVODReencodeArgs(inputURL, workDir string, audio int, start float64, encoder string, hwAccelInputArgs []string, out AudioOut) []string {
 	if encoder == "" {
 		encoder = "libx264"
 	}
@@ -71,8 +66,8 @@ func buildVODReencodeArgs(inputURL, workDir string, audio int, start float64, en
 		"-sc_threshold", "0",
 		// Re-encode audio to AAC: mixing a copied audio track with a
 		// transcoded video desyncs at startup; AAC encode is ~1% CPU.
-		"-c:a", "aac", "-ac", "2", "-b:a", "160k",
 	)
+	args = append(args, out.args()...)
 	return append(args, vodHLSOutputArgs(workDir)...)
 }
 

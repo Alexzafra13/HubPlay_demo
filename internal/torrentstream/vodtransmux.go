@@ -357,17 +357,9 @@ func (m *VODTransmux) Prepare(ctx context.Context, sess Playable) (PlayResult, e
 			info.AudioCodec = info.Audio[i].Codec
 		}
 	}
-	mode := DecidePlayMode(info)
-	// Directo suena la primera pista: con otra elegida (el idioma de la
-	// app) se reempaqueta copiando, o sonaría en inglés.
-	if mode == PlayDirect && info.AudioIndex != 0 {
-		mode = PlayRemux
-	}
 	// De corrido: el directo exige saltar, así que siempre HLS.
 	sequential := isSequential(sess)
-	if sequential && mode == PlayDirect {
-		mode = PlayRemux
-	}
+	mode, out := decide(sess, info, sequential)
 
 	// Reencode is opt-out: a 4K HEVC software transcode is brutal on weak
 	// hosts, so an operator can disable it and have those sources reported as
@@ -387,7 +379,7 @@ func (m *VODTransmux) Prepare(ctx context.Context, sess Playable) (PlayResult, e
 			info.Start = k
 		}
 		seeked := m.now()
-		if err := m.startTranscode(ctx, s, mode, info); err != nil {
+		if err := m.startTranscode(ctx, s, mode, info, out); err != nil {
 			return finish(PlayResult{}, err, false)
 		}
 		// Dónde se va el tiempo hasta la imagen (salto: ~11–20 s en el
@@ -404,8 +396,36 @@ func (m *VODTransmux) Prepare(ctx context.Context, sess Playable) (PlayResult, e
 	default:
 		// Direct play needs no running transcoder. Las pistas van igual:
 		// la web ofrece cambiarla (otra pista = remux).
-		return finish(PlayResult{Mode: mode, InfoHash: ih, Audio: info.Audio, Duration: info.Duration}, nil, false)
+		return finish(PlayResult{Mode: mode, InfoHash: ih, Audio: info.Audio, AudioIndex: info.AudioIndex, Duration: info.Duration}, nil, false)
 	}
+}
+
+// decide: directo, remux o recodificar, y cómo sale el audio si se convierte.
+func decide(sess Playable, info MediaInfo, sequential bool) (PlayMode, AudioOut) {
+	if p, ok := sess.(Planner); ok {
+		if plan, ok := p.Plan(info); ok {
+			switch {
+			case plan.Direct && !sequential:
+				return PlayDirect, AudioOut{}
+			case plan.Remux:
+				return PlayRemux, plan.Audio
+			}
+			if plan.Audio.Codec == "" { // recodificando no se copia: se desincroniza
+				plan.Audio = AudioOut{Codec: "aac", Channels: 2}
+			}
+			return PlayReencode, plan.Audio
+		}
+	}
+	mode := DecidePlayMode(info)
+	// Directo suena la primera pista: con otra elegida (el idioma de la
+	// app) se reempaqueta copiando, o sonaría en inglés.
+	if mode == PlayDirect && (info.AudioIndex != 0 || sequential) {
+		mode = PlayRemux
+	}
+	if mode == PlayRemux && !AudioNeedsTranscode(info.AudioCodec) {
+		return mode, AudioOut{}
+	}
+	return mode, AudioOut{Codec: "aac", Channels: 2}
 }
 
 // awaitSession blocks until the session's startup decision is final and
@@ -494,6 +514,7 @@ func mediaInfoFromProbe(res *probe.Result) MediaInfo {
 			if mi.VideoCodec == "" && !s.IsAttachedPic {
 				mi.VideoCodec = s.CodecName
 				mi.Height = s.Height
+				mi.Profile, mi.HDR = s.Profile, s.HDRType
 			}
 		case "audio":
 			if mi.AudioCodec == "" {
@@ -508,7 +529,7 @@ func mediaInfoFromProbe(res *probe.Result) MediaInfo {
 	return mi
 }
 
-func (m *VODTransmux) startTranscode(ctx context.Context, s *vodSession, mode PlayMode, info MediaInfo) error {
+func (m *VODTransmux) startTranscode(ctx context.Context, s *vodSession, mode PlayMode, info MediaInfo, out AudioOut) error {
 	ih := s.infoHash
 	if free, err := freeDisk(m.workRoot); err == nil && free < diskMargin {
 		return ErrNoSpace
@@ -524,9 +545,9 @@ func (m *VODTransmux) startTranscode(ctx context.Context, s *vodSession, mode Pl
 	inputURL := m.baseURL + "/r/" + ih
 	var args []string
 	if mode == PlayReencode {
-		args = buildVODReencodeArgs(inputURL, workDir, info.AudioIndex, info.Start, m.encoder, m.hwAccelInputArgs)
+		args = buildVODReencodeArgs(inputURL, workDir, info.AudioIndex, info.Start, m.encoder, m.hwAccelInputArgs, out)
 	} else {
-		args = buildVODRemuxArgs(inputURL, workDir, info.AudioIndex, info.Start, AudioNeedsTranscode(info.AudioCodec))
+		args = buildVODRemuxArgs(inputURL, workDir, info.AudioIndex, info.Start, out)
 	}
 	// Detached context: the transcode outlives the request that triggered it
 	// (other viewers join the same HLS output); the reaper stops it on idle.

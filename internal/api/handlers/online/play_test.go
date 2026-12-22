@@ -752,3 +752,41 @@ func TestHLSSegment_BorradoEs410(t *testing.T) {
 		}
 	}
 }
+
+const tvHeader = "video=h264,hevc; audio=aac,ac3,eac3; container=mp4,matroska; hdr=hdr10; channels=2"
+
+// La app de TV dice qué sabe reproducir y se le da tal cual; antes se la
+// trataba como a un navegador: sin HEVC/4K y todo en estéreo.
+func TestPlan_LaTeleDiceLoQuePuede(t *testing.T) {
+	info := func(video, hdr, audio string, channels int) torrentstream.MediaInfo {
+		return torrentstream.MediaInfo{Container: "matroska,webm", VideoCodec: video, HDR: hdr, AudioCodec: audio,
+			Audio: []torrentstream.AudioTrack{{Codec: audio, Channels: channels}}}
+	}
+	for name, c := range map[string]struct {
+		info torrentstream.MediaInfo
+		want torrentstream.Plan
+	}{
+		"4K HDR con Dolby": {info("hevc", "HDR10", "eac3", 6), torrentstream.Plan{Direct: true, Remux: true}},
+		"DTS sigue en 5.1": {info("hevc", "", "dts", 8), torrentstream.Plan{Remux: true, Audio: torrentstream.AudioOut{Codec: "ac3", Channels: 6}}},
+		"Opus estéreo":     {info("h264", "", "opus", 2), torrentstream.Plan{Remux: true, Audio: torrentstream.AudioOut{Codec: "aac", Channels: 2}}},
+		"HDR que no tiene": {info("hevc", "DolbyVision", "aac", 2), torrentstream.Plan{Audio: torrentstream.AudioOut{Codec: "aac", Channels: 2}}},
+		"AV1 que no tiene": {info("av1", "", "aac", 2), torrentstream.Plan{Audio: torrentstream.AudioOut{Codec: "aac", Channels: 2}}},
+	} {
+		req := httptest.NewRequest(http.MethodGet, "/addons/play/k", nil)
+		req.Header.Set("X-Hubplay-Client-Capabilities", tvHeader)
+		got, ok := newChoice(req, memPlayable{}, "k").Plan(c.info)
+		if !ok || got != c.want {
+			t.Errorf("%s: %+v (%v), quería %+v", name, got, ok, c.want)
+		}
+	}
+	web := httptest.NewRequest(http.MethodGet, "/addons/play/k", nil)
+	web.Header.Set("X-Hubplay-Client-Capabilities", "video=h264,hevc; audio=aac; container=mp4,webm; channels=6")
+	if _, ok := newChoice(web, memPlayable{}, "k").Plan(info("hevc", "", "aac", 2)); ok {
+		t.Error("la web sigue con sus reglas")
+	}
+	tv := httptest.NewRequest(http.MethodGet, "/addons/play/k", nil)
+	tv.Header.Set("X-Hubplay-Client-Capabilities", tvHeader)
+	if newChoice(tv, memPlayable{}, "k").InfoHash() == newChoice(web, memPlayable{}, "k").InfoHash() {
+		t.Error("la tele y la web no pueden compartir conversión")
+	}
+}

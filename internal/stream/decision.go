@@ -126,7 +126,7 @@ func Decide(item *librarymodel.Item, streams []*librarymodel.MediaStream, caps *
 	// trabajo. Copia el video (`-c:v copy`) y solo toca audio si el
 	// codec es incompatible. Mucho más barato que transcode completo.
 	// Requiere hdrOK porque stream-copy no permite tonemap.
-	if videoOK && hdrOK && containerInSet(item.Container, remuxableContainers) {
+	if videoOK && hdrOK && tsCopyableVideo[videoStream.Codec] && containerInSet(item.Container, remuxableContainers) {
 		return PlaybackDecision{
 			Method:        MethodDirectStream,
 			VideoCodec:    videoStream.Codec,
@@ -134,7 +134,7 @@ func Decide(item *librarymodel.Item, streams []*librarymodel.MediaStream, caps *
 			Container:     "mpegts",
 			Profile:       profile,
 			CopyVideo:     true,
-			CopyAudio:     audioOK,
+			CopyAudio:     audioOK && (audioStream == nil || tsCopyableAudio[audioStream.Codec]),
 			AudioChannels: audioChannels,
 		}
 	}
@@ -153,6 +153,10 @@ func Decide(item *librarymodel.Item, streams []*librarymodel.MediaStream, caps *
 		AudioChannels: audioChannels,
 	}
 }
+
+// tsCopyableVideo: el resto (AV1, VP9) ffmpeg lo mete en TS como datos y
+// llega sin imagen.
+var tsCopyableVideo = map[string]bool{"h264": true, "hevc": true}
 
 // tsCopyableAudio son los códecs de audio que el muxer mpegts de ffmpeg
 // acepta en copia. FLAC/Vorbis no caben en TS: con esos se re-encodea el
@@ -185,7 +189,7 @@ func RequireHLS(d PlaybackDecision, item *librarymodel.Item, streams []*librarym
 		profile = p
 	}
 	audioChannels := transcodeAudioChannels(audioStream, eff.MaxAudioChannels)
-	if videoStream == nil || !containerInSet(item.Container, remuxableContainers) {
+	if videoStream == nil || !tsCopyableVideo[videoStream.Codec] || !containerInSet(item.Container, remuxableContainers) {
 		return PlaybackDecision{
 			Method:        MethodTranscode,
 			VideoCodec:    "h264",
