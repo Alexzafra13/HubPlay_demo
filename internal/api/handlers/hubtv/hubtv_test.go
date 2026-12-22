@@ -153,6 +153,13 @@ func TestGuide_Limites(t *testing.T) {
 	if rec := call(h.Guide, http.MethodGet, "/g?from=2027-03-10T00:00:00Z&to=2027-03-14T00:00:00Z", ch.ID, nil); rec.Code != 400 {
 		t.Errorf("más de 72 h: %d", rec.Code)
 	}
+	// Cada día pedido se genera y se guarda: nadie llena la base de datos
+	// pidiendo el año que viene.
+	for _, q := range []string{"from=2028-03-10T00:00:00Z", "from=2026-03-10T00:00:00Z"} {
+		if rec := call(h.Guide, http.MethodGet, "/g?"+q, ch.ID, nil); rec.Code != 400 {
+			t.Errorf("%s: %d", q, rec.Code)
+		}
+	}
 	rec := call(h.Guide, http.MethodGet, "/g?from=2027-03-10T12:00:00Z&to=2027-03-10T14:00:00Z", ch.ID, nil)
 	var body struct {
 		Data []slotOut `json:"data"`
