@@ -21,44 +21,37 @@
 ## Estado
 
 MVP funcional. Go 1.27.5, Node 24, React 19 + Vite 8. Tests verdes
-(SQLite; CI también Postgres 16). Dependencias al día a 2026-12-09.
-Cada push a `main` publica la imagen `ghcr.io/alexzafra13/hubplay_demo:latest`;
+(SQLite; CI también Postgres 16). Cada push a `main` publica la imagen `ghcr.io/alexzafra13/hubplay_demo:latest`;
 un servidor ya instalado no cambia hasta que se actualiza (ver abajo).
 
 ## Próxima sesión
 
-Los 13 fallos de la revisión del 2026-12-22 están arreglados. Los dos
-últimos (App de TV) van en las ramas de trabajo de los dos repos
-(`claude/laughing-gates-khzbd9` y `claude/hubplay-tv`), **sin subir a
-`main` ni probar en la tele**:
-- La app mandaba lo que sabe reproducir en un formato que el servidor no
-  entendía: también la biblioteca propia se convertía (HEVC a H.264 y a
-  estéreo). Ahora HEVC/4K, HDR y Dolby van tal cual si la tele puede.
-- Barra con el tiempo real al reanudar y saltar; elegir audio y fuente.
+Auditoría completa del 2026-12-22 (fallos, ficheros grandes, código
+muerto) en la rama `claude/intelligent-lovelace-z802hn`, **sin subir a
+`main`**. Lo que nota quien lo usa, por probar en el servidor:
+- Dos aparatos con el mismo título online: cerrar uno no corta al otro.
+- Al cerrar el reproductor se guarda dónde ibas (se perdían hasta 10 s en
+  la biblioteca y 15 s en online).
+- Una lista M3U que llega vacía ya no borra los canales.
+
+Los arreglos de la app de TV (HEVC/4K, HDR y Dolby tal cual; barra con el
+tiempo real; elegir audio y fuente) ya están en `main` del servidor; mirar
+si la rama `claude/hubplay-tv` de la app está en el suyo. Sin probar en la
+tele.
 
 Camino a 1.0: `docs/ROADMAP.md` → "Versión 1.0".
 
 1. **Probar en el servidor real.** La imagen de `main` ya lo trae todo;
    desde la nube no se puede comprobar:
-   - Fichas (2026-12-21): tráiler solo en el idioma de la app (los
-     guardados antes en inglés siguen hasta actualizar metadatos);
-     portada 16:9 en el móvil; textos secundarios en blanco translúcido;
-     página de saga con la portada de las fichas, "Continuar/Siguiente" y
-     carátulas de sus películas con visto y progreso.
-   - Títulos (2026-12-21): 184 películas tenían el nombre del fichero
-     ("Misión imposible (1996)") aunque estaban identificadas: se
-     identificaron con una versión vieja que no guardaba el título, y al
-     tener imágenes no se volvían a enriquecer. El siguiente escaneo les
-     pone el de TMDb (una petición por película, solo una vez; respeta los
-     bloqueos). En el log: "item title changed" / "failed to fix item
-     title". Las fechas se guardaban con time.String() ("m=+918.99"); ahora
-     con _time_format=sqlite (las viejas se siguen leyendo).
-   - Identificación (2026-12-21): ya no se coge el primer resultado de
-     TMDb (va por popularidad: "Aladdin (1992)" acababa en el remake).
-     Se puntúa título (también el original, sin acentos ni signos) y año;
-     si ninguno convence se queda sin identificar y el log dice "no
-     confident TMDB match". Solo afecta a lo nuevo o sin identificar: las
-     ya mal emparejadas se corrigen con "Identificar".
+   - Fichas: tráiler solo en el idioma de la app (los guardados en inglés
+     siguen hasta actualizar metadatos); portada 16:9 en el móvil; textos
+     secundarios en blanco translúcido; saga con "Continuar/Siguiente".
+   - Títulos: el siguiente escaneo pone el de TMDb a las 184 películas que
+     tenían el nombre del fichero (log: "item title changed" / "failed to
+     fix item title").
+   - Identificación: se puntúa título y año; si nada convence queda sin
+     identificar ("no confident TMDB match"). Las ya mal emparejadas se
+     corrigen con "Identificar".
    - Online y torrents: lo de la lista "Probar" del punto 2.
    - Segunda tanda (2026-12-22): reiniciar con una descarga a medias y ver
      que sigue; saltar en una fuente de debrid (más rápido); el mismo
@@ -102,86 +95,25 @@ Camino a 1.0: `docs/ROADMAP.md` → "Versión 1.0".
    - Add-ons probados: HdHub va a ratos; PenguPlay pide sesión; Comet y
      Sootio piden debrid. Bloqueo de Torrentio en horario de fútbol: VPN o
      IPv6 (guía §4).
-3. **HubPlay TV: canales con la biblioteca (diseño 2026-12-21, en curso).**
-   Inspirado en ErsatzTV/dizqueTV/Tunarr. Decidido con el usuario:
-   - Como la tele: sigue aunque nadie mire; al entrar se pilla a mitad.
-     Cada día distinto aunque el contenido elegido sea el mismo.
-   - Solo el admin crea canales (Admin → HubPlay TV); los ven todos en TV
-     en vivo (grupo "HubPlay TV"). La edad no le importa al usuario: sin
-     filtrar canales por perfil.
-   - Asistente de 3 pasos: plantilla (Cine: 15:00 y 22:00 estreno;
-     Series: maratón mañana, tarde; Generalista; Temático; Infantil),
-     contenido (bibliotecas, géneros, sagas, series, a mano; excluir) y 4
-     ajustes (avanzar capítulos o sueltos, no repetir en 7/14/30 días,
-     empezar en punto, nombre/número/color/logo). Semana de muestra antes
-     de guardar. Logo generado (marca HubPlay + nombre y color) o subido.
-   - Sin proceso de fondo: el día se genera la primera vez que se pide
-     (guía o entrar) y se guarda (todos ven lo mismo; recuerda capítulo
-     de cada serie y películas emitidas). ffmpeg solo al mirar, desde el
-     segundo que toca; al acabar, el reproductor pide lo siguiente. Ver la
-     tele no marca como visto salvo verlo entero.
-   - Grafismo dibujado encima del vídeo (no quemado con ffmpeg, que obliga
-     a recodificar): mosca del canal y reloj; rótulo con el logo de la
-     película (clearlogo) y la hora "22:00"; promos en los huecos ("Esta
-     noche": fondo en movimiento, logo, hora; tráiler si hay); cortinilla
-     del canal. Sin "Ver desde el principio": es un canal.
-   - Fases: 1 motor (modelo, plantillas, generar día, "qué echan ahora",
-     tests) → 2 ver (TV en vivo, arranque a mitad, encadenar, mosca,
-     reloj y rótulos) → 3 panel de admin → 4 guía, promos, logos → 5 app
-     de TV. Hecho: fase 1 (`internal/hubtv`, tablas 065, API
-     `/hubtv/*` y `/admin/hubtv/*`; ver `ARCHITECTURE.md` → `hubtv`). Sin
-     Fase 2 hecha (web,
-     `components/hubtv`), tras probarlo el usuario (2026-12-21): los
-     canales van como uno más en la lista y la guía de TV en vivo
-     (`pages/liveTv/hubtvChannels.ts`: id `hubtv:…`, logo el mando de
-     HubPlay, su guía de 24 h; sin zapping con los IPTV). Pantalla de
-     tele (`TVScreen`): solo el vídeo y la mosca con el logo de HubPlay
-     TV arriba a la izquierda; al tocar, cerrar (arriba a la derecha), qué
-     echan, sonido y pantalla completa (no se adelanta). "A continuación",
-     arriba a la derecha (`NextBanner`), también sobre los tráileres. Los
-     tamaños grandes van con la variante `big:` (ancho y alto). Solo se anuncia la película que viene (logo y hora, en
-     los últimos 3 min); continuidad en los huecos. Sin progreso.
-     Cortinilla (`Ident`) al entrar, al acabar cada programa y al cambiar
-     de canal: logo animado sobre el color del canal, como mínimo 2,5 s y
-     hasta que el vídeo se ve (tapa el negro mientras el servidor prepara
-     lo siguiente). Zapping entre canales de HubPlay TV con ↑/↓ o
-     deslizando en vertical. Contenido del asistente: un buscador para
-     géneros, sagas y series (estas en el servidor al escribir), pocas
-     sugerencias y lo elegido arriba.
-     Fase 3 hecha: Admin → HubPlay TV (`pages/admin/HubTVAdmin.tsx`,
-     `components/admin/hubtv`): lista con encender/apagar, editar y
-     borrar; asistente de 3 pasos (plantilla, contenido: toda la
-     biblioteca o bibliotecas, géneros, sagas y series; ajustes) con la
-     semana de muestra antes de guardar. Promos en los huecos
-     (2026-12-22, `ContinuityScreen`, `PromoTrailer`): lo que viene y las
-     películas de las 12 h siguientes, con su tráiler una vez cada uno (en
-     silencio, con botón de sonido; si no se puede ver, la imagen). Los
-     huecos antes de la hora en punto ya no son de 35 min de media en un
-     canal de solo películas: el generador elige las que encajan
-     (`packing`). Tráileres de estrenos (opción `trailers`, puesta en
-     los canales de cine): pausa de 4 min entre películas y, en los
-     huecos, lo de cartelera y próximamente de TMDb con tráiler en el
-     idioma de la app (`premieres.go`). Sin probar con TMDb real (aquí no
-     hay clave): el log "hubtv premieres" dice cuántos salen. Grafismo de cadena
-     (2026-12-22): cortinilla animada con la sintonía del usuario (hecha
-     con Suno, `web/public/hubtv/`: entera para las citas, corte de 3 s
-     entre programas, nada al entrar o hacer zapping), citas con nombre
-     ("Cine de noche"; `Session` en las plantillas) presentadas en los
-     últimos 9 s del hueco, y cartel "Esta noche en…" (`TonightBoard`).
-     Pueden llegar más músicas (fondo del cartel, otros canales).
-     Van delante del 1 como 0-1, 0-2… (`hubtvNumber`). No marcan
-     nada como visto: decidido, el canal es independiente.
-     Revisión (2026-12-22): arreglados 5 fallos (fichero borrado, sin
-     señal, reloj del PC mal, app escondida, sin acceso a la biblioteca).
-     Pendiente, por orden: lista de canales sobre el vídeo (ahora y
+3. **HubPlay TV: canales con la biblioteca.** Hecho en servidor y web
+   (motor, ver, admin, promos y tráileres, cortinilla con sintonía); cómo
+   está hecho: `ARCHITECTURE.md` → `hubtv`.
+   - Decidido con el usuario: como la tele (sigue aunque nadie mire, se
+     pilla a mitad, no se adelanta); solo el admin crea canales y los ven
+     todos, sin filtro por edad; ver un canal no marca nada como visto ni
+     deja progreso; sin zapping con los IPTV; el grafismo se dibuja encima
+     del vídeo, no se quema con ffmpeg; van delante del 1 como 0-1, 0-2…
+   - **Probar**: tráileres de estrenos con TMDb real (en la nube no hay
+     clave): el log "hubtv premieres" dice cuántos salen.
+   - **Pendiente**, por orden: lista de canales sobre el vídeo (ahora y
      después); huecos más cortos en canales de series (con capítulos de 45
      min, 20 min de media y hasta 43: encajar como `packing`); subtítulos
      solos si no hay audio en tu idioma; marca y color por canal; "A
      continuación" en los créditos; volumen igualado (oírlo antes en la
-     tele). Detalles: la web se come los primeros segundos al encadenar;
-     avisar de que editar cuenta desde mañana y "Rehacer desde ahora";
-     números de canal repetidos; "T1 · E2" en inglés; misma película en
-     dos canales el mismo día.
+     tele); más músicas. Detalles: la web se come los primeros segundos al
+     encadenar; avisar de que editar cuenta desde mañana y "Rehacer desde
+     ahora"; números de canal repetidos; "T1 · E2" en inglés; misma
+     película en dos canales el mismo día.
 4. **App de TV** (`Hubplay_Demo_Android`, en su main):
    HubPlay TV está completo (canales, cortinilla con sintonía, logo, "A
    continuación", cartel y tráileres en los huecos), **sin probar en la
@@ -214,20 +146,29 @@ Camino a 1.0: `docs/ROADMAP.md` → "Versión 1.0".
 
 ## Revisión del proyecto
 
-- **Fase 1 (fallos): terminada.** Sin leer a fondo: detector de intros,
-  `imagerefresh.go`, repos de `db` salvo migrador/SQLite/cuotas, paneles
-  web de usuarios y auditoría.
-- **Fase 2 (claridad): terminada.** Partidos los ficheros grandes y
-  `run()`. `VideoPlayer` y `auth.Service` se quedan como están: ya
-  delegan en hooks / sub-servicios. Comentarios largos en inglés →
-  español corto al tocar cada fichero.
+Sin leer a fondo: detector de intros, `imagerefresh.go`, repos de `db`
+salvo migrador/SQLite/cuotas, paneles web de usuarios y auditoría.
+
+Claridad, lo siguiente si se sigue por ahí (funciona, sin prisa):
+- Funciones largas: `run()` de `cmd/hubplay` (351 líneas),
+  `BuildFFmpegArgs` (235), `mountAdminSystem` (228), `ContinueWatching`,
+  `runRefreshEPG`, `mkvCues`, `ItemRepository.List`.
+- Web cerca de 600: `VideoPlayer`, `FolderBrowser`, `LivetvAdminPanel`,
+  `ItemDetail`. `liquid-glass` es copiado: no tocar.
+- 35 `time.Sleep` en tests (la convención pide no usarlos).
+- `TestValidatePeerURL_AcceptsPublicHTTPS` necesita DNS: falla en la nube,
+  pasa en CI.
 
 ## Dependencias
 
 - TypeScript se queda en 6.0: typescript-eslint aún no admite TS 7.
 - 4 avisos moderados de glob/minimatch dentro de `workbox-build` (solo
   build); se van cuando workbox suba glob.
-- PRs de Dependabot: todos cerrados a 2026-12-09 (ya cubiertos).
+- PRs de Dependabot abiertos a 2026-12-22: #568 (Go, en verde: se puede
+  unir); #567 (19 paquetes web) fallaba porque el jsdom nuevo trae su
+  `matchMedia`: arreglado en `test/setup.ts`, actualizarlo cuando esto esté
+  en `main`; #561, #562 y #563 (acciones de GitHub) fallan en `sqlc drift
+  guard`, que no tocan: son del 14 de diciembre, relanzarlos sobre `main`.
 - Release: los dos de macOS se compilan en Linux (los Macs de GitHub a
   menudo no se asignaban y cancelaban la release); el instalador de
   Windows descomprime con 7z.
@@ -241,6 +182,8 @@ Los heredados de audits antiguos están sin verificar.
 - `ManagedSession.Session`: escrito bajo lock, leído sin él (teórico).
 - Descarga de imágenes: resuelve y luego conecta (DNS rebinding); con
   `HTTP(S)_PROXY` el dialer vería la IP del proxy. Decidir.
+- Un filtro de idioma que deja la lista en 0 canales los borra todos:
+  ¿avisar antes? Decidir.
 - Upstream IPTV finito que ffmpeg procesa entero → 502.
 - IPTV con QSV no fija `-b:v`: desde ffmpeg 7 eso es CQP, no VBR.
 - Tests que faltan: ffmpeg real en transcode; seek/429/restart con
@@ -269,7 +212,9 @@ Los heredados de audits antiguos están sin verificar.
 - Transcode federado: no se puede saltar más allá de lo codificado.
 
 **Torrent**
-- Sin tests de handler `Play`/`HLS*`; el reaper del torrent puede
+- Dos pestañas del mismo navegador con el mismo título cuentan como un
+  aparato: cerrar una corta la otra.
+- El reaper del torrent puede
   adelantarse al del VOD (T-6).
 - Dos torrents con el mismo `Name` comparten carpeta temporal.
 - `DownloadAll` baja también basura; una copia a medias deja ficheros.
