@@ -64,9 +64,10 @@ qué.
   struct propio + conversión en el repo. Features con persistencia propia
   (`federation/storage`, `notification`) tienen su repo dentro del paquete
   y no exponen tipos sqlc.
-- **Acceso a contenido:** toda query que filtre por usuario usa el
-  predicado `EXISTS (… library_access … COALESCE(u.parent_user_id, u.id))`.
-  Los grants se guardan contra el titular, nunca contra un perfil.
+- **Acceso a contenido:** toda query que junte items de varias bibliotecas
+  incluye `visibleTo` (`internal/db/visibility.go`: biblioteca y edad); para
+  un item suelto, `CanSeeItem`. Los grants se guardan contra el titular,
+  nunca contra un perfil.
 - Escrituras concurrentes en SQLite: DSN con `_txlock=immediate` (si no,
   dos transacciones de escritura chocan con `SQLITE_BUSY` sin esperar).
 - Texto de usuario **nunca** crudo en un lenguaje de consulta (FTS5
@@ -87,9 +88,15 @@ qué.
 - **Claves en URLs:** el error de una petición cuya URL lleva una clave
   (`?apikey=`, `?api_key=`) se envuelve con `logging.RedactURLError`
   antes de loguearlo o devolverlo: `*url.Error` incluye la URL entera.
-- **Auth:** el rol y el estado de la cuenta se leen de BD en cada request;
-  cambiar la clave cierra las demás sesiones; login no revela si la
-  cuenta existe o está desactivada.
+- **Auth:** el rol, la sesión y el estado de la cuenta (`checkAccount`, que
+  mira también al titular de un perfil) se leen de BD en cada request;
+  cambiar la clave cierra las demás sesiones; login no revela si la cuenta
+  existe o está desactivada.
+- **Permisos:** las rutas usan `Permissions.Require(…)`, no el rol; tocar la
+  cuenta de alguien, `RequireManageAccount` (las de otros admins, solo el
+  propietario). En la web, `useCan`.
+- **Subidas:** `can_upload` es para añadir; lo que ya hay en la biblioteca
+  (borrar, renombrar, pisar) pide `can_manage_libraries`.
 - **Ajustes que se escriben desde la API:** lista blanca explícita
   (`switch`), nunca un registro dinámico de claves.
 - gosec en CI a severidad alta; exclusiones (G104, G304, G703) en

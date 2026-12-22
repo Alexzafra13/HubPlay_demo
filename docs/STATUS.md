@@ -26,12 +26,11 @@ un servidor ya instalado no cambia hasta que se actualiza (ver abajo).
 
 ## Próxima sesión
 
-**Auditoría por bloques** (2026-12-22), PR #569. Hechos: repaso general y
-bloque 1 (conversión, "Seguir viendo", reproductor). Quedan, en este orden:
-2. usuarios, permisos y subidas (empezar por si "Seguir viendo" y favoritos
-enseñan bibliotecas que ya no se comparten con ese usuario); 3. escáner,
-metadatos y base de datos; 4. resto de IPTV y federación; 5. web de admin;
-6. app de TV (pedir que se añada su repo).
+**Auditoría por bloques** (2026-12-22). En `main`: repaso general y bloque 1
+(conversión, "Seguir viendo", reproductor). Bloque 2 (usuarios, permisos y
+subidas): hecho, en PR. Quedan, en este orden: 3. escáner, metadatos y base
+de datos; 4. resto de IPTV y federación; 5. web de admin; 6. app de TV
+(pedir que se añada su repo).
 
 Lo que nota quien lo usa, por probar en el servidor:
 - La web ya dice qué sabe reproducir: HEVC sin convertir donde se pueda, y
@@ -46,6 +45,13 @@ Lo que nota quien lo usa, por probar en el servidor:
 - Al cerrar el reproductor se guarda dónde ibas (se perdían hasta 10 s en
   la biblioteca y 15 s en online).
 - Una lista M3U que llega vacía ya no borra los canales.
+- Subir archivos funciona (daba error 500 siempre). El permiso y el espacio
+  se dan en Admin → Usuarios → menú → "Subidas"; el propietario no tiene tope.
+- "Seguir viendo", favoritos, sagas y estudios ya no enseñan lo de una
+  biblioteca que se dejó de compartir ni lo que pasa del límite de edad.
+- Un segundo admin ya no puede borrar, bloquear ni cambiar la clave al
+  propietario ni a otros admins, y cambiar carátulas pide su permiso.
+- Desactivar una cuenta o cambiarle la clave echa también a sus perfiles.
 
 Los arreglos de la app de TV (HEVC/4K, HDR y Dolby tal cual; barra con el
 tiempo real; elegir audio y fuente) ya están en `main` del servidor; mirar
@@ -160,7 +166,7 @@ Camino a 1.0: `docs/ROADMAP.md` → "Versión 1.0".
 ## Revisión del proyecto
 
 Sin leer a fondo: detector de intros, `imagerefresh.go`, repos de `db`
-salvo migrador/SQLite/cuotas, paneles web de usuarios y auditoría.
+salvo migrador/SQLite/usuarios/visibilidad, panel web de auditoría.
 
 Claridad, lo siguiente si se sigue por ahí (funciona, sin prisa):
 - Funciones largas: `run()` de `cmd/hubplay` (351 líneas),
@@ -217,7 +223,8 @@ Los heredados de audits antiguos están sin verificar.
 - Un perfil sin PIN puede cambiar al titular si este no tiene PIN: avisar
   en la UI.
 - El usuario se lee dos veces por request mutante.
-- El access token vive hasta 15 min tras cerrar sesión o cambiar clave.
+- Cambiar de perfil abre otra sesión sin cerrar la anterior: con el tope de
+  10 puede echar a un aparato. Decidir con la app de TV.
 
 **Federación**
 - Fallos de auth entre servidores solo van al log (F-7).
@@ -235,11 +242,11 @@ Los heredados de audits antiguos están sin verificar.
 - `DownloadAll` baja también basura; una copia a medias deja ficheros.
 
 **Subidas**
-- Dos subidas con el mismo nombre a la vez: la segunda da error.
-- Cancelar durante `Finish` devuelve la cuota dos veces; una subida
-  perdida por reinicio no la devuelve.
+- Borrar un fichero subido no devuelve su espacio a quien lo subió.
+- Un reinicio justo al acabar de subir pierde esa subida (el espacio vuelve
+  a las 24 h).
 - La web no avisa del nombre saneado (`Ocean's` → `Ocean_s`).
-- `POST /libraries/{id}/folders` devuelve la ruta absoluta del servidor.
+- El historial y el aviso de fin llevan la ruta absoluta del servidor.
 
 **Config y operación**
 - Apagar con la web abierta espera los 30 s (SSE abiertos). Decidir cómo
@@ -254,7 +261,6 @@ Los heredados de audits antiguos están sin verificar.
 
 **Web**
 - `auth.bootstrap` cierra sesión si el refresco falla por red. Decidir.
-- Renombrar en subidas solo refresca la carpeta de origen.
 - TV en directo: "canal anterior" falla con el canal fuera del filtro.
 - El escáner no avisa del final si falla al listar (el banner queda).
 - Editar una biblioteca guarda solo su primera carpeta.

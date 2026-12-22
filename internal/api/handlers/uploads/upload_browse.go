@@ -143,9 +143,9 @@ func (h *UploadBrowseHandler) Browse(w http.ResponseWriter, r *http.Request) {
 	sort.Slice(dirs, func(i, j int) bool { return dirs[i].Name < dirs[j].Name })
 	sort.Slice(files, func(i, j int) bool { return files[i].Name < files[j].Name })
 
-	// Cache corta — el operador navega rápido entre carpetas y NO
-	// queremos re-readdir por cada click si está en el mismo nivel.
-	w.Header().Set("Cache-Control", handlers.CacheControlListingShort)
+	// Sin caché del navegador: tras subir, borrar o renombrar enseñaba el
+	// listado viejo. La web ya guarda unos segundos lo que visita.
+	w.Header().Set("Cache-Control", handlers.CacheControlNoStore)
 	handlers.RespondJSON(w, http.StatusOK, map[string]any{
 		"data": map[string]any{
 			"library_id":   lib.ID,

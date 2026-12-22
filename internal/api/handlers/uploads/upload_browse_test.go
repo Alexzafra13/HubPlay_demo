@@ -87,6 +87,9 @@ func TestUploadBrowse_ListsSubdirs(t *testing.T) {
 	if rr.Code != http.StatusOK {
 		t.Fatalf("status %d body %s", rr.Code, rr.Body.String())
 	}
+	if got := rr.Header().Get("Cache-Control"); got != "no-store" {
+		t.Errorf("Cache-Control = %q: the browser would show the old listing after a change", got)
+	}
 	var payload struct {
 		Data struct {
 			LibraryID   string `json:"library_id"`

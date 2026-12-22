@@ -62,7 +62,7 @@ y `EnforcePasswordChange`.
 | Paquete | Qué hace |
 |---|---|
 | `auth` | Login (bcrypt + rate-limit por IP y usuario@IP), access JWT HS256 con `kid` (claves en BD, rotables: `keystore.go`) + refresh opaco rotado en cada uso con detección de reutilización. Perfiles con PIN ("¿Quién está viendo?"). Emparejado de TV por código RFC 8628 (`device.go`). El access token lleva `sid` (sesión) y el rol se relee de BD en cada request |
-| `user` | CRUD de usuarios, rol, admin principal (inmutable), permisos (`can_upload`…), acceso por biblioteca |
+| `user` | CRUD de usuarios, rol, admin principal (inmutable), permisos (`can_upload` con su espacio…), acceso por biblioteca |
 | `library`, `scanner` | Bibliotecas, escaneo de carpetas (pelis/series, jerarquía de series por estructura de directorios), watcher, scheduler, refresco de imágenes |
 | `provider` | Metadatos e imágenes: TMDb y Fanart, detrás de una interfaz con registro. La build oficial puede traer claves de proyecto (`-ldflags`, secretos `TMDB_API_KEY`/`FANART_API_KEY`); la del admin manda |
 | `imaging`, `blurhash` | Miniaturas, blurhash, paleta de colores, trickplay; descarga SSRF-safe y guarda anti decompression-bomb |
@@ -73,7 +73,7 @@ y `EnforcePasswordChange`.
 | `addons` | Cliente genérico del protocolo Stremio: catálogos, fichas y fuentes online. Detalle abajo |
 | `hubtv` | HubPlay TV: canales de TV hechos con la biblioteca. Detalle abajo |
 | `torrentstream` | Motor BitTorrent, descargas y conversión a HLS de cualquier URL (`VODTransmux`). Detalle abajo |
-| `upload` | Subidas resumibles (tus) a una biblioteca, con saneado de rutas |
+| `upload` | Subidas resumibles (tus) a una biblioteca: reserva espacio al empezar, llega a `staging/<usuario>/<subida>/`, se valida con ffprobe y se mueve sin pisar nada; un barrido cancela las abandonadas a las 24 h y devuelve su espacio |
 | `notification`, `audit` | Bandeja de notificaciones genérica; registro de auditoría |
 | `retention` | Barrido diario de tablas que solo crecen (EPG, auditoría federación, códigos de emparejado) |
 | `discovery`, `mdns` | Descubrimiento en LAN: broadcast UDP (atraviesa Docker) + mDNS |

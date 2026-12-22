@@ -27,7 +27,6 @@ const (
 	CacheControlNoStore      = "no-store"
 	CacheControlNoStoreFull  = "no-cache, no-store, must-revalidate"
 	CacheControlShortLived   = "public, max-age=10"
-	CacheControlListingShort = "private, max-age=15"
 	CacheControlListing      = "private, max-age=30"
 	CacheControlMediumPublic = "public, max-age=300"
 	CacheControlHourly       = "max-age=3600"
