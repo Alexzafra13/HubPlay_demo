@@ -231,7 +231,20 @@ export function OnlinePlayer({
     const resume = play.start === undefined && !play.sequential ? (startReq ?? 0) : 0;
     const failWhy = (why: string) => () => next(idx, (play.start ?? 0) + video.currentTime || startReq, forceReq, why);
     const fail = failWhy("error");
-    const stall = window.setTimeout(failWhy("atasco"), candidates[idx]?.torrent ? TORRENT_STALL_MS : STALL_MS);
+    const stallMs = candidates[idx]?.torrent ? TORRENT_STALL_MS : STALL_MS;
+    const stall = window.setTimeout(failWhy("atasco"), stallMs);
+    // Lo mismo a mitad: si se queda esperando datos y no llegan, otra
+    // fuente. En pausa no espera nada.
+    let midStall: number | undefined;
+    const onWaiting = () => {
+      window.clearTimeout(midStall);
+      midStall = window.setTimeout(failWhy("atasco"), stallMs);
+    };
+    const onMoving = () => window.clearTimeout(midStall);
+    video.addEventListener("waiting", onWaiting);
+    video.addEventListener("playing", onMoving);
+    video.addEventListener("timeupdate", onMoving);
+    video.addEventListener("pause", onMoving);
     const ok = () => {
       window.clearTimeout(stall);
       setSkipNote(null);
@@ -272,6 +285,14 @@ export function OnlinePlayer({
       });
       let recovered = false;
       h.on(Hls.Events.ERROR, (_e, data) => {
+        // Salto atrás a algo que el servidor borró por falta de disco: la
+        // misma fuente, convertida otra vez desde ahí.
+        if (data.response?.code === 410) {
+          setPhase({
+            kind: "trying", idx, audio: audioReq, start: (play.start ?? 0) + video.currentTime, force: forceReq, why: "salto",
+          });
+          return;
+        }
         if (!data.fatal) return;
         // Un error de medio suele arreglarse reenganchando; una vez.
         if (data.type === Hls.ErrorTypes.MEDIA_ERROR && !recovered) {
@@ -302,6 +323,11 @@ export function OnlinePlayer({
     void video.play().catch(() => {}); // el autoplay puede pedir un toque
     return () => {
       window.clearTimeout(stall);
+      window.clearTimeout(midStall);
+      video.removeEventListener("waiting", onWaiting);
+      video.removeEventListener("playing", onMoving);
+      video.removeEventListener("timeupdate", onMoving);
+      video.removeEventListener("pause", onMoving);
       video.removeEventListener("loadeddata", ok);
       video.removeEventListener("error", fail);
       video.removeEventListener("loadedmetadata", seekResume);
@@ -313,7 +339,7 @@ export function OnlinePlayer({
       window.removeEventListener("pagehide", stopSession);
       stopSession();
     };
-  }, [play, idx, next, startReq, forceReq, candidates]);
+  }, [play, idx, next, startReq, forceReq, audioReq, candidates]);
 
   const current = idx >= 0 ? candidates[idx] : undefined;
   const onEndedRef = useRef(onEnded);

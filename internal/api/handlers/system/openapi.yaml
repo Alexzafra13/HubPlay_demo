@@ -1218,6 +1218,7 @@ paths:
         "200": { description: Segment, content: { video/mp2t: { schema: { type: string, format: binary } } } }
         "400": { description: Invalid segment name }
         "404": { $ref: "#/components/responses/NotFound" }
+        "410": { description: "Already watched and deleted because the disk was full (SEGMENT_GONE); ask /addons/play again with start" }
 
   /addons/m3u8/{key}/{ref}:
     parameters:

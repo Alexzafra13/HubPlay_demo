@@ -546,31 +546,79 @@ func (h *HTTPSource) Reader() io.ReadSeekCloser {
 	return &rangeReader{src: h}
 }
 
+// sourceIdle: sin un byte del origen en este rato, la conexión está
+// muerta. Sin límite, la película se quedaba esperando para siempre.
+var sourceIdle = 15 * time.Second
+
+// sourceRetries y sourceBackoff: reconexiones seguidas sin recibir nada
+// antes de dar la fuente por caída, y la espera (que crece) entre ellas.
+const sourceRetries = 3
+
+var sourceBackoff = time.Second
+
+// sourceConn: la respuesta del origen, que se corta si deja de llegar.
+// Solo cuenta el tiempo dentro de una lectura: en pausa nadie lee.
+type sourceConn struct {
+	body   io.ReadCloser
+	cancel context.CancelFunc
+}
+
+// connect pide la fuente desde pos (-1: entera, sin rangos).
+func (h *HTTPSource) connect(pos int64) (*sourceConn, error) {
+	ctx, cancel := context.WithCancel(context.Background())
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, h.rawURL, nil)
+	if err != nil {
+		cancel()
+		return nil, err
+	}
+	setHeaders(req, h.headers)
+	want := http.StatusOK
+	if pos >= 0 {
+		want = http.StatusPartialContent
+		req.Header.Set("Range", "bytes="+strconv.FormatInt(pos, 10)+"-")
+	}
+	idle := time.AfterFunc(sourceIdle, cancel)
+	resp, err := h.client.Do(req)
+	idle.Stop()
+	if err != nil {
+		cancel()
+		return nil, fmt.Errorf("fuente: %w", hideURL(err))
+	}
+	if resp.StatusCode != want {
+		_ = resp.Body.Close()
+		cancel()
+		return nil, fmt.Errorf("fuente: status %d", resp.StatusCode)
+	}
+	return &sourceConn{body: resp.Body, cancel: cancel}, nil
+}
+
+func (c *sourceConn) Read(p []byte) (int, error) {
+	idle := time.AfterFunc(sourceIdle, c.cancel)
+	defer idle.Stop()
+	return c.body.Read(p)
+}
+
+func (c *sourceConn) Close() error {
+	defer c.cancel()
+	return c.body.Close()
+}
+
 // seqReader lee una fuente sin rangos de corrido, desde el principio.
 // Solo admite Seek a la posición actual (o al principio antes de leer):
 // quien lo usa (el loopback del transmux) no salta.
 type seqReader struct {
 	src  *HTTPSource
 	pos  int64
-	body io.ReadCloser
+	body *sourceConn
 }
 
 func (r *seqReader) Read(p []byte) (int, error) {
 	if r.body == nil {
-		req, err := http.NewRequest(http.MethodGet, r.src.rawURL, nil)
+		c, err := r.src.connect(-1)
 		if err != nil {
 			return 0, err
 		}
-		setHeaders(req, r.src.headers)
-		resp, err := r.src.client.Do(req)
-		if err != nil {
-			return 0, fmt.Errorf("fuente: %w", hideURL(err))
-		}
-		if resp.StatusCode != http.StatusOK {
-			_ = resp.Body.Close()
-			return 0, fmt.Errorf("fuente: status %d", resp.StatusCode)
-		}
-		r.body = resp.Body
+		r.body = c
 	}
 	n, err := r.body.Read(p)
 	r.pos += int64(n)
@@ -592,38 +640,54 @@ func (r *seqReader) Close() error {
 }
 
 // rangeReader abre una petición desde la posición actual y la reaprovecha
-// mientras se lea seguido; un Seek la cierra.
+// mientras se lea seguido; un Seek la cierra. Si el origen corta o se
+// calla, vuelve a pedirla donde iba: los enlaces debrid cortan a mitad y
+// ffmpeg daba la película por acabada ahí.
 type rangeReader struct {
-	src  *HTTPSource
-	pos  int64
-	body io.ReadCloser
+	src   *HTTPSource
+	pos   int64
+	body  *sourceConn
+	fails int // intentos seguidos sin recibir nada
 }
 
 func (r *rangeReader) Read(p []byte) (int, error) {
 	if r.pos >= r.src.length {
 		return 0, io.EOF
 	}
+	for {
+		n, err := r.readOnce(p)
+		r.pos += int64(n)
+		if n > 0 {
+			r.fails = 0
+			return n, nil // si además hubo error, lo dirá la siguiente
+		}
+		if err == nil {
+			return 0, nil
+		}
+		if r.fails++; r.fails > sourceRetries {
+			return 0, err
+		}
+		time.Sleep(time.Duration(r.fails-1) * sourceBackoff)
+	}
+}
+
+// readOnce lee de la conexión en curso, o abre una donde iba; con un
+// error la suelta. El final antes de tiempo es un error.
+func (r *rangeReader) readOnce(p []byte) (int, error) {
 	if r.body == nil {
-		req, err := http.NewRequest(http.MethodGet, r.src.rawURL, nil)
+		c, err := r.src.connect(r.pos)
 		if err != nil {
 			return 0, err
 		}
-		setHeaders(req, r.src.headers)
-		req.Header.Set("Range", "bytes="+strconv.FormatInt(r.pos, 10)+"-")
-		resp, err := r.src.client.Do(req)
-		if err != nil {
-			return 0, fmt.Errorf("fuente: %w", hideURL(err))
-		}
-		if resp.StatusCode != http.StatusPartialContent {
-			_ = resp.Body.Close()
-			return 0, fmt.Errorf("fuente: status %d", resp.StatusCode)
-		}
-		r.body = resp.Body
+		r.body = c
 	}
 	n, err := r.body.Read(p)
-	r.pos += int64(n)
-	if err == io.EOF && r.pos < r.src.length {
-		err = io.ErrUnexpectedEOF
+	if err != nil {
+		_ = r.body.Close()
+		r.body = nil
+		if err == io.EOF {
+			err = io.ErrUnexpectedEOF
+		}
 	}
 	return n, err
 }

@@ -345,6 +345,43 @@ describe("OnlinePlayer", () => {
     expect(screen.getByTestId("online-video")).toHaveAttribute("src", "/s/b");
   });
 
+  it("si a mitad deja de llegar, pasa a la siguiente donde iba; en pausa no", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    vi.mocked(api.getOnlineStreams).mockResolvedValue(streamList(cands.slice(0, 2)));
+    vi.mocked(api.addonPlay).mockImplementation((key) => Promise.resolve({ mode: "direct", url: `/s/${key}` }));
+    renderPlayer();
+    const video = await screen.findByTestId<HTMLVideoElement>("online-video");
+    await waitFor(() => expect(video).toHaveAttribute("src", "/s/a"));
+    fireEvent(video, new Event("loadeddata"));
+    video.currentTime = 1200;
+    const wait = (ms: number) => act(async () => void vi.advanceTimersByTime(ms));
+
+    fireEvent(video, new Event("waiting"));
+    fireEvent(video, new Event("pause"));
+    await wait(STALL_MS + 10);
+    expect(video).toHaveAttribute("src", "/s/a");
+
+    fireEvent(video, new Event("waiting"));
+    await wait(STALL_MS + 10);
+    await waitFor(() => expect(video).toHaveAttribute("src", "/s/b"));
+    expect(vi.mocked(api.addonPlay).mock.calls.at(-1)?.[1]).toEqual(expect.objectContaining({ start: 1200, why: "atasco" }));
+  });
+
+  it("salto atrás a un trozo borrado por falta de disco: la misma fuente desde ahí", async () => {
+    vi.mocked(api.getOnlineStreams).mockResolvedValue(streamList(cands.slice(0, 2)));
+    vi.mocked(api.addonPlay).mockResolvedValue({ mode: "hls", url: "/api/v1/addons/hls/a/index.m3u8", duration: 7200, start: 100 });
+    renderPlayer();
+    await waitFor(() => expect(hlsMock.instances).toHaveLength(1));
+    screen.getByTestId<HTMLVideoElement>("online-video").currentTime = 50;
+    act(() =>
+      (hlsMock.instances[0] as unknown as { emit: (d: unknown) => void }).emit({
+        fatal: false, type: "networkError", response: { code: 410 },
+      }),
+    );
+    await waitFor(() => expect(api.addonPlay).toHaveBeenCalledTimes(2));
+    expect(vi.mocked(api.addonPlay).mock.calls[1].slice(0, 2)).toEqual(["a", expect.objectContaining({ start: 150, why: "salto" })]);
+  });
+
   it("un torrent tiene más margen para arrancar y se pide esperando más", async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     vi.mocked(api.getOnlineStreams).mockResolvedValue(streamList([{ ...cands[0], torrent: true }, cands[1]]));

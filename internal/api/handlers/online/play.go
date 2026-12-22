@@ -8,6 +8,7 @@ import (
 	"math"
 	"net/http"
 	"net/url"
+	"os"
 	"regexp"
 	"slices"
 	"strconv"
@@ -647,6 +648,12 @@ func (p *Player) HLSSegment(w http.ResponseWriter, r *http.Request) {
 	path, ok := p.vod.SegmentPath(chi.URLParam(r, "key"), segment)
 	if !ok {
 		handlers.RespondError(w, r, http.StatusNotFound, "NOT_ACTIVE", "no hay sesión para esta fuente")
+		return
+	}
+	if _, err := os.Stat(path); err != nil {
+		// Ya visto y borrado por falta de disco: la web abre otra
+		// conversión desde ahí.
+		handlers.RespondError(w, r, http.StatusGone, "SEGMENT_GONE", "ese trozo ya no está en el disco")
 		return
 	}
 	w.Header().Set("Content-Type", "video/mp2t")

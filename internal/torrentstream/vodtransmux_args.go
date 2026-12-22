@@ -141,6 +141,6 @@ const maxHeightFilter = "scale=-2:'min(1080,ih)'"
 // paceArgs: leer la entrada al doble de la reproducción. Sin freno ffmpeg
 // bajaba la fuente a toda velocidad (5,3 GB en 90 s en el servidor) y
 // guardaba la película entera aunque se vieran dos minutos. Al doble va
-// siempre por delante; un salto más allá abre otra conversión (Starter).
+// siempre por delante, hasta maxAhead; un salto más allá abre otra conversión (Starter).
 // La ráfaga inicial adelanta el arranque donde ffmpeg la admite (6.1+).
 var paceArgs = []string{"-readrate", "2", "-readrate_initial_burst", "30"}

@@ -12,6 +12,7 @@ import (
 	"hash/fnv"
 	"math/rand/v2"
 	"slices"
+	"strings"
 	"time"
 )
 
@@ -125,9 +126,13 @@ type Slot struct {
 type State struct {
 	// NextEpisode: índice del siguiente capítulo de cada serie.
 	NextEpisode map[string]int `json:"next_episode,omitempty"`
-	// LastShown: cuándo salió cada película (fecha "2006-01-02").
+	// LastShown: cuándo salió cada película (shownLayout; los días de
+	// antes solo guardaban la fecha, que ordena igual).
 	LastShown map[string]string `json:"last_shown,omitempty"`
 }
+
+// shownLayout: con la hora, para saber cuál de las de hoy salió antes.
+const shownLayout = "2006-01-02T15:04:05"
 
 // Day: la parrilla de un día y el estado con el que acaba.
 type Day struct {
@@ -257,7 +262,7 @@ func (g *generator) pick(b Block, cursor time.Time, room time.Duration) (Slot, b
 		if k == BlockMovies {
 			if m, ok := g.pickMovie(b.Pick, room); ok {
 				g.marathon, g.marathonCount = "", 0
-				g.state.LastShown[m.ID] = g.date.Format(time.DateOnly)
+				g.state.LastShown[m.ID] = cursor.In(g.date.Location()).Format(shownLayout)
 				return Slot{Start: cursor, End: cursor.Add(m.Duration), Kind: KindMovie, ItemID: m.ID}, true
 			}
 			continue
@@ -279,18 +284,23 @@ func (g *generator) pickMovie(p Pick, room time.Duration) (Movie, bool) {
 	if len(fits) == 0 {
 		return Movie{}, false
 	}
+	// La que lleva más tiempo sin salir, primero; la última, al final.
+	byAge := slices.Clone(fits)
+	slices.SortStableFunc(byAge, func(a, b Movie) int {
+		return cmp.Compare(g.state.LastShown[a.ID], g.state.LastShown[b.ID])
+	})
+	latest := byAge[len(byAge)-1].ID
 	fresh := fits[:0:0]
 	for _, m := range fits {
-		if !g.recent(m.ID) {
+		// Nunca dos veces seguidas la misma, aunque se admita repetir.
+		if !g.recent(m.ID) && (len(fits) == 1 || g.state.LastShown[m.ID] == "" || m.ID != latest) {
 			fresh = append(fresh, m)
 		}
 	}
 	if len(fresh) == 0 {
-		// Todas han salido hace poco: la que lleva más tiempo sin salir.
-		slices.SortStableFunc(fits, func(a, b Movie) int {
-			return cmp.Compare(g.state.LastShown[a.ID], g.state.LastShown[b.ID])
-		})
-		return fits[0], true
+		// Todas han salido hace poco: una de las que llevan más tiempo sin
+		// salir (de la mitad, para que el orden no sea igual cada día).
+		return byAge[g.rng.IntN(max(1, len(byAge)/2))], true
 	}
 	if p == PickPremiere {
 		slices.SortStableFunc(fresh, func(a, b Movie) int {
@@ -362,7 +372,8 @@ func (g *generator) recent(id string) bool {
 	if !ok || g.opts.NoRepeatDays <= 0 {
 		return false
 	}
-	t, err := time.ParseInLocation(time.DateOnly, last, g.date.Location())
+	day, _, _ := strings.Cut(last, "T")
+	t, err := time.ParseInLocation(time.DateOnly, day, g.date.Location())
 	if err != nil {
 		return false
 	}

@@ -29,15 +29,6 @@ un servidor ya instalado no cambia hasta que se actualiza (ver abajo).
 
 **Fallos de la revisión del 2026-12-22 (sin arreglar; comprobados con
 pruebas o leyendo el código), por orden:**
-- Online: si la fuente corta a mitad, ffmpeg cierra la lista como si la
-  película hubiera acabado (sale 0): la web guarda y pasa al siguiente
-  episodio. Si se queda muda, espera infinita (`rangeReader` sin
-  reintento ni límite; la web solo vigila hasta el primer fotograma).
-- Online: `addon-transcode` guarda la película entera (al doble de
-  velocidad, también en pausa) sin mirar el disco: un 4K por debrid puede
-  llenar el del sistema. Con torrent ocupa el doble.
-- HubPlay TV: con pocas películas (una saga), al agotarlas repite la
-  misma el resto del día (`pickMovie`: `LastShown` solo tiene el día).
 - HubPlay TV: un día generado sin contenido se queda vacío hoy y mañana
   aunque luego lo haya; editar el canal no lo rehace.
 - Torrents: cerrar el reproductor no suelta el torrent (`StopHLS` pasa la
@@ -77,6 +68,10 @@ Camino a 1.0: `docs/ROADMAP.md` → "Versión 1.0".
      confident TMDB match". Solo afecta a lo nuevo o sin identificar: las
      ya mal emparejadas se corrigen con "Identificar".
    - Online y torrents: lo de la lista "Probar" del punto 2.
+   - Cortes y disco (2026-12-22): una película online que se corta sigue
+     sola o pasa a otra fuente donde iba, nunca "termina"; en pausa la
+     carpeta `addon-transcode` deja de crecer a los ~10 min por delante.
+     En el log: "la fuente se cortó a mitad".
    - Vincular la TV escaneando el QR desde `/link` (la cámara exige `https`).
    - TV: importar TDTChannels desde España y que baje la guía.
    - Cristal en móvil y tele reales: emulado sin GPU va a ~8 fps.

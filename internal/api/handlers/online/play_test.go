@@ -8,6 +8,8 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -652,5 +654,32 @@ func TestStopHLS_CierraElTorrent(t *testing.T) {
 	r.ServeHTTP(httptest.NewRecorder(), req)
 	if len(closed) != 1 || closed[0] != "abc123" || len(stopped) != 1 {
 		t.Fatalf("cerrado=%v parado=%v", closed, stopped)
+	}
+}
+
+// segVOD: una sesión cuyos trozos están en dir.
+type segVOD struct {
+	fakeVOD
+	dir string
+}
+
+func (s segVOD) SegmentPath(_, seg string) (string, bool) { return filepath.Join(s.dir, seg), true }
+
+// Un trozo ya borrado por falta de disco no es "no hay sesión": la web
+// vuelve a pedir la misma fuente desde ahí.
+func TestHLSSegment_BorradoEs410(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "seg-00001.ts"), []byte("ts"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	p := NewPlayer(fakeStreamer{}, segVOD{dir: dir}, fakeUsers{}, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	r := chi.NewRouter()
+	r.Get("/hls/{key}/{segment}", p.HLSSegment)
+	for seg, want := range map[string]int{"seg-00001.ts": 200, "seg-00000.ts": 410} {
+		rec := httptest.NewRecorder()
+		r.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/hls/k/"+seg, nil))
+		if rec.Code != want {
+			t.Errorf("%s: %d, want %d", seg, rec.Code, want)
+		}
 	}
 }

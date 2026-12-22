@@ -247,6 +247,41 @@ func TestGenerate_SinPeliculasNuevasRepiteLaMasAntigua(t *testing.T) {
 	}
 }
 
+// Con pocas películas (una saga) se repiten, pero nunca la misma dos
+// veces seguidas, salen todas y no en el mismo orden cada día. Lo que se
+// guardó antes (solo la fecha) vale.
+func TestGenerate_PocasPeliculasNoSeRepitenSeguidas(t *testing.T) {
+	d1 := day(2027, 3, 10)
+	blocks, _ := TemplateBlocks(TemplateCinema)
+	for _, n := range []int{2, 3, 6} {
+		for _, noRepeat := range []int{0, 14} {
+			cat := Catalog{Movies: testCatalog(n, time.Time{}).Movies}
+			state, start, last := State{LastShown: map[string]string{"m00": "2027-03-09"}}, d1, ""
+			orders := map[string]bool{}
+			for i := range 6 {
+				d := Generate("saga", d1.AddDate(0, 0, i), start, blocks, Options{NoRepeatDays: noRepeat}, cat, state)
+				order, seen := "", map[string]bool{}
+				for _, s := range d.Slots {
+					if s.ItemID == last {
+						t.Fatalf("%d películas, %d días: %s dos veces seguidas a las %v", n, noRepeat, last, s.Start)
+					}
+					last = s.ItemID
+					order += last
+					seen[last] = true
+				}
+				if noRepeat > 0 && len(seen) != n {
+					t.Errorf("%d películas: el día %d solo salen %d", n, i, len(seen))
+				}
+				orders[order] = true
+				state, start = d.State, d.End()
+			}
+			if n == 6 && len(orders) < 5 {
+				t.Errorf("mismo orden varios días: %d distintos de 6", len(orders))
+			}
+		}
+	}
+}
+
 // El día del cambio de hora (28-3-2027 en España, a las 2 son las 3) el
 // estreno sigue a las 22:00 de reloj y el día acaba a medianoche.
 func TestGenerate_CambioDeHora(t *testing.T) {
@@ -304,9 +339,12 @@ func TestGenerate_PausaDeTraileresEntrePeliculas(t *testing.T) {
 	d1 := day(2027, 3, 10)
 	d := Generate("cine", d1, d1, blocks, Options{OnTheHour: true, Trailers: true}, cat, State{})
 	checkContiguous(t, d, d1)
-	pauses := 0
+	pauses, short := 0, 0 // short: también los huecos menores antes de la hora
 	for i := 1; i < len(d.Slots); i++ {
 		prev, s := d.Slots[i-1], d.Slots[i]
+		if s.Kind == KindFiller && s.End.Sub(s.Start) <= breakLen {
+			short++
+		}
 		if prev.Kind == s.Kind {
 			t.Errorf("dos seguidas de %s a las %v", s.Kind, s.Start.Format("15:04"))
 		}
@@ -323,8 +361,8 @@ func TestGenerate_PausaDeTraileresEntrePeliculas(t *testing.T) {
 	// En la guía la pausa va dentro de la película de antes.
 	guide := WithoutBreaks(d.Slots)
 	checkContiguous(t, Day{Date: d.Date, Slots: guide}, d1)
-	if len(guide) != len(d.Slots)-pauses {
-		t.Errorf("guía: %d de %d con %d pausas", len(guide), len(d.Slots), pauses)
+	if len(guide) != len(d.Slots)-short {
+		t.Errorf("guía: %d de %d con %d pausas", len(guide), len(d.Slots), short)
 	}
 	first := d.Slots[0]
 	_, _, next, _ := Locate([]Day{d}, first.Start.Add(time.Minute))

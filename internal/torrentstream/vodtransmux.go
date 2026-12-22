@@ -105,6 +105,13 @@ type vodSession struct {
 	// stopping is set by Stop before killing ffmpeg so the exit watcher can
 	// tell an operator/reaper kill apart from a crash.
 	stopping atomic.Bool
+
+	// broken: la fuente se cayó a mitad. ffmpeg cierra la lista igual que
+	// si la película hubiera acabado: no se sirve, y el reproductor pasa a
+	// otra fuente donde iba.
+	broken atomic.Bool
+
+	pace pacer
 }
 
 // PlayResult tells the handler how to deliver a source.
@@ -269,8 +276,8 @@ func (m *VODTransmux) serveReader(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
-	reader := p.Reader() // marca la sesión como usada en cada lectura
-	defer reader.Close() //nolint:errcheck
+	reader := m.paced(r.Context(), strings.ToLower(mm[1]), p) // marca la sesión como usada en cada lectura
+	defer reader.Close()                                      //nolint:errcheck
 	if isSequential(p) {
 		// Sin rangos: entera desde el principio y sin Accept-Ranges, para
 		// que ffmpeg y ffprobe la lean de corrido en vez de intentar saltar.
@@ -503,6 +510,9 @@ func mediaInfoFromProbe(res *probe.Result) MediaInfo {
 
 func (m *VODTransmux) startTranscode(ctx context.Context, s *vodSession, mode PlayMode, info MediaInfo) error {
 	ih := s.infoHash
+	if free, err := freeDisk(m.workRoot); err == nil && free < diskMargin {
+		return ErrNoSpace
+	}
 	workDir := filepath.Join(m.workRoot, ih)
 	// A previous session for this infohash may have left files behind (e.g.
 	// a Windows "file in use" during cleanup); start from a clean dir so a
@@ -548,6 +558,9 @@ func (m *VODTransmux) startTranscode(ctx context.Context, s *vodSession, mode Pl
 // kill requested via Stop is not a crash (stopping flag).
 func (m *VODTransmux) watchExit(s *vodSession, wait func() error) {
 	err := wait()
+	if err == nil && s.broken.Load() {
+		err = errSourceCut
+	}
 	if err == nil || s.stopping.Load() {
 		return
 	}
@@ -605,7 +618,7 @@ func (m *VODTransmux) PlaylistPath(infohash string) (string, bool) {
 func (m *VODTransmux) liveSessionLocked(infohash string) (*vodSession, bool) {
 	ih := strings.ToLower(infohash)
 	s, ok := m.sessions[ih]
-	if !ok || s.workDir == "" {
+	if !ok || s.workDir == "" || s.broken.Load() {
 		return nil, false
 	}
 	s.lastAccess.set(m.now())
@@ -627,6 +640,7 @@ func (m *VODTransmux) SegmentPath(infohash, segment string) (string, bool) {
 	if !ok {
 		return "", false
 	}
+	s.pace.requested(segmentIndex(segment))
 	return filepath.Join(s.workDir, segment), true
 }
 
