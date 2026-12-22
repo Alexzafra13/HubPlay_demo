@@ -126,10 +126,10 @@ func TestCollectionRepository_EnsureAndList(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if err := userData.UpdateProgress(context.Background(), "u-a", "item-xmen-1", 500, false); err != nil {
+	if _, err := userData.UpdateProgress(context.Background(), "u-a", "item-xmen-1", 500, false); err != nil {
 		t.Fatal(err)
 	}
-	if err := userData.UpdateProgress(context.Background(), "u-b", "item-xmen-2", 0, true); err != nil {
+	if _, err := userData.UpdateProgress(context.Background(), "u-b", "item-xmen-2", 0, true); err != nil {
 		t.Fatal(err)
 	}
 	items, err := colRepo.ListItemsForCollection(context.Background(), xmenID, "u-a")

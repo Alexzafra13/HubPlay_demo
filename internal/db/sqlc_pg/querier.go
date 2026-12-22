@@ -143,7 +143,6 @@ type Querier interface {
 	DeleteSession(ctx context.Context, id string) error
 	DeleteSessionByRefreshTokenHash(ctx context.Context, refreshTokenHash string) error
 	DeleteUser(ctx context.Context, id string) (int64, error)
-	DeleteUserData(ctx context.Context, arg DeleteUserDataParams) error
 	ExpirePendingRequests(ctx context.Context, expiresAt time.Time) (int64, error)
 	GetActivePendingRequestByPeer(ctx context.Context, arg GetActivePendingRequestByPeerParams) (FederationPendingRequest, error)
 	GetChannelByID(ctx context.Context, id string) (GetChannelByIDRow, error)
@@ -420,6 +419,8 @@ type Querier interface {
 	MarkNotificationRead(ctx context.Context, arg MarkNotificationReadParams) (int64, error)
 	MarkPendingRequestResponded(ctx context.Context, arg MarkPendingRequestRespondedParams) (int64, error)
 	MarkPlayed(ctx context.Context, arg MarkPlayedParams) error
+	// Sin borrar la fila: tambien guarda el favorito.
+	MarkUnplayed(ctx context.Context, arg MarkUnplayedParams) error
 	// The default-priority slot for a freshly-added source: one past the
 	// current max, so it runs last and can be reordered from the UI.
 	// COALESCE returns -1 for "no rows yet" so the repo can lift it to 0
@@ -474,7 +475,10 @@ type Querier interface {
 	UpdatePeerLastSeen(ctx context.Context, arg UpdatePeerLastSeenParams) error
 	UpdatePeerPaired(ctx context.Context, arg UpdatePeerPairedParams) error
 	UpdatePeerRevoked(ctx context.Context, arg UpdatePeerRevokedParams) (int64, error)
-	UpdateProgress(ctx context.Context, arg UpdateProgressParams) error
+	// A partir del 90% cuenta como visto: lo normal es salir en los creditos,
+	// y sin esto la serie desaparecia de Seguir viendo (mismo corte) y tampoco
+	// salia en A continuacion.
+	UpdateProgress(ctx context.Context, arg UpdateProgressParams) (sql.NullBool, error)
 	// Personalizacion editable del servidor: nombre visible para peers
 	// y color hex de fallback para el avatar. La foto se actualiza por
 	// separado para no reenviar los otros campos en cada upload.

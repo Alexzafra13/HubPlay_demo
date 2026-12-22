@@ -58,7 +58,7 @@ func TestHomeRepository_Trending_FreshRoundTrip(t *testing.T) {
 	repos := setupHomeTrendingTest(t)
 	ctx := context.Background()
 
-	if err := repos.UserData.UpdateProgress(ctx, "u-1", "movie-trending", 30000000000, false); err != nil {
+	if _, err := repos.UserData.UpdateProgress(ctx, "u-1", "movie-trending", 30000000000, false); err != nil {
 		t.Fatalf("update progress: %v", err)
 	}
 
@@ -193,7 +193,7 @@ func TestHomeRepository_Recommended_ScoresUnwatchedByGenreOverlap(t *testing.T) 
 
 	// User has played the Drama+Thriller — that establishes their genre
 	// affinity. The other two stay unwatched.
-	if err := repos.UserData.UpdateProgress(ctx, "u-1", "m-watched", 30000000000, false); err != nil {
+	if _, err := repos.UserData.UpdateProgress(ctx, "u-1", "m-watched", 30000000000, false); err != nil {
 		t.Fatalf("update progress: %v", err)
 	}
 
@@ -296,15 +296,15 @@ func TestHomeRepository_Recommended_FiltersWatchedItems(t *testing.T) {
 	}
 
 	// Establish affinity (seed completed by virtue of progress).
-	if err := repos.UserData.UpdateProgress(ctx, "u-1", "m-seed", 500_000_000, true); err != nil {
+	if _, err := repos.UserData.UpdateProgress(ctx, "u-1", "m-seed", 500_000_000, true); err != nil {
 		t.Fatalf("seed progress: %v", err)
 	}
 	// Opened past 5% but not completed.
-	if err := repos.UserData.UpdateProgress(ctx, "u-1", "m-in-progress", 100_000_000, false); err != nil {
+	if _, err := repos.UserData.UpdateProgress(ctx, "u-1", "m-in-progress", 100_000_000, false); err != nil {
 		t.Fatalf("in-progress: %v", err)
 	}
 	// Barely opened (1%): should still surface as recommendation.
-	if err := repos.UserData.UpdateProgress(ctx, "u-1", "m-barely-opened", 10_000_000, false); err != nil {
+	if _, err := repos.UserData.UpdateProgress(ctx, "u-1", "m-barely-opened", 10_000_000, false); err != nil {
 		t.Fatalf("barely-opened: %v", err)
 	}
 

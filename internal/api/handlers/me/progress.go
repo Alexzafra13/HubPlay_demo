@@ -116,12 +116,9 @@ func (h *ProgressHandler) UpdateProgress(w http.ResponseWriter, r *http.Request)
 		return
 	}
 
-	completed := false
-	if req.Completed != nil {
-		completed = *req.Completed
-	}
-
-	if err := h.userData.UpdateProgress(r.Context(), claims.UserID, itemID, req.PositionTicks, completed); err != nil {
+	completed, err := h.userData.UpdateProgress(r.Context(), claims.UserID, itemID, req.PositionTicks,
+		req.Completed != nil && *req.Completed)
+	if err != nil {
 		h.logger.Error("update progress", "error", err)
 		handlers.RespondError(w, r, http.StatusInternalServerError, "INTERNAL_ERROR", "failed to update progress")
 		return
@@ -169,7 +166,7 @@ func (h *ProgressHandler) MarkUnplayed(w http.ResponseWriter, r *http.Request) {
 	if itemID == "" {
 		return
 	}
-	if err := h.userData.Delete(r.Context(), claims.UserID, itemID); err != nil {
+	if err := h.userData.MarkUnplayed(r.Context(), claims.UserID, itemID); err != nil {
 		h.logger.Error("mark unplayed", "error", err)
 		handlers.RespondError(w, r, http.StatusInternalServerError, "INTERNAL_ERROR", "failed to mark unplayed")
 		return

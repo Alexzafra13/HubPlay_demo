@@ -226,41 +226,42 @@ func (r *UserDataRepository) GetBatch(ctx context.Context, userID string, itemID
 	return out, rows.Err()
 }
 
-// UpdateProgress updates just the playback position and timestamps.
+// UpdateProgress guarda la posición y dice si el item cuenta ya como visto
+// (lo dice el cliente o pasa del 90 %).
 //
 // Times are normalised to UTC before binding: modernc.org/sqlite serialises
 // a non-UTC time.Time via time.Time.String() — "2026-04-24 12:00:00 +0200 CEST
 // m=+0.001..." — whose monotonic-clock suffix the default Scan path cannot
 // parse back. UTC times round-trip via RFC3339. Same hard contract the EPG
 // repository documents in epg_repository.go.
-func (r *UserDataRepository) UpdateProgress(ctx context.Context, userID, itemID string, positionTicks int64, completed bool) error {
+func (r *UserDataRepository) UpdateProgress(ctx context.Context, userID, itemID string, positionTicks int64, completed bool) (bool, error) {
 	now := timeNow().UTC()
 	if r.useSQLite() {
-		err := r.sq.UpdateProgress(ctx, sqlc.UpdateProgressParams{
+		seen, err := r.sq.UpdateProgress(ctx, sqlc.UpdateProgressParams{
 			UserID:        userID,
 			ItemID:        itemID,
 			PositionTicks: sql.NullInt64{Int64: positionTicks, Valid: true},
-			Completed:     sql.NullBool{Bool: completed, Valid: true},
+			Completed:     completed,
 			LastPlayedAt:  sql.NullTime{Time: now, Valid: true},
 			UpdatedAt:     now,
 		})
 		if err != nil {
-			return fmt.Errorf("update progress: %w", err)
+			return false, fmt.Errorf("update progress: %w", err)
 		}
-		return nil
+		return seen.Bool, nil
 	}
-	err := r.pq.UpdateProgress(ctx, sqlc_pg.UpdateProgressParams{
+	seen, err := r.pq.UpdateProgress(ctx, sqlc_pg.UpdateProgressParams{
 		UserID:        userID,
 		ItemID:        itemID,
 		PositionTicks: sql.NullInt64{Int64: positionTicks, Valid: true},
-		Completed:     sql.NullBool{Bool: completed, Valid: true},
+		Completed:     completed,
 		LastPlayedAt:  sql.NullTime{Time: now, Valid: true},
 		UpdatedAt:     now,
 	})
 	if err != nil {
-		return fmt.Errorf("update progress: %w", err)
+		return false, fmt.Errorf("update progress: %w", err)
 	}
-	return nil
+	return seen.Bool, nil
 }
 
 // MarkPlayed increments play count and marks completed.
@@ -400,52 +401,44 @@ func (r *UserDataRepository) Favorites(ctx context.Context, userID string, limit
 
 // FavoriteItem is the result for favorite queries.
 
-// NextUp returns the next unwatched episode for each series the user is watching.
-// Uses raw SQL because the CTE references the same param twice and sqlc
-// (both backends) doesn't handle duplicate named params in subqueries.
-//
-// BOOLEAN comparison sidestep: `i.is_available` and `ud.completed` (no
-// `= 1`) — works in SQLite (BOOLEAN stored as INTEGER, truthy on the
-// integer 1) and Postgres (real boolean predicate). Same trick the
-// item / channel repos use.
+// NextUp devuelve, por cada serie empezada, el primer episodio posterior al
+// último visto. Los booleanos van sin `= 1` para que valga en los dos
+// dialectos.
 func (r *UserDataRepository) NextUp(ctx context.Context, userID string, limit int) ([]*librarymodel.NextUpItem, error) {
 	if limit <= 0 {
 		limit = 20
 	}
 	query := rewritePlaceholders(r.driver(),
-		`WITH watched_episodes AS (
-		   SELECT i.id, i.parent_id AS season_id,
-		          (SELECT parent_id FROM items WHERE id = i.parent_id) AS series_id,
-		          i.episode_number, i.season_number,
-		          ud.last_played_at
-		   FROM user_data ud
-		   JOIN items i ON i.id = ud.item_id
-		   WHERE ud.user_id = ? AND i.type = 'episode' AND ud.completed
+		`WITH episodes AS (
+		   SELECT e.id, e.title, e.season_number, e.episode_number, e.duration_ticks,
+		          e.is_available, season.parent_id AS series_id,
+		          COALESCE(e.season_number, 0) * 10000 + COALESCE(e.episode_number, 0) AS ord
+		   FROM items e
+		   JOIN items season ON season.id = e.parent_id
+		   WHERE e.type = 'episode' AND season.parent_id IS NOT NULL
 		 ),
 		 last_watched AS (
-		   SELECT series_id, MAX(last_played_at) AS last_played_at,
-		          MAX(season_number * 10000 + episode_number) AS last_order
-		   FROM watched_episodes
-		   WHERE series_id IS NOT NULL
-		   GROUP BY series_id
+		   SELECT e.series_id, MAX(ud.last_played_at) AS last_played_at, MAX(e.ord) AS ord
+		   FROM user_data ud
+		   JOIN episodes e ON e.id = ud.item_id
+		   WHERE ud.user_id = ? AND ud.completed
+		   GROUP BY e.series_id
+		 ),
+		 candidates AS (
+		   SELECT e.*, lw.last_played_at,
+		          ROW_NUMBER() OVER (PARTITION BY e.series_id ORDER BY e.ord, e.id) AS pos
+		   FROM last_watched lw
+		   JOIN episodes e ON e.series_id = lw.series_id AND e.ord > lw.ord AND e.is_available
 		 )
-		 SELECT e.id, e.title, e.season_number, e.episode_number,
-		        e.duration_ticks, s.title AS series_title, lw.series_id
-		 FROM last_watched lw
-		 JOIN items e ON e.type = 'episode' AND e.is_available
-		   AND (SELECT parent_id FROM items WHERE id = e.parent_id) = lw.series_id
-		 JOIN items s ON s.id = lw.series_id
-		 WHERE (COALESCE(e.season_number, 0) * 10000 + COALESCE(e.episode_number, 0)) > lw.last_order
-		   AND NOT EXISTS (
-		     SELECT 1 FROM user_data ud2
-		     WHERE ud2.user_id = ? AND ud2.item_id = e.id AND ud2.completed
-		   )
-		 GROUP BY lw.series_id
-		 HAVING MIN(COALESCE(e.season_number, 0) * 10000 + COALESCE(e.episode_number, 0))
-		 ORDER BY lw.last_played_at DESC
+		 SELECT c.id, c.title, c.season_number, c.episode_number,
+		        c.duration_ticks, s.title, c.series_id
+		 FROM candidates c
+		 JOIN items s ON s.id = c.series_id
+		 WHERE c.pos = 1
+		 ORDER BY c.last_played_at DESC
 		 LIMIT ?`)
 
-	rows, err := r.db.QueryContext(ctx, query, userID, userID, limit)
+	rows, err := r.db.QueryContext(ctx, query, userID, limit)
 	if err != nil {
 		return nil, fmt.Errorf("next up: %w", err)
 	}
@@ -520,29 +513,24 @@ func (r *UserDataRepository) SeriesEpisodeProgress(ctx context.Context, userID, 
 	return int(row.TotalEpisodes), int(row.WatchedEpisodes), nil
 }
 
-// Delete removes user data for a specific user+item pair.
-func (r *UserDataRepository) Delete(ctx context.Context, userID, itemID string) error {
+// MarkUnplayed olvida que se vio, pero no que es favorito.
+func (r *UserDataRepository) MarkUnplayed(ctx context.Context, userID, itemID string) error {
+	now := timeNow().UTC()
 	var err error
 	if r.useSQLite() {
-		err = r.sq.DeleteUserData(ctx, sqlc.DeleteUserDataParams{
-			UserID: userID,
-			ItemID: itemID,
-		})
+		err = r.sq.MarkUnplayed(ctx, sqlc.MarkUnplayedParams{UpdatedAt: now, UserID: userID, ItemID: itemID})
 	} else {
-		err = r.pq.DeleteUserData(ctx, sqlc_pg.DeleteUserDataParams{
-			UserID: userID,
-			ItemID: itemID,
-		})
+		err = r.pq.MarkUnplayed(ctx, sqlc_pg.MarkUnplayedParams{UpdatedAt: now, UserID: userID, ItemID: itemID})
 	}
 	if err != nil {
-		return fmt.Errorf("delete user data: %w", err)
+		return fmt.Errorf("mark unplayed: %w", err)
 	}
 	return nil
 }
 
 // ClearProgress zeroes position_ticks for an item so it falls off the
-// Continue Watching rail. Distinct from Delete (which nukes the whole
-// user_data row, losing play_count + favorite + last_played_at) and
+// Continue Watching rail. Distinct from MarkUnplayed (which also resets
+// play_count + last_played_at) and
 // MarkPlayed (which lies about completion). Idempotent — no error
 // when the row doesn't exist (the UPDATE simply matches zero rows).
 func (r *UserDataRepository) ClearProgress(ctx context.Context, userID, itemID string) error {

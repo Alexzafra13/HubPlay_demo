@@ -25,14 +25,22 @@ SELECT user_id, item_id, position_ticks, play_count, completed,
 FROM user_data
 WHERE user_id = $1 AND item_id = $2;
 
--- name: UpdateProgress :exec
+-- name: UpdateProgress :one
+-- A partir del 90% cuenta como visto: lo normal es salir en los creditos,
+-- y sin esto la serie desaparecia de Seguir viendo (mismo corte) y tampoco
+-- salia en A continuacion.
 INSERT INTO user_data (user_id, item_id, position_ticks, completed, last_played_at, updated_at)
-VALUES ($1, $2, $3, $4, $5, $6)
+VALUES (@user_id, @item_id, @position_ticks, @completed::boolean OR EXISTS (
+    SELECT 1 FROM items i
+    WHERE i.id = @item_id AND i.duration_ticks > 0
+      AND i.duration_ticks * 9 / 10 <= @position_ticks
+), @last_played_at, @updated_at)
 ON CONFLICT(user_id, item_id) DO UPDATE SET
     position_ticks = excluded.position_ticks,
     completed = excluded.completed,
     last_played_at = excluded.last_played_at,
-    updated_at = excluded.updated_at;
+    updated_at = excluded.updated_at
+RETURNING completed;
 
 -- name: MarkPlayed :exec
 INSERT INTO user_data (user_id, item_id, play_count, completed, last_played_at, updated_at)
@@ -51,8 +59,15 @@ ON CONFLICT(user_id, item_id) DO UPDATE SET
     is_favorite = excluded.is_favorite,
     updated_at = excluded.updated_at;
 
--- name: DeleteUserData :exec
-DELETE FROM user_data WHERE user_id = $1 AND item_id = $2;
+-- name: MarkUnplayed :exec
+-- Sin borrar la fila: tambien guarda el favorito.
+UPDATE user_data
+SET completed = FALSE,
+    play_count = 0,
+    position_ticks = 0,
+    last_played_at = NULL,
+    updated_at = $1
+WHERE user_id = $2 AND item_id = $3;
 
 -- name: ClearProgress :exec
 -- Drop the row from "Seguir viendo" / Continue Watching without touching
@@ -140,5 +155,4 @@ WHERE ud.user_id = $1 AND ud.is_favorite
 ORDER BY ud.updated_at DESC
 LIMIT $2 OFFSET $3;
 
--- NOTE: NextUp uses a CTE with duplicate user_id params that sqlc can't handle
--- for SQLite. It remains as raw SQL in the repository adapter.
+-- NextUp va como SQL a mano en el repositorio.
