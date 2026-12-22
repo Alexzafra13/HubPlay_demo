@@ -129,7 +129,10 @@ export function ChannelWizard({ initial, onClose }: { initial: HubTVChannel; onC
               </label>
               <label className="flex w-28 flex-col gap-1 text-sm text-text-secondary">
                 {t("admin.hubtv.number")}
-                <Input type="number" min={0} value={c.number} onChange={(e) => set({ number: Number(e.target.value) || 0 })} />
+                <span className="flex items-center gap-1.5">
+                  <span className="text-base tabular-nums" aria-hidden>0-</span>
+                  <Input type="number" min={1} value={c.number} onChange={(e) => set({ number: Number(e.target.value) || 0 })} />
+                </span>
               </label>
             </div>
             <Field label={t("admin.hubtv.color")}>

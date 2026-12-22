@@ -4,6 +4,7 @@ import { ChannelLogo } from "./ChannelLogo";
 import { StreamPreview } from "./StreamPreview";
 import { formatTime, getProgramProgress } from "./epgHelpers";
 import { hasLogoFailed, markLogoFailed } from "./logoFailureCache";
+import { channelNumber } from "./channelNumber";
 
 interface ChannelCardProps {
   channel: Channel;
@@ -189,7 +190,7 @@ export function ChannelCard({
         {/* Top-left badges. Order: CH number → state pill → country. */}
         <div className="pointer-events-none absolute left-2 top-2 flex max-w-[calc(100%-3rem)] items-center gap-1.5">
           <span className="rounded-tv-xs bg-black/50 px-1.5 py-0.5 font-mono text-[10px] font-semibold tracking-wider text-tv-fg-0 backdrop-blur">
-            CH {channel.number}
+            CH {channelNumber(channel)}
           </span>
           {dimmed ? (
             <span className="rounded-tv-xs bg-black/70 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-tv-fg-1 backdrop-blur">

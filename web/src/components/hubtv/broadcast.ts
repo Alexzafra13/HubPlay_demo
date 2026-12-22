@@ -34,6 +34,9 @@ export function progressOf(slot: HubTVSlot, now: number): number {
   return Math.min(1, Math.max(0, (now - start) / (end - start)));
 }
 
+/** Los canales de HubPlay TV van delante del 1: 0-1, 0-2… */
+export const hubtvNumber = (n: number): string => `0-${n}`;
+
 /** "HubPlay Cine" → "Cine": junto al logo, el canal sin repetir la marca. */
 export function shortName(name: string): string {
   const rest = name.replace(/^hub\s*play\s*(tv)?\s*/i, "").trim();

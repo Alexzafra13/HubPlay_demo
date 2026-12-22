@@ -4,6 +4,7 @@ import type { Channel, EPGProgram } from "@/api/types";
 import { useNowTick } from "@/hooks/useNowTick";
 import { StreamPreview } from "./StreamPreview";
 import { getProgramProgress } from "./epgHelpers";
+import { channelNumber } from "./channelNumber";
 
 /**
  * Lazy-mount window for the live preview so a fast page load isn't
@@ -252,7 +253,7 @@ export function HeroSpotlight({
             </span>
           ) : null}
           <span className="font-mono text-[10.5px] uppercase tracking-widest text-tv-fg-2">
-            CH {channel.number}
+            CH {channelNumber(channel)}
           </span>
         </div>
 

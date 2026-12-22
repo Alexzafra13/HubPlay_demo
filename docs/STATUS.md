@@ -152,8 +152,9 @@ Camino a 1.0: `docs/ROADMAP.md` → "Versión 1.0".
      ("Cine de noche"; `Session` en las plantillas) presentadas en los
      últimos 9 s del hueco, y cartel "Esta noche en…" (`TonightBoard`).
      Pueden llegar más músicas (fondo del cartel, otros canales).
-     Siguiente: marcar visto si se ve entero, números de
-     canal sin chocar con los IPTV, y la app de TV.
+     Van delante del 1 como 0-1, 0-2… (`hubtvNumber`). No marcan
+     nada como visto: decidido, el canal es independiente. Siguiente: la
+     app de TV.
 4. **App de TV** (`Hubplay_Demo_Android`): al empezar, pedir que se añada
    ese repo (con escritura) y leer su `docs/memory/project-status.md`. En
    la nube hay que instalar SDK y Gradle (su §2).

@@ -3,6 +3,7 @@ import { useQueries } from "@tanstack/react-query";
 import { api } from "@/api/client";
 import { useHubTVChannels } from "@/api/hooks";
 import { useNowTick } from "@/hooks/useNowTick";
+import { hubtvNumber } from "@/components/hubtv/broadcast";
 import type { Channel, EPGProgram, HubTVChannelNow, HubTVSlot } from "@/api/types";
 
 // Los canales de HubPlay TV, como un canal más de TV en vivo: misma
@@ -18,7 +19,9 @@ export function toLiveChannel(c: HubTVChannelNow): Channel {
   return {
     id: PREFIX + c.id,
     name: c.name,
-    number: c.number,
+    // Menor que 1 para ordenarse delante de los IPTV.
+    number: c.number / 1000,
+    number_label: hubtvNumber(c.number),
     // El mando de HubPlay: cuadrado y sobre fondo oscuro, como los
     // logos de los demás canales.
     logo_url: "/hubplay_icon_mark.svg",

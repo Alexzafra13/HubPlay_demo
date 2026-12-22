@@ -2,6 +2,7 @@ import { useTranslation } from "react-i18next";
 import type { Channel, EPGProgram } from "@/api/types";
 import { ChannelLogo } from "./ChannelLogo";
 import { formatTime, getProgramProgress } from "./epgHelpers";
+import { channelNumber } from "./channelNumber";
 
 interface NowNextRowProps {
   channel: Channel;
@@ -78,7 +79,7 @@ export function NowNextRow({
           </div>
           <div className="mt-0.5 flex items-center gap-2">
             <span className="font-mono text-[10px] uppercase tracking-widest text-tv-fg-3">
-              CH {channel.number}
+              CH {channelNumber(channel)}
             </span>
             {channel.quality ? (
               <span className="rounded-tv-xs border border-tv-accent/40 px-1 font-mono text-[9px] font-bold text-tv-accent">

@@ -522,7 +522,7 @@ paths:
                       properties:
                         id: { type: string }
                         name: { type: string }
-                        number: { type: integer }
+                        number: { type: integer, description: "Shown as 0-1, 0-2 and listed before the IPTV channels" }
                         color: { type: string }
                         now: { $ref: "#/components/schemas/HubTVSlot" }
                         next: { $ref: "#/components/schemas/HubTVSlot" }
@@ -3728,7 +3728,7 @@ components:
       properties:
         id: { type: string, readOnly: true }
         name: { type: string }
-        number: { type: integer }
+        number: { type: integer, description: "Shown as 0-1, 0-2 and listed before the IPTV channels" }
         color: { type: string }
         template: { type: string, enum: [cinema, series, general, thematic, kids] }
         enabled: { type: boolean }

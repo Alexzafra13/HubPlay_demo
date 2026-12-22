@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { channelByDigits, channelNumber } from "@/components/livetv/channelNumber";
 import { hubtvId, isHubTV, toLiveChannel, toPrograms } from "./hubtvChannels";
 
 describe("HubPlay TV como canal de TV en vivo", () => {
@@ -8,6 +9,15 @@ describe("HubPlay TV como canal de TV en vivo", () => {
     expect(hubtvId(ch)).toBe("c1");
     expect(ch.stream_url).toBe("");
     expect(isHubTV({ id: "iptv-1" })).toBe(false);
+  });
+
+  it("es el 0-1: delante del 1 y sin chocar con él, también al marcarlo", () => {
+    const hub = (n: number) => toLiveChannel({ id: `c${n}`, name: "HubPlay", number: n, color: "" });
+    const tdt = { ...hub(1), id: "la1", number: 1, number_label: undefined };
+    const all = [tdt, hub(2), hub(1)];
+    expect([...all].sort((a, b) => a.number - b.number).map(channelNumber)).toEqual(["0-1", "0-2", "1"]);
+    expect(channelByDigits(all, "01")?.id).toBe("hubtv:c1");
+    expect(channelByDigits(all, "1")?.id).toBe("la1");
   });
 
   it("su programación en la guía; la continuidad dice lo que viene", () => {

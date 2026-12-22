@@ -8,6 +8,7 @@ import { GlassSwitch } from "@/components/common/GlassToggle";
 import { ChannelWizard } from "@/components/admin/hubtv/ChannelWizard";
 import { isWholeLibrary, newChannel, nextNumber } from "@/components/admin/hubtv/presets";
 import { HubTVLogo } from "@/components/hubtv/HubTVLogo";
+import { hubtvNumber } from "@/components/hubtv/broadcast";
 import { AdminPageHeader } from "./AdminPageHeader";
 
 // Admin → HubPlay TV: los canales hechos con la biblioteca. Crearlos y
@@ -63,7 +64,7 @@ export default function HubTVAdmin() {
               {/* En el móvil, los botones bajan a su fila: si no, el nombre
                   se quedaba en "H…". */}
               <div className="flex min-w-0 flex-1 items-center gap-3">
-                <span className="w-7 shrink-0 text-center text-lg font-semibold tabular-nums text-text-secondary">{c.number}</span>
+                <span className="w-10 shrink-0 text-center text-lg font-semibold tabular-nums text-text-secondary">{hubtvNumber(c.number)}</span>
                 <span aria-hidden className="size-3 shrink-0 rounded-full" style={{ backgroundColor: c.color }} />
                 <div className="min-w-0 flex-1">
                   <p className="truncate font-semibold text-white">{c.name}</p>
