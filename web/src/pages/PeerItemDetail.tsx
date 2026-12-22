@@ -344,7 +344,6 @@ export default function PeerItemDetail() {
           peerId={peerId}
           peerStreamSessionId={playerInfo.peerSessionId}
           peerItem={playerInfo.peerItem}
-          sessionToken=""
           masterPlaylistUrl={playerInfo.masterUrl}
           directUrl={null}
           playbackMethod={playerInfo.method}

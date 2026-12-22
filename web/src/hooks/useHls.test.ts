@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { renderHook, act } from "@testing-library/react";
 import "@/i18n";
+import { resetClientCapabilitiesCacheForTests } from "@/api/clientCapabilities";
 import { useHls } from "./useHls";
 
 // Stand-in mínimo de hls.js, mismo patrón que useLiveHls.test.ts:
@@ -118,7 +119,6 @@ function mount(opts: {
       masterPlaylistUrl: opts.masterPlaylistUrl ?? null,
       directUrl: opts.directUrl ?? null,
       playbackMethod: opts.playbackMethod,
-      sessionToken: "",
     }),
   );
   return { hook, video };
@@ -283,6 +283,25 @@ describe("useHls — hls.js fatal error recovery (contrato existente)", () => {
     netError(); // tras el reset vuelve a reintentar, no es terminal
     expect(hls.destroyed).toBe(false);
     expect(hls.startLoadCalls).toHaveLength(4);
+  });
+
+  // El servidor decide otra vez al pedir la playlist: sin la cabecera
+  // convertía vídeo que el navegador reproduce tal cual.
+  it("declara las capacidades del navegador en cada petición", () => {
+    window.MediaSource = { isTypeSupported: () => true } as unknown as typeof MediaSource;
+    resetClientCapabilitiesCacheForTests();
+    mount({ playbackMethod: "direct_stream", masterPlaylistUrl: "/api/v1/stream/1/master.m3u8" });
+    const setup = FakeHls.instances[0].config.xhrSetup as (xhr: XMLHttpRequest, url: string) => void;
+    const calls: string[] = [];
+    const xhr = {
+      open: () => calls.push("open"),
+      setRequestHeader: (k: string, v: string) => calls.push(`${k}: ${v}`),
+    } as unknown as XMLHttpRequest;
+    setup(xhr, "/x.m3u8");
+    expect(calls[0]).toBe("open");
+    expect(calls[1]).toMatch(/^X-Hubplay-Client-Capabilities: video=h264,hevc/);
+    Reflect.deleteProperty(window, "MediaSource");
+    resetClientCapabilitiesCacheForTests();
   });
 
   it("PB-16: el segundo media error en <3s intenta swapAudioCodec (patrón hls.js)", () => {

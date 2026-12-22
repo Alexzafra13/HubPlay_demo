@@ -61,6 +61,9 @@ type Manager struct {
 	// Colapsa racers paralelos (init burst, double-click, hls.js mount)
 	// en una sola ejecución vía singleflight.
 	startGroup singleflight.Group
+	// spawnMu: un arranque de transcode cada vez, para que el límite de
+	// sesiones cuente de verdad.
+	spawnMu sync.Mutex
 	// hwAccel es el snapshot de detección de acelerador al arranque.
 	hwAccel HWAccelResult
 	// forceDirectPlayLookup es el hook opcional a runtime settings para
@@ -253,11 +256,15 @@ func (m *Manager) publish(e event.Event) {
 }
 
 // SessionKey identifica una sesión. Audio y subtítulo forman parte de la
-// clave: cambiarlos a mitad de reproducción crea otra sesión.
-func SessionKey(userID, itemID, profile string, audioStreamIndex, burnSubIndex int) string {
+// clave: cambiarlos a mitad de reproducción crea otra sesión. capsKey
+// (Capabilities.Key) también: la misma cuenta en la tele y en un navegador
+// compartía la conversión del primero, y el HEVC o el AC3 que la tele pide
+// tal cual el navegador no lo reproduce.
+func SessionKey(userID, itemID, profile string, audioStreamIndex, burnSubIndex int, capsKey string) string {
 	return itemPrefix(userID, itemID) + profile +
 		":" + strconv.Itoa(audioStreamIndex) +
-		":" + strconv.Itoa(burnSubIndex)
+		":" + strconv.Itoa(burnSubIndex) +
+		":" + capsKey
 }
 
 func itemPrefix(userID, itemID string) string {
@@ -296,30 +303,29 @@ type StartSessionRequest struct {
 	BurnSubIndex     int
 	// Viewer: el inicio de sesión (aparato) que la pide.
 	Viewer string
-	// RequireHLS: el cliente no puede descargar el fichero tal cual (la
-	// federación solo proxya HLS), así que DirectPlay se rebaja a remux.
-	// No entra en la key: un mismo usuario/item siempre llega por el
-	// mismo camino (los usuarios de peer llevan prefijo propio).
-	RequireHLS bool
 }
 
-func (r StartSessionRequest) sessionKey() string {
-	return SessionKey(r.UserID, r.ItemID, r.ProfileName, r.AudioStreamIndex, r.BurnSubIndex)
+// SessionKey es la clave de la sesión que abre esta petición.
+func (r StartSessionRequest) SessionKey() string {
+	return SessionKey(r.UserID, r.ItemID, r.ProfileName, r.AudioStreamIndex, r.BurnSubIndex, r.Caps.Key())
 }
 
 // StartSession crea o devuelve una sesión existente para el item dado.
 // Llamadas concurrentes para la misma key colapsan en un solo spawn
 // de ffmpeg vía singleflight.
 func (m *Manager) StartSession(ctx context.Context, req StartSessionRequest) (*ManagedSession, error) {
-	key := req.sessionKey()
+	key := req.SessionKey()
 
 	if ms := m.existingSession(key); ms != nil {
 		m.addViewer(ms, req.Viewer)
 		return ms, nil
 	}
 
+	// Sin la cancelación del primero que llega: si se iba (hls.js repite la
+	// petición), los que esperaban su resultado fallaban con él.
+	startCtx := context.WithoutCancel(ctx)
 	v, err, _ := m.startGroup.Do(key, func() (any, error) {
-		return m.startSessionSlow(ctx, key, req)
+		return m.startSessionSlow(startCtx, key, req)
 	})
 	if err != nil {
 		return nil, err
@@ -368,18 +374,18 @@ func (m *Manager) startSessionSlow(ctx context.Context, key string, req StartSes
 	}
 	burnSub := m.resolveBurnSubtitle(mediaStreams, req.BurnSubIndex, item.Path)
 
-	decision := m.decidePlayback(ctx, item, mediaStreams, req.Caps, req.ProfileName, req.AudioStreamIndex, burnSub)
-	if req.RequireHLS {
-		decision = RequireHLS(decision, item, mediaStreams, req.Caps, req.ProfileName, req.AudioStreamIndex)
-	}
-	if decision.Method == MethodDirectPlay {
-		return m.buildDirectPlaySession(key, req.UserID, req.ItemID, decision), nil
-	}
+	decision := m.decidePlayback(ctx, item, mediaStreams, req, burnSub)
 
 	// Al cambiar de calidad o de pista las variantes anteriores seguían vivas
 	// 5 min ocupando huecos, y dos cambios agotaban el límite (PB-10).
-	m.stopSessions(m.leaveItem(req.UserID, req.ItemID, key, req.Viewer))
+	m.leaveItem(req.UserID, req.ItemID, key, req.Viewer)
 
+	// Comprobar el límite y registrar van juntos: dos arranques a la vez
+	// veían los dos el mismo hueco libre.
+	if !decision.CopyVideo {
+		m.spawnMu.Lock()
+		defer m.spawnMu.Unlock()
+	}
 	if err := m.checkSessionCaps(req.UserID, decision); err != nil {
 		return nil, err
 	}
@@ -400,28 +406,31 @@ func (m *Manager) startSessionSlow(ctx context.Context, key string, req StartSes
 }
 
 // leaveItem: viewer deja las sesiones de un usuario para un item, salvo
-// `except`. Devuelve las que ya no ve nadie.
-func (m *Manager) leaveItem(userID, itemID, except, viewer string) []string {
+// `except`, y se paran las que ya no ve nadie. Devuelve cuántas.
+func (m *Manager) leaveItem(userID, itemID, except, viewer string) int {
 	prefix := itemPrefix(userID, itemID)
+	left := map[string]*ManagedSession{}
 	m.mu.Lock()
-	defer m.mu.Unlock()
-	var keys []string
 	for k, ms := range m.sessions {
 		if k == except || !strings.HasPrefix(k, prefix) {
 			continue
 		}
 		delete(ms.viewers, viewer)
 		if len(ms.viewers) == 0 {
-			keys = append(keys, k)
+			left[k] = ms
+			delete(m.sessions, k)
 		}
 	}
-	return keys
-}
+	active := len(m.sessions)
+	m.mu.Unlock()
 
-func (m *Manager) stopSessions(keys []string) {
-	for _, k := range keys {
-		m.StopSession(k)
+	for k, ms := range left {
+		m.finish(k, ms, "session stopped")
 	}
+	if len(left) > 0 {
+		m.metrics.SetActiveSessions(active)
+	}
+	return len(left)
 }
 
 func (m *Manager) existingSession(key string) *ManagedSession {

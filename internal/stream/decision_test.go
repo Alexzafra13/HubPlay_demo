@@ -706,3 +706,17 @@ func TestDecide_LoQueNoCabeEnTSNoSeCopia(t *testing.T) {
 		t.Errorf("flac: %+v", d)
 	}
 }
+
+// Ni hls.js ni ExoPlayer leen Opus dentro de MPEG-TS: copiarlo dejaba la
+// película muda. Se convierte solo el audio.
+func TestDecide_OpusEnMKV_ConvierteElAudio(t *testing.T) {
+	item := &librarymodel.Item{Container: "matroska,webm"}
+	streams := []*librarymodel.MediaStream{
+		{StreamType: "video", Codec: "h264", IsDefault: true},
+		{StreamType: "audio", Codec: "opus", IsDefault: true, Channels: 2},
+	}
+	d := Decide(item, streams, nil, "720p", -1)
+	if d.Method != MethodDirectStream || !d.CopyVideo || d.CopyAudio {
+		t.Fatalf("quiero copiar el vídeo y convertir el audio: %+v", d)
+	}
+}

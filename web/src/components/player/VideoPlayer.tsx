@@ -47,7 +47,6 @@ const VideoPlayer: FC<VideoPlayerProps> = ({
   peerItem,
   audioStreamIndex = -1,
   onAudioStreamSelected,
-  sessionToken,
   masterPlaylistUrl,
   directUrl,
   playbackMethod,
@@ -81,7 +80,6 @@ const VideoPlayer: FC<VideoPlayerProps> = ({
   const setVolume = usePlayerStore((s) => s.setVolume);
   const toggleMute = usePlayerStore((s) => s.toggleMute);
   const setFullscreen = usePlayerStore((s) => s.setFullscreen);
-  const updateTime = usePlayerStore((s) => s.updateTime);
 
   const {
     upNextActive,
@@ -143,8 +141,7 @@ const VideoPlayer: FC<VideoPlayerProps> = ({
     masterPlaylistUrl,
     directUrl,
     playbackMethod,
-    sessionToken,
-    startPosition,
+      startPosition,
   });
 
   // Rompe el ciclo useVideoPlaybackEvents ↔ useControlsVisibility: se
@@ -160,7 +157,6 @@ const VideoPlayer: FC<VideoPlayerProps> = ({
       itemId,
       peerId,
       knownDuration,
-      onProgress: updateTime,
       onEnded: handleVideoEnded,
       onActivity: () => controlsRef.current.showControls(),
       onSettled: () => controlsRef.current.keepControlsVisible(),

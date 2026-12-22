@@ -29,7 +29,6 @@ describe("VideoPlayer", () => {
             masterPlaylistUrl=""
             directUrl="/v.mp4"
             playbackMethod="direct_play"
-            sessionToken=""
             title="Peli"
             onClose={() => {}}
           />

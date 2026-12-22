@@ -58,7 +58,6 @@ export function TVScreen({
     masterPlaylistUrl: source.masterPlaylistUrl,
     directUrl: source.directUrl,
     playbackMethod: source.playbackMethod,
-    sessionToken: "",
     startPosition,
   });
   useStartPositionSeek({ videoRef, startPosition, sourceKey: itemId });

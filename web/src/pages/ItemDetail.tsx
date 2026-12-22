@@ -316,7 +316,6 @@ export default function ItemDetail() {
       {showPlayer && playerInfo && (playingItemId || id) && (
         <VideoPlayer
           itemId={playingItemId || id!}
-          sessionToken=""
           masterPlaylistUrl={playerInfo.masterPlaylistUrl}
           directUrl={playerInfo.directUrl}
           playbackMethod={playerInfo.playbackMethod}

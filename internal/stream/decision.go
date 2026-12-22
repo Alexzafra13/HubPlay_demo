@@ -158,16 +158,15 @@ func Decide(item *librarymodel.Item, streams []*librarymodel.MediaStream, caps *
 // llega sin imagen.
 var tsCopyableVideo = map[string]bool{"h264": true, "hevc": true}
 
-// tsCopyableAudio son los códecs de audio que el muxer mpegts de ffmpeg
-// acepta en copia. FLAC/Vorbis no caben en TS: con esos se re-encodea el
-// audio (barato) aunque el cliente los decodifique.
+// tsCopyableAudio son los códecs de audio que se pueden copiar a TS. FLAC y
+// Vorbis no caben; Opus cabe, pero ni hls.js ni ExoPlayer lo leen ahí y la
+// película salía muda. Con esos se convierte el audio (barato).
 var tsCopyableAudio = map[string]bool{
 	"aac":  true,
 	"mp3":  true,
 	"mp2":  true,
 	"ac3":  true,
 	"eac3": true,
-	"opus": true,
 }
 
 // RequireHLS convierte una decisión DirectPlay en la más barata que se

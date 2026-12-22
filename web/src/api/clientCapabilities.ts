@@ -57,10 +57,17 @@ const CONTAINERS = ["mp4", "webm", "mov"];
 // clamps to min(source, this, 6).
 const MAX_AUDIO_CHANNELS = 6;
 
+// HLS llega en MPEG-TS y ahí hls.js corta con error si el audio es E-AC3,
+// aunque el navegador lo sepa reproducir en un MP4. (Opus, FLAC y Vorbis ya
+// no los copia el servidor a TS.)
+const NOT_IN_HLS = ["eac3"];
+
 // Cache the result of the probes — they're deterministic per browser
 // session and cheap to redo, but the request hot path benefits from
 // memoising.
 let cachedHeaderValue: string | null | undefined;
+
+export const CAPABILITIES_HEADER = "X-Hubplay-Client-Capabilities";
 
 /**
  * Returns the value for the X-Hubplay-Client-Capabilities header, or
@@ -76,6 +83,16 @@ export function getClientCapabilitiesHeader(): string | null {
   if (cachedHeaderValue !== undefined) return cachedHeaderValue;
   cachedHeaderValue = computeHeader();
   return cachedHeaderValue;
+}
+
+/** Lo mismo para una sesión HLS: al pedir la playlist el servidor vuelve a
+ * decidir qué copia y qué convierte. */
+export function getHlsCapabilitiesHeader(): string | null {
+  const header = getClientCapabilitiesHeader();
+  if (!header) return null;
+  return header.replace(/audio=([^;]*)/, (_, codecs: string) =>
+    `audio=${codecs.split(",").filter((c) => !NOT_IN_HLS.includes(c)).join(",")}`,
+  );
 }
 
 /** Reset the cache. Test-only — production code should not call this. */

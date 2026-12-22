@@ -68,6 +68,9 @@ type PeerStreamSession struct {
 	Profile    string    // initial transcode profile name
 	CreatedAt  time.Time // for TTL sweeps
 	LastSeenAt time.Time // bumped on every manifest/segment touch
+	// Caps: what the peer's user can decode. The peer only sends it when
+	// opening the session, and every later request needs the same answer.
+	Caps *PeerStreamCapabilities
 }
 
 // peerStreamSessionTTL is the idle window after which a registered
@@ -89,7 +92,7 @@ const peerStreamActiveWindow = 2 * time.Minute
 //
 // Concurrency: the Manager's streamMu protects streamSessions.
 // Callers don't need to hold any lock.
-func (m *Manager) RegisterPeerStreamSession(peerID, itemID, profile string) *PeerStreamSession {
+func (m *Manager) RegisterPeerStreamSession(peerID, itemID, profile string, caps *PeerStreamCapabilities) *PeerStreamSession {
 	id := uuid.NewString()
 	now := m.clock.Now()
 	s := &PeerStreamSession{
@@ -99,11 +102,20 @@ func (m *Manager) RegisterPeerStreamSession(peerID, itemID, profile string) *Pee
 		Profile:    profile,
 		CreatedAt:  now,
 		LastSeenAt: now,
+		Caps:       caps,
 	}
 	m.streamMu.Lock()
 	m.streamSessions[id] = s
 	m.streamMu.Unlock()
 	return s
+}
+
+// DropPeerStreamSession forgets a session whose stream never started, so
+// it doesn't count against the peer's concurrent-stream ceiling.
+func (m *Manager) DropPeerStreamSession(id string) {
+	m.streamMu.Lock()
+	defer m.streamMu.Unlock()
+	delete(m.streamSessions, id)
 }
 
 // LookupPeerStreamSession returns the session for the given UUID and

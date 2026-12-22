@@ -10,9 +10,7 @@ import (
 // independientemente de profile o audio index, salvo las que sigue viendo
 // otro aparato. Devuelve el count de sesiones detenidas.
 func (m *Manager) StopSessionsByItem(userID, itemID, viewer string) int {
-	keys := m.leaveItem(userID, itemID, "", viewer)
-	m.stopSessions(keys)
-	return len(keys)
+	return m.leaveItem(userID, itemID, "", viewer)
 }
 
 // StopSession detiene una sesión específica.

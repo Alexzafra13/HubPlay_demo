@@ -324,12 +324,11 @@ export interface AvailableImage {
 
 export type PlaybackMethod = "direct_play" | "direct_stream" | "transcode";
 
-export interface StreamSession {
-  session_id: string;
-  session_token: string;
-  playback_method: PlaybackMethod;
-  master_playlist: string | null;
-  direct_url: string | null;
+/** Cómo reproducir un item en este navegador. */
+export interface StreamInfo {
+  method: "DirectPlay" | "DirectStream" | "Transcode";
+  /** La pista de audio (por tipo) que suena en el fichero tal cual. */
+  default_audio: number;
 }
 
 // ─── Portada ───
