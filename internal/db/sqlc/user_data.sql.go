@@ -148,20 +148,6 @@ func (q *Queries) ContinueWatching(ctx context.Context, arg ContinueWatchingPara
 	return items, nil
 }
 
-const deleteUserData = `-- name: DeleteUserData :exec
-DELETE FROM user_data WHERE user_id = ? AND item_id = ?
-`
-
-type DeleteUserDataParams struct {
-	UserID string `json:"user_id"`
-	ItemID string `json:"item_id"`
-}
-
-func (q *Queries) DeleteUserData(ctx context.Context, arg DeleteUserDataParams) error {
-	_, err := q.db.ExecContext(ctx, deleteUserData, arg.UserID, arg.ItemID)
-	return err
-}
-
 const getUserData = `-- name: GetUserData :one
 SELECT user_id, item_id, position_ticks, play_count, completed,
        is_favorite, liked, audio_stream_index, subtitle_stream_index,
@@ -278,6 +264,28 @@ func (q *Queries) MarkPlayed(ctx context.Context, arg MarkPlayedParams) error {
 	return err
 }
 
+const markUnplayed = `-- name: MarkUnplayed :exec
+UPDATE user_data
+SET completed = 0,
+    play_count = 0,
+    position_ticks = 0,
+    last_played_at = NULL,
+    updated_at = ?
+WHERE user_id = ? AND item_id = ?
+`
+
+type MarkUnplayedParams struct {
+	UpdatedAt time.Time `json:"updated_at"`
+	UserID    string    `json:"user_id"`
+	ItemID    string    `json:"item_id"`
+}
+
+// Sin borrar la fila: tambien guarda el favorito.
+func (q *Queries) MarkUnplayed(ctx context.Context, arg MarkUnplayedParams) error {
+	_, err := q.db.ExecContext(ctx, markUnplayed, arg.UpdatedAt, arg.UserID, arg.ItemID)
+	return err
+}
+
 const seriesEpisodeProgress = `-- name: SeriesEpisodeProgress :one
 SELECT
     COUNT(e.id) AS total_episodes,
@@ -335,27 +343,35 @@ func (q *Queries) SetFavorite(ctx context.Context, arg SetFavoriteParams) error 
 	return err
 }
 
-const updateProgress = `-- name: UpdateProgress :exec
+const updateProgress = `-- name: UpdateProgress :one
 INSERT INTO user_data (user_id, item_id, position_ticks, completed, last_played_at, updated_at)
-VALUES (?, ?, ?, ?, ?, ?)
+VALUES (?1, ?2, ?3, CAST(?4 AS BOOLEAN) OR EXISTS (
+    SELECT 1 FROM items i
+    WHERE i.id = ?2 AND i.duration_ticks > 0
+      AND i.duration_ticks * 9 / 10 <= ?3
+), ?5, ?6)
 ON CONFLICT(user_id, item_id) DO UPDATE SET
     position_ticks = excluded.position_ticks,
     completed = excluded.completed,
     last_played_at = excluded.last_played_at,
     updated_at = excluded.updated_at
+RETURNING completed
 `
 
 type UpdateProgressParams struct {
 	UserID        string        `json:"user_id"`
 	ItemID        string        `json:"item_id"`
 	PositionTicks sql.NullInt64 `json:"position_ticks"`
-	Completed     sql.NullBool  `json:"completed"`
+	Completed     bool          `json:"completed"`
 	LastPlayedAt  sql.NullTime  `json:"last_played_at"`
 	UpdatedAt     time.Time     `json:"updated_at"`
 }
 
-func (q *Queries) UpdateProgress(ctx context.Context, arg UpdateProgressParams) error {
-	_, err := q.db.ExecContext(ctx, updateProgress,
+// A partir del 90% cuenta como visto: lo normal es salir en los creditos,
+// y sin esto la serie desaparecia de Seguir viendo (mismo corte) y tampoco
+// salia en A continuacion.
+func (q *Queries) UpdateProgress(ctx context.Context, arg UpdateProgressParams) (sql.NullBool, error) {
+	row := q.db.QueryRowContext(ctx, updateProgress,
 		arg.UserID,
 		arg.ItemID,
 		arg.PositionTicks,
@@ -363,7 +379,9 @@ func (q *Queries) UpdateProgress(ctx context.Context, arg UpdateProgressParams) 
 		arg.LastPlayedAt,
 		arg.UpdatedAt,
 	)
-	return err
+	var completed sql.NullBool
+	err := row.Scan(&completed)
+	return completed, err
 }
 
 const upsertUserData = `-- name: UpsertUserData :exec

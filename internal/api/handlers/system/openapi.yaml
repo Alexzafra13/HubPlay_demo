@@ -2070,7 +2070,7 @@ paths:
         state: zeroes `position_ticks` while preserving `play_count`,
         `is_favorite`, and `last_played_at`. Distinct from
         `/me/progress/{itemId}/played` (which marks completion) and
-        `/me/progress/{itemId}/unplayed` (which nukes the whole row).
+        `/me/progress/{itemId}/unplayed` (which also resets the play count).
         Idempotent — succeeds even if no `user_data` row exists. Emits
         a `user.progress.updated` event so other devices refresh.
       responses:

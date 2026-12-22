@@ -59,8 +59,8 @@ func (f *progressFakeUserData) GetBatch(_ context.Context, userID string, itemID
 	}
 	return out, nil
 }
-func (f *progressFakeUserData) UpdateProgress(context.Context, string, string, int64, bool) error {
-	return nil
+func (f *progressFakeUserData) UpdateProgress(context.Context, string, string, int64, bool) (bool, error) {
+	return false, nil
 }
 func (f *progressFakeUserData) MarkPlayed(context.Context, string, string) error        { return nil }
 func (f *progressFakeUserData) SetFavorite(context.Context, string, string, bool) error { return nil }
@@ -76,5 +76,5 @@ func (f *progressFakeUserData) NextUp(context.Context, string, int) ([]*librarym
 func (f *progressFakeUserData) SeriesEpisodeProgress(context.Context, string, string) (int, int, error) {
 	return 0, 0, nil
 }
-func (f *progressFakeUserData) Delete(context.Context, string, string) error        { return nil }
+func (f *progressFakeUserData) MarkUnplayed(context.Context, string, string) error  { return nil }
 func (f *progressFakeUserData) ClearProgress(context.Context, string, string) error { return nil }

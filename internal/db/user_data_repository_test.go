@@ -49,7 +49,7 @@ func TestUserData_UpdateProgress(t *testing.T) {
 	ctx := context.Background()
 
 	// Update progress
-	err := repo.UpdateProgress(ctx, "user-1", "movie-1", 30000000000, false)
+	_, err := repo.UpdateProgress(ctx, "user-1", "movie-1", 30000000000, false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -151,7 +151,7 @@ func TestUserData_ContinueWatching(t *testing.T) {
 	ctx := context.Background()
 
 	// Start watching movie-1
-	_ = repo.UpdateProgress(ctx, "user-1", "movie-1", 15000000000, false)
+	_, _ = repo.UpdateProgress(ctx, "user-1", "movie-1", 15000000000, false)
 	// Complete movie-2
 	_ = repo.MarkPlayed(ctx, "user-1", "movie-2")
 
@@ -192,8 +192,8 @@ func TestUserData_ContinueWatching_CarriesYears(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	_ = repo.UpdateProgress(ctx, "user-1", "movie-y", 100, false)
-	_ = repo.UpdateProgress(ctx, "user-1", "ep-y", 100, false)
+	_, _ = repo.UpdateProgress(ctx, "user-1", "movie-y", 100, false)
+	_, _ = repo.UpdateProgress(ctx, "user-1", "ep-y", 100, false)
 
 	got, err := repo.ContinueWatching(ctx, "user-1", 10)
 	if err != nil {
@@ -332,16 +332,49 @@ func TestUserData_ContinueWatching_KeepsItemsWithUnknownDuration(t *testing.T) {
 	}
 }
 
-func TestUserData_Delete(t *testing.T) {
+// Quitar "visto" borraba la fila entera, y con ella el favorito.
+func TestUserData_MarkUnplayed(t *testing.T) {
 	repo, _ := setupUserDataTest(t)
 	ctx := context.Background()
 
-	_ = repo.UpdateProgress(ctx, "user-1", "movie-1", 100, false)
-	_ = repo.Delete(ctx, "user-1", "movie-1")
+	_ = repo.SetFavorite(ctx, "user-1", "movie-1", true)
+	_ = repo.MarkPlayed(ctx, "user-1", "movie-1")
+	if err := repo.MarkUnplayed(ctx, "user-1", "movie-1"); err != nil {
+		t.Fatal(err)
+	}
 
-	ud, _ := repo.Get(ctx, "user-1", "movie-1")
-	if ud != nil {
-		t.Error("expected nil after delete")
+	ud, err := repo.Get(ctx, "user-1", "movie-1")
+	if err != nil || ud == nil {
+		t.Fatalf("Get = %+v, %v", ud, err)
+	}
+	if ud.Completed || ud.PlayCount != 0 || ud.LastPlayedAt != nil || !ud.IsFavorite {
+		t.Errorf("tras quitar visto: %+v", ud)
+	}
+}
+
+func TestUserData_UpdateProgress_VistoDesdeEl90(t *testing.T) {
+	repo, _ := setupUserDataTest(t)
+	ctx := context.Background()
+	const duration = 72000000000 // la de movie-1
+
+	for _, c := range []struct {
+		position int64
+		client   bool
+		want     bool
+	}{
+		{duration / 2, false, false},
+		{duration*9/10 - 1, false, false},
+		{duration * 9 / 10, false, true},
+		{0, true, true},
+	} {
+		got, err := repo.UpdateProgress(ctx, "user-1", "movie-1", c.position, c.client)
+		if err != nil {
+			t.Fatal(err)
+		}
+		ud, _ := repo.Get(ctx, "user-1", "movie-1")
+		if got != c.want || ud.Completed != c.want || ud.PositionTicks != c.position {
+			t.Errorf("%+v: visto = %v, guardado = %+v", c, got, ud)
+		}
 	}
 }
 

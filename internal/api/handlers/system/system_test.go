@@ -489,7 +489,7 @@ func TestSystemHandler_StreamActivity_BackfillsEmptyDays(t *testing.T) {
 	}
 	// Plant one progress row in the user_data table so today's
 	// bucket carries non-zero numbers; previous days stay empty.
-	if err := repos.UserData.UpdateProgress(ctx, "u-1", "movie-1", 30*60*10_000_000, false); err != nil {
+	if _, err := repos.UserData.UpdateProgress(ctx, "u-1", "movie-1", 30*60*10_000_000, false); err != nil {
 		t.Fatalf("update progress: %v", err)
 	}
 
@@ -563,10 +563,10 @@ func TestSystemHandler_TopItems_EpisodesRolledUpToSeries(t *testing.T) {
 	mustItem("ep-1", "season-1", "episode", "S1E1")
 	mustItem("ep-2", "season-1", "episode", "S1E2")
 
-	if err := repos.UserData.UpdateProgress(ctx, "u-1", "ep-1", 1, false); err != nil {
+	if _, err := repos.UserData.UpdateProgress(ctx, "u-1", "ep-1", 1, false); err != nil {
 		t.Fatalf("progress ep-1: %v", err)
 	}
-	if err := repos.UserData.UpdateProgress(ctx, "u-1", "ep-2", 1, false); err != nil {
+	if _, err := repos.UserData.UpdateProgress(ctx, "u-1", "ep-2", 1, false); err != nil {
 		t.Fatalf("progress ep-2: %v", err)
 	}
 

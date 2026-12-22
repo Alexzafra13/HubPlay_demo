@@ -77,9 +77,9 @@ func (r *progressFakeUserData) GetBatch(_ context.Context, userID string, itemID
 	return out, nil
 }
 
-func (r *progressFakeUserData) UpdateProgress(_ context.Context, userID, itemID string, pos int64, completed bool) error {
+func (r *progressFakeUserData) UpdateProgress(_ context.Context, userID, itemID string, pos int64, completed bool) (bool, error) {
 	if r.failUpdate {
-		return errors.New("boom")
+		return false, errors.New("boom")
 	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -93,7 +93,7 @@ func (r *progressFakeUserData) UpdateProgress(_ context.Context, userID, itemID 
 	ud.Completed = completed
 	now := time.Now()
 	ud.LastPlayedAt = &now
-	return nil
+	return completed, nil
 }
 
 func (r *progressFakeUserData) MarkPlayed(_ context.Context, userID, itemID string) error {
@@ -154,13 +154,15 @@ func (r *progressFakeUserData) SeriesEpisodeProgress(_ context.Context, _, _ str
 	return 0, 0, nil
 }
 
-func (r *progressFakeUserData) Delete(_ context.Context, userID, itemID string) error {
+func (r *progressFakeUserData) MarkUnplayed(_ context.Context, userID, itemID string) error {
 	if r.failDelete {
 		return errors.New("boom")
 	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	delete(r.data, keyUD(userID, itemID))
+	if ud, ok := r.data[keyUD(userID, itemID)]; ok {
+		ud.Completed, ud.PlayCount, ud.PositionTicks = false, 0, 0
+	}
 	return nil
 }
 
@@ -388,16 +390,16 @@ func TestProgressHandler_MarkPlayed_SetsCompleted(t *testing.T) {
 	}
 }
 
-func TestProgressHandler_MarkUnplayed_DeletesRecord(t *testing.T) {
+func TestProgressHandler_MarkUnplayed_ConservaElFavorito(t *testing.T) {
 	t.Parallel()
 	env := newProgressTestEnv(t)
-	env.userData.data[keyUD("user-1", "item-1")] = &librarymodel.UserData{Completed: true}
+	env.userData.data[keyUD("user-1", "item-1")] = &librarymodel.UserData{Completed: true, IsFavorite: true}
 	rr := env.do(http.MethodDelete, "/api/v1/me/progress/item-1/played", "", defaultClaims())
 	if rr.Code != http.StatusNoContent {
 		t.Fatalf("status: %d", rr.Code)
 	}
-	if _, ok := env.userData.data[keyUD("user-1", "item-1")]; ok {
-		t.Error("record not deleted")
+	if ud := env.userData.data[keyUD("user-1", "item-1")]; ud == nil || ud.Completed || !ud.IsFavorite {
+		t.Errorf("tras quitar visto: %+v", ud)
 	}
 }
 

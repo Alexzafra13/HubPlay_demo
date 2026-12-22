@@ -78,14 +78,14 @@ type MetadataRepo interface {
 type UserDataRepo interface {
 	Get(ctx context.Context, userID, itemID string) (*librarymodel.UserData, error)
 	GetBatch(ctx context.Context, userID string, itemIDs []string) (map[string]*librarymodel.UserData, error)
-	UpdateProgress(ctx context.Context, userID, itemID string, positionTicks int64, completed bool) error
+	UpdateProgress(ctx context.Context, userID, itemID string, positionTicks int64, completed bool) (bool, error)
 	MarkPlayed(ctx context.Context, userID, itemID string) error
 	SetFavorite(ctx context.Context, userID, itemID string, favorite bool) error
 	ContinueWatching(ctx context.Context, userID string, limit int) ([]*librarymodel.ContinueWatchingItem, error)
 	Favorites(ctx context.Context, userID string, limit, offset int) ([]*librarymodel.FavoriteItem, error)
 	NextUp(ctx context.Context, userID string, limit int) ([]*librarymodel.NextUpItem, error)
 	SeriesEpisodeProgress(ctx context.Context, userID, seriesID string) (total, watched int, err error)
-	Delete(ctx context.Context, userID, itemID string) error
+	MarkUnplayed(ctx context.Context, userID, itemID string) error
 	ClearProgress(ctx context.Context, userID, itemID string) error
 }
 

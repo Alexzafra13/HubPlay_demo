@@ -121,7 +121,7 @@ func (r *progressFakeUserData) GetBatch(_ context.Context, userID string, itemID
 	return out, nil
 }
 
-func (r *progressFakeUserData) UpdateProgress(_ context.Context, userID, itemID string, pos int64, completed bool) error {
+func (r *progressFakeUserData) UpdateProgress(_ context.Context, userID, itemID string, pos int64, completed bool) (bool, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	k := progressKey(userID, itemID)
@@ -134,7 +134,7 @@ func (r *progressFakeUserData) UpdateProgress(_ context.Context, userID, itemID 
 	ud.Completed = completed
 	now := time.Now()
 	ud.LastPlayedAt = &now
-	return nil
+	return completed, nil
 }
 
 func (r *progressFakeUserData) MarkPlayed(_ context.Context, userID, itemID string) error {
@@ -180,7 +180,7 @@ func (r *progressFakeUserData) SeriesEpisodeProgress(_ context.Context, _, _ str
 	return 0, 0, nil
 }
 
-func (r *progressFakeUserData) Delete(_ context.Context, userID, itemID string) error {
+func (r *progressFakeUserData) MarkUnplayed(_ context.Context, userID, itemID string) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	delete(r.data, progressKey(userID, itemID))
