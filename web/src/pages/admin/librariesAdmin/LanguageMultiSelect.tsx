@@ -77,7 +77,7 @@ export function LanguageMultiSelect({ value, onChange }: Props) {
               className={`px-2.5 py-1 text-xs rounded-full border transition-colors ${
                 active
                   ? "bg-accent text-white border-accent"
-                  : "bg-bg-1 text-text-muted border-border hover:border-text-muted"
+                  : "bg-bg-base text-text-muted border-border hover:border-text-muted"
               }`}
             >
               {label}
@@ -111,11 +111,11 @@ export function LanguageMultiSelect({ value, onChange }: Props) {
             defaultValue: "Otro código (ej. zh)",
           })}
           maxLength={3}
-          className="px-2 py-1 text-xs rounded border border-border bg-bg-1 text-text w-32"
+          className="px-2 py-1 text-xs rounded border border-border bg-bg-base text-text-primary w-32"
         />
         <button
           type="submit"
-          className="px-2 py-1 text-xs rounded border border-border text-text-muted hover:text-text"
+          className="px-2 py-1 text-xs rounded border border-border text-text-muted hover:text-text-primary"
         >
           {t("common.add", { defaultValue: "Añadir" })}
         </button>

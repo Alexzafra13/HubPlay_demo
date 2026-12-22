@@ -123,7 +123,7 @@ export function SortableRow({
           aria-label={t("livetv.customize.jumpTo", {
             defaultValue: "Mover a posición",
           })}
-          className="w-10 rounded border border-accent bg-bg px-1 py-0.5 text-right font-mono text-xs text-text focus:outline-none sm:w-12"
+          className="w-10 rounded border border-accent bg-bg-base px-1 py-0.5 text-right font-mono text-xs text-text-primary focus:outline-none sm:w-12"
         />
       ) : (
         <button
@@ -134,7 +134,7 @@ export function SortableRow({
             name: channel.name,
             pos: realIndex + 1,
           })}
-          className="w-8 shrink-0 rounded px-1 py-0.5 text-right font-mono text-xs text-text-muted hover:bg-bg-elevated hover:text-text sm:w-12"
+          className="w-8 shrink-0 rounded px-1 py-0.5 text-right font-mono text-xs text-text-muted hover:bg-bg-elevated hover:text-text-primary sm:w-12"
         >
           {realIndex + 1}
         </button>
@@ -150,7 +150,7 @@ export function SortableRow({
       )}
 
       <div className="flex flex-1 flex-col min-w-0">
-        <span className="truncate text-text">{channel.name}</span>
+        <span className="truncate text-text-primary">{channel.name}</span>
         {channel.group_name && (
           <span className="truncate text-xs text-text-muted">
             {channel.group_name}
@@ -192,7 +192,7 @@ export function SortableRow({
           aria-pressed={channel.hidden}
           className={[
             "rounded p-1.5 hover:bg-bg-elevated",
-            channel.hidden ? "text-danger" : "text-text-muted",
+            channel.hidden ? "text-error" : "text-text-muted",
           ].join(" ")}
         >
           {channel.hidden ? (

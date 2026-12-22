@@ -114,8 +114,8 @@ export function CollectionImageEditor({ isOpen, onClose, collection }: Props) {
               className={[
                 "rounded-t-md px-3 py-2 text-sm font-medium transition-colors",
                 activeTab === t2
-                  ? "border-b-2 border-accent text-text"
-                  : "text-text-muted hover:text-text",
+                  ? "border-b-2 border-accent text-text-primary"
+                  : "text-text-muted hover:text-text-primary",
               ].join(" ")}
             >
               {t2 === "poster"
@@ -245,7 +245,7 @@ export function CollectionImageEditor({ isOpen, onClose, collection }: Props) {
               value={urlInput}
               onChange={(e) => setUrlInput(e.target.value)}
               placeholder="https://example.com/poster.jpg"
-              className="flex-1 rounded-(--radius-md) border border-border bg-bg-card px-3 py-2 text-sm text-text placeholder:text-text-muted focus:border-accent focus:outline-none focus:ring-1 focus:ring-accent/30"
+              className="flex-1 rounded-(--radius-md) border border-border bg-bg-card px-3 py-2 text-sm text-text-primary placeholder:text-text-muted focus:border-accent focus:outline-none focus:ring-1 focus:ring-accent/30"
             />
             <Button type="submit" variant="primary" disabled={!urlInput.trim() || busy}>
               {setURL.isPending ? <Spinner size="sm" /> : <Check className="size-4" />}
@@ -293,7 +293,7 @@ export function CollectionImageEditor({ isOpen, onClose, collection }: Props) {
         </div>
 
         {anyError && (
-          <div className="flex items-start gap-2 rounded-(--radius-md) border border-danger/30 bg-danger/10 px-3 py-2 text-sm text-danger">
+          <div className="flex items-start gap-2 rounded-(--radius-md) border border-error/30 bg-error/10 px-3 py-2 text-sm text-error">
             <AlertCircle className="size-4 shrink-0" />
             <span>
               {t("collectionImage.errorGeneric", {

@@ -109,7 +109,7 @@ func (h *AdminLogsHandler) Stream(w http.ResponseWriter, r *http.Request) {
 		if err != nil {
 			return true // skip this one, keep the stream alive
 		}
-		if _, err := fmt.Fprintf(w, "data: %s\n\n", payload); err != nil {
+		if _, err := fmt.Fprintf(w, "id: %d\ndata: %s\n\n", e.Seq, payload); err != nil {
 			return false
 		}
 		flusher.Flush()
@@ -120,14 +120,22 @@ func (h *AdminLogsHandler) Stream(w http.ResponseWriter, r *http.Request) {
 	// empty pane while waiting for the next log line. Default
 	// to 100 — enough for context, not so much that the initial
 	// payload feels like a download.
+	//
+	// Al reconectar, el navegador manda el último id que recibió: se sigue
+	// desde ahí en vez de repetirle todo. La suscripción va antes que la
+	// foto para no perder lo que entre en medio.
+	ch, cancel := h.buffer.Subscribe()
+	defer cancel()
+	last, _ := strconv.ParseInt(r.Header.Get("Last-Event-ID"), 10, 64)
 	for _, e := range h.buffer.Snapshot(100) {
+		if e.Seq <= last {
+			continue
+		}
 		if !writeEntry(e) {
 			return
 		}
+		last = e.Seq
 	}
-
-	ch, cancel := h.buffer.Subscribe()
-	defer cancel()
 
 	// Heartbeat keeps proxies (nginx default 60 s read-timeout)
 	// from killing an idle SSE connection between log lines.
@@ -141,6 +149,9 @@ func (h *AdminLogsHandler) Stream(w http.ResponseWriter, r *http.Request) {
 		case e, ok := <-ch:
 			if !ok {
 				return
+			}
+			if e.Seq <= last {
+				continue // ya iba en la foto
 			}
 			if !writeEntry(e) {
 				return

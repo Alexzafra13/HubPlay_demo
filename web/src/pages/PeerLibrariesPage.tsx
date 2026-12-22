@@ -22,7 +22,7 @@ export default function PeerLibrariesPage() {
   if (libraries.error) {
     return (
       <div className="p-6">
-        <p className="rounded border border-danger/40 bg-danger/5 p-3 text-sm text-danger">
+        <p className="rounded border border-error/40 bg-error/5 p-3 text-sm text-error">
           {t("peers.unreachable")}
         </p>
         <Link to="/peers" className="mt-4 inline-block text-sm text-text-secondary hover:text-text-primary transition-colors">

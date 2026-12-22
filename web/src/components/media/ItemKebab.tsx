@@ -204,7 +204,7 @@ function MenuButton({ icon, label, onClick }: MenuButtonProps) {
       type="button"
       role="menuitem"
       onClick={onClick}
-      className="flex w-full items-center gap-2 px-3 py-2 text-left text-sm text-text hover:bg-bg-elevated"
+      className="flex w-full items-center gap-2 px-3 py-2 text-left text-sm text-text-primary hover:bg-bg-elevated"
     >
       {icon}
       {label}

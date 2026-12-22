@@ -166,7 +166,7 @@ export default function PersonDetail() {
             style={{ backgroundImage: `url(${person.image_url})` }}
           />
         )}
-        <div className="absolute inset-0 -z-10 bg-gradient-to-b from-bg-card/60 via-bg-card/85 to-bg-canvas" />
+        <div className="absolute inset-0 -z-10 bg-gradient-to-b from-bg-card/60 via-bg-card/85 to-bg-base" />
 
         <header className="flex flex-col items-center gap-6 px-6 py-10 text-center sm:flex-row sm:items-end sm:gap-8 sm:px-10 sm:py-12 sm:text-left">
           <div className="flex size-44 shrink-0 items-center justify-center overflow-hidden rounded-full bg-bg-elevated text-5xl font-bold text-text-muted ring-2 ring-border/60 shadow-xl shadow-black/40 sm:h-56 sm:w-56">
