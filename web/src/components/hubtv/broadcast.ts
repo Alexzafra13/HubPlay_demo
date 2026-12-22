@@ -1,4 +1,4 @@
-import type { HubTVSlot } from "@/api/types";
+import type { HubTVPremiere, HubTVSlot } from "@/api/types";
 
 // Cuándo sale cada pieza del grafismo de HubPlay TV. Aparte para
 // probarlo sin pintar.
@@ -7,6 +7,8 @@ import type { HubTVSlot } from "@/api/types";
 const SETTLE_SECONDS = 10;
 /** Desde cuántos segundos antes del final se anuncia lo siguiente. */
 const NEXT_SECONDS = 180;
+/** Estrenos distintos en un hueco. */
+const PREMIERES_PER_GAP = 3;
 
 /** ¿Se anuncia lo siguiente? Al acercarse el final. */
 export function announcesNext(elapsedSinceTune: number, remaining: number): boolean {
@@ -44,4 +46,38 @@ export function promoLabel(slot: HubTVSlot, first: boolean): "next" | "tonight" 
   if (first) return "next";
   const h = new Date(slot.start).getHours();
   return h >= 20 || h < 6 ? "tonight" : "later";
+}
+
+/** Lo que pasa en un hueco: una promo del canal o un estreno de cine. */
+type GapItem = { promo: HubTVSlot; first: boolean } | { premiere: HubTVPremiere };
+
+/** Qué toca en cada turno de un hueco. Primera vuelta: lo que viene y,
+ *  alternando con las demás promos, estrenos, cada cosa con su tráiler
+ *  si da tiempo (`fits`). Después, las promos sin tráiler. Cada hueco
+ *  empieza por otro estreno (según su hora), para que quien ve dos
+ *  películas seguidas no vea los mismos. Habiendo estrenos, lo que viene
+ *  se anuncia sin su tráiler: está a punto de empezar. */
+export function gapItem(turn: number, promos: HubTVSlot[], premieres: HubTVPremiere[], start: string, fits: boolean): { item?: GapItem; withTrailer: boolean } {
+  const n = Math.min(premieres.length, PREMIERES_PER_GAP);
+  const from = Math.floor(new Date(start).getTime() / 60_000);
+  const firstPass: GapItem[] = [];
+  for (let i = 0; i < Math.max(promos.length, n); i++) {
+    if (i < promos.length) firstPass.push({ promo: promos[i], first: i === 0 });
+    if (i < n) firstPass.push({ premiere: premieres[(from + i) % premieres.length] });
+  }
+  if (turn < firstPass.length) {
+    const item = firstPass[turn];
+    if ("promo" in item) return { item, withTrailer: fits && !(item.first && n > 0) };
+    if (fits) return { item, withTrailer: true };
+    // Ya no da tiempo a un estreno: lo que viene.
+    return promos.length ? { item: { promo: promos[0], first: true }, withTrailer: false } : { withTrailer: false };
+  }
+  if (!promos.length) return { withTrailer: false };
+  const i = turn % promos.length;
+  return { item: { promo: promos[i], first: i === 0 }, withTrailer: false };
+}
+
+/** "25 de diciembre", la fecha de un estreno. */
+export function dateLabel(date: string, lang: string): string {
+  return new Date(`${date}T12:00:00`).toLocaleDateString(lang, { day: "numeric", month: "long" });
 }

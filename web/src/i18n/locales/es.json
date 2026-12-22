@@ -1707,7 +1707,9 @@
         "days_one": "{{count}} día",
         "days_other": "{{count}} días",
         "onTheHour": "Empezar en punto",
-        "onTheHourHint": "Las películas de las 15:00 y las 22:00 empiezan a su hora; antes, continuidad."
+        "onTheHourHint": "Las películas de las 15:00 y las 22:00 empiezan a su hora; antes, continuidad.",
+        "trailers": "Tráileres de estrenos",
+        "trailersHint": "Una pausa de 4 minutos entre películas, como en el cine, con lo que hay en cartelera y lo que viene."
       }
     }
   },
@@ -2239,6 +2241,8 @@
     "inMinutes_one": "En {{count}} minuto",
     "inMinutes_other": "En {{count}} minutos",
     "later": "Más tarde",
-    "tonight": "Esta noche"
+    "tonight": "Esta noche",
+    "inTheaters": "En cines",
+    "comingSoon": "Próximamente en cines"
   }
 }

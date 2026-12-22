@@ -161,6 +161,9 @@ export function ChannelWizard({ initial, onClose }: { initial: HubTVChannel; onC
             <Field label={t("admin.hubtv.options.onTheHour")} hint={t("admin.hubtv.options.onTheHourHint")}>
               <GlassSwitch checked={c.options.on_the_hour} onChange={(v) => setOpt({ on_the_hour: v })} aria-label={t("admin.hubtv.options.onTheHour")} />
             </Field>
+            <Field label={t("admin.hubtv.options.trailers")} hint={t("admin.hubtv.options.trailersHint")}>
+              <GlassSwitch checked={c.options.trailers} onChange={(v) => setOpt({ trailers: v })} aria-label={t("admin.hubtv.options.trailers")} />
+            </Field>
             <Field label={t("admin.hubtv.enabled")} hint={t("admin.hubtv.enabledHint")}>
               <GlassSwitch checked={c.enabled} onChange={(v) => set({ enabled: v })} aria-label={t("admin.hubtv.enabled")} />
             </Field>

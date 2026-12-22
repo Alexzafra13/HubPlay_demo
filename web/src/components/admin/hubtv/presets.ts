@@ -9,11 +9,11 @@ export const TEMPLATES: HubTVTemplate[] = ["cinema", "series", "general", "thema
 export const COLORS = ["#e50914", "#0dbfff", "#14b8a6", "#f59e0b", "#a855f7", "#22c55e"];
 
 const defaults: Record<HubTVTemplate, Pick<HubTVChannel, "name" | "color" | "options">> = {
-  cinema: { name: "HubPlay Cine", color: COLORS[0], options: { advance_episodes: false, no_repeat_days: 14, on_the_hour: true } },
-  series: { name: "HubPlay Series", color: COLORS[1], options: { advance_episodes: true, no_repeat_days: 14, on_the_hour: true } },
-  general: { name: "HubPlay", color: COLORS[2], options: { advance_episodes: true, no_repeat_days: 14, on_the_hour: true } },
-  thematic: { name: "HubPlay Maratón", color: COLORS[4], options: { advance_episodes: true, no_repeat_days: 7, on_the_hour: false } },
-  kids: { name: "HubPlay Kids", color: COLORS[3], options: { advance_episodes: true, no_repeat_days: 7, on_the_hour: true } },
+  cinema: { name: "HubPlay Cine", color: COLORS[0], options: { advance_episodes: false, no_repeat_days: 14, on_the_hour: true, trailers: true } },
+  series: { name: "HubPlay Series", color: COLORS[1], options: { advance_episodes: true, no_repeat_days: 14, on_the_hour: true, trailers: false } },
+  general: { name: "HubPlay", color: COLORS[2], options: { advance_episodes: true, no_repeat_days: 14, on_the_hour: true, trailers: false } },
+  thematic: { name: "HubPlay Maratón", color: COLORS[4], options: { advance_episodes: true, no_repeat_days: 7, on_the_hour: false, trailers: false } },
+  kids: { name: "HubPlay Kids", color: COLORS[3], options: { advance_episodes: true, no_repeat_days: 7, on_the_hour: true, trailers: false } },
 };
 
 /** Un canal nuevo con la plantilla elegida. */

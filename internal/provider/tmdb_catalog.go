@@ -38,8 +38,10 @@ type CatalogRequest struct {
 // CatalogTitle: un título de una lista de TMDb.
 type CatalogTitle struct {
 	RelatedTitle
-	Series     bool
-	Popularity float64
+	Series bool
+	// ReleaseDate: "2026-12-25", la de esa región.
+	ReleaseDate string
+	Popularity  float64
 }
 
 // WatchProvider: una plataforma de streaming en un país.
@@ -137,7 +139,8 @@ func (t *TMDbProvider) Catalog(ctx context.Context, req CatalogRequest) ([]Catal
 			if h.BackdropPath != "" {
 				ct.BackdropURL = tmdbImageURL + "w1280" + h.BackdropPath
 			}
-			if d := coalesce(h.ReleaseDate, h.FirstAirDate); len(d) >= 4 {
+			ct.ReleaseDate = coalesce(h.ReleaseDate, h.FirstAirDate)
+			if d := ct.ReleaseDate; len(d) >= 4 {
 				ct.Year, _ = strconv.Atoi(d[:4])
 			}
 			out = append(out, ct)

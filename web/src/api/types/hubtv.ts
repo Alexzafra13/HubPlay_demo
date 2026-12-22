@@ -50,10 +50,20 @@ export interface HubTVContent {
   exclude_ids?: string[];
 }
 
+/** Un estreno (en cines o por llegar), esté o no en la biblioteca. */
+export interface HubTVPremiere {
+  title: string;
+  release_date: string;
+  in_theaters: boolean;
+  trailer: { site: string; key: string };
+}
+
 interface HubTVOptions {
   advance_episodes: boolean;
   no_repeat_days: number;
   on_the_hour: boolean;
+  /** Pausa entre películas con tráileres de estrenos. */
+  trailers: boolean;
 }
 
 /** Un canal con su configuración (admin). */

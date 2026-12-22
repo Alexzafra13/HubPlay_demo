@@ -141,7 +141,11 @@ Camino a 1.0: `docs/ROADMAP.md` → "Versión 1.0".
      silencio, con botón de sonido; si no se puede ver, la imagen). Los
      huecos antes de la hora en punto ya no son de 35 min de media en un
      canal de solo películas: el generador elige las que encajan
-     (`packing`). Siguiente: marcar visto si se ve entero, números de
+     (`packing`). Tráileres de estrenos (opción `trailers`, puesta en
+     los canales de cine): pausa de 4 min entre películas y, en los
+     huecos, lo de cartelera y próximamente de TMDb con tráiler en el
+     idioma de la app (`premieres.go`). Sin probar con TMDb real (aquí no
+     hay clave): el log "hubtv premieres" dice cuántos salen. Siguiente: marcar visto si se ve entero, números de
      canal sin chocar con los IPTV, y la app de TV.
 4. **App de TV** (`Hubplay_Demo_Android`): al empezar, pedir que se añada
    ese repo (con escritura) y leer su `docs/memory/project-status.md`. En

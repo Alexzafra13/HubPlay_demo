@@ -105,7 +105,7 @@ describe("HubTVAdmin", () => {
 
   it("apagar un canal desde la lista", async () => {
     const ch = { id: "c1", name: "HubPlay Cine", number: 1, color: "#e50914", template: "cinema", content: {}, enabled: true,
-      options: { advance_episodes: false, no_repeat_days: 14, on_the_hour: true } };
+      options: { advance_episodes: false, no_repeat_days: 14, on_the_hour: true, trailers: true } };
     apiMock.getHubTVAdminChannels.mockResolvedValue([ch]);
     apiMock.updateHubTVChannel.mockImplementation(async (_id, c) => c);
     renderPage();

@@ -1,12 +1,12 @@
-import { useCallback, useEffect, useState } from "react";
+import { useEffect, useEffectEvent, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Volume2, VolumeX } from "lucide-react";
-import type { HubTVSlot } from "@/api/types";
+import type { HubTVPremiere, HubTVSlot } from "@/api/types";
 import { useUserPreference } from "@/api/hooks";
 import { useNowTick } from "@/hooks/useNowTick";
 import { TRAILERS_ENABLED_PREF_KEY } from "@/utils/playbackPrefs";
 import { shouldSkipTrailer } from "@/utils/trailers";
-import { clockLabel, promoLabel, secondsLeft } from "./broadcast";
+import { clockLabel, dateLabel, gapItem, promoLabel, secondsLeft } from "./broadcast";
 import { NextBanner } from "./NextBanner";
 import { PromoTrailer } from "./PromoTrailer";
 import { TitleMark } from "./TitleMark";
@@ -14,13 +14,61 @@ import { TitleMark } from "./TitleMark";
 // El hueco antes de un programa que empieza en punto, como en la tele:
 // van pasando promos. Primero lo que viene y luego las películas de más
 // tarde, cada una con su logo y su hora, y con el tráiler si lo hay (una
-// vez cada uno; después, la imagen moviéndose despacio). No gasta nada
-// en el servidor.
+// vez cada uno; después, la imagen moviéndose despacio). En los canales
+// de cine se alternan con tráileres de estrenos, como antes de una
+// película. No gasta nada en el servidor.
 
 /** Lo que dura una promo sin tráiler. */
 const CARD_MS = 12_000;
-/** Con menos tiempo que esto no se empieza un tráiler. */
-const MIN_TRAILER_S = 30;
+/** Con menos tiempo que esto no se empieza un tráiler (duran unos 2
+ *  minutos: se cortaría a la mitad al empezar el programa). */
+const MIN_TRAILER_S = 90;
+
+function SoundButton({ sound, onSound }: { sound: boolean; onSound: () => void }) {
+  const { t } = useTranslation();
+  return (
+    <button
+      type="button"
+      onClick={onSound}
+      aria-label={sound ? t("playerControls.mute") : t("playerControls.unmute")}
+      className="absolute bottom-4 right-4 flex size-10 items-center justify-center rounded-full bg-black/40 text-white backdrop-blur hover:bg-black/60 big:bottom-6 big:right-6 big:size-11"
+    >
+      {sound ? <Volume2 className="size-5" /> : <VolumeX className="size-5" />}
+    </button>
+  );
+}
+
+/** El tráiler de un estreno. Hasta que arranca, el título sobre negro,
+ *  como entre tráiler y tráiler en el cine; si no se puede ver, al
+ *  siguiente. */
+function Premiere({ premiere, sound, onSound, onDone, chrome }: {
+  premiere: HubTVPremiere;
+  sound: boolean;
+  onSound: () => void;
+  onDone: () => void;
+  chrome: boolean;
+}) {
+  const { t, i18n } = useTranslation();
+  const [playing, setPlaying] = useState(false);
+  const label = premiere.in_theaters ? t("hubtv.inTheaters") : t("hubtv.comingSoon");
+  const when = premiere.in_theaters ? undefined : dateLabel(premiere.release_date, i18n.language);
+  return (
+    <>
+      <PromoTrailer videoKey={premiere.trailer.key} sound={sound} onPlaying={() => setPlaying(true)} onDone={onDone} />
+      {playing ? (
+        <>
+          <NextBanner slot={premiere} label={label} when={when} visible={!chrome} />
+          <SoundButton sound={sound} onSound={onSound} />
+        </>
+      ) : (
+        <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-black px-6 text-center">
+          <span className="text-xs font-bold uppercase tracking-[0.25em] text-white/80 big:text-sm">{label}</span>
+          <TitleMark slot={premiere} />
+        </div>
+      )}
+    </>
+  );
+}
 
 function Promo({
   slot,
@@ -51,11 +99,12 @@ function Promo({
   const label = t(`hubtv.${promoLabel(slot, first)}`);
 
   // Sin tráiler (o si no se pudo ver), la imagen un rato y a la siguiente.
+  const done = useEffectEvent(onDone);
   useEffect(() => {
     if (trailer !== "off") return;
-    const id = setTimeout(onDone, CARD_MS);
+    const id = setTimeout(() => done(), CARD_MS);
     return () => clearTimeout(id);
-  }, [trailer, onDone]);
+  }, [trailer]);
 
   return (
     <>
@@ -77,7 +126,7 @@ function Promo({
         </div>
       )}
       {onTrailer ? (
-        <NextBanner slot={slot} label={label} visible={!chrome} />
+        <NextBanner slot={slot} label={label} when={clockLabel(slot.start, i18n.language)} visible={!chrome} />
       ) : (
         <>
           <div className="absolute inset-0 bg-gradient-to-r from-black/90 via-black/50 to-transparent" />
@@ -92,48 +141,42 @@ function Promo({
           </div>
         </>
       )}
-      {onTrailer && (
-        <button
-          type="button"
-          onClick={onSound}
-          aria-label={sound ? t("playerControls.mute") : t("playerControls.unmute")}
-          className="absolute bottom-4 right-4 flex size-10 items-center justify-center rounded-full bg-black/40 text-white backdrop-blur hover:bg-black/60 big:bottom-6 big:right-6 big:size-11"
-        >
-          {sound ? <Volume2 className="size-5" /> : <VolumeX className="size-5" />}
-        </button>
-      )}
+      {onTrailer && <SoundButton sound={sound} onSound={onSound} />}
     </>
   );
 }
 
-export function ContinuityScreen({ filler, promos, chrome }: { filler: HubTVSlot; promos: HubTVSlot[]; /** Los mandos, a la vista. */ chrome: boolean }) {
+export function ContinuityScreen({ filler, promos, premieres, chrome }: {
+  filler: HubTVSlot;
+  promos: HubTVSlot[];
+  premieres: HubTVPremiere[];
+  /** Los mandos, a la vista. */
+  chrome: boolean;
+}) {
   const [trailersEnabled] = useUserPreference<boolean>(TRAILERS_ENABLED_PREF_KEY, true);
-  const [turn, setTurn] = useState(0);
   const [sound, setSound] = useState(false);
-  const now = useNowTick(1_000);
-  const next = useCallback(() => setTurn((n) => n + 1), []);
+  const pick = (turn: number) => ({
+    turn,
+    ...gapItem(turn, promos, premieres, filler.start, secondsLeft(filler, Date.now()) >= MIN_TRAILER_S),
+  });
+  // Lo que se ve queda fijado al empezar: si los estrenos llegan a mitad
+  // no cambian lo que hay en pantalla.
+  const [current, setCurrent] = useState(() => pick(0));
+  const next = () => setCurrent(pick(current.turn + 1));
+  const { turn, item, withTrailer } = current;
 
-  const slot = promos[turn % promos.length] as HubTVSlot | undefined;
-  // El tráiler, solo en la primera vuelta y si da tiempo a verlo.
-  const playable =
-    turn < promos.length &&
-    slot?.trailer?.site === "YouTube" &&
-    secondsLeft(filler, now) >= MIN_TRAILER_S &&
-    !shouldSkipTrailer(!trailersEnabled);
-
+  const shared = { sound, onSound: () => setSound((s) => !s), onDone: next, chrome };
   return (
     <div className="absolute inset-0 overflow-hidden bg-black">
-      {slot && (
+      {item && "premiere" in item && <Premiere key={turn} premiere={item.premiere} {...shared} />}
+      {item && "promo" in item && (
         <Promo
           key={turn}
-          slot={slot}
-          first={turn % promos.length === 0}
+          slot={item.promo}
+          first={item.first}
           filler={filler}
-          trailerKey={playable ? slot.trailer!.key : null}
-          sound={sound}
-          onSound={() => setSound((s) => !s)}
-          onDone={next}
-          chrome={chrome}
+          trailerKey={withTrailer && item.promo.trailer?.site === "YouTube" && !shouldSkipTrailer(!trailersEnabled) ? item.promo.trailer.key : null}
+          {...shared}
         />
       )}
     </div>

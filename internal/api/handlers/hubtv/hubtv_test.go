@@ -67,7 +67,7 @@ func newTestHandler(t *testing.T) (*Handler, *hubtv.Service) {
 		"e1": {ID: "e1", Type: "episode", Title: "Piloto", SeasonNumber: &one, EpisodeNumber: &one},
 		"e2": {ID: "e2", Type: "episode", Title: "El del sonograma", SeasonNumber: &one, EpisodeNumber: &two},
 	}
-	h := NewHandler(svc, items, fakeImages{}, fakeMeta{}, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	h := NewHandler(svc, items, fakeImages{}, fakeMeta{}, nil, slog.New(slog.NewTextHandler(io.Discard, nil)))
 	h.clock = func() time.Time { return now }
 	return h, svc
 }

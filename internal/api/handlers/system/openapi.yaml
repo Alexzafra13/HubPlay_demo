@@ -562,6 +562,7 @@ paths:
     get:
       tags: [livetv]
       summary: Schedule of a HubPlay TV channel
+      description: Short breaks between films are counted in the film before them.
       responses:
         "200":
           description: Slots overlapping [from, to]
@@ -572,6 +573,37 @@ paths:
                 properties:
                   data: { type: array, items: { $ref: "#/components/schemas/HubTVSlot" } }
         "400": { description: Bad from/to }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /hubtv/channels/{id}/premieres:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string } }
+      - { name: lang, in: query, schema: { type: string }, description: "App language; only films with a trailer in it" }
+    get:
+      tags: [livetv]
+      summary: Trailers of new films (in theaters and coming soon) for the breaks of a channel
+      description: From TMDb, whether or not they are in the library. Empty if the channel has options.trailers off.
+      responses:
+        "200":
+          description: Premieres
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        title: { type: string }
+                        release_date: { type: string, format: date }
+                        in_theaters: { type: boolean }
+                        trailer:
+                          type: object
+                          properties:
+                            site: { type: string }
+                            key: { type: string }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "404": { $ref: "#/components/responses/NotFound" }
   /admin/hubtv/channels:
@@ -3715,6 +3747,7 @@ components:
           properties:
             advance_episodes: { type: boolean, description: "Each series goes on where it was; otherwise random episodes" }
             no_repeat_days: { type: integer, minimum: 0, maximum: 90 }
+            trailers: { type: boolean, description: "A break between films with trailers of new ones; on by default in cinema channels" }
             on_the_hour: { type: boolean, description: "Template blocks start at their exact time, with a filler gap before" }
     OnlineProgress:
       type: object

@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, render, screen, fireEvent } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import i18n from "@/i18n";
-import type { HubTVSlot } from "@/api/types";
+import type { HubTVPremiere, HubTVSlot } from "@/api/types";
 
 vi.mock("@/api/client", () => ({ api: { getMyPreferences: vi.fn().mockResolvedValue({}) } }));
 
@@ -15,11 +15,11 @@ const promo = (id: string, h: number, trailer?: string): HubTVSlot => ({
   start: at(h), end: at(h + 2), kind: "movie", item_id: id, title: id, ...(trailer ? { trailer: { site: "YouTube", key: trailer } } : {}),
 });
 
-function show(promos: HubTVSlot[], minutes = 10) {
+function show(promos: HubTVSlot[], minutes = 10, premieres: HubTVPremiere[] = []) {
   const filler: HubTVSlot = { start: now.toISOString(), end: new Date(now.getTime() + minutes * 60_000).toISOString(), kind: "filler" };
   return render(
     <QueryClientProvider client={new QueryClient()}>
-      <ContinuityScreen filler={filler} promos={promos} chrome={false} />
+      <ContinuityScreen filler={filler} promos={promos} premieres={premieres} chrome={false} />
     </QueryClientProvider>,
   );
 }
@@ -88,13 +88,41 @@ describe("ContinuityScreen", () => {
     expect(screen.getByText("Origen")).toBeInTheDocument();
   });
 
-  it("quedando menos de 30 s no empieza un tráiler, y uno empezado no se corta", () => {
-    const { unmount } = show([promo("Origen", 15, "yt1")], 0.4);
+  it("quedando menos de 90 s no empieza un tráiler, y uno empezado no se corta", () => {
+    const { unmount } = show([promo("Origen", 15, "yt1")], 1.4);
     expect(frame()).toBeNull();
     unmount();
-    show([promo("Origen", 15, "yt1")], 1);
+    show([promo("Origen", 15, "yt1")], 2);
     youtube({ event: "onStateChange", info: 1 });
-    act(() => void vi.advanceTimersByTime(45_000));
+    act(() => void vi.advanceTimersByTime(100_000));
     expect(frame()).not.toBeNull();
+  });
+
+  it("como en el cine: lo que viene y, entre medias, tráileres de estrenos", () => {
+    const premiere = (title: string, in_theaters: boolean): HubTVPremiere => ({ title, in_theaters, release_date: "2027-04-02", trailer: { site: "YouTube", key: `yt-${title}` } });
+    show([promo("Origen", 15, "yt1"), promo("Dune", 18)], 10, [premiere("Estreno", false), premiere("Cartelera", true)]);
+    // La que está a punto de empezar, sin su tráiler.
+    expect(screen.getByText("Origen")).toBeInTheDocument();
+    expect(frame()).toBeNull();
+    act(() => void vi.advanceTimersByTime(12_000));
+    const titles = ["Estreno", "Cartelera"];
+    const first = titles.find((x) => screen.queryByText(x))!;
+    expect(frame()!.src).toContain(`/embed/yt-${first}`);
+    youtube({ event: "onStateChange", info: 1 });
+    expect(screen.getByText(first === "Estreno" ? "2 de abril" : "En cines")).toBeInTheDocument();
+    youtube({ event: "onStateChange", info: 0 });
+    expect(screen.getByText("Dune")).toBeInTheDocument();
+    act(() => void vi.advanceTimersByTime(12_000));
+    expect(screen.getByText(titles.find((x) => x !== first)!)).toBeInTheDocument();
+    // Si no se puede ver, a lo siguiente.
+    youtube({ event: "onError", info: 150 });
+    expect(screen.getByText("Origen")).toBeInTheDocument();
+  });
+
+  it("sin tiempo para un estreno, lo que viene", () => {
+    show([promo("Origen", 15)], 1, [{ title: "Estreno", in_theaters: true, release_date: "2027-03-01", trailer: { site: "YouTube", key: "x" } }]);
+    act(() => void vi.advanceTimersByTime(12_000));
+    expect(frame()).toBeNull();
+    expect(screen.getByText("Origen")).toBeInTheDocument();
   });
 });

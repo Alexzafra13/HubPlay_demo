@@ -11,11 +11,12 @@ import {
   resolvePlayerSource,
   type PlayerSourceInfo,
 } from "@/pages/itemDetail/usePlayback";
-import { announcesNext, secondsLeft } from "./broadcast";
+import { announcesNext, clockLabel, secondsLeft } from "./broadcast";
 import { TVScreen } from "./TVScreen";
 import { ChannelBug } from "./ChannelBug";
 import { ContinuityScreen } from "./ContinuityScreen";
 import { NextBanner } from "./NextBanner";
+import { usePremieres } from "./usePremieres";
 import { Ident } from "./Ident";
 
 // Ver un canal de HubPlay TV: se pregunta qué echan y por qué segundo va
@@ -122,7 +123,9 @@ function ChannelScreen({
   full,
   onToggleFull,
 }: HubTVPlayerProps & { chrome: boolean; full: boolean; onToggleFull?: () => void }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
+  // Se piden al entrar para tenerlos cuando llegue la pausa.
+  const premieres = usePremieres(channel.id);
   const preferredAudio = useAudioLang();
   // Cada sintonización es una petición nueva: al acabar un programa (o
   // el hueco de continuidad) se pide otra con lo que toque entonces.
@@ -235,7 +238,7 @@ function ChannelScreen({
   return (
     <>
       {slot.kind === "filler" || !tuned.source ? (
-        <ContinuityScreen filler={slot} promos={tuned.promos ?? (next ? [next] : [])} chrome={chrome} />
+        <ContinuityScreen filler={slot} promos={tuned.promos ?? (next ? [next] : [])} premieres={premieres} chrome={chrome} />
       ) : (
         <TVScreen
           key={slot.item_id}
@@ -258,7 +261,7 @@ function ChannelScreen({
       ) : (
         <div className="pointer-events-none absolute inset-0 z-10">
           <ChannelBug />
-          {next && slot.kind !== "filler" && <NextBanner slot={next} label={t("hubtv.next")} visible={announce} />}
+          {next && slot.kind !== "filler" && <NextBanner slot={next} label={t("hubtv.next")} when={clockLabel(next.start, i18n.language)} visible={announce} />}
         </div>
       )}
     </>

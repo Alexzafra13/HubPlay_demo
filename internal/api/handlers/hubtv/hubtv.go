@@ -50,10 +50,13 @@ type Handler struct {
 	meta   Metadata
 	clock  func() time.Time
 	logger *slog.Logger
+	// Tráileres de estrenos; nil sin TMDb.
+	tmdb      TMDb
+	premieres premiereCache
 }
 
-func NewHandler(svc Service, items Items, images Images, meta Metadata, logger *slog.Logger) *Handler {
-	return &Handler{svc: svc, items: items, images: images, meta: meta, clock: time.Now, logger: logger.With("module", "hubtv-api")}
+func NewHandler(svc Service, items Items, images Images, meta Metadata, tmdb TMDb, logger *slog.Logger) *Handler {
+	return &Handler{svc: svc, items: items, images: images, meta: meta, tmdb: tmdb, clock: time.Now, logger: logger.With("module", "hubtv-api")}
 }
 
 const (
@@ -225,7 +228,7 @@ func (h *Handler) Guide(w http.ResponseWriter, r *http.Request) {
 		handlers.HandleServiceError(w, r, err)
 		return
 	}
-	handlers.RespondData(w, http.StatusOK, h.enrich(r.Context(), slots))
+	handlers.RespondData(w, http.StatusOK, h.enrich(r.Context(), hubtv.WithoutBreaks(slots)))
 }
 
 // AdminList: todos, con su configuración.
@@ -294,8 +297,9 @@ func (h *Handler) Preview(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var all []hubtv.Slot
-	for _, d := range days {
-		all = append(all, d.Slots...)
+	for i := range days {
+		days[i].Slots = hubtv.WithoutBreaks(days[i].Slots)
+		all = append(all, days[i].Slots...)
 	}
 	enriched := h.enrich(r.Context(), all)
 	out := make([]dayOut, 0, len(days))

@@ -339,6 +339,8 @@ func toRow(c Channel) (db.HubTVChannelRow, error) {
 
 func fromRow(r db.HubTVChannelRow) (Channel, error) {
 	c := Channel{ID: r.ID, Name: r.Name, Number: r.Number, Color: r.Color, Template: r.Template, Enabled: r.Enabled}
+	// Los canales de cine creados antes de este ajuste también lo tienen.
+	c.Options.Trailers = r.Template == TemplateCinema
 	if err := json.Unmarshal([]byte(r.ContentJSON), &c.Content); err != nil {
 		return Channel{}, fmt.Errorf("hubtv channel %s content: %w", r.ID, err)
 	}

@@ -44,10 +44,10 @@ func TestService_NowGeneraElDiaUnaVezYLoGuarda(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if cur.Start.After(now) || !cur.End.After(now) || off != now.Sub(cur.Start) || !next.Start.Equal(cur.End) {
+	if cur.Start.After(now) || !cur.End.After(now) || off != now.Sub(cur.Start) || next.Start.Before(cur.End) || next.Kind == KindFiller {
 		t.Errorf("now %+v off %v next %+v", cur, off, next)
 	}
-	// Las 22:00 es el estreno: lo siguiente empieza ahí o antes.
+	// Las 22:00 es el estreno: lo siguiente (un programa, no el hueco) empieza ahí o antes.
 	if next.Start.After(time.Date(2027, 3, 10, 22, 0, 0, 0, madrid)) {
 		t.Errorf("después de las 21:30 viene %v", next.Start)
 	}
@@ -125,5 +125,29 @@ func TestService_PreviewNoGuarda(t *testing.T) {
 	}
 	if list, _ := repo.ListChannels(context.Background()); len(list) != 0 {
 		t.Errorf("preview creó un canal")
+	}
+}
+
+// Un canal de cine creado antes del ajuste de tráileres lo tiene puesto;
+// si el admin lo quita, se queda quitado.
+func TestService_CineAntiguoConTraileres(t *testing.T) {
+	s, _, _, repo := newTestService(t, time.Now())
+	ctx := context.Background()
+	for id, tpl := range map[string]string{"cine": TemplateCinema, "series": TemplateSeries} {
+		if err := repo.CreateChannel(ctx, db.HubTVChannelRow{ID: id, Name: id, Template: tpl, ContentJSON: `{}`, OptionsJSON: `{"on_the_hour":true}`}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	cine, _ := s.Get(ctx, "cine")
+	series, _ := s.Get(ctx, "series")
+	if !cine.Options.Trailers || !cine.Options.OnTheHour || series.Options.Trailers {
+		t.Errorf("cine %+v series %+v", cine.Options, series.Options)
+	}
+	cine.Options.Trailers = false
+	if _, err := s.Update(ctx, cine); err != nil {
+		t.Fatal(err)
+	}
+	if again, _ := s.Get(ctx, "cine"); again.Options.Trailers {
+		t.Error("lo quitó el admin")
 	}
 }

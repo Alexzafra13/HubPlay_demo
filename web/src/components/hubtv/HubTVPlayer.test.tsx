@@ -8,7 +8,11 @@ import { MemoryRouter } from "react-router";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import i18n from "@/i18n";
 
-const apiMock = vi.hoisted(() => ({ getHubTVNow: vi.fn() }));
+const apiMock = vi.hoisted(() => ({
+  getHubTVNow: vi.fn(),
+  getHubTVPremieres: vi.fn().mockResolvedValue([]),
+  getMyPreferences: vi.fn().mockResolvedValue({}),
+}));
 vi.mock("@/api/client", () => ({ api: apiMock }));
 vi.mock("@/pages/itemDetail/usePlayback", () => ({
   resolveAudioStreamIndex: vi.fn().mockResolvedValue(1),

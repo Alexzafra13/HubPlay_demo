@@ -295,3 +295,40 @@ func TestGenerate_HuecosCortosEnUnCanalDePeliculas(t *testing.T) {
 		t.Errorf("hueco medio %v", total/time.Duration(gaps))
 	}
 }
+
+// Con tráileres hay una pausa entre película y película, nunca dos huecos
+// seguidos, y lo que se anuncia es la película, no la pausa.
+func TestGenerate_PausaDeTraileresEntrePeliculas(t *testing.T) {
+	blocks, _ := TemplateBlocks(TemplateCinema)
+	cat := Catalog{Movies: testCatalog(60, time.Time{}).Movies}
+	d1 := day(2027, 3, 10)
+	d := Generate("cine", d1, d1, blocks, Options{OnTheHour: true, Trailers: true}, cat, State{})
+	checkContiguous(t, d, d1)
+	pauses := 0
+	for i := 1; i < len(d.Slots); i++ {
+		prev, s := d.Slots[i-1], d.Slots[i]
+		if prev.Kind == s.Kind {
+			t.Errorf("dos seguidas de %s a las %v", s.Kind, s.Start.Format("15:04"))
+		}
+		if s.Kind == KindFiller && s.End.Sub(s.Start) == breakLen {
+			pauses++
+		}
+		if s.Kind == KindFiller && s.End.Sub(s.Start) > 20*time.Minute {
+			t.Errorf("hueco de %v", s.End.Sub(s.Start))
+		}
+	}
+	if pauses < 5 {
+		t.Errorf("pausas: %d", pauses)
+	}
+	// En la guía la pausa va dentro de la película de antes.
+	guide := WithoutBreaks(d.Slots)
+	checkContiguous(t, Day{Date: d.Date, Slots: guide}, d1)
+	if len(guide) != len(d.Slots)-pauses {
+		t.Errorf("guía: %d de %d con %d pausas", len(guide), len(d.Slots), pauses)
+	}
+	first := d.Slots[0]
+	_, _, next, _ := Locate([]Day{d}, first.Start.Add(time.Minute))
+	if next.Kind != KindMovie || next.ItemID != d.Slots[2].ItemID {
+		t.Errorf("lo siguiente: %+v", next)
+	}
+}

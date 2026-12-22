@@ -90,6 +90,9 @@ type Options struct {
 	NoRepeatDays int `json:"no_repeat_days"`
 	// OnTheHour: las franjas Fixed empiezan a su hora, con hueco antes.
 	OnTheHour bool `json:"on_the_hour"`
+	// Trailers: una pausa entre película y película, como en el cine, con
+	// tráileres de estrenos.
+	Trailers bool `json:"trailers"`
 }
 
 // Slot: un programa de la parrilla. Lo de relleno no tiene ItemID.
@@ -165,6 +168,8 @@ type generator struct {
 	// serie de la maratón en curso y capítulos que lleva
 	marathon      string
 	marathonCount int
+	// afterMovie: lo último fue una película (toca pausa)
+	afterMovie bool
 }
 
 // next decide el programa que empieza en cursor.
@@ -180,15 +185,39 @@ func (g *generator) next(cursor, dayEnd time.Time) Slot {
 		room = limit.Sub(cursor)
 	}
 
+	if g.opts.Trailers && g.afterMovie && g.anyFits(room-breakLen) {
+		g.afterMovie = false
+		return Slot{Start: cursor, End: cursor.Add(breakLen), Kind: KindFiller}
+	}
 	if slot, ok := g.pick(b, cursor, room); ok {
+		g.afterMovie = slot.Kind == KindMovie
 		return slot
 	}
+	g.afterMovie = false
 	// Nada cabe hasta la franja en punto: hueco de relleno.
 	if !limit.IsZero() {
 		return Slot{Start: cursor, End: limit, Kind: KindFiller}
 	}
 	// Catálogo vacío: relleno hasta el final del día.
 	return Slot{Start: cursor, End: dayEnd, Kind: KindFiller}
+}
+
+// anyFits: ¿cabe algo en ese rato? Si no, la pausa y el hueco de antes
+// de la hora en punto son el mismo.
+func (g *generator) anyFits(room time.Duration) bool {
+	for _, m := range g.cat.Movies {
+		if m.Duration <= room {
+			return true
+		}
+	}
+	for _, s := range g.cat.Series {
+		for _, e := range s.Episodes {
+			if e.Duration <= room {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // pick elige según la franja; si no hay nada de ese tipo, prueba el otro.
@@ -252,7 +281,11 @@ func (g *generator) pickMovie(p Pick, room time.Duration) (Movie, bool) {
 		})
 		fresh = fresh[:min(len(fresh), 5)]
 	} else {
-		fresh = packing(fresh, room)
+		pause := time.Duration(0)
+		if g.opts.Trailers {
+			pause = breakLen
+		}
+		fresh = packing(fresh, room, pause)
 	}
 	return fresh[g.rng.IntN(len(fresh))], true
 }
@@ -260,10 +293,13 @@ func (g *generator) pickMovie(p Pick, room time.Duration) (Movie, bool) {
 // goodGap: un hueco así antes de la hora en punto es de tele (promos).
 const goodGap = 10 * time.Minute
 
+// breakLen: la pausa de tráileres: da para lo que viene y uno o dos.
+const breakLen = 4 * time.Minute
+
 // packing deja las películas con las que se puede llegar a la hora en
 // punto con poco hueco. Al azar, un canal de solo películas dejaba 35 min
-// de media y hasta 1 h 24. Si ninguna baja de goodGap, las que menos dejan.
-func packing(movies []Movie, room time.Duration) []Movie {
+// de media y hasta 1 h 24. pause: lo que va detrás de cada una. Si ninguna baja de goodGap, las que menos dejan.
+func packing(movies []Movie, room, pause time.Duration) []Movie {
 	if room > 24*time.Hour { // sin hora en punto por delante
 		return movies
 	}
@@ -275,12 +311,12 @@ func packing(movies []Movie, room time.Duration) []Movie {
 	for r := range left {
 		left[r] = r
 		for _, m := range movies {
-			if d := mins(m.Duration); d <= r {
+			if d := mins(m.Duration + pause); d <= r {
 				left[r] = min(left[r], left[r-d])
 			}
 		}
 	}
-	gap := func(m Movie) int { return left[max(0, total-mins(m.Duration))] }
+	gap := func(m Movie) int { return left[max(0, total-mins(m.Duration+pause))] }
 	best := total
 	for _, m := range movies {
 		best = min(best, gap(m))
@@ -454,7 +490,22 @@ func seed(channelID string, date time.Time) uint64 {
 	return h.Sum64()
 }
 
-// Locate: el programa en emisión a la hora t, cuánto lleva y el siguiente.
+// WithoutBreaks: la programación como la da una guía: las pausas cortas
+// entre películas van dentro de la de antes, como los anuncios en la tele.
+func WithoutBreaks(slots []Slot) []Slot {
+	out := make([]Slot, 0, len(slots))
+	for _, s := range slots {
+		if n := len(out); n > 0 && s.Kind == KindFiller && s.End.Sub(s.Start) <= breakLen {
+			out[n-1].End = s.End
+			continue
+		}
+		out = append(out, s)
+	}
+	return out
+}
+
+// Locate: lo que se emite a la hora t, cuánto lleva y el siguiente
+// programa (los huecos no son un programa: no se anuncian).
 func Locate(days []Day, t time.Time) (now Slot, offset time.Duration, next Slot, ok bool) {
 	var all []Slot
 	for _, d := range days {
@@ -462,8 +513,11 @@ func Locate(days []Day, t time.Time) (now Slot, offset time.Duration, next Slot,
 	}
 	for i, s := range all {
 		if !t.Before(s.Start) && t.Before(s.End) {
-			if i+1 < len(all) {
-				next = all[i+1]
+			for _, n := range all[i+1:] {
+				if n.Kind != KindFiller {
+					next = n
+					break
+				}
 			}
 			return s, t.Sub(s.Start), next, true
 		}

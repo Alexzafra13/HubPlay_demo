@@ -1,4 +1,4 @@
-import type { GenreCount, HubTVChannel, HubTVChannelNow, HubTVNow, HubTVPreviewDay, HubTVSlot } from "../types";
+import type { GenreCount, HubTVChannel, HubTVChannelNow, HubTVNow, HubTVPremiere, HubTVPreviewDay, HubTVSlot } from "../types";
 import type { Http } from "../http";
 
 export function hubtvApi(h: Http) {
@@ -6,6 +6,7 @@ export function hubtvApi(h: Http) {
   return {
     getHubTVChannels: () => h.get<HubTVChannelNow[]>("/hubtv/channels"),
     getHubTVNow: (id: string) => h.get<HubTVNow>(ch(id, "/now")),
+    getHubTVPremieres: (id: string, lang: string) => h.get<HubTVPremiere[]>(ch(id, "/premieres"), { lang }),
     getHubTVGuide: (id: string, from?: string, to?: string) =>
       h.get<HubTVSlot[]>(ch(id, "/guide"), { ...(from ? { from } : {}), ...(to ? { to } : {}) }),
 

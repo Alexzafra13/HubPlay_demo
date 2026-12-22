@@ -1707,7 +1707,9 @@
         "days_one": "{{count}} day",
         "days_other": "{{count}} days",
         "onTheHour": "Start on the hour",
-        "onTheHourHint": "The 15:00 and 22:00 movies start on time; continuity before them."
+        "onTheHourHint": "The 15:00 and 22:00 movies start on time; continuity before them.",
+        "trailers": "Trailers of new movies",
+        "trailersHint": "A 4-minute break between movies, like at the cinema, with what's in theaters and coming soon."
       }
     }
   },
@@ -2239,6 +2241,8 @@
     "inMinutes_one": "In {{count}} minute",
     "inMinutes_other": "In {{count}} minutes",
     "later": "Later",
-    "tonight": "Tonight"
+    "tonight": "Tonight",
+    "inTheaters": "In theaters",
+    "comingSoon": "Coming soon to theaters"
   }
 }

@@ -1,13 +1,16 @@
 import type { HubTVSlot } from "@/api/types";
-import { useTranslation } from "react-i18next";
-import { clockLabel } from "./broadcast";
 import { TitleMark } from "./TitleMark";
 
 /** El aviso de arriba a la derecha, como en la tele: "A continuación"
  *  (o "Esta noche"…), el logo de la película y su hora. Pequeño: va
  *  encima de lo que se está viendo. */
-export function NextBanner({ slot, label, visible }: { slot: HubTVSlot; label: string; visible: boolean }) {
-  const { i18n } = useTranslation();
+export function NextBanner({ slot, label, when, visible }: {
+  slot: Pick<HubTVSlot, "title" | "logo_url">;
+  label: string;
+  /** La hora del programa, o la fecha de un estreno. */
+  when?: string;
+  visible: boolean;
+}) {
   return (
     <>
       {/* Sombra en la esquina: sobre un vídeo claro no se leía. */}
@@ -25,7 +28,7 @@ export function NextBanner({ slot, label, visible }: { slot: HubTVSlot; label: s
           <>
             <span className="text-[10px] font-bold uppercase tracking-[0.18em] text-white/80 drop-shadow big:text-xs">{label}</span>
             <TitleMark slot={slot} size="sm" />
-            <span className="text-lg font-bold leading-none tabular-nums text-white drop-shadow-lg big:text-3xl">{clockLabel(slot.start, i18n.language)}</span>
+            {when && <span className="text-lg font-bold leading-none tabular-nums text-white drop-shadow-lg big:text-3xl">{when}</span>}
           </>
         )}
       </div>

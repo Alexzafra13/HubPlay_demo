@@ -14,8 +14,8 @@ type Localized struct {
 	Overview   string
 	PosterURL  string
 	Genres     []string // solo con Details
-	// TrailerKey y TrailerSite: el tráiler en ese idioma o, si no, en
-	// inglés (solo con Details), como en la ficha local.
+	// TrailerKey y TrailerSite: el tráiler en ese idioma; vacíos si no lo
+	// hay (solo con Details), como en la ficha local.
 	TrailerKey  string
 	TrailerSite string
 	// Cast y Related: reparto con foto y títulos parecidos (solo con
