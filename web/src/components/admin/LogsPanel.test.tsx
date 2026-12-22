@@ -149,7 +149,7 @@ describe("LogsPanel pause / drain", () => {
     expect(screen.getByText("library scan completed")).toBeInTheDocument();
 
     // Search "alice" -> solo el de auth.
-    fireEvent.change(screen.getByPlaceholderText(/buscar/i), {
+    fireEvent.change(screen.getByPlaceholderText(/search message/i), {
       target: { value: "alice" },
     });
     expect(screen.getByText("user logged in")).toBeInTheDocument();
@@ -200,7 +200,7 @@ describe("LogsPanel copiar", () => {
     const { container } = render(<LogsPanel />);
     emitInfo("algo");
     await act(async () => {
-      fireEvent.click(screen.getByTitle("Copiar JSON"));
+      fireEvent.click(screen.getByTitle("Copy JSON"));
       await Promise.resolve();
     });
     expect(container.querySelector(".lucide-check")).toBeNull();
@@ -214,7 +214,7 @@ describe("LogsPanel copiar", () => {
     const { container } = render(<LogsPanel />);
     emitInfo("algo");
     await act(async () => {
-      fireEvent.click(screen.getByTitle("Copiar JSON"));
+      fireEvent.click(screen.getByTitle("Copy JSON"));
       await Promise.resolve();
     });
     await waitFor(() => expect(container.querySelector(".lucide-check")).not.toBeNull());

@@ -33,7 +33,8 @@
     "nextPage": "Next page",
     "pageOf": "Page {{page}} of {{pages}}",
     "shownOf": "{{shown}} of {{total}}",
-    "showMoreCount": "Show {{count}} more"
+    "showMoreCount": "Show {{count}} more",
+    "remove": "Remove"
   },
   "nav": {
     "main": "Main navigation",
@@ -157,7 +158,11 @@
       "invalidQR": "The QR code does not contain a valid device code. Make sure you are scanning the one shown on your TV.",
       "permissionDenied": "We need camera permission. Allow it in your browser and try again.",
       "noCamera": "No camera available on this device.",
-      "genericError": "Could not start the camera. Make sure you are on HTTPS and try again."
+      "genericError": "Could not start the camera. Make sure you are on HTTPS and try again.",
+      "cameraInUse": "Another app is using the camera. Close it and try again.",
+      "httpsRequired": "The browser needs HTTPS to open the camera. Use the server's secure address.",
+      "noDetectHint": "Not detecting it? Move your phone closer to the TV's QR code, or close this and type the code.",
+      "noRearCamera": "Couldn't open this device's rear camera."
     },
     "nativeCameraHint": "To scan, open your phone's camera and point it at the QR code on the TV: this page will open with the code already filled in."
   },
@@ -168,10 +173,6 @@
     "markRead": "Mark as read",
     "viewAll": "View all",
     "viewAllWithCount": "View all ({{n}})",
-    "now": "now",
-    "minAgo": "{{n}}m ago",
-    "hourAgo": "{{n}}h ago",
-    "dayAgo": "{{n}}d ago",
     "unreadCount": "{{n}} unread",
     "allRead": "All caught up",
     "backHome": "Back to home",
@@ -182,7 +183,8 @@
     "filter": {
       "all": "All",
       "unread": "Unread"
-    }
+    },
+    "titleWithCount": "Notifications, {{n}} unread"
   },
   "pair": {
     "title": "Link this device",
@@ -335,7 +337,8 @@
     "pip": "Picture in picture",
     "favoriteAdd": "Add to favorites",
     "favoriteRemove": "Remove from favorites",
-    "timeModeToggle": "Toggle total duration / remaining time"
+    "timeModeToggle": "Toggle total duration / remaining time",
+    "subtitlesBurnInHint": "Burned in · restarts the video"
   },
   "series": {
     "title": "Series",
@@ -571,7 +574,13 @@
     "noGuideShort": "No programme guide",
     "unstable": "Unstable",
     "sourceLabel": "Channel list",
-    "sourceRecommended": "Recommended"
+    "sourceRecommended": "Recommended",
+    "daySelectorLabel": "Choose a day",
+    "favorites": "Favorites",
+    "today": "Today",
+    "tomorrow": "Tomorrow",
+    "yesterday": "Yesterday",
+    "zapNoChannel": "No channel"
   },
   "notFound": {
     "title": "404",
@@ -717,7 +726,21 @@
         "headingYours": "Your server",
         "hintYours": "This is how your friends see you. Use a name they'll recognise, like \"Ana's place\".",
         "securityDetails": "Security details",
-        "securityDetailsHint": "Invitation links already check this fingerprint automatically. You only need it to verify by hand with your friend."
+        "securityDetailsHint": "Invitation links already check this fingerprint automatically. You only need it to verify by hand with your friend.",
+        "avatarReadError": "Couldn't read the file.",
+        "avatarTooLarge": "Image too large (5 MB max).",
+        "avatarUnsupportedType": "Unsupported format: use JPEG, PNG or WebP.",
+        "changePhoto": "Change photo",
+        "clearColor": "Clear (automatic)",
+        "colorBehindPhoto": "With a photo, the colour is only used if the image can't be shown.",
+        "colorLabel": "Server avatar colour",
+        "confirmUpload": "Upload this photo",
+        "nameLabel": "Name your friends see",
+        "nameRequired": "The name can't be empty.",
+        "photoHint": "Shown to friend servers. JPEG, PNG or WebP, 5 MB max.",
+        "photoLabel": "Server photo",
+        "removePhoto": "Remove photo",
+        "uploadPhoto": "Upload photo"
       },
       "invite": {
         "heading": "Generate invite",
@@ -790,7 +813,8 @@
         "headingFriends": "Your friend servers",
         "actionsFor": "Actions for {{name}}",
         "whatYouShare": "What you share",
-        "refreshBranding": "Refresh name and photo"
+        "refreshBranding": "Refresh name and photo",
+        "refreshFailed": "Couldn't update the name and photo. Check that the other server is on and try again."
       },
       "shares": {
         "heading": "Libraries shared with {{name}}",
@@ -831,6 +855,24 @@
         "connectedTitle": "Connected with {{name}}",
         "connectedHint": "You can now see each other's servers. Choose which of your libraries {{name}} can see; you can change it any time.",
         "done": "Done"
+      },
+      "pending": {
+        "accept": "Accept",
+        "cancel": "Cancel",
+        "cancelConfirm": "Cancel the request sent to {{name}}?",
+        "decline": "Decline",
+        "declineConfirm": "Decline the request from {{name}}?",
+        "emptyHint": "Requests you send or receive from another server show up here.",
+        "emptyTitle": "No pending requests",
+        "expired": "Expired",
+        "expiresInDays": "expires in {{n}} d",
+        "expiresInHours": "expires in {{n}} h",
+        "heading": "Pending requests",
+        "hideFingerprint": "Hide fingerprint",
+        "incomingHeading": "Received requests",
+        "outgoingHeading": "Sent requests",
+        "showFingerprint": "Show fingerprint",
+        "verifyHint": "Compare these values with the other admin over an encrypted chat or by phone. Accept only if they match exactly."
       }
     },
     "summary": {
@@ -867,7 +909,13 @@
       "hoursMinutesShort": "{{hours}} h {{minutes}} min",
       "nowPlayingSubtitle": "Reproducciones en curso ahora mismo.",
       "thisWeekSubtitle": "Tiempo total visualizado y los títulos que más arrastran.",
-      "catalogueSubtitle": "Tamaño del catálogo y de la base de datos."
+      "catalogueSubtitle": "Tamaño del catálogo y de la base de datos.",
+      "diskUsage": "{{used}} of {{total}} ({{pct}}%)",
+      "librariesCount_one": "{{count}} library",
+      "librariesCount_other": "{{count}} libraries",
+      "typeLiveTVLabel": "Live TV",
+      "typeMoviesLabel": "Movies",
+      "typeShowsLabel": "Shows"
     },
     "dashboard": {
       "title": "Dashboard",
@@ -928,7 +976,6 @@
       "itemCount": "Items",
       "itemsLower": "items",
       "channelsLower": "channels",
-      "scanStatus": "Scan Status",
       "actions": "Actions",
       "scan": "Scan",
       "scanStarted": "Scan started. The library will update in the background.",
@@ -968,7 +1015,8 @@
         "fileRequired": "Choose the M3U file.",
         "tunerInvalid": "Enter the tuner address, starting with http://.",
         "baseInvalid": "Enter the server address, starting with http:// or https://.",
-        "credentialsRequired": "Enter the username and password."
+        "credentialsRequired": "Enter the username and password.",
+        "epgInvalid": "The guide URL must start with http:// or https://."
       },
       "browseFoldersHint": "Selecciona la carpeta donde están los archivos.",
       "addLibraryHint": "Crea una nueva colección. Puedes apuntar a una carpeta local o a un servicio en directo.",
@@ -1019,7 +1067,17 @@
       "xtreamM3uPlus": "Request the m3u_plus playlist",
       "xtreamM3uPlusHint": "Only if the connection test fails: some providers don't offer the Xtream API.",
       "epgXtreamHint": "Leave empty to use your account's guide.",
-      "epgTunerHint": "The tuner has no guide: set one here or add it later from Manage."
+      "epgTunerHint": "The tuner has no guide: set one here or add it later from Manage.",
+      "scanning": "Scanning…",
+      "diskMount": "Disk:",
+      "diskUsedOfTotal": "{{used}} / {{total}} ({{pct}}%)",
+      "diskWeight": "Size:",
+      "fileCount": "({{n}} files)",
+      "refreshEPGSuccess_one": "{{count}} programme imported",
+      "refreshEPGSuccess_other": "{{count}} programmes imported",
+      "refreshM3USuccess_one": "{{count}} channel imported",
+      "refreshM3USuccess_other": "{{count}} channels imported",
+      "addFolder": "Add folder"
     },
     "providers": {
       "title": "Metadata Providers",
@@ -1161,7 +1219,23 @@
       "permissionsErrorOwnerImmutable": "The primary admin cannot be modified.",
       "permissionsErrorOwnerOnly": "Only the primary admin can grant this permission.",
       "permissionsErrorGeneric": "Could not save the change.",
-      "actionsFor": "Actions for {{name}}"
+      "actionsFor": "Actions for {{name}}",
+      "access1d": "1 day",
+      "access3d": "3 days",
+      "access1w": "1 week",
+      "access1m": "1 month",
+      "access3m": "3 months",
+      "access1y": "1 year",
+      "ratingNone": "No limit (18+)",
+      "ratingAllAges": "All ages",
+      "rating7": "7+",
+      "rating13": "13+",
+      "rating17": "17+",
+      "addProfileHelper": "This person will share <strong>{{name}}</strong>'s sign-in. Each member has their own favourites, history and, if you like, a PIN or an age limit.",
+      "generatedPasswordHint": "Share this password with <strong>{{username}}</strong>. You'll only see it once. They'll be asked to change it when they sign in.",
+      "resetConfirm": "A temporary password will be created for <strong>{{name}}</strong>. Their active sessions will be closed and they'll have to change it when they sign in again.",
+      "confirmPromote": "You're about to make {{name}} an admin. They'll be able to open the admin panel. Continue?",
+      "confirmDemote": "{{name}} will no longer be an admin. Continue?"
     },
     "system": {
       "tabs": {
@@ -1271,7 +1345,10 @@
       "boolEnabled": "Activado",
       "boolDisabled": "Desactivado",
       "storageTitle": "Storage & connection",
-      "mdnsURL": "Local network (mDNS)"
+      "mdnsURL": "Local network (mDNS)",
+      "copyMdnsURL": "Copy the local network address",
+      "forceDirectPlayActiveWarning": "Video conversion is off for everyone. Anything a device can't read as it is won't play.",
+      "forceDirectPlayConfirm": "You're about to turn off video conversion for EVERYONE. Anything a device can't read as it is will stop playing. Are you sure?"
     },
     "authKeys": {
       "title": "Signing keys",
@@ -1304,7 +1381,9 @@
       "ffmpegMissingHint": "Instala ffmpeg en el host o monta el binario en el contenedor — sin él no hay transcodificación.",
       "baseURLMissing": "Sin configurar",
       "title": "Estado",
-      "subtitle": "Comprobaciones rápidas de los componentes que tienen que estar arriba para que HubPlay funcione."
+      "subtitle": "Comprobaciones rápidas de los componentes que tienen que estar arriba para que HubPlay funcione.",
+      "federationNoPeers": "No friend servers",
+      "federationPaired": "Friend servers: {{n}}"
     },
     "systemConnection": {
       "title": "Conexión",
@@ -1380,7 +1459,8 @@
       "engineTitle": "Current engine",
       "dangerTitle": "Switch engine or migrate",
       "dangerHint": "Only if you know what you are doing: requires a restart.",
-      "engineHint": "Where HubPlay stores its data and how busy the connection is."
+      "engineHint": "Where HubPlay stores its data and how busy the connection is.",
+      "sqliteHint": "No setup. Stored next to your hubplay.yaml. Great for home and small servers."
     },
     "logs": {
       "title": "Logs en vivo",
@@ -1397,7 +1477,15 @@
       "clear": "Limpiar pantalla",
       "empty": "No hay entradas todavía. Se mostrarán aquí en cuanto el servidor escriba algo.",
       "pausedHint": "Pausado · {{n}} entrada(s) en cola, se aplicarán al reanudar.",
-      "showOlder": "Show {{count}} older"
+      "showOlder": "Show {{count}} older",
+      "clearSearch": "Clear search",
+      "copy": "Copy JSON",
+      "counter": "{{v}} / {{n}} entries",
+      "emptyFiltered": "No entries match the filters.",
+      "exitFullscreen": "Exit full screen",
+      "fullscreen": "Full screen",
+      "modulesLabel": "Modules",
+      "searchPlaceholder": "Search message, module, attributes…"
     },
     "backup": {
       "downloadFailed": "No pudimos generar el backup.",
@@ -1409,7 +1497,8 @@
       "download": "Descargar backup",
       "restore": "Restaurar copia",
       "subtitleShort": "All settings, users and watch progress in a single file.",
-      "restoreHint": "Restore applies on restart; the current database is kept alongside with a date."
+      "restoreHint": "Restore applies on restart; the current database is kept alongside with a date.",
+      "postgresHint": "With PostgreSQL backups aren't made here: use pg_dump to save one and pg_restore to bring it back."
     },
     "scan": {
       "scanning": "Scanning '{{name}}'",
@@ -1467,7 +1556,17 @@
         "resetDone": "Order restored to the M3U default.",
         "empty": "No channels yet.",
         "emptyHint": "Click 'Refresh channels' in the Sources tab to import the M3U.",
-        "iptvOrgTitle": "Channel logos"
+        "iptvOrgTitle": "Channel logos",
+        "iptvOrgAlreadyHave": "{{count}} already had a logo in the playlist",
+        "iptvOrgButton": "Find logos on iptv-org",
+        "iptvOrgDone_one": "Added a logo to {{count}} channel from iptv-org.",
+        "iptvOrgDone_other": "Added logos to {{count}} channels from iptv-org.",
+        "iptvOrgError": "Couldn't reach iptv-org. Try again.",
+        "iptvOrgHasOverride": "{{count}} already had a logo set by hand",
+        "iptvOrgHint": "Looks up logos on the public iptv-org database for channels whose playlist has none.",
+        "iptvOrgNoTvgID": "{{count}} without tvg-id (needed to search)",
+        "iptvOrgNoneUpdated": "No channels updated{{breakdown}}.",
+        "iptvOrgNotInDB": "{{count}} not found on iptv-org"
       },
       "channelPreset": {
         "title": "Standard order",
@@ -1530,6 +1629,15 @@
         "never": "Aún no se ha ejecutado.",
         "errored": "Falló {{when}}: {{error}}",
         "ok": "Última ejecución: {{when}}"
+      },
+      "every": {
+        "1h": "Every hour",
+        "3h": "Every 3 h",
+        "6h": "Every 6 h",
+        "12h": "Every 12 h",
+        "24h": "Every day",
+        "72h": "Every 3 days",
+        "168h": "Every week"
       }
     },
     "health": {
@@ -1619,7 +1727,26 @@
         "system_restart": "Server restart",
         "system_backup": "Backup",
         "system_restore": "Backup restored"
-      }
+      },
+      "apply": "Apply",
+      "clear": "Clear",
+      "colActor": "Who",
+      "colEvent": "Event",
+      "colTarget": "Target",
+      "colWhen": "When",
+      "detailActor": "Who",
+      "detailPayload": "Details",
+      "detailTarget": "Target",
+      "detailUA": "Browser",
+      "detailWhen": "When",
+      "emptyDesc": "No events match the filters. Try a wider date range.",
+      "emptyTitle": "No events",
+      "filterActor": "Who (user id)",
+      "filterFrom": "From",
+      "filterSearch": "Search details, IP or browser",
+      "filterTo": "To",
+      "filterType": "Event type",
+      "loadErrorTitle": "Couldn't load the log"
     },
     "network": {
       "addressesTitle": "Addresses",
@@ -1628,7 +1755,20 @@
     "cors": {
       "title": "Allowed origins (CORS)",
       "hintShort": "External sites or apps allowed to call the HubPlay API. Only needed if you use one.",
-      "fixedLabel": "Config file"
+      "fixedLabel": "Config file",
+      "addCta": "Add",
+      "addError": "Couldn't add the origin.",
+      "addExample": "Format: scheme://host[:port]. Only http or https; no path or wildcards.",
+      "addedFeedback": "Origin added.",
+      "deleteConfirm": "Remove {{origin}}?",
+      "deleteError": "Couldn't remove the origin.",
+      "dynamicsEmpty": "You haven't added any yet.",
+      "loadErrorTitle": "Couldn't load the list",
+      "noteLabel": "Note",
+      "notePlaceholder": "Note (optional)",
+      "originLabel": "Origin",
+      "removedFeedback": "Origin removed.",
+      "staticsTitle": "From the configuration file (can't be changed here)"
     },
     "addons": {
       "title": "Streaming sources",
@@ -1740,7 +1880,42 @@
         "onTheHourHint": "The 15:00 and 22:00 movies start on time; continuity before them.",
         "trailers": "Trailers of new movies",
         "trailersHint": "A 4-minute break between movies, like at the cinema, with what's in theaters and coming soon."
-      }
+      },
+      "loadError": "Couldn't load the channels"
+    },
+    "noPermission": {
+      "title": "You don't have permission for this section",
+      "hint": "The server owner can grant it to you in Users."
+    },
+    "systemCharts": {
+      "collecting": "Collecting data…",
+      "cpuSubtitle": "Server load since you opened this page (up to 1 h).",
+      "cpuTitle": "CPU, last minutes",
+      "ramSubtitle": "% of total. Goes up while scanning and converting video.",
+      "ramTitle": "RAM, last minutes"
+    },
+    "systemHost": {
+      "cpu": "CPU",
+      "gpu": "GPU",
+      "gpuFallback": "A GPU was found but failed its check: video is converted on the CPU",
+      "gpuSoftware": "No dedicated GPU",
+      "ram": "RAM"
+    },
+    "systemKpi": {
+      "sessions": "Sessions",
+      "sessionsHint": "{{a}} active · {{m}} max",
+      "sessionsUnlimitedHint": "No limit set",
+      "title": "Overview"
+    },
+    "updates": {
+      "available": "New version available: {{latest}}",
+      "checkNow": "Check now",
+      "disabled": "Version {{current}}: update checks are turned off.",
+      "howToUpdate": "How to update",
+      "lastChecked": "Last checked: {{when}}",
+      "rateLimited": "Wait a minute before trying again.",
+      "runningVersion": "You're running {{current}}.",
+      "upToDate": "You're up to date: {{current}}"
     }
   },
   "setup": {
@@ -1979,7 +2154,9 @@
       "videoDecode": "The video could not be decoded — the file may be corrupt or use an unsupported codec.",
       "videoFormat": "This video format is not supported by your browser.",
       "videoUnknown": "Playback failed."
-    }
+    },
+    "controlsLabel": "Player controls",
+    "label": "Video player"
   },
   "livetv": {
     "customize": {
@@ -2281,5 +2458,12 @@
       "prime": "Movie night",
       "family": "Family movie"
     }
+  },
+  "folderBrowser": {
+    "title": "Choose a folder",
+    "loadingPath": "Loading {{path}}…",
+    "empty": "No folders in here",
+    "selected": "Selected folder:",
+    "select": "Use this folder"
   }
 }

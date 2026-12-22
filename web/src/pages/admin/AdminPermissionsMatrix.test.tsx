@@ -7,7 +7,7 @@ import { I18nextProvider } from "react-i18next";
 import i18n from "@/i18n";
 import { AdminPermissionsMatrix } from "./AdminPermissionsMatrix";
 import { api } from "@/api/client";
-import type { User } from "@/api/types";
+import { ApiError, type User } from "@/api/types";
 
 // Mock api.setUserPermissions — los tests verifican que el componente
 // la llama con los argumentos correctos, no la lógica del backend.
@@ -181,5 +181,15 @@ describe("AdminPermissionsMatrix", () => {
     for (const box of aliceBoxes) {
       expect(box).toBeDisabled();
     }
+  });
+
+  it("dice que el propietario no se puede cambiar cuando el servidor lo rechaza por eso", async () => {
+    vi.mocked(api.setUserPermissions).mockRejectedValueOnce(
+      new ApiError(403, { error: { code: "OWNER_IMMUTABLE", message: "owner permissions cannot be changed" } }),
+    );
+    render(wrap(<AdminPermissionsMatrix users={[OWNER, ADMIN]} me={OWNER} />));
+    const row = screen.getByText("Alice").closest("tr")!;
+    await userEvent.click(within(row).getAllByRole("checkbox").find((b) => !(b as HTMLInputElement).disabled)!);
+    expect(await screen.findByText(i18n.t("admin.users.permissionsErrorOwnerImmutable"))).toBeInTheDocument();
   });
 });

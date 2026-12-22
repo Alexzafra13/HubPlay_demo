@@ -26,19 +26,19 @@ export function EventIcon({ type }: { type: string }) {
   const cls = "text-text-muted";
   const sz = 14;
   if (type.startsWith("auth.login.ok"))
-    return <LogIn size={sz} className="text-green-500" aria-hidden />;
+    return <LogIn size={sz} className="text-success" aria-hidden />;
   if (type.startsWith("auth.login.failed"))
-    return <AlertTriangle size={sz} className="text-red-500" aria-hidden />;
+    return <AlertTriangle size={sz} className="text-error" aria-hidden />;
   if (type.startsWith("auth.logout"))
     return <LogOut size={sz} className={cls} aria-hidden />;
   if (type.startsWith("permission."))
-    return <ShieldCheck size={sz} className="text-amber-400" aria-hidden />;
+    return <ShieldCheck size={sz} className="text-warning" aria-hidden />;
   if (type === "user.created")
-    return <UserPlus size={sz} className="text-green-500" aria-hidden />;
+    return <UserPlus size={sz} className="text-success" aria-hidden />;
   if (type === "user.deleted")
-    return <UserMinus size={sz} className="text-red-500" aria-hidden />;
+    return <UserMinus size={sz} className="text-error" aria-hidden />;
   if (type.startsWith("user.password"))
-    return <KeyRound size={sz} className="text-amber-400" aria-hidden />;
+    return <KeyRound size={sz} className="text-warning" aria-hidden />;
   if (type.startsWith("library."))
     return <LibraryIcon size={sz} className={cls} aria-hidden />;
   if (type.startsWith("iptv."))
@@ -52,7 +52,7 @@ export function EventIcon({ type }: { type: string }) {
   if (type.startsWith("upload."))
     return <UploadIcon size={sz} className={cls} aria-hidden />;
   if (type.startsWith("system."))
-    return <Save size={sz} className="text-red-500" aria-hidden />;
+    return <Save size={sz} className="text-error" aria-hidden />;
   return <ClipboardList size={sz} className={cls} aria-hidden />;
 }
 

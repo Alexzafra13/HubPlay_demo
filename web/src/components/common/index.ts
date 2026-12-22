@@ -14,6 +14,8 @@ export { ProgressBar } from "./ProgressBar";
 
 export { Modal } from "./Modal";
 
+export { MutationError } from "./MutationError";
+
 export { Sheet } from "./Sheet";
 
 export { ErrorBoundary } from "./ErrorBoundary";

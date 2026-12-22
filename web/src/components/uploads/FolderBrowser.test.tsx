@@ -35,7 +35,6 @@ const LIBS = [
     m3u_url: "",
     epg_url: "",
     item_count: 0,
-    scan_status: "idle",
     created_at: "2024-01-01T00:00:00Z",
     updated_at: "2024-01-01T00:00:00Z",
   },

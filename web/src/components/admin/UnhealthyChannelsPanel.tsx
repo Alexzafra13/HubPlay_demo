@@ -7,7 +7,7 @@ import {
   useUnhealthyChannels,
 } from "@/api/hooks";
 import type { UnhealthyChannel } from "@/api/types";
-import { Button, ShowMore } from "@/components/common";
+import { Button, MutationError, ShowMore } from "@/components/common";
 
 /** Match ChannelsWithoutEPGPanel's pager. A library with 80+ unhealthy
  * channels (Spanish providers under court-ordered IP block routinely
@@ -96,6 +96,8 @@ export function UnhealthyChannelsPanel({ libraryId }: { libraryId: string }) {
           })}
         </span>
       </div>
+
+      <MutationError of={[resetHealth, disableChannel]} />
 
       {filtered.length === 0 ? (
         <p className="text-sm text-text-secondary text-center py-4">

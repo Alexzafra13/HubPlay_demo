@@ -24,6 +24,8 @@ import {
   Tv,
   Users,
 } from "lucide-react";
+import type { User } from "@/api/types";
+import type { Permission } from "@/hooks/useCan";
 
 export type AdminSectionId =
   | "home"
@@ -50,6 +52,9 @@ export interface AdminSection {
   /** One sentence under the page title. Keep it short. */
   descriptionKey: string;
   description: string;
+  /** Basta con uno. Sin esto la ve cualquier admin. Son los mismos permisos
+   *  que exige el servidor: si no, la página solo enseñaría errores 403. */
+  needs?: Permission[];
 }
 
 export interface AdminNavGroup {
@@ -89,6 +94,7 @@ export const ADMIN_NAV: AdminNavGroup[] = [
         label: "Bibliotecas",
         descriptionKey: "admin.nav.librariesDesc",
         description: "Carpetas de películas y series, y listas de TV en directo.",
+        needs: ["can_manage_libraries", "can_manage_iptv"],
       },
       {
         id: "metadata",
@@ -98,6 +104,7 @@ export const ADMIN_NAV: AdminNavGroup[] = [
         label: "Metadatos",
         descriptionKey: "admin.nav.metadataDesc",
         description: "De dónde salen carátulas, sinopsis y subtítulos.",
+        needs: ["can_manage_libraries"],
       },
       {
         id: "sources",
@@ -132,6 +139,7 @@ export const ADMIN_NAV: AdminNavGroup[] = [
         label: "Usuarios",
         descriptionKey: "admin.nav.usersDesc",
         description: "Quién entra, qué puede ver y qué puede administrar.",
+        needs: ["can_manage_users"],
       },
       {
         id: "servers",
@@ -141,6 +149,7 @@ export const ADMIN_NAV: AdminNavGroup[] = [
         label: "Servidores amigos",
         descriptionKey: "admin.nav.serversDesc",
         description: "Comparte bibliotecas con otros HubPlay.",
+        needs: ["is_owner"],
       },
     ],
   },
@@ -184,6 +193,7 @@ export const ADMIN_NAV: AdminNavGroup[] = [
         label: "Base de datos",
         descriptionKey: "admin.nav.databaseDesc",
         description: "Copias de seguridad y motor de base de datos.",
+        needs: ["is_owner"],
       },
       {
         id: "security",
@@ -193,6 +203,7 @@ export const ADMIN_NAV: AdminNavGroup[] = [
         label: "Seguridad",
         descriptionKey: "admin.nav.securityDesc",
         description: "Claves de sesión y registro de acciones sensibles.",
+        needs: ["can_view_audit"],
       },
       {
         id: "logs",
@@ -212,4 +223,15 @@ export function findAdminSection(id: AdminSectionId): AdminSection {
     for (const it of g.items) if (it.id === id) return it;
   }
   throw new Error(`unknown admin section ${id}`);
+}
+
+/** Hasta saber quién es la cuenta no se esconde nada: el servidor decide. */
+export function canOpenSection(section: AdminSection, me: User | undefined): boolean {
+  return !me || !section.needs || section.needs.some((p) => me[p]);
+}
+
+export function visibleAdminNav(me: User | undefined): AdminNavGroup[] {
+  return ADMIN_NAV.map((g) => ({ ...g, items: g.items.filter((it) => canOpenSection(it, me)) })).filter(
+    (g) => g.items.length > 0,
+  );
 }

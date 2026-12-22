@@ -10,6 +10,7 @@ import { Button, Spinner } from "@/components/common";
 import type { TFunction } from "i18next";
 import { GlassCheckbox } from "@/components/common/GlassToggle";
 import { GlassSelect } from "@/components/common/GlassSelect";
+import { relativeTime } from "@/utils/relativeTime";
 
 /**
  * ScheduledJobsPanel — admin surface for automated IPTV refreshes.
@@ -228,7 +229,7 @@ function StatusBadge({ job }: { job: IPTVScheduledJob }) {
 }
 
 function LastRunLine({ job }: { job: IPTVScheduledJob }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   if (!job.last_run_at) {
     return (
       <p className="text-xs text-text-muted">
@@ -238,7 +239,7 @@ function LastRunLine({ job }: { job: IPTVScheduledJob }) {
       </p>
     );
   }
-  const when = formatRelative(job.last_run_at);
+  const when = relativeTime(job.last_run_at, i18n.language);
   if (job.last_status === "error" && job.last_error) {
     return (
       <p className="text-xs text-error truncate" title={job.last_error}>
@@ -258,22 +259,4 @@ function LastRunLine({ job }: { job: IPTVScheduledJob }) {
       })}
     </p>
   );
-}
-
-// formatRelative renders a short "hace 3 h" / "hace 12 min" string
-// from an RFC3339 timestamp. Pure function; no locale awareness
-// because the rest of the admin UI sticks to Spanish today.
-function formatRelative(isoTimestamp: string): string {
-  const then = Date.parse(isoTimestamp);
-  if (Number.isNaN(then)) return isoTimestamp;
-  const diffMs = Date.now() - then;
-  if (diffMs < 0) return new Date(then).toLocaleString();
-  const minutes = Math.floor(diffMs / 60_000);
-  if (minutes < 1) return "ahora mismo";
-  if (minutes < 60) return `hace ${minutes} min`;
-  const hours = Math.floor(minutes / 60);
-  if (hours < 24) return `hace ${hours} h`;
-  const days = Math.floor(hours / 24);
-  if (days < 7) return `hace ${days} día${days === 1 ? "" : "s"}`;
-  return new Date(then).toLocaleString();
 }

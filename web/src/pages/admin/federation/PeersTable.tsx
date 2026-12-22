@@ -1,4 +1,4 @@
-import { Fragment, useMemo, useState } from "react";
+import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
   ChevronDown,
@@ -6,32 +6,19 @@ import {
   Globe,
   ShieldOff,
 } from "lucide-react";
-import {
-  useCreatePeerShare,
-  useDeletePeerShare,
-  usePeerShares,
-  useRefreshPeer,
-  useRevokePeer,
-} from "@/api/hooks/federation";
-import { useLibraries } from "@/api/hooks/media";
-import { KebabMenu, Spinner, UserAvatar } from "@/components/common";
-import type {
-  FederationLibraryShare,
-  FederationPeer,
-  Library,
-} from "@/api/types";
+import { useRefreshPeer, useRevokePeer } from "@/api/hooks/federation";
+import { KebabMenu, MutationError, UserAvatar } from "@/components/common";
+import type { FederationPeer } from "@/api/types";
+import { relativeTime } from "@/utils/relativeTime";
 import { ErrorBanner } from "./_shared";
-import { GlassCheckbox } from "@/components/common/GlassToggle";
+import { SharesPanel } from "./SharesPanel";
 
 // PeersTable lists every paired (and revoked) peer with status,
 // fingerprint, base URL, and per-peer actions: expand to manage
-// shares, or revoke. SharesPanel + StatusDot live in the same file
-// because they're tightly coupled to the row layout — splitting
-// them further would just create cross-file plumbing for no
-// readability win.
+// shares, or revoke.
 
 export function PeersTable({ peers }: { peers: FederationPeer[] }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const revoke = useRevokePeer();
   const refresh = useRefreshPeer();
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
@@ -81,18 +68,18 @@ export function PeersTable({ peers }: { peers: FederationPeer[] }) {
           })}
         />
       )}
+      <MutationError of={[revoke]} />
       {/* No overflow clipping: each row's "⋯" menu drops below it. */}
       <div className="rounded-lg border border-border">
         <ul className="divide-y divide-border">
         {peers.map((peer) => {
           const isPaired = peer.status === "paired";
           const isExpanded = expanded.has(peer.id);
-          const lastSeen = peerLastSeen(peer);
+          const lastSeen = peerLastSeen(peer, i18n.language);
           const isRefreshing = refreshingId === peer.id;
 
           return (
-            <Fragment key={peer.id}>
-              <li className="bg-bg-card transition-colors first:rounded-t-lg last:rounded-b-lg hover:bg-bg-elevated">
+              <li key={peer.id} className="bg-bg-card transition-colors first:rounded-t-lg last:rounded-b-lg hover:bg-bg-elevated">
                 <div className="flex items-center gap-3 px-3 py-3 sm:px-4">
                   {/* Expand chevron — only on paired peers, since
                       that's the only state with shares to manage. */}
@@ -196,7 +183,6 @@ export function PeersTable({ peers }: { peers: FederationPeer[] }) {
                   </div>
                 )}
               </li>
-            </Fragment>
           );
         })}
         </ul>
@@ -279,7 +265,7 @@ function StatusDot({
 // flag from last_seen_at + last_seen_status_code. Online means we
 // pinged the peer within the last 5 minutes and got a 2xx. Anything
 // older or non-200 falls back to a relative timestamp.
-function peerLastSeen(peer: FederationPeer): {
+function peerLastSeen(peer: FederationPeer, locale: string): {
   label: string;
   online: boolean;
 } | null {
@@ -294,170 +280,5 @@ function peerLastSeen(peer: FederationPeer): {
     peer.last_seen_status_code < 300;
   const online = ok && ageMin < 5;
 
-  let label: string;
-  if (ageMin < 1) label = "ahora";
-  else if (ageMin < 60) label = `hace ${ageMin} min`;
-  else if (ageMin < 60 * 24) label = `hace ${Math.floor(ageMin / 60)} h`;
-  else label = `hace ${Math.floor(ageMin / (60 * 24))} d`;
-
-  return { label, online };
-}
-
-// SharesPanel — per-peer expansion that lists every local library
-// with toggles for "shared" + scope (play / download / livetv).
-// browse defaults to true when shared. Auto-saves on each change
-// (idempotent UPSERT on the backend).
-export function SharesPanel({ peer }: { peer: FederationPeer }) {
-  const { t } = useTranslation();
-  const libraries = useLibraries();
-  const shares = usePeerShares(peer.id, true);
-  const create = useCreatePeerShare(peer.id);
-  const remove = useDeletePeerShare(peer.id);
-
-  const sharesByLibrary = useMemo(() => {
-    const m = new Map<string, FederationLibraryShare>();
-    for (const s of shares.data ?? []) {
-      m.set(s.library_id, s);
-    }
-    return m;
-  }, [shares.data]);
-
-  if (libraries.isLoading || shares.isLoading) {
-    return <Spinner />;
-  }
-  if (libraries.error) {
-    return <ErrorBanner message={String(libraries.error)} />;
-  }
-  if (shares.error) {
-    return <ErrorBanner message={String(shares.error)} />;
-  }
-
-  const handleShareToggle = (lib: Library) => {
-    const existing = sharesByLibrary.get(lib.id);
-    if (existing) {
-      remove.mutate(existing.id);
-    } else {
-      create.mutate({
-        libraryID: lib.id,
-        canBrowse: true,
-        canPlay: true,
-        canDownload: false,
-        canLiveTV: false,
-      });
-    }
-  };
-
-  const handleScopeToggle = (
-    share: FederationLibraryShare,
-    scope: "can_play" | "can_download" | "can_livetv",
-  ) => {
-    create.mutate({
-      libraryID: share.library_id,
-      canBrowse: share.can_browse,
-      canPlay: scope === "can_play" ? !share.can_play : share.can_play,
-      canDownload:
-        scope === "can_download" ? !share.can_download : share.can_download,
-      canLiveTV: scope === "can_livetv" ? !share.can_livetv : share.can_livetv,
-    });
-  };
-
-  const libs = libraries.data ?? [];
-  if (libs.length === 0) {
-    return (
-      <p className="text-sm text-text-muted">
-        {t("admin.federation.shares.noLibraries")}
-      </p>
-    );
-  }
-
-  return (
-    <div className="flex flex-col gap-3">
-      <div>
-        <h4 className="text-sm font-semibold text-text-primary">
-          {t("admin.federation.shares.heading", { name: peer.name })}
-        </h4>
-        <p className="mt-1 text-xs text-text-muted">
-          {t("admin.federation.shares.hint")}
-        </p>
-      </div>
-      <div className="overflow-x-auto rounded-md border border-border bg-bg-elevated">
-        <table className="w-full text-sm">
-          <thead>
-            <tr className="border-b border-border text-left text-xs text-text-muted">
-              <th className="px-3 py-2 font-semibold">
-                {t("admin.federation.shares.col.library")}
-              </th>
-              <th className="px-3 py-2 font-semibold">
-                {t("admin.federation.shares.col.shared")}
-              </th>
-              <th className="px-3 py-2 font-semibold">
-                {t("admin.federation.shares.col.play")}
-              </th>
-              <th className="px-3 py-2 font-semibold">
-                {t("admin.federation.shares.col.download")}
-              </th>
-              <th className="px-3 py-2 font-semibold">
-                {t("admin.federation.shares.col.livetv")}
-              </th>
-            </tr>
-          </thead>
-          <tbody>
-            {libs.map((lib) => {
-              const share = sharesByLibrary.get(lib.id);
-              const isShared = Boolean(share);
-              return (
-                <tr key={lib.id} className="border-t border-border">
-                  <td className="px-3 py-2">
-                    <div className="font-medium text-text-primary">
-                      {lib.name}
-                    </div>
-                    <div className="text-xs text-text-muted">
-                      {lib.content_type}
-                    </div>
-                  </td>
-                  <td className="px-3 py-2">
-                    <GlassCheckbox
-                      checked={isShared}
-                      onChange={() => handleShareToggle(lib)}
-                      disabled={create.isPending || remove.isPending}
-                    />
-                  </td>
-                  <td className="px-3 py-2">
-                    <GlassCheckbox
-                      checked={share?.can_play ?? false}
-                      onChange={() =>
-                        share && handleScopeToggle(share, "can_play")
-                      }
-                      disabled={!isShared || create.isPending}
-                    />
-                  </td>
-                  <td className="px-3 py-2">
-                    <GlassCheckbox
-                      checked={share?.can_download ?? false}
-                      onChange={() =>
-                        share && handleScopeToggle(share, "can_download")
-                      }
-                      disabled={!isShared || create.isPending}
-                    />
-                  </td>
-                  <td className="px-3 py-2">
-                    <GlassCheckbox
-                      checked={share?.can_livetv ?? false}
-                      onChange={() =>
-                        share && handleScopeToggle(share, "can_livetv")
-                      }
-                      disabled={!isShared || create.isPending}
-                    />
-                  </td>
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
-      </div>
-      {(create.error || remove.error) && (
-        <ErrorBanner message={String(create.error || remove.error)} />
-      )}
-    </div>
-  );
+  return { label: relativeTime(peer.last_seen_at, locale), online };
 }

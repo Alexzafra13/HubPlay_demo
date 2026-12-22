@@ -2,10 +2,12 @@ import { Link, Navigate, Outlet, useLocation } from "react-router";
 import { useTranslation } from "react-i18next";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 
+import { useMe } from "@/api/hooks";
+import { EmptyState } from "@/components/common";
 import { GlassPanel } from "@/components/common/GlassPanel";
 import { useIsMobile } from "@/hooks/useIsMobile";
 
-import { ADMIN_NAV, type AdminSection } from "./adminNav";
+import { ADMIN_NAV, canOpenSection, visibleAdminNav, type AdminSection } from "./adminNav";
 
 // Admin shell: a grouped sidebar on wide screens. En móvil /admin es la
 // lista de secciones y cada sección enlaza de vuelta a ella. See adminNav.ts.
@@ -64,9 +66,10 @@ function NavItem({ item, onNavigate }: { item: AdminSection; onNavigate?: () => 
 
 function NavGroups({ onNavigate }: { onNavigate?: () => void }) {
   const { t } = useTranslation();
+  const nav = visibleAdminNav(useMe().data);
   return (
     <div className="flex flex-col gap-5">
-      {ADMIN_NAV.map((group) => (
+      {nav.map((group) => (
         <div key={group.id}>
           <p className="mb-1 px-2.5 text-xs font-medium text-text-muted">
             {t(group.labelKey, { defaultValue: group.label })}
@@ -93,12 +96,13 @@ export function AdminIndex() {
 
 function AdminMenuList() {
   const { t } = useTranslation();
+  const nav = visibleAdminNav(useMe().data);
   return (
     <nav aria-label={t("admin.title")} className="flex flex-col gap-6">
       <h1 className="px-1 text-3xl font-bold tracking-tight text-text-primary">
         {t("admin.title")}
       </h1>
-      {ADMIN_NAV.map((group) => (
+      {nav.map((group) => (
         <section key={group.id}>
           <h2 className="mb-2 px-4 text-xs font-medium uppercase tracking-wide text-text-muted">
             {t(group.labelKey, { defaultValue: group.label })}
@@ -156,6 +160,8 @@ function MobileBack() {
 
 export default function AdminLayout() {
   const { t } = useTranslation();
+  const active = useActiveSection();
+  const { data: me } = useMe();
 
   return (
     <div className="mx-auto w-full max-w-[1400px] px-4 py-6 sm:px-8 sm:py-8">
@@ -171,7 +177,14 @@ export default function AdminLayout() {
         </aside>
 
         <div className="min-w-0">
-          <Outlet />
+          {active && !canOpenSection(active, me) ? (
+            <EmptyState
+              title={t("admin.noPermission.title")}
+              description={t("admin.noPermission.hint")}
+            />
+          ) : (
+            <Outlet />
+          )}
         </div>
       </div>
     </div>

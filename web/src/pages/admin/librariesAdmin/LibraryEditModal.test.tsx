@@ -96,3 +96,29 @@ describe("LibraryEditModal con una lista M3U", () => {
     expect(refresh).toHaveBeenCalledWith(m3u.id);
   });
 });
+
+describe("LibraryEditModal con varias carpetas", () => {
+  beforeEach(() => vi.clearAllMocks());
+  const movies = {
+    id: "lib-pelis",
+    name: "Pelis",
+    content_type: "movies",
+    paths: ["/disco1/pelis", "/disco2/pelis"],
+  } as unknown as Library;
+
+  it("cambiar el nombre no pierde ninguna", () => {
+    render(<LibraryEditModal target={movies} onClose={() => {}} />);
+    fireEvent.change(screen.getByDisplayValue("Pelis"), { target: { value: "Cine" } });
+    fireEvent.click(screen.getByRole("button", { name: "Guardar" }));
+    expect(update.mock.calls[0][0].data).toEqual({ name: "Cine", paths: movies.paths });
+  });
+
+  it("se añaden y se quitan", () => {
+    render(<LibraryEditModal target={movies} onClose={() => {}} />);
+    fireEvent.click(screen.getByRole("button", { name: "Quitar /disco1/pelis" }));
+    fireEvent.click(screen.getByRole("button", { name: "Añadir carpeta" }));
+    fireEvent.change(screen.getByLabelText("Ruta 2"), { target: { value: "/disco3" } });
+    fireEvent.click(screen.getByRole("button", { name: "Guardar" }));
+    expect(update.mock.calls[0][0].data.paths).toEqual(["/disco2/pelis", "/disco3"]);
+  });
+});
