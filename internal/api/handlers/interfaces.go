@@ -51,6 +51,7 @@ type UserService interface {
 	SetRole(ctx context.Context, id, role string) error
 	SetActive(ctx context.Context, id string, active bool) error
 	SetAccessExpiresAt(ctx context.Context, id string, expiresAt *time.Time) error
+	SetUpload(ctx context.Context, id string, canUpload bool, quotaBytes int64) error
 	PrimaryAdminID(ctx context.Context) (string, error)
 	UploadAvatar(ctx context.Context, userID string, data []byte, contentType string) (string, error)
 	DeleteAvatar(ctx context.Context, userID string) error

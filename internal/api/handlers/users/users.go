@@ -147,6 +147,8 @@ func (h *UserHandler) List(w http.ResponseWriter, r *http.Request) {
 			"can_change_artwork":   u.CanChangeArtwork,
 			"can_view_audit":       u.CanViewAudit,
 			"can_upload":           u.CanUpload,
+			"upload_quota_bytes":   u.UploadQuotaBytes,
+			"upload_used_bytes":    u.UploadUsedBytes,
 		}
 	}
 
@@ -212,28 +214,11 @@ type updateAvatarColorRequest struct {
 	AvatarColor string `json:"avatar_color"`
 }
 
-// SetAvatarColor swaps the user's avatar colour override. Same
-// authorisation matrix as SetDisplayName / SetPIN: admin OR
-// parent-of-target OR self.
+// SetAvatarColor cambia el color del avatar. Quién puede lo decide la ruta
+// (RequireManageAccount), igual que en SetDisplayName.
 func (h *UserHandler) SetAvatarColor(w http.ResponseWriter, r *http.Request) {
 	id := handlers.RequireParam(w, r, "id")
 	if id == "" {
-		return
-	}
-	claims := handlers.RequireClaims(w, r)
-	if claims == nil {
-		return
-	}
-	target, err := h.users.GetByID(r.Context(), id)
-	if err != nil {
-		handlers.HandleServiceError(w, r, err)
-		return
-	}
-	allowed := claims.Role == "admin" || claims.UserID == id ||
-		(target.ParentUserID != "" && target.ParentUserID == claims.UserID)
-	if !allowed {
-		handlers.RespondError(w, r, http.StatusForbidden, "FORBIDDEN",
-			"you cannot change this user's avatar colour")
 		return
 	}
 	var req updateAvatarColorRequest
@@ -248,37 +233,12 @@ func (h *UserHandler) SetAvatarColor(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
-// SetDisplayName renames a user's human-visible label. Authorisation
-// matrix mirrors SetPIN's: admins can rename anyone, parents can
-// rename their own profile children, and the user themselves can
-// rename their own row. Same anti-tampering rationale as SetPIN —
-// the URL path param is the only identity input, the JWT claims
-// drive the gate.
+// SetDisplayName cambia el nombre visible.
 func (h *UserHandler) SetDisplayName(w http.ResponseWriter, r *http.Request) {
 	id := handlers.RequireParam(w, r, "id")
 	if id == "" {
 		return
 	}
-	claims := handlers.RequireClaims(w, r)
-	if claims == nil {
-		return
-	}
-
-	target, err := h.users.GetByID(r.Context(), id)
-	if err != nil {
-		handlers.HandleServiceError(w, r, err)
-		return
-	}
-
-	// Allowed: admin OR self OR (caller is parent of target profile).
-	allowed := claims.Role == "admin" || claims.UserID == id ||
-		(target.ParentUserID != "" && target.ParentUserID == claims.UserID)
-	if !allowed {
-		handlers.RespondError(w, r, http.StatusForbidden, "FORBIDDEN",
-			"you cannot rename this user")
-		return
-	}
-
 	var req updateDisplayNameRequest
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		handlers.RespondError(w, r, http.StatusBadRequest, "INVALID_JSON", "invalid or malformed JSON body")

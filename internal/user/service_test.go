@@ -37,90 +37,30 @@ func newServiceWithUser(t *testing.T) (*user.Service, *db.UserRepository, string
 	return svc, repo, u.ID
 }
 
-// SetCanUpload ---------------------------------------------------------------
+// SetUpload -------------------------------------------------------------------
 
-func TestService_SetCanUpload(t *testing.T) {
+func TestService_SetUpload(t *testing.T) {
 	svc, repo, id := newServiceWithUser(t)
 	ctx := context.Background()
 
-	if err := svc.SetCanUpload(ctx, id, true); err != nil {
-		t.Fatalf("set true: %v", err)
-	}
-	got, _ := repo.GetByID(ctx, id)
-	if !got.CanUpload {
-		t.Error("expected CanUpload=true after service call")
-	}
-}
-
-// SetUploadQuota -------------------------------------------------------------
-
-func TestService_SetUploadQuota_HappyPath(t *testing.T) {
-	svc, repo, id := newServiceWithUser(t)
-	ctx := context.Background()
-
-	if err := svc.SetUploadQuota(ctx, id, 5*1024*1024*1024); err != nil {
-		t.Fatalf("set quota: %v", err)
-	}
-	got, _ := repo.GetByID(ctx, id)
-	if got.UploadQuotaBytes != 5*1024*1024*1024 {
-		t.Errorf("got %d", got.UploadQuotaBytes)
-	}
-}
-
-func TestService_SetUploadQuota_RejectsNegative(t *testing.T) {
-	svc, _, id := newServiceWithUser(t)
-	err := svc.SetUploadQuota(context.Background(), id, -1)
-	if !errors.Is(err, domain.ErrValidation) {
-		t.Fatalf("want ErrValidation, got %v", err)
-	}
-}
-
-// TestService_SetUploadQuota_RejectsBelowUsed pin la invariante: si el
-// usuario ya tiene 700 bytes ocupados, no podemos bajar la cuota a 500
-// — quedaría inconsistente. El service detecta y devuelve Conflict.
-func TestService_SetUploadQuota_RejectsBelowUsed(t *testing.T) {
-	svc, repo, id := newServiceWithUser(t)
-	ctx := context.Background()
-
-	// Prep: dar permiso, fijar cuota holgada, reservar 700.
-	if err := repo.SetCanUpload(ctx, id, true); err != nil {
-		t.Fatalf("set can upload: %v", err)
-	}
-	if err := repo.SetUploadQuota(ctx, id, 10_000); err != nil {
-		t.Fatalf("set initial quota: %v", err)
+	if err := svc.SetUpload(ctx, id, true, 10_000); err != nil {
+		t.Fatalf("set: %v", err)
 	}
 	if err := repo.ReserveUploadBytes(ctx, id, 700); err != nil {
 		t.Fatalf("reserve: %v", err)
 	}
-
-	err := svc.SetUploadQuota(ctx, id, 500)
-	if !errors.Is(err, domain.ErrConflict) {
-		t.Fatalf("want ErrConflict, got %v", err)
-	}
-
-	// El valor en disco no debe haber cambiado tras el rechazo.
-	got, _ := repo.GetByID(ctx, id)
-	if got.UploadQuotaBytes != 10_000 {
-		t.Errorf("quota leaked: got %d", got.UploadQuotaBytes)
-	}
-}
-
-// TestService_SetUploadQuota_ZeroIsValid: ajustar a 0 es legal cuando
-// no hay used_bytes — sirve para "congelar" subidas futuras sin tocar
-// can_upload.
-func TestService_SetUploadQuota_ZeroIsValid(t *testing.T) {
-	svc, repo, id := newServiceWithUser(t)
-	ctx := context.Background()
-
-	_ = repo.SetCanUpload(ctx, id, true)
-	if err := svc.SetUploadQuota(ctx, id, 0); err != nil {
-		t.Fatalf("set quota 0: %v", err)
+	// Bajar por debajo de lo usado vale y corta las siguientes.
+	if err := svc.SetUpload(ctx, id, true, 500); err != nil {
+		t.Fatalf("lower: %v", err)
 	}
 	got, _ := repo.GetByID(ctx, id)
-	if got.UploadQuotaBytes != 0 {
-		t.Errorf("got %d", got.UploadQuotaBytes)
+	if !got.CanUpload || got.UploadQuotaBytes != 500 || got.UploadUsedBytes != 700 {
+		t.Errorf("got can=%v quota=%d used=%d", got.CanUpload, got.UploadQuotaBytes, got.UploadUsedBytes)
 	}
-	if !got.CanUpload {
-		t.Error("CanUpload should remain untouched by quota change")
+	if err := repo.ReserveUploadBytes(ctx, id, 1); !errors.Is(err, domain.ErrUploadQuotaExceeded) {
+		t.Errorf("reserve over quota: got %v", err)
+	}
+	if err := svc.SetUpload(ctx, id, true, -1); !errors.Is(err, domain.ErrValidation) {
+		t.Errorf("negative quota: got %v", err)
 	}
 }

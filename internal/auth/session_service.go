@@ -77,17 +77,6 @@ func (s *SessionService) StopSessionCleaner() {
 	close(s.stopCh)
 }
 
-// InvalidateUserSessions borra TODAS las sesiones de un usuario.
-// Llamado en password change, account disable o force-logout admin.
-func (s *SessionService) InvalidateUserSessions(ctx context.Context, userID string) error {
-	count, err := s.sessions.DeleteAllByUser(ctx, userID)
-	if err != nil {
-		return err
-	}
-	s.logger.Info("invalidated all user sessions", "user_id", userID, "count", count)
-	return nil
-}
-
 // ListSessions devuelve las sesiones activas de UN solo usuario.
 // Usado por el panel user-facing "Tus dispositivos" — distinto del
 // surface admin "Now Playing" que lista playback sessions del server

@@ -79,7 +79,6 @@ type Querier interface {
 	// these queries. Rotation/overlap policy lives in internal/auth/keystore.go.
 	CreateSigningKey(ctx context.Context, arg CreateSigningKeyParams) error
 	CreateUser(ctx context.Context, arg CreateUserParams) error
-	DeleteAllSessionsByUser(ctx context.Context, userID string) (int64, error)
 	// ============================================================
 	// catalog cache (Phase 4 + 027)
 	// ============================================================
@@ -128,6 +127,7 @@ type Querier interface {
 	DeleteRetiredSigningKeysBefore(ctx context.Context, retiredAt sql.NullTime) (int64, error)
 	DeleteSession(ctx context.Context, id string) error
 	DeleteSessionByRefreshTokenHash(ctx context.Context, refreshTokenHash string) error
+	DeleteSessionsByAccount(ctx context.Context, arg DeleteSessionsByAccountParams) error
 	DeleteUser(ctx context.Context, id string) (int64, error)
 	// Barrido periodico: marca como 'expired' las pendientes que han
 	// pasado su TTL. Lo invoca un job (lo wireamos en Phase 5) o se

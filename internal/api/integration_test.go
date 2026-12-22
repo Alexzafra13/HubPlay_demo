@@ -47,6 +47,9 @@ func newTestApp(t *testing.T) *testApp {
 		Auth: api.AuthDeps{
 			Auth:  authSvc,
 			Users: userSvc,
+
+			UserRepo:    repos.Users,
+			Permissions: auth.NewPermissionChecker(repos.Users),
 		},
 		Admin: api.AdminDeps{
 			DB:       db.NewMaintenance(testutil.Driver(), database),

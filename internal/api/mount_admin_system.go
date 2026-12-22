@@ -180,9 +180,7 @@ func mountAdminSystem(r chi.Router, deps Dependencies) {
 		// Las metemos en un sub-Group con permCheck.RequireOwner
 		// encima del RequireAdmin del padre.
 		r.Group(func(r chi.Router) {
-			if deps.Auth.Permissions != nil {
-				r.Use(deps.Auth.Permissions.RequireOwner)
-			}
+			r.Use(deps.Auth.Permissions.RequireOwner)
 			if deps.Admin.DB != nil {
 				backupHandler := admin.NewAdminBackupHandler(
 					deps.Server.DatabaseDriver, deps.Admin.DB, deps.Server.DatabasePath, deps.Infra.Audit, deps.Infra.Logger,
@@ -243,9 +241,7 @@ func mountAdminSystem(r chi.Router, deps Dependencies) {
 		if deps.Infra.AuditLog != nil {
 			auditHandler := admin.NewAuditLogHandler(deps.Infra.AuditLog, deps.Infra.Logger)
 			r.Group(func(r chi.Router) {
-				if deps.Auth.Permissions != nil {
-					r.Use(deps.Auth.Permissions.Require(authmodel.PermViewAudit))
-				}
+				r.Use(deps.Auth.Permissions.Require(authmodel.PermViewAudit))
 				r.Get("/audit-log", auditHandler.Query)
 				r.Get("/audit-log/types", auditHandler.EventTypes)
 			})

@@ -4,7 +4,9 @@ import (
 	"context"
 	"errors"
 	"testing"
+	"time"
 
+	"hubplay/internal/auth"
 	"hubplay/internal/domain"
 )
 
@@ -106,5 +108,74 @@ func TestService_Login_DisabledAccount_WrongPasswordLooksInvalid(t *testing.T) {
 	_, err := svc.Login(ctx, "testuser", "wrong-password", "Chrome", "dev-1", "127.0.0.1")
 	if !errors.Is(err, domain.ErrInvalidPassword) {
 		t.Errorf("want ErrInvalidPassword, got %v", err)
+	}
+}
+
+// Lo que le pasa a la cuenta le pasa a sus perfiles: desactivarla, que
+// caduque o cambiar la clave los echa también.
+func TestService_PerfilesSiguenALaCuenta(t *testing.T) {
+	svc, users, _ := newTestAuthService(t)
+	ctx := context.Background()
+	parent := registerTestUser(t, svc)
+	kid, err := svc.Register(ctx, auth.RegisterRequest{
+		Username: "testuser/kid", DisplayName: "kid", Password: "irrelevant-but-required", Role: "user", ParentUserID: parent.ID,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	tok, err := svc.SwitchProfile(ctx, parent.ID, kid.ID, "", "TV", "dev-1", "127.0.0.1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	check := func(want error) {
+		t.Helper()
+		if _, err := svc.ValidateToken(ctx, tok.AccessToken); !errors.Is(err, want) {
+			t.Errorf("profile token: got %v, want %v", err, want)
+		}
+	}
+	check(nil)
+
+	if err := users.SetActive(ctx, parent.ID, false); err != nil {
+		t.Fatal(err)
+	}
+	check(domain.ErrAccountDisabled)
+	if err := users.SetActive(ctx, parent.ID, true); err != nil {
+		t.Fatal(err)
+	}
+
+	past := time.Now().Add(-24 * time.Hour)
+	if err := users.SetAccessExpiresAt(ctx, parent.ID, &past); err != nil {
+		t.Fatal(err)
+	}
+	check(domain.ErrAccessExpired)
+	if err := users.SetAccessExpiresAt(ctx, parent.ID, nil); err != nil {
+		t.Fatal(err)
+	}
+	check(nil)
+
+	if err := svc.ChangePassword(ctx, parent.ID, "password123", "newpassword456", ""); err != nil {
+		t.Fatal(err)
+	}
+	check(domain.ErrInvalidToken)
+}
+
+// Cerrar una sesión desde otro dispositivo la corta en la siguiente petición.
+func TestService_ValidateToken_SesionCerrada(t *testing.T) {
+	svc, _, _ := newTestAuthService(t)
+	ctx := context.Background()
+	u := registerTestUser(t, svc)
+	tok, err := svc.Login(ctx, "testuser", "password123", "Chrome", "dev-1", "127.0.0.1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	claims, err := svc.ValidateToken(ctx, tok.AccessToken)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := svc.RevokeSession(ctx, u.ID, claims.SessionID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.ValidateToken(ctx, tok.AccessToken); !errors.Is(err, domain.ErrInvalidToken) {
+		t.Errorf("closed session: got %v, want ErrInvalidToken", err)
 	}
 }
