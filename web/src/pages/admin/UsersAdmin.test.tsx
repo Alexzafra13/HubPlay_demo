@@ -9,7 +9,7 @@
 //   - When isMobile, the kebab opens the actions menu.
 //   - Profile-row actions (`+ Perfil`) are hidden on profile rows.
 
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, beforeAll } from "vitest";
 import {
   render,
   screen,
@@ -19,7 +19,7 @@ import {
 } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter } from "react-router";
-import "@/i18n";
+import i18n from "@/i18n";
 
 // Mock the hooks layer at the api boundary. The component reaches
 // for ~10 hooks; we only care about getting initial data through
@@ -110,6 +110,8 @@ function wrap(node: React.ReactElement) {
     </QueryClientProvider>
   );
 }
+
+beforeAll(() => i18n.changeLanguage("es"));
 
 beforeEach(() => {
   for (const k of Object.keys(apiMock) as (keyof typeof apiMock)[]) {

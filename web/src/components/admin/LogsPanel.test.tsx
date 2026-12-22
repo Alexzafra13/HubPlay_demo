@@ -5,7 +5,7 @@
 //
 // EventSource is mocked so the test owns the message stream.
 
-import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
+import { describe, it, expect, beforeEach, afterEach, vi, beforeAll } from "vitest";
 import {
   waitFor,
   render,
@@ -14,7 +14,7 @@ import {
   act,
   cleanup,
 } from "@testing-library/react";
-import "@/i18n";
+import i18n from "@/i18n";
 
 class MockEventSource {
   static instances: MockEventSource[] = [];
@@ -34,6 +34,8 @@ class MockEventSource {
     this.onmessage?.({ data: JSON.stringify(payload) } as MessageEvent<string>);
   }
 }
+
+beforeAll(() => i18n.changeLanguage("es"));
 
 beforeEach(() => {
   MockEventSource.instances = [];
@@ -149,7 +151,7 @@ describe("LogsPanel pause / drain", () => {
     expect(screen.getByText("library scan completed")).toBeInTheDocument();
 
     // Search "alice" -> solo el de auth.
-    fireEvent.change(screen.getByPlaceholderText(/search message/i), {
+    fireEvent.change(screen.getByPlaceholderText(/buscar/i), {
       target: { value: "alice" },
     });
     expect(screen.getByText("user logged in")).toBeInTheDocument();
@@ -200,7 +202,7 @@ describe("LogsPanel copiar", () => {
     const { container } = render(<LogsPanel />);
     emitInfo("algo");
     await act(async () => {
-      fireEvent.click(screen.getByTitle("Copy JSON"));
+      fireEvent.click(screen.getByTitle("Copiar JSON"));
       await Promise.resolve();
     });
     expect(container.querySelector(".lucide-check")).toBeNull();
@@ -214,7 +216,7 @@ describe("LogsPanel copiar", () => {
     const { container } = render(<LogsPanel />);
     emitInfo("algo");
     await act(async () => {
-      fireEvent.click(screen.getByTitle("Copy JSON"));
+      fireEvent.click(screen.getByTitle("Copiar JSON"));
       await Promise.resolve();
     });
     await waitFor(() => expect(container.querySelector(".lucide-check")).not.toBeNull());

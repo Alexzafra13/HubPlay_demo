@@ -28,9 +28,9 @@ un servidor ya instalado no cambia hasta que se actualiza (ver abajo).
 
 **Auditoría por bloques** (2026-12-22). En `main`: repaso general, bloque 1
 (conversión, "Seguir viendo", reproductor), 2 (usuarios, permisos y
-subidas) y 3 (escáner, metadatos y base de datos). Bloque 4 (resto de IPTV
-y federación): hecho, en PR. Quedan, en este orden: 5. web de admin; 6. app
-de TV (pedir que se añada su repo).
+subidas), 3 (escáner, metadatos y base de datos) y 4 (resto de IPTV y
+federación). Bloque 5 (web de admin): hecho, en PR. Queda el 6: app de TV
+(pedir que se añada su repo).
 
 Lo que nota quien lo usa, por probar en el servidor:
 - La web ya dice qué sabe reproducir: HEVC sin convertir donde se pueda, y
@@ -67,6 +67,11 @@ Lo que nota quien lo usa, por probar en el servidor:
   segunda visita salían solo 50 títulos), se puede saltar a cualquier punto
   del vídeo, y un amigo desconectado puede volver (hay que desconectarlo
   en los dos lados y compartir de nuevo).
+
+- Panel de admin: cada admin ve solo las secciones que puede usar; los
+  fallos al cambiar algo se ven; Registros enseña lo de todos los módulos;
+  editar una biblioteca ya no pierde sus demás carpetas; la web en inglés
+  ya no sale medio en español.
 
 Los arreglos de la app de TV (HEVC/4K, HDR y Dolby tal cual; barra con el
 tiempo real; elegir audio y fuente) ya están en `main` del servidor; mirar
@@ -180,13 +185,11 @@ Camino a 1.0: `docs/ROADMAP.md` → "Versión 1.0".
 
 ## Revisión del proyecto
 
-Sin leer a fondo: panel web de auditoría.
-
 Claridad, lo siguiente si se sigue por ahí (funciona, sin prisa):
 - Funciones largas: `run()` de `cmd/hubplay` (351 líneas),
   `BuildFFmpegArgs` (235), `mountAdminSystem` (228), `ContinueWatching`,
   `runRefreshEPG`, `mkvCues`, `ItemRepository.List`.
-- Web cerca de 600: `VideoPlayer`, `FolderBrowser`, `LivetvAdminPanel`,
+- Web cerca de 600: `VideoPlayer`, `FolderBrowser` (subidas),
   `ItemDetail`. `liquid-glass` es copiado: no tocar.
 - 35 `time.Sleep` en tests (la convención pide no usarlos).
 - `TestValidatePeerURL_AcceptsPublicHTTPS` necesita DNS: falla en la nube,
@@ -278,8 +281,10 @@ Los heredados de audits antiguos están sin verificar.
 **Web**
 - `auth.bootstrap` cierra sesión si el refresco falla por red. Decidir.
 - TV en directo: "canal anterior" falla con el canal fuera del filtro.
-- Editar una biblioteca guarda solo su primera carpeta.
 - Fase 2 del rediseño del admin. Páginas grandes sin tests.
+- Cualquier admin, sin permiso concreto, puede cambiar los ajustes del
+  sistema, las fuentes (add-ons) y los canales de HubPlay TV. Decidir si
+  pasan a ser solo del propietario.
 
 **Otros:** `CODEOWNERS`; activar el aviso privado de vulnerabilidades
 en GitHub (lo cita `SECURITY.md`).

@@ -322,7 +322,7 @@ function SettingRow({ setting }: SettingRowProps) {
                 title={
                   draftEmpty
                     ? t("admin.system.emptyDraftHint", {
-                        defaultValue: "Para borrar el valor usa 'Por defecto'.",
+                        defaultValue: "Para borrar el valor usa «Restaurar».",
                       })
                     : undefined
                 }
