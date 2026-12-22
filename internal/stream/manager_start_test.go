@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"hubplay/internal/domain"
+	librarymodel "hubplay/internal/library/model"
 )
 
 // newStartFixture: BD real y un ffmpeg de mentira que escribe un segmento y
@@ -139,5 +140,23 @@ func TestCapabilities_Key(t *testing.T) {
 	}
 	if a.Key() == none.Key() {
 		t.Error("capacidades distintas, claves distintas")
+	}
+}
+
+// Quemar un subtítulo convierte a H.264 SDR también para un cliente que
+// iba a recibir el HDR tal cual.
+func TestDecidePlayback_QuemarSobreHDRAdaptaElColor(t *testing.T) {
+	item := &librarymodel.Item{Container: "matroska"}
+	streams := []*librarymodel.MediaStream{{StreamType: "video", Codec: "hevc", HDRType: "HDR10", IsDefault: true}}
+	req := StartSessionRequest{AudioStreamIndex: -1, Caps: &Capabilities{
+		VideoCodecs: map[string]bool{"hevc": true}, HDRFormats: map[string]bool{"hdr10": true},
+	}}
+	m := &Manager{}
+	if d := m.decidePlayback(context.Background(), item, streams, req, nil); !d.CopyVideo || d.ToneMap {
+		t.Fatalf("sin quemar = %+v, quiero copia", d)
+	}
+	d := m.decidePlayback(context.Background(), item, streams, req, &BurnSubtitleSpec{Codec: "ass"})
+	if d.Method != MethodTranscode || d.CopyVideo || !d.ToneMap {
+		t.Errorf("quemando = %+v, quiero transcode con tonemap", d)
 	}
 }

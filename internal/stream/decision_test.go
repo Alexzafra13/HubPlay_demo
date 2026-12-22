@@ -676,6 +676,24 @@ func TestRequireHLS_NonRemuxableContainerTranscodes(t *testing.T) {
 	}
 }
 
+// AV1 no cabe en TS y se convierte a H.264 (SDR): hay que adaptar el HDR
+// aunque el cliente lo soporte.
+func TestRequireHLS_AV1HDRSeAdaptaASDR(t *testing.T) {
+	item := &librarymodel.Item{Container: "mp4"}
+	streams := []*librarymodel.MediaStream{{StreamType: "video", Codec: "av1", HDRType: "HDR10", IsDefault: true}}
+	caps := &Capabilities{
+		VideoCodecs: map[string]bool{"av1": true}, AudioCodecs: map[string]bool{"aac": true},
+		Containers: map[string]bool{"mp4": true}, HDRFormats: map[string]bool{"hdr10": true},
+	}
+	d := Decide(item, streams, caps, "", -1)
+	if d.Method != MethodDirectPlay {
+		t.Fatalf("Decide = %+v", d)
+	}
+	if d = RequireHLS(d, item, streams, caps, "", -1); d.Method != MethodTranscode || !d.ToneMap {
+		t.Errorf("RequireHLS = %+v, quiero transcode con tonemap", d)
+	}
+}
+
 // Cualquier decisión que no sea DirectPlay pasa intacta.
 func TestRequireHLS_LeavesOtherMethodsAlone(t *testing.T) {
 	t.Parallel()
