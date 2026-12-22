@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, useCallback } from "react";
 import type { RefObject } from "react";
 import { useTranslation } from "react-i18next";
 import Hls from "hls.js";
+import { CAPABILITIES_HEADER, getHlsCapabilitiesHeader } from "@/api/clientCapabilities";
 import { destroyHlsInstance } from "./hlsLifecycle";
 
 // PB-16: techo de recuperaciones por origen de error. Sin límite, un
@@ -40,7 +41,6 @@ interface UseHlsOptions {
   masterPlaylistUrl: string | null;
   directUrl: string | null;
   playbackMethod: string;
-  sessionToken: string;
   startPosition?: number;
 }
 
@@ -63,7 +63,6 @@ export function useHls({
   masterPlaylistUrl,
   directUrl,
   playbackMethod,
-  sessionToken,
   startPosition,
 }: UseHlsOptions): UseHlsReturn {
   const hlsRef = useRef<Hls | null>(null);
@@ -179,10 +178,6 @@ export function useHls({
       playbackMethod === "transcode" || playbackMethod === "direct_stream";
 
     if (useHlsPlayback && masterPlaylistUrl) {
-      const url = sessionToken
-        ? `${masterPlaylistUrl}${masterPlaylistUrl.includes("?") ? "&" : "?"}token=${sessionToken}`
-        : masterPlaylistUrl;
-
       if (Hls.isSupported()) {
         const hls = new Hls({
           enableWorker: true,
@@ -222,14 +217,21 @@ export function useHls({
           debug:
             typeof window !== "undefined" &&
             (window as unknown as { __hp_debug_hls?: boolean }).__hp_debug_hls === true,
-          xhrSetup: (xhr) => {
+          xhrSetup: (xhr, requestUrl) => {
+            // Abrirla aquí: sin abrir no admite cabeceras.
+            xhr.open("GET", requestUrl, true);
             // Auth is handled via HTTP-only cookies.
             xhr.withCredentials = true;
+            // Sin esto el servidor decidía a ciegas al pedir la playlist:
+            // convertía HEVC que el navegador reproduce y dejaba en estéreo
+            // el 5.1.
+            const caps = getHlsCapabilitiesHeader();
+            if (caps) xhr.setRequestHeader(CAPABILITIES_HEADER, caps);
           },
         });
 
         hlsRef.current = hls;
-        hls.loadSource(url);
+        hls.loadSource(masterPlaylistUrl);
         hls.attachMedia(video);
 
         // After hls.js detaches and re-attaches the media (the
@@ -374,7 +376,7 @@ export function useHls({
         });
       } else if (video.canPlayType("application/vnd.apple.mpegurl")) {
         // HLS nativo (Safari/iOS).
-        video.src = url;
+        video.src = masterPlaylistUrl;
         video.addEventListener(
           "loadedmetadata",
           () => {
@@ -437,7 +439,7 @@ export function useHls({
       destroyHlsInstance(hlsRef, video);
       video.removeEventListener("timeupdate", settledListener);
     };
-  }, [videoRef, masterPlaylistUrl, directUrl, playbackMethod, sessionToken]);
+  }, [videoRef, masterPlaylistUrl, directUrl, playbackMethod]);
 
   return {
     error,

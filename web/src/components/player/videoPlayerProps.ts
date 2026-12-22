@@ -21,7 +21,6 @@ export interface VideoPlayerProps {
   peerStreamSessionId?: string;
   /** Con qué pinta el servidor este item de un amigo en "Seguir viendo". */
   peerItem?: PeerProgressItem;
-  sessionToken: string;
   masterPlaylistUrl: string | null;
   directUrl: string | null;
   playbackMethod: string;

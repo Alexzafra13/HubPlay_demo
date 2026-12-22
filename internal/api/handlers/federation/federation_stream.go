@@ -64,25 +64,28 @@ func NewFederationStreamHandler(
 	}
 }
 
-// peerStreamSessionRequestWire is the JSON body. Mirrors
-// federation.PeerStreamSessionRequest -- duplicated here so the
-// handlers package doesn't depend on the federation type for
-// just-decoding-JSON.
-type peerStreamSessionRequestWire struct {
-	Profile      string `json:"profile,omitempty"`
-	Capabilities *struct {
-		Video     []string `json:"video,omitempty"`
-		Audio     []string `json:"audio,omitempty"`
-		Container []string `json:"container,omitempty"`
-	} `json:"client_capabilities,omitempty"`
-}
-
 // peerUserPrefix namespaces the stream.Manager userID for federation
 // sessions. Format: "peer:{peerID}". Picked so that a peer-spawned
 // session NEVER collides with a local user (no local user_id is
 // prefixed with "peer:") and so the operator can spot federation
 // sessions in logs.
 const peerUserPrefix = "peer:"
+
+// sessionRequest is the stream.Manager request behind a peer session. Every
+// endpoint builds it here so they all land on the same manager session.
+// Viewer is the peer session: two users of the same peer watching the same
+// item must not stop each other's stream.
+func sessionRequest(sess *federation.PeerStreamSession, quality string) stream.StartSessionRequest {
+	return stream.StartSessionRequest{
+		UserID:           peerUserPrefix + sess.PeerID,
+		ItemID:           sess.ItemID,
+		ProfileName:      quality,
+		Caps:             capabilitiesFromWire(sess.Caps),
+		AudioStreamIndex: -1,
+		BurnSubIndex:     -1,
+		Viewer:           sess.ID,
+	}
+}
 
 // StartSession spawns (or attaches to) a stream session for one of
 // our items, on behalf of the calling peer. Returns the session UUID
@@ -102,7 +105,7 @@ func (h *FederationStreamHandler) StartSession(w http.ResponseWriter, r *http.Re
 		return
 	}
 
-	var body peerStreamSessionRequestWire
+	var body federation.PeerStreamSessionRequest
 	if r.ContentLength > 0 {
 		dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4<<10))
 		dec.DisallowUnknownFields()
@@ -159,30 +162,17 @@ func (h *FederationStreamHandler) StartSession(w http.ResponseWriter, r *http.Re
 	if profile == "" {
 		profile = "1080p"
 	}
-	caps := capabilitiesFromWire(body.Capabilities)
-
-	peerUserID := peerUserPrefix + peer.ID
-	ms, err := h.streams.StartSession(r.Context(), stream.StartSessionRequest{
-		UserID:           peerUserID,
-		ItemID:           itemID,
-		ProfileName:      profile,
-		Caps:             caps,
-		AudioStreamIndex: -1,
-		BurnSubIndex:     -1,
-		// El consumidor solo recibe manifest + segmentos por el proxy: sin
-		// camino directo al fichero, DirectPlay se rebaja a remux.
-		RequireHLS: true,
-	})
+	// Register the session UUID -> (peer, item, caps) mapping. The
+	// requesting peer only ever sees this UUID; the underlying
+	// stream.Manager key never leaves this process.
+	sess := h.mgr.RegisterPeerStreamSession(peer.ID, itemID, profile, body.Capabilities)
+	ms, err := h.streams.StartSession(r.Context(), sessionRequest(sess, profile))
 	if err != nil {
+		h.mgr.DropPeerStreamSession(sess.ID)
 		h.logger.Warn("federation: start stream session failed", "error", err, "peer_id", peer.ID, "item_id", itemID)
 		handlers.HandleServiceError(w, r, err)
 		return
 	}
-
-	// Register the session UUID -> (peer, item, profile) mapping. The
-	// requesting peer only ever sees this UUID; the underlying
-	// stream.Manager key never leaves this process.
-	sess := h.mgr.RegisterPeerStreamSession(peer.ID, itemID, profile)
 
 	handlers.RespondJSON(w, http.StatusOK, map[string]any{
 		"session_id":  sess.ID,
@@ -247,34 +237,14 @@ func (h *FederationStreamHandler) QualityPlaylist(w http.ResponseWriter, r *http
 		return
 	}
 
-	// Reuse the existing stream.Manager session for this peer/item/quality.
 	// StartSession is idempotent (returns the existing session if one
-	// matches) so this is safe to call on every manifest request --
-	// no extra ffmpeg processes spawn. caps=nil here is acceptable
-	// because the session was created with the right caps in
-	// StartSession; this call just hashes back to the same key.
-	peerUserID := peerUserPrefix + peer.ID
-	ms, err := h.streams.StartSession(r.Context(), stream.StartSessionRequest{
-		UserID:           peerUserID,
-		ItemID:           sess.ItemID,
-		ProfileName:      quality,
-		AudioStreamIndex: -1,
-		BurnSubIndex:     -1,
-		RequireHLS:       true,
-	})
+	// matches), so this is safe to call on every manifest request.
+	ms, err := h.streams.StartSession(r.Context(), sessionRequest(sess, quality))
 	if err != nil {
 		h.logger.Warn("federation: quality playlist start session", "error", err, "peer", peer.ID, "session", sess.ID)
 		handlers.HandleServiceError(w, r, err)
 		return
 	}
-	if ms.Decision.Method == stream.MethodDirectPlay {
-		// Defensivo: con RequireHLS el manager nunca devuelve DirectPlay
-		// aquí (antes sí, y un MP4 H.264/AAC de un amigo no se podía ver:
-		// la federación no tiene camino directo al fichero).
-		handlers.RespondError(w, r, http.StatusConflict, "WRONG_METHOD", "session decided direct_play; use the direct path")
-		return
-	}
-
 	// Remux por segmentos: manifest con los cortes reales (y, de paso,
 	// saltos libres para el peer). URLs relativas al index.m3u8, igual que
 	// las que escribe ffmpeg en el manifest continuo.
@@ -321,19 +291,9 @@ func (h *FederationStreamHandler) Segment(w http.ResponseWriter, r *http.Request
 		return
 	}
 
-	peerUserID := peerUserPrefix + peer.ID
-	// Federated sessions are always started with audioStreamIndex=-1
-	// (see QualityPlaylist below); use the canonical key helper so
-	// the format matches what Manager.StartSession registered. The
-	// hand-rolled `user:item:quality` format silently misses the
-	// session — every segment 404'd before this fix.
-	// Federation sessions never burn-in subs (peer-to-peer streams
-	// don't surface subtitle pickers cross-server today), so pass -1
-	// for the burn-sub slot too.
-	key := stream.SessionKey(peerUserID, sess.ItemID, quality, -1, -1)
-	ms, ok := h.streams.GetSession(key)
+	ms, ok := h.streams.GetSession(sessionRequest(sess, quality).SessionKey())
 	if !ok {
-		ms = h.resumeSession(w, r, peer.ID, sess.ItemID, quality, segmentFile)
+		ms = h.resumeSession(w, r, sess, quality, segmentFile)
 		if ms == nil {
 			return
 		}
@@ -364,37 +324,31 @@ func (h *FederationStreamHandler) Segment(w http.ResponseWriter, r *http.Request
 // stream local: el manifest VOD no se vuelve a pedir y todo daba
 // SESSION_NOT_FOUND). Vuelve a comprobar el permiso de reproducir: pudo
 // retirarse durante la pausa. nil = respuesta ya escrita.
-func (h *FederationStreamHandler) resumeSession(w http.ResponseWriter, r *http.Request, peerID, itemID, quality, segmentFile string) *stream.ManagedSession {
+func (h *FederationStreamHandler) resumeSession(w http.ResponseWriter, r *http.Request, sess *federation.PeerStreamSession, quality, segmentFile string) *stream.ManagedSession {
 	m := remuxSegmentIndex.FindStringSubmatch(segmentFile)
 	if len(m) != 2 {
 		handlers.RespondError(w, r, http.StatusNotFound, "SESSION_NOT_FOUND", "no active transcode session")
 		return nil
 	}
 	idx, _ := strconv.Atoi(m[1])
-	item, err := h.items.GetByID(r.Context(), itemID)
+	item, err := h.items.GetByID(r.Context(), sess.ItemID)
 	if err != nil {
 		handlers.RespondError(w, r, http.StatusNotFound, "ITEM_NOT_FOUND", "item not found")
 		return nil
 	}
-	share, err := h.mgr.GetLibraryShare(r.Context(), peerID, item.LibraryID)
+	share, err := h.mgr.GetLibraryShare(r.Context(), sess.PeerID, item.LibraryID)
 	if err != nil || share == nil || !share.CanPlay {
 		handlers.RespondError(w, r, http.StatusNotFound, "ITEM_NOT_FOUND", "item not found")
 		return nil
 	}
-	ms, err := h.streams.StartSession(r.Context(), stream.StartSessionRequest{
-		UserID:           peerUserPrefix + peerID,
-		ItemID:           itemID,
-		ProfileName:      quality,
-		StartTime:        float64(idx) * 6, // rejilla de 6 s del transcode
-		AudioStreamIndex: -1,
-		BurnSubIndex:     -1,
-		RequireHLS:       true,
-	})
+	req := sessionRequest(sess, quality)
+	req.StartTime = float64(idx) * 6 // rejilla de 6 s del transcode
+	ms, err := h.streams.StartSession(r.Context(), req)
 	if err != nil {
 		handlers.HandleServiceError(w, r, err)
 		return nil
 	}
-	h.logger.Info("federation: stream session resumed after idle cleanup", "peer_id", peerID, "item_id", itemID, "segment", idx)
+	h.logger.Info("federation: stream session resumed after idle cleanup", "peer_id", sess.PeerID, "item_id", sess.ItemID, "segment", idx)
 	return ms
 }
 
@@ -561,11 +515,7 @@ func generatePeerMasterPlaylist(sessionID string) string {
 // map[string]bool sets stream.Capabilities exposes for the decoder
 // lookup hot path. nil-safe: a missing block falls through as nil
 // and stream.Decide() applies its conservative web-browser defaults.
-func capabilitiesFromWire(c *struct {
-	Video     []string `json:"video,omitempty"`
-	Audio     []string `json:"audio,omitempty"`
-	Container []string `json:"container,omitempty"`
-}) *stream.Capabilities {
+func capabilitiesFromWire(c *federation.PeerStreamCapabilities) *stream.Capabilities {
 	if c == nil {
 		return nil
 	}

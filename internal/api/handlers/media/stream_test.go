@@ -39,6 +39,9 @@ type fakeStreamManager struct {
 	onRestart      func(segmentIndex int)
 }
 
+// webCaps: la clave de un cliente que no declara capacidades.
+var webCaps = (*stream.Capabilities)(nil).Key()
+
 func newFakeStreamManager() *fakeStreamManager {
 	return &fakeStreamManager{
 		sessions: map[string]*stream.ManagedSession{},
@@ -205,6 +208,12 @@ func newStreamTestEnv(t *testing.T) *streamTestEnv {
 // context directly — httptest.Server doesn't carry the claims otherwise.
 func (e *streamTestEnv) doWithClaims(method, path string, claims *auth.Claims) *httptest.ResponseRecorder {
 	e.t.Helper()
+	return e.doWithHeader(method, path, claims, "")
+}
+
+// doWithHeader: como doWithClaims, declarando capacidades.
+func (e *streamTestEnv) doWithHeader(method, path string, claims *auth.Claims, caps string) *httptest.ResponseRecorder {
+	e.t.Helper()
 	// Rebuild the router so we can inject context before dispatch.
 	r := chi.NewRouter()
 	r.Route("/api/v1/stream/{itemId}", func(r chi.Router) {
@@ -218,6 +227,7 @@ func (e *streamTestEnv) doWithClaims(method, path string, claims *auth.Claims) *
 		r.Get("/subtitles/{trackIndex}", e.handler.SubtitleTrack)
 	})
 	req := httptest.NewRequest(method, path, nil)
+	req.Header.Set(stream.HeaderCapabilities, caps)
 	if claims != nil {
 		req = req.WithContext(auth.WithClaims(req.Context(), claims))
 	}
@@ -311,21 +321,40 @@ func TestStreamHandler_QualityPlaylist_Unauthenticated(t *testing.T) {
 	}
 }
 
-func TestStreamHandler_QualityPlaylist_DirectPlayRedirect(t *testing.T) {
+// La playlist dice en cada segmento con qué capacidades se abrió la sesión:
+// un cliente que solo mande la cabecera al pedirla encuentra la suya.
+func TestStreamHandler_SegmentosDeLaSesionDelAparato(t *testing.T) {
+	const tv = "video=h264,hevc; audio=aac,ac3; container=mp4,matroska; channels=6"
 	env := newStreamTestEnv(t)
-	env.manager.startSessionFn = func(_ context.Context, _ stream.StartSessionRequest) (*stream.ManagedSession, error) {
-		return &stream.ManagedSession{
-			Session:  &stream.Session{OutputDir: ""},
-			Decision: stream.PlaybackDecision{Method: stream.MethodDirectPlay},
-		}, nil
+	env.items.byID["item-1"] = &librarymodel.Item{ID: "item-1", IsAvailable: true, DurationTicks: 12 * 10_000_000}
+	claims := &auth.Claims{UserID: "user-1"}
+	env.manager.startSessionFn = func(_ context.Context, req stream.StartSessionRequest) (*stream.ManagedSession, error) {
+		return env.manager.sessions[req.SessionKey()], nil
 	}
-	rr := env.doWithClaims(http.MethodGet, "/api/v1/stream/item-1/720p/stream.m3u8",
-		&auth.Claims{UserID: "user-1"})
-	if rr.Code != http.StatusTemporaryRedirect {
-		t.Fatalf("status: got %d want 307", rr.Code)
+	for name, header := range map[string]string{"tele": tv, "navegador": ""} {
+		dir := t.TempDir()
+		if err := os.WriteFile(filepath.Join(dir, "segment00000.ts"), []byte(name), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		key := stream.SessionKey("user-1", "item-1", "720p", -1, -1, stream.ParseCapabilitiesHeader(header).Key())
+		env.manager.sessions[key] = &stream.ManagedSession{Session: &stream.Session{OutputDir: dir}}
 	}
-	if loc := rr.Header().Get("Location"); !strings.Contains(loc, "/direct") {
-		t.Errorf("Location header missing /direct: %q", loc)
+
+	rr := env.doWithHeader(http.MethodGet, "/api/v1/stream/item-1/720p/stream.m3u8", claims, tv)
+	var segURL string
+	for _, line := range strings.Split(rr.Body.String(), "\n") {
+		if strings.Contains(line, "segment00000.ts") {
+			segURL = line
+		}
+	}
+	if segURL == "" {
+		t.Fatalf("sin segmentos en la playlist: %s", rr.Body.String())
+	}
+	if got := env.doWithClaims(http.MethodGet, segURL, claims).Body.String(); got != "tele" {
+		t.Errorf("segmento de la tele: %q", got)
+	}
+	if got := env.doWithClaims(http.MethodGet, "/api/v1/stream/item-1/720p/segment00000.ts", claims).Body.String(); got != "navegador" {
+		t.Errorf("segmento del navegador: %q", got)
 	}
 }
 
@@ -378,10 +407,10 @@ func TestStreamHandler_QualityPlaylist_PropagatesAudioToSegments(t *testing.T) {
 		t.Fatalf("status: got %d want 200, body: %q", rr.Code, rr.Body.String())
 	}
 	body := rr.Body.String()
-	if !strings.Contains(body, "?audio=2") {
-		t.Errorf("synthesized manifest missing ?audio=2 on segment URLs:\n%s", body)
+	if !strings.Contains(body, "&audio=2") {
+		t.Errorf("synthesized manifest missing audio=2 on segment URLs:\n%s", body)
 	}
-	if strings.Contains(body, "?audio=2?") || strings.Contains(body, "?audio=2&audio=") {
+	if strings.Contains(body, "audio=2?") || strings.Contains(body, "audio=2&audio=") {
 		t.Errorf("synthesized manifest emitted a malformed audio query:\n%s", body)
 	}
 }
@@ -458,7 +487,7 @@ func TestStreamHandler_Segment_ResumesReapedSession(t *testing.T) {
 func TestStreamHandler_Segment_InvalidFilename(t *testing.T) {
 	env := newStreamTestEnv(t)
 	dir := t.TempDir()
-	env.manager.sessions[stream.SessionKey("user-1", "item-1", "720p", -1, -1)] = &stream.ManagedSession{
+	env.manager.sessions[stream.SessionKey("user-1", "item-1", "720p", -1, -1, webCaps)] = &stream.ManagedSession{
 		Session: &stream.Session{OutputDir: dir},
 	}
 	// Filename doesn't match validSegmentName regex.
@@ -476,7 +505,7 @@ func TestStreamHandler_Segment_HappyPath(t *testing.T) {
 	if err := os.WriteFile(segPath, []byte("TS_BYTES"), 0o644); err != nil {
 		t.Fatalf("write seg: %v", err)
 	}
-	env.manager.sessions[stream.SessionKey("user-1", "item-1", "720p", -1, -1)] = &stream.ManagedSession{
+	env.manager.sessions[stream.SessionKey("user-1", "item-1", "720p", -1, -1, webCaps)] = &stream.ManagedSession{
 		Session: &stream.Session{OutputDir: dir},
 	}
 	rr := env.doWithClaims(http.MethodGet, "/api/v1/stream/item-1/720p/segment00042.ts",
@@ -499,7 +528,7 @@ func TestStreamHandler_Segment_PendingWaitsInsteadOfRestart(t *testing.T) {
 	env := newStreamTestEnv(t)
 	dir := t.TempDir()
 	env.manager.pending = true
-	env.manager.sessions[stream.SessionKey("user-1", "item-1", "720p", -1, -1)] = &stream.ManagedSession{
+	env.manager.sessions[stream.SessionKey("user-1", "item-1", "720p", -1, -1, webCaps)] = &stream.ManagedSession{
 		Session: &stream.Session{OutputDir: dir},
 	}
 	go func() {
@@ -524,7 +553,7 @@ func TestStreamHandler_Segment_FarSeekRestartsImmediately(t *testing.T) {
 	env.manager.onRestart = func(seg int) {
 		_ = os.WriteFile(filepath.Join(dir, fmt.Sprintf("segment%05d.ts", seg)), []byte("TS"), 0o644)
 	}
-	env.manager.sessions[stream.SessionKey("user-1", "item-1", "720p", -1, -1)] = &stream.ManagedSession{
+	env.manager.sessions[stream.SessionKey("user-1", "item-1", "720p", -1, -1, webCaps)] = &stream.ManagedSession{
 		Session: &stream.Session{OutputDir: dir},
 	}
 	start := time.Now()
@@ -557,7 +586,7 @@ func TestStreamHandler_Segment_HonoursAudioQuery(t *testing.T) {
 	}
 	// Session registered with audioStreamIndex=1 (Spanish dub on a
 	// typical Marvel rip — index 0 is English default).
-	env.manager.sessions[stream.SessionKey("user-1", "item-1", "1080p", 1, -1)] = &stream.ManagedSession{
+	env.manager.sessions[stream.SessionKey("user-1", "item-1", "1080p", 1, -1, webCaps)] = &stream.ManagedSession{
 		Session: &stream.Session{OutputDir: dir},
 	}
 	// Sin ?audio=1 la key es la de audio -1: no se sirve el doblaje de la

@@ -163,7 +163,8 @@ func TestStreamInfo_DirectPlayMP4(t *testing.T) {
 	app.createItem(t, "movie-1", "mov,mp4,m4a,3gp,3g2,mj2", "/media/test.mp4")
 	app.addStreams(t, "movie-1", []*librarymodel.MediaStream{
 		{ItemID: "movie-1", StreamIndex: 0, StreamType: "video", Codec: "h264", IsDefault: true},
-		{ItemID: "movie-1", StreamIndex: 1, StreamType: "audio", Codec: "aac", IsDefault: true},
+		{ItemID: "movie-1", StreamIndex: 1, StreamType: "audio", Codec: "aac"},
+		{ItemID: "movie-1", StreamIndex: 2, StreamType: "audio", Codec: "aac", IsDefault: true},
 	})
 
 	resp := app.do(t, "GET", "/api/v1/stream/movie-1/info", nil, token)
@@ -179,6 +180,9 @@ func TestStreamInfo_DirectPlayMP4(t *testing.T) {
 	}
 	if data["video_codec"] != "h264" {
 		t.Errorf("expected h264, got %v", data["video_codec"])
+	}
+	if data["default_audio"] != float64(1) {
+		t.Errorf("default_audio = %v, want 1 (la segunda pista de audio)", data["default_audio"])
 	}
 }
 

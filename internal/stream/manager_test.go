@@ -18,28 +18,28 @@ import (
 )
 
 func TestSessionKey(t *testing.T) {
-	if got := SessionKey("user1", "item1", "720p", -1, -1); got != "user1:item1:720p:-1:-1" {
+	if got := SessionKey("user1", "item1", "720p", -1, -1, ""); got != "user1:item1:720p:-1:-1:" {
 		t.Errorf("default audio + no burn-sub: unexpected key %q", got)
 	}
-	if got := SessionKey("user1", "item1", "720p", 2, -1); got != "user1:item1:720p:2:-1" {
+	if got := SessionKey("user1", "item1", "720p", 2, -1, ""); got != "user1:item1:720p:2:-1:" {
 		t.Errorf("explicit audio idx: unexpected key %q", got)
 	}
-	if got := SessionKey("user1", "item1", "720p", -1, 0); got != "user1:item1:720p:-1:0" {
+	if got := SessionKey("user1", "item1", "720p", -1, 0, ""); got != "user1:item1:720p:-1:0:" {
 		t.Errorf("burn-sub idx 0: unexpected key %q", got)
 	}
 	// Different audio indexes must not collide -- that's what allows
 	// mid-playback dub switching to spawn a fresh session instead
 	// of returning the old transcode unchanged.
-	if SessionKey("u", "i", "p", 0, -1) == SessionKey("u", "i", "p", 1, -1) {
+	if SessionKey("u", "i", "p", 0, -1, "") == SessionKey("u", "i", "p", 1, -1, "") {
 		t.Errorf("keys for distinct audio indexes collided")
 	}
 	// Same invariant for burned-in subtitles: a sub switch must
 	// produce a new session, not return a transcode with the
 	// previous subtitle baked into the segments.
-	if SessionKey("u", "i", "p", 0, 0) == SessionKey("u", "i", "p", 0, 1) {
+	if SessionKey("u", "i", "p", 0, 0, "") == SessionKey("u", "i", "p", 0, 1, "") {
 		t.Errorf("keys for distinct burn-sub indexes collided")
 	}
-	if SessionKey("u", "i", "p", 0, -1) == SessionKey("u", "i", "p", 0, 0) {
+	if SessionKey("u", "i", "p", 0, -1, "") == SessionKey("u", "i", "p", 0, 0, "") {
 		t.Errorf("no-burn vs burn-sub idx 0 collided")
 	}
 }
@@ -86,7 +86,7 @@ func TestManager_CleanupIdle(t *testing.T) {
 		Session: &Session{
 			ID:        "old-session",
 			OutputDir: t.TempDir(),
-			done:      closedChan(),
+			proc:      closedProc(),
 		},
 		UserID:       "user1",
 		LastAccessed: time.Now().Add(-10 * time.Minute),
@@ -95,7 +95,7 @@ func TestManager_CleanupIdle(t *testing.T) {
 		Session: &Session{
 			ID:        "fresh-session",
 			OutputDir: t.TempDir(),
-			done:      closedChan(),
+			proc:      closedProc(),
 		},
 		UserID:       "user2",
 		LastAccessed: time.Now(),
@@ -131,12 +131,12 @@ func TestManager_Shutdown_StopsAll(t *testing.T) {
 	m.mu.Lock()
 	profiles := []string{"720p", "480p", "360p"}
 	for i := range 3 {
-		key := SessionKey("user", "item", profiles[i], -1, -1)
+		key := SessionKey("user", "item", profiles[i], -1, -1, "")
 		m.sessions[key] = &ManagedSession{
 			Session: &Session{
 				ID:        key,
 				OutputDir: t.TempDir(),
-				done:      closedChan(),
+				proc:      closedProc(),
 			},
 			UserID:       "user",
 			LastAccessed: time.Now(),
@@ -170,18 +170,18 @@ func TestManager_StopSessionsByItem_StopsEveryVariant(t *testing.T) {
 				ID:        key,
 				ItemID:    itemID,
 				OutputDir: t.TempDir(),
-				done:      closedChan(),
+				proc:      closedProc(),
 			},
 			UserID:       "user1",
 			LastAccessed: time.Now(),
 		}
 		m.mu.Unlock()
 	}
-	seed(SessionKey("user1", "item1", "1080p", -1, -1), "item1")
-	seed(SessionKey("user1", "item1", "1080p", 1, -1), "item1")
-	seed(SessionKey("user1", "item1", "720p", -1, -1), "item1")
+	seed(SessionKey("user1", "item1", "1080p", -1, -1, ""), "item1")
+	seed(SessionKey("user1", "item1", "1080p", 1, -1, ""), "item1")
+	seed(SessionKey("user1", "item1", "720p", -1, -1, ""), "item1")
 	// Distractor for a different item — must be left alone.
-	seed(SessionKey("user1", "item2", "720p", -1, -1), "item2")
+	seed(SessionKey("user1", "item2", "720p", -1, -1, ""), "item2")
 
 	stopped := m.StopSessionsByItem("user1", "item1", "")
 	if stopped != 3 {
@@ -190,7 +190,7 @@ func TestManager_StopSessionsByItem_StopsEveryVariant(t *testing.T) {
 	if got := m.ActiveSessions(); got != 1 {
 		t.Errorf("active = %d, want 1 (the other-item distractor)", got)
 	}
-	if _, ok := m.sessions[SessionKey("user1", "item2", "720p", -1, -1)]; !ok {
+	if _, ok := m.sessions[SessionKey("user1", "item2", "720p", -1, -1, "")]; !ok {
 		t.Errorf("foreign session for item2 should still be alive")
 	}
 }
@@ -205,7 +205,7 @@ func TestManager_StopSession_RemovesSession(t *testing.T) {
 		Session: &Session{
 			ID:        key,
 			OutputDir: t.TempDir(),
-			done:      closedChan(),
+			proc:      closedProc(),
 		},
 		UserID:       "user1",
 		LastAccessed: time.Now(),
@@ -234,7 +234,7 @@ func TestManager_GetSession_UpdatesLastAccessed(t *testing.T) {
 		Session: &Session{
 			ID:        key,
 			OutputDir: t.TempDir(),
-			done:      closedChan(),
+			proc:      closedProc(),
 		},
 		UserID:       "user1",
 		LastAccessed: oldTime,
@@ -318,7 +318,7 @@ func TestManager_SetMetrics_InitialisesActiveGauge(t *testing.T) {
 
 	// Pre-populate so SetMetrics has something to report.
 	m.mu.Lock()
-	m.sessions["x"] = &ManagedSession{Session: &Session{ID: "x", done: closedChan()}}
+	m.sessions["x"] = &ManagedSession{Session: &Session{ID: "x", proc: closedProc()}}
 	m.mu.Unlock()
 
 	sink := &fakeSink{}
@@ -338,7 +338,7 @@ func TestManager_StopSession_NotifiesMetrics(t *testing.T) {
 
 	key := "user:item:720p"
 	m.mu.Lock()
-	m.sessions[key] = &ManagedSession{Session: &Session{ID: key, OutputDir: t.TempDir(), done: closedChan()}}
+	m.sessions[key] = &ManagedSession{Session: &Session{ID: key, OutputDir: t.TempDir(), proc: closedProc()}}
 	m.mu.Unlock()
 
 	m.StopSession(key)
@@ -368,7 +368,7 @@ func TestManager_CleanupIdle_NotifiesMetricsOnlyWhenSomethingRemoved(t *testing.
 	// With a session to reap, the gauge should drop to 0 once.
 	m.mu.Lock()
 	m.sessions["old"] = &ManagedSession{
-		Session:      &Session{ID: "old", OutputDir: t.TempDir(), done: closedChan()},
+		Session:      &Session{ID: "old", OutputDir: t.TempDir(), proc: closedProc()},
 		LastAccessed: time.Now().Add(-1 * time.Hour),
 	}
 	m.mu.Unlock()
@@ -392,11 +392,11 @@ func TestManager_SetMetrics_NilIsNoOp(t *testing.T) {
 	m.StopSession("does-not-exist")
 }
 
-// closedChan returns a channel that's already closed (simulating a finished process).
-func closedChan() chan struct{} {
+// closedProc es un ffmpeg que ya terminó.
+func closedProc() *ffmpegProcess {
 	ch := make(chan struct{})
 	close(ch)
-	return ch
+	return &ffmpegProcess{cancel: func() {}, done: ch}
 }
 
 // ─── Event publisher ─────────────────────────────────────────────────────────
@@ -414,7 +414,7 @@ func TestManager_StopSession_PublishesTranscodeCompleted(t *testing.T) {
 	key := "u:it:720p"
 	m.mu.Lock()
 	m.sessions[key] = &ManagedSession{
-		Session:      &Session{ID: key, OutputDir: t.TempDir(), done: closedChan()},
+		Session:      &Session{ID: key, OutputDir: t.TempDir(), proc: closedProc()},
 		UserID:       "u",
 		LastAccessed: time.Now(),
 	}
@@ -446,7 +446,7 @@ func TestManager_CleanupIdle_PublishesTranscodeCompleted(t *testing.T) {
 
 	m.mu.Lock()
 	m.sessions["u:it:720p"] = &ManagedSession{
-		Session:      &Session{ID: "u:it:720p", ItemID: "it", OutputDir: t.TempDir(), done: closedChan()},
+		Session:      &Session{ID: "u:it:720p", ItemID: "it", OutputDir: t.TempDir(), proc: closedProc()},
 		UserID:       "u",
 		LastAccessed: time.Now().Add(-1 * time.Hour),
 	}
@@ -501,7 +501,7 @@ func TestManager_RestartSessionAt_CoalescesAdjacent(t *testing.T) {
 			ID:        "test-key",
 			ItemID:    "item-1",
 			OutputDir: t.TempDir(),
-			done:      closedChan(),
+			proc:      closedProc(),
 		},
 		UserID:             "user1",
 		InputPath:          "/dev/null",
@@ -558,7 +558,7 @@ func TestManager_RestartSessionAt_NearbyHumanSeekTriggersNewRestart(t *testing.T
 			ID:        "test-key",
 			ItemID:    "item-1",
 			OutputDir: t.TempDir(),
-			done:      closedChan(),
+			proc:      closedProc(),
 		},
 		UserID:             "user1",
 		InputPath:          "/dev/null",
@@ -600,7 +600,7 @@ func TestManager_RestartSessionAt_FarSegmentBypassesCoalesce(t *testing.T) {
 			ID:        "test-key",
 			ItemID:    "item-1",
 			OutputDir: t.TempDir(),
-			done:      closedChan(),
+			proc:      closedProc(),
 		},
 		UserID:             "user1",
 		InputPath:          "/dev/null",
@@ -649,7 +649,7 @@ func TestManager_RestartSessionAt_StaleCoalesceDoesNotBlock(t *testing.T) {
 			ID:        "test-key",
 			ItemID:    "item-1",
 			OutputDir: t.TempDir(),
-			done:      closedChan(),
+			proc:      closedProc(),
 		},
 		UserID:             "user1",
 		InputPath:          "/dev/null",
@@ -715,7 +715,7 @@ func TestManager_RestartSessionAt_RateLimited(t *testing.T) {
 			ID:        "test-key",
 			ItemID:    "item-1",
 			OutputDir: t.TempDir(),
-			done:      closedChan(),
+			proc:      closedProc(),
 		},
 		UserID:             "user1",
 		InputPath:          "/dev/null",
@@ -756,7 +756,7 @@ func TestManager_RestartSessionAt_RateLimitWindowResets(t *testing.T) {
 			ID:        "test-key",
 			ItemID:    "item-1",
 			OutputDir: t.TempDir(),
-			done:      closedChan(),
+			proc:      closedProc(),
 		},
 		UserID:             "user1",
 		InputPath:          "/dev/null",
@@ -868,7 +868,7 @@ func TestManager_ListAllSessions(t *testing.T) {
 			Profile:   Profile{Name: "720p"},
 			OutputDir: t.TempDir(),
 			StartedAt: now.Add(-30 * time.Second),
-			done:      closedChan(),
+			proc:      closedProc(),
 		},
 		UserID:       "userA",
 		Decision:     PlaybackDecision{Method: MethodTranscode},
@@ -881,7 +881,7 @@ func TestManager_ListAllSessions(t *testing.T) {
 			Profile:   Profile{Name: "1080p"},
 			OutputDir: t.TempDir(),
 			StartedAt: now.Add(-2 * time.Minute),
-			done:      closedChan(),
+			proc:      closedProc(),
 		},
 		UserID:       "userB",
 		Decision:     PlaybackDecision{Method: MethodDirectStream},
@@ -942,81 +942,16 @@ func TestManager_ListAllSessions_Empty(t *testing.T) {
 
 // ─── PB-9: re-check anti-huérfano del seek-restart ───
 
-// Si StopSession/cleanupIdle retiró la sesión mientras RestartAt
-// spawneaba el ffmpeg nuevo, reattach debe matar ese proceso y devolver
-// false — sin esto quedaba fuera del map hasta el timeout de 4h.
-func TestManager_ReattachRestartedSession_KilledIfSessionGone(t *testing.T) {
-	m := newTestManager(t)
-	defer m.Shutdown()
-
-	outDir := t.TempDir()
-	ms := &ManagedSession{
-		Session: &Session{ID: "k", OutputDir: t.TempDir(), done: closedChan()},
-		UserID:  "u",
+// Si la sesión se para mientras un salto arranca el ffmpeg nuevo, ese
+// ffmpeg no puede quedarse vivo fuera de control.
+func TestSession_StoppedDuringRestart_RejectsNewProcess(t *testing.T) {
+	s := &Session{ID: "k", OutputDir: t.TempDir(), proc: closedProc()}
+	if !s.setProcess(closedProc()) {
+		t.Fatal("una sesión viva debe aceptar el ffmpeg nuevo")
 	}
-	// La key NO está registrada (StopSession ya pasó por aquí).
-	newSession := &Session{ID: "k", OutputDir: outDir, done: closedChan()}
-
-	if m.reattachRestartedSession("k", ms, newSession, 42) {
-		t.Fatal("expected reattach to fail when key is not registered")
-	}
-	// Stop() del proceso nuevo borra su OutputDir — la señal observable
-	// de que el ffmpeg huérfano fue terminado.
-	if _, err := os.Stat(outDir); !os.IsNotExist(err) {
-		t.Errorf("expected new session's OutputDir removed (orphan killed), stat err=%v", err)
-	}
-}
-
-// Igual cuando la key existe pero la ocupa OTRA ManagedSession (un
-// StartSession nuevo re-creó la entrada tras el Stop).
-func TestManager_ReattachRestartedSession_KilledIfSessionReplaced(t *testing.T) {
-	m := newTestManager(t)
-	defer m.Shutdown()
-
-	other := &ManagedSession{
-		Session: &Session{ID: "k", OutputDir: t.TempDir(), done: closedChan()},
-		UserID:  "u",
-	}
-	SetSessionForTest(m, "k", other)
-
-	stale := &ManagedSession{
-		Session: &Session{ID: "k", OutputDir: t.TempDir(), done: closedChan()},
-		UserID:  "u",
-	}
-	outDir := t.TempDir()
-	newSession := &Session{ID: "k", OutputDir: outDir, done: closedChan()}
-
-	if m.reattachRestartedSession("k", stale, newSession, 7) {
-		t.Fatal("expected reattach to fail when the map entry is a different session")
-	}
-	if _, err := os.Stat(outDir); !os.IsNotExist(err) {
-		t.Errorf("expected orphan's OutputDir removed, stat err=%v", err)
-	}
-	// La sesión legítima no debe verse afectada.
-	if got, ok := m.GetSession("k"); !ok || got != other {
-		t.Error("the live session must remain registered untouched")
-	}
-}
-
-func TestManager_ReattachRestartedSession_HappyPath(t *testing.T) {
-	m := newTestManager(t)
-	defer m.Shutdown()
-
-	ms := &ManagedSession{
-		Session: &Session{ID: "k", OutputDir: t.TempDir(), done: closedChan()},
-		UserID:  "u",
-	}
-	SetSessionForTest(m, "k", ms)
-	newSession := &Session{ID: "k", OutputDir: ms.OutputDir, done: closedChan()}
-
-	if !m.reattachRestartedSession("k", ms, newSession, 99) {
-		t.Fatal("expected reattach to succeed")
-	}
-	if ms.Session != newSession {
-		t.Error("expected ms.Session swapped to the new session")
-	}
-	if ms.LastRestartSegment != 99 {
-		t.Errorf("expected LastRestartSegment=99, got %d", ms.LastRestartSegment)
+	s.Stop()
+	if s.setProcess(closedProc()) {
+		t.Fatal("una sesión parada no debe aceptar un ffmpeg nuevo")
 	}
 }
 
@@ -1030,11 +965,11 @@ func TestManager_ReapDeadStart_RemovesSessionWithoutOutput(t *testing.T) {
 	sink := &fakeSink{}
 	m.SetMetrics(sink)
 
-	s := &Session{ID: "k", OutputDir: t.TempDir(), done: closedChan()}
+	s := &Session{ID: "k", OutputDir: t.TempDir(), proc: closedProc()}
 	ms := &ManagedSession{Session: s, UserID: "u"}
 	SetSessionForTest(m, "k", ms)
 
-	m.reapDeadStart("k", ms, s)
+	m.reapDeadStart("k", ms, s.proc)
 
 	if _, ok := m.GetSession("k"); ok {
 		t.Error("expected dead-start session deregistered")
@@ -1054,29 +989,31 @@ func TestManager_ReapDeadStart_KeepsSessionWithSegments(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(outDir, "segment00000.ts"), []byte("x"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	s := &Session{ID: "k", OutputDir: outDir, done: closedChan()}
+	s := &Session{ID: "k", OutputDir: outDir, proc: closedProc()}
 	ms := &ManagedSession{Session: s, UserID: "u"}
 	SetSessionForTest(m, "k", ms)
 
-	m.reapDeadStart("k", ms, s)
+	m.reapDeadStart("k", ms, s.proc)
 
 	if _, ok := m.GetSession("k"); !ok {
 		t.Error("session with produced segments must NOT be reaped")
 	}
 }
 
-// Un seek-restart reemplaza ms.Session y cierra el done del proceso
+// Un salto cambia el ffmpeg de la sesión y cierra el done del
 // viejo — el watcher del proceso viejo no debe tumbar la sesión nueva.
 func TestManager_ReapDeadStart_IgnoresReplacedSession(t *testing.T) {
 	m := newTestManager(t)
 	defer m.Shutdown()
 
-	oldS := &Session{ID: "k", OutputDir: t.TempDir(), done: closedChan()}
-	newS := &Session{ID: "k", OutputDir: oldS.OutputDir, done: closedChan()}
-	ms := &ManagedSession{Session: newS, UserID: "u"} // ya restartada
+	old := closedProc()
+	ms := &ManagedSession{ // ya reiniciada
+		Session: &Session{ID: "k", OutputDir: t.TempDir(), proc: closedProc()},
+		UserID:  "u",
+	}
 	SetSessionForTest(m, "k", ms)
 
-	m.reapDeadStart("k", ms, oldS)
+	m.reapDeadStart("k", ms, old)
 
 	if _, ok := m.GetSession("k"); !ok {
 		t.Error("watcher of the replaced (old) process must not reap the restarted session")
@@ -1134,7 +1071,7 @@ func seedSession(t *testing.T, m *Manager, key, userID, itemID string, decision 
 			ID:        key,
 			ItemID:    itemID,
 			OutputDir: t.TempDir(),
-			done:      closedChan(),
+			proc:      closedProc(),
 		},
 		UserID:       userID,
 		Decision:     decision,
@@ -1157,15 +1094,15 @@ func TestManager_CheckSessionCaps_RemuxNeitherCountsNorBlocks(t *testing.T) {
 	full := PlaybackDecision{Method: MethodTranscode, CopyVideo: false}
 
 	// Dos remuxes activos: un full-transcode nuevo debe pasar.
-	seedSession(t, m, SessionKey("u1", "i1", "720p", -1, -1), "u1", "i1", remux)
-	seedSession(t, m, SessionKey("u1", "i2", "720p", -1, -1), "u1", "i2", remux)
+	seedSession(t, m, SessionKey("u1", "i1", "720p", -1, -1, ""), "u1", "i1", remux)
+	seedSession(t, m, SessionKey("u1", "i2", "720p", -1, -1, ""), "u1", "i2", remux)
 	if err := m.checkSessionCaps("u1", full); err != nil {
 		t.Fatalf("remux sessions must not count toward the cap: %v", err)
 	}
 
 	// Dos full-transcode activos: el tercero se bloquea...
-	seedSession(t, m, SessionKey("u1", "i3", "720p", -1, -1), "u1", "i3", full)
-	seedSession(t, m, SessionKey("u1", "i4", "720p", -1, -1), "u1", "i4", full)
+	seedSession(t, m, SessionKey("u1", "i3", "720p", -1, -1, ""), "u1", "i3", full)
+	seedSession(t, m, SessionKey("u1", "i4", "720p", -1, -1, ""), "u1", "i4", full)
 	if err := m.checkSessionCaps("u1", full); err == nil {
 		t.Fatal("expected TranscodeBusy with the cap full of full-transcodes")
 	}
@@ -1184,11 +1121,11 @@ func TestManager_CheckSessionCaps_PerUserCountsOnlyFullTranscodes(t *testing.T) 
 	remux := PlaybackDecision{Method: MethodDirectStream, CopyVideo: true}
 	full := PlaybackDecision{Method: MethodTranscode, CopyVideo: false}
 
-	seedSession(t, m, SessionKey("u1", "i1", "720p", -1, -1), "u1", "i1", remux)
+	seedSession(t, m, SessionKey("u1", "i1", "720p", -1, -1, ""), "u1", "i1", remux)
 	if err := m.checkSessionCaps("u1", full); err != nil {
 		t.Fatalf("user remux must not eat the per-user encode slot: %v", err)
 	}
-	seedSession(t, m, SessionKey("u1", "i2", "720p", -1, -1), "u1", "i2", full)
+	seedSession(t, m, SessionKey("u1", "i2", "720p", -1, -1, ""), "u1", "i2", full)
 	if err := m.checkSessionCaps("u1", full); err == nil {
 		t.Fatal("expected per-user TranscodeBusy")
 	}
@@ -1205,17 +1142,17 @@ func TestManager_StopSiblingSessions(t *testing.T) {
 	defer m.Shutdown()
 
 	d := PlaybackDecision{Method: MethodTranscode}
-	keep := SessionKey("u1", "i1", "720p", -1, -1)
+	keep := SessionKey("u1", "i1", "720p", -1, -1, "")
 	seedSession(t, m, keep, "u1", "i1", d)
-	seedSession(t, m, SessionKey("u1", "i1", "1080p", -1, -1), "u1", "i1", d)
-	seedSession(t, m, SessionKey("u1", "i1", "720p", 1, -1), "u1", "i1", d)
+	seedSession(t, m, SessionKey("u1", "i1", "1080p", -1, -1, ""), "u1", "i1", d)
+	seedSession(t, m, SessionKey("u1", "i1", "720p", 1, -1, ""), "u1", "i1", d)
 	// Distractores: otro item y otro usuario.
-	other := SessionKey("u1", "i2", "720p", -1, -1)
-	foreign := SessionKey("u2", "i1", "720p", -1, -1)
+	other := SessionKey("u1", "i2", "720p", -1, -1, "")
+	foreign := SessionKey("u2", "i1", "720p", -1, -1, "")
 	seedSession(t, m, other, "u1", "i2", d)
 	seedSession(t, m, foreign, "u2", "i1", d)
 
-	m.stopSessions(m.leaveItem("u1", "i1", keep, ""))
+	m.leaveItem("u1", "i1", keep, "")
 
 	if _, ok := m.GetSession(keep); !ok {
 		t.Error("keepKey session must survive")
@@ -1243,7 +1180,8 @@ func TestManager_SegmentPending(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	alive := &Session{ID: "k", OutputDir: dir, done: make(chan struct{})}
+	done := make(chan struct{})
+	alive := &Session{ID: "k", OutputDir: dir, proc: &ffmpegProcess{cancel: sync.OnceFunc(func() { close(done) }), done: done}}
 	SetSessionForTest(m, "k", &ManagedSession{Session: alive, LastRestartSegment: 10})
 
 	cases := []struct {
@@ -1263,7 +1201,7 @@ func TestManager_SegmentPending(t *testing.T) {
 
 	// ffmpeg muerto: nada va a llegar.
 	SetSessionForTest(m, "dead", &ManagedSession{
-		Session:            &Session{ID: "dead", OutputDir: dir, done: closedChan()},
+		Session:            &Session{ID: "dead", OutputDir: dir, proc: closedProc()},
 		LastRestartSegment: 10,
 	})
 	if m.SegmentPending("dead", 12) {
@@ -1279,7 +1217,7 @@ func TestManager_SegmentPending(t *testing.T) {
 func TestManager_DosAparatosCompartenLaSesion(t *testing.T) {
 	m := newTestManager(t)
 	defer m.Shutdown()
-	key := SessionKey("u1", "i1", "720p", -1, -1)
+	key := SessionKey("u1", "i1", "720p", -1, -1, (*Capabilities)(nil).Key())
 	seedSession(t, m, key, "u1", "i1", PlaybackDecision{Method: MethodTranscode})
 	req := StartSessionRequest{UserID: "u1", ItemID: "i1", ProfileName: "720p", AudioStreamIndex: -1, BurnSubIndex: -1}
 	for _, v := range []string{"tele", "movil"} {

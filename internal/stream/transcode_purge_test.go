@@ -17,6 +17,7 @@ func TestPurgeStale_SoloCarpetasDeSesion(t *testing.T) {
 	dirs := []string{
 		user + "_item-1_720p_0_-1", // la de ahora
 		user + "_item-2_1080p_1_-1",
+		"peer_" + user + "_item-3_1080p_-1_-1_ab12cd34_123", // de un amigo
 		"keyframes", "torrent", "addon-transcode", "iptv-hls",
 	}
 	if runtime.GOOS != "windows" {
@@ -28,8 +29,8 @@ func TestPurgeStale_SoloCarpetasDeSesion(t *testing.T) {
 		}
 	}
 	tr := NewTranscoder(TranscoderConfig{BaseDir: dir, Logger: slog.New(slog.NewTextHandler(io.Discard, nil))})
-	if n := tr.PurgeStale(); n != 2 {
-		t.Fatalf("borró %d, quería 2", n)
+	if n := tr.PurgeStale(); n != 3 {
+		t.Fatalf("borró %d, quería 3", n)
 	}
 	left, _ := os.ReadDir(dir)
 	if len(left) != 4 {

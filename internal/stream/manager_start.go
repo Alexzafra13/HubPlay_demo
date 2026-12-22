@@ -4,7 +4,6 @@ import (
 	"context"
 	"fmt"
 	"os"
-	"path/filepath"
 	"strings"
 	"time"
 
@@ -72,24 +71,20 @@ func (m *Manager) resolveBurnSubtitle(mediaStreams []*librarymodel.MediaStream, 
 	return nil
 }
 
-// decidePlayback ejecuta el waterfall DirectPlay → DirectStream → Transcode
-// y aplica el override force_direct_play y el upgrade por burn-in.
-// audioStreamIndex viaja hasta Decide para que la compatibilidad de
-// audio se evalúe contra la pista que va a sonar, no la default (PB-6).
-func (m *Manager) decidePlayback(ctx context.Context, item *librarymodel.Item, mediaStreams []*librarymodel.MediaStream, caps *Capabilities, profileName string, audioStreamIndex int, burnSub *BurnSubtitleSpec) PlaybackDecision {
+// decidePlayback elige remux o transcode. DirectPlay no existe aquí: quien
+// abre una sesión pide HLS, y servirle el fichero tal cual (antes, una
+// redirección a /direct) no lo reproduce ningún cliente de HLS.
+func (m *Manager) decidePlayback(ctx context.Context, item *librarymodel.Item, mediaStreams []*librarymodel.MediaStream, req StartSessionRequest, burnSub *BurnSubtitleSpec) PlaybackDecision {
 	var decision PlaybackDecision
-	if m.shouldForceDirectPlay(ctx) {
+	if burnSub == nil && m.shouldForceDirectPlay(ctx) {
 		decision = DecideForceDirectPlay(item, mediaStreams)
 	} else {
-		decision = Decide(item, mediaStreams, caps, profileName, audioStreamIndex)
+		decision = Decide(item, mediaStreams, req.Caps, req.ProfileName, req.AudioStreamIndex)
 	}
+	decision = RequireHLS(decision, item, mediaStreams, req.Caps, req.ProfileName, req.AudioStreamIndex)
 
-	// Burn-in necesita decoded frames. Si el waterfall eligió
-	// DirectPlay/DirectStream, upgrade a Transcode completo.
+	// Quemar subtítulos obliga a decodificar: transcode completo.
 	if burnSub != nil {
-		if decision.Method == MethodDirectPlay {
-			decision = Decide(item, mediaStreams, caps, profileName, audioStreamIndex)
-		}
 		decision.Method = MethodTranscode
 		decision.CopyVideo = false
 	}
@@ -119,21 +114,6 @@ func validateAudioStreamIndex(streams []*librarymodel.MediaStream, idx int) erro
 	return nil
 }
 
-// buildDirectPlaySession construye una ManagedSession sin sesión de
-// transcode (DirectPlay no toca ffmpeg).
-func (m *Manager) buildDirectPlaySession(key, userID, itemID string, decision PlaybackDecision) *ManagedSession {
-	return &ManagedSession{
-		Session: &Session{
-			ID:        key,
-			ItemID:    itemID,
-			StartedAt: m.now(),
-		},
-		UserID:       userID,
-		Decision:     decision,
-		LastAccessed: m.now(),
-	}
-}
-
 // remuxIndexWait es lo máximo que el primer play de un fichero sin
 // indexar espera al índice de keyframes antes de caer al remux continuo.
 // Ficheros pequeños/medianos en SSD se indexan dentro; los enormes en
@@ -154,14 +134,10 @@ func (m *Manager) WarmKeyframes(path string) {
 	}
 }
 
-// defaultAudioOrdinal devuelve el índice por tipo de la pista de audio
-// que suena: la pedida o, si no, la misma que evalúa Decide (pickStreams:
-// la marcada por defecto o la primera). -1 si no hay audio. Mapearla
-// explícitamente mantiene cada segmento coherente con la decisión.
-func defaultAudioOrdinal(streams []*librarymodel.MediaStream, requested int) int {
-	if requested >= 0 {
-		return requested
-	}
+// DefaultAudioOrdinal devuelve el índice por tipo de la pista que suena si
+// no se elige otra: la marcada por defecto o la primera, la misma que evalúa
+// Decide (pickStreams). -1 si no hay audio.
+func DefaultAudioOrdinal(streams []*librarymodel.MediaStream) int {
 	ord, chosen := 0, -1
 	for _, s := range streams {
 		if s.StreamType != "audio" {
@@ -191,14 +167,17 @@ func (m *Manager) trySegmentedRemux(ctx context.Context, key string, item *libra
 		return false
 	}
 
-	outputDir := filepath.Join(m.transcoder.baseDir, sessionDirName(key))
-	// Puede haber restos de un remux continuo con otros cortes: no mezclarlos.
-	_ = os.RemoveAll(outputDir)
-	if err := os.MkdirAll(outputDir, 0o755); err != nil {
+	outputDir, err := m.transcoder.newOutputDir(key)
+	if err != nil {
 		m.logger.Warn("segmented remux: output dir", "error", err)
 		return false
 	}
 	d := ms.Decision
+	audio := ms.AudioStreamIndex
+	if audio < 0 {
+		// Mapearla a mano mantiene cada segmento coherente con la decisión.
+		audio = DefaultAudioOrdinal(mediaStreams)
+	}
 	bitrate := d.Profile.AudioBitrate
 	if bitrate == "" {
 		bitrate = m.cfg.DefaultAudioBitrate
@@ -206,7 +185,7 @@ func (m *Manager) trySegmentedRemux(ctx context.Context, key string, item *libra
 	spec := remuxSpec{
 		Input:         item.Path,
 		VideoCodec:    d.VideoCodec,
-		AudioOrdinal:  defaultAudioOrdinal(mediaStreams, ms.AudioStreamIndex),
+		AudioOrdinal:  audio,
 		CopyAudio:     d.CopyAudio,
 		AudioBitrate:  bitrate,
 		AudioChannels: d.AudioChannels,
@@ -242,7 +221,7 @@ func (m *Manager) spawnTranscodeSession(key, itemID string, startTime float64, m
 
 	// Si ffmpeg muere al arrancar sin producir nada, la sesión quedaría
 	// registrada y el cliente esperando segmentos que no llegan.
-	go m.watchEarlyExit(key, ms, session)
+	go m.watchEarlyExit(key, ms, session.process())
 	return ms, nil
 }
 
@@ -294,35 +273,34 @@ const earlyExitWindow = 15 * time.Second
 // y desregistra la sesión si murió sin producir salida. Pasada la
 // ventana (o en shutdown) se retira — las muertes tardías las cubren
 // el seek-restart del handler y el idle-reap.
-func (m *Manager) watchEarlyExit(key string, ms *ManagedSession, s *Session) {
+func (m *Manager) watchEarlyExit(key string, ms *ManagedSession, p *ffmpegProcess) {
 	select {
-	case <-s.done:
+	case <-p.done:
 	case <-time.After(earlyExitWindow):
 		return
 	case <-m.stopClean:
 		return
 	}
-	m.reapDeadStart(key, ms, s)
+	m.reapDeadStart(key, ms, p)
 }
 
 // reapDeadStart desregistra una sesión cuyo ffmpeg murió al arrancar
 // sin producir ningún segmento. PB-20 (audit 2026-06-10). Separado de
 // watchEarlyExit para poder testearlo de forma determinista.
-func (m *Manager) reapDeadStart(key string, ms *ManagedSession, s *Session) {
-	// Un seek-restart reemplaza ms.Session y cancela el proceso viejo
-	// (su done se cierra) — eso no es una muerte. Igual si StopSession
-	// ya retiró la entrada o la key la ocupa otra sesión nueva.
+func (m *Manager) reapDeadStart(key string, ms *ManagedSession, p *ffmpegProcess) {
+	// Un salto cambia el ffmpeg de la sesión y para el viejo (su done se
+	// cierra): eso no es una muerte. Igual si StopSession ya retiró la
+	// entrada o la key la ocupa otra sesión nueva.
 	m.mu.Lock()
 	cur, ok := m.sessions[key]
-	same := ok && cur == ms && ms.Session == s
 	m.mu.Unlock()
-	if !same {
+	if !ok || cur != ms || ms.process() != p {
 		return
 	}
 	// Si produjo al menos un segmento fue contenido corto legítimo
 	// (EOF natural): el manifest sintético sigue siendo servible.
 	// Los parciales `.ts.tmp` de temp_file no cuentan — a propósito.
-	if entries, err := os.ReadDir(s.OutputDir); err == nil {
+	if entries, err := os.ReadDir(ms.OutputDir); err == nil {
 		for _, e := range entries {
 			if strings.HasSuffix(e.Name(), ".ts") {
 				return

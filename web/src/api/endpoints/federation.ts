@@ -1,3 +1,4 @@
+import { getHlsCapabilitiesHeader } from "../clientCapabilities";
 import type {
   FederationConnectedPeer,
   FederationInvite,
@@ -88,7 +89,9 @@ export function federationApi(h: Http) {
 
     /** Devuelve la playlist en nuestro origen: el navegador nunca ve la URL del amigo. */
     startPeerStreamSession: (peerID: string, itemID: string) =>
-      h.post<PeerStreamSessionResponse>(`/me/peers/${peerID}/stream/${itemID}/session`, {}),
+      h.post<PeerStreamSessionResponse>(`/me/peers/${peerID}/stream/${itemID}/session`, {}, {
+        capabilities: getHlsCapabilitiesHeader(), // un amigo solo sirve HLS
+      }),
 
     listFederatedSubtitles: (peerId: string, sessionId: string) =>
       h.get<

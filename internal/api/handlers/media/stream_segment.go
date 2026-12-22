@@ -65,14 +65,19 @@ func (h *StreamHandler) Segment(w http.ResponseWriter, r *http.Request) {
 	}
 
 	audio, subtitle := trackSelection(r)
-	key := stream.SessionKey(claims.UserID, itemID, quality, audio, subtitle)
+	caps := stream.CapabilitiesFromRequest(r)
+	capsKey := r.URL.Query().Get(capsParam)
+	if capsKey == "" {
+		capsKey = caps.Key()
+	}
+	key := stream.SessionKey(claims.UserID, itemID, quality, audio, subtitle, capsKey)
 	ms, ok := h.manager.GetSession(key)
 	if !ok {
 		ms = h.resumeSession(w, r, stream.StartSessionRequest{
 			UserID:           claims.UserID,
 			ItemID:           itemID,
 			ProfileName:      quality,
-			Caps:             stream.CapabilitiesFromRequest(r),
+			Caps:             caps,
 			AudioStreamIndex: audio,
 			BurnSubIndex:     subtitle,
 			Viewer:           claims.SessionID,
@@ -80,6 +85,7 @@ func (h *StreamHandler) Segment(w http.ResponseWriter, r *http.Request) {
 		if ms == nil {
 			return
 		}
+		key = ms.ID
 	}
 
 	// Remux por segmentos: cada uno se genera al pedirlo, no hay ffmpeg
@@ -150,10 +156,6 @@ func (h *StreamHandler) resumeSession(w http.ResponseWriter, r *http.Request, re
 	ms, err := h.manager.StartSession(r.Context(), req)
 	if err != nil {
 		handlers.HandleServiceError(w, r, err)
-		return nil
-	}
-	if ms.Decision.Method == stream.MethodDirectPlay {
-		handlers.RespondError(w, r, http.StatusNotFound, "SESSION_NOT_FOUND", "no active transcode session")
 		return nil
 	}
 	h.logger.Info("stream session resumed after idle cleanup", "item_id", req.ItemID, "segment", segIdx)

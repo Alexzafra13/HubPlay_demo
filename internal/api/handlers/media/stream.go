@@ -114,16 +114,18 @@ func queryIndex(r *http.Request, name string) int {
 	return -1
 }
 
-func trackQuery(audio, subtitle int) string {
-	var params []string
+// capsParam lleva en las URLs de los segmentos la parte de la clave de
+// sesión que sale de la cabecera de capacidades: un cliente que solo la
+// mande con la playlist no encontraría su sesión.
+const capsParam = "caps"
+
+func segmentQuery(audio, subtitle int, capsKey string) string {
+	params := []string{capsParam + "=" + capsKey}
 	if audio >= 0 {
 		params = append(params, fmt.Sprintf("audio=%d", audio))
 	}
 	if subtitle >= 0 {
 		params = append(params, fmt.Sprintf("subtitle=%d", subtitle))
-	}
-	if len(params) == 0 {
-		return ""
 	}
 	return "?" + strings.Join(params, "&")
 }
@@ -180,6 +182,9 @@ func (h *StreamHandler) Info(w http.ResponseWriter, r *http.Request) {
 		"audio_codec": decision.AudioCodec,
 		"container":   decision.Container,
 		"profiles":    stream.ProfileNames(),
+		// La pista que suena en /direct: el navegador no sabe cambiarla, así
+		// que para otra la web pide HLS.
+		"default_audio": stream.DefaultAudioOrdinal(mediaStreams),
 	})
 }
 
@@ -230,11 +235,12 @@ func (h *StreamHandler) QualityPlaylist(w http.ResponseWriter, r *http.Request) 
 	audio, subtitle := trackSelection(r)
 	startTime, _ := strconv.ParseFloat(r.URL.Query().Get("start"), 64)
 
+	caps := stream.CapabilitiesFromRequest(r)
 	ms, err := h.manager.StartSession(r.Context(), stream.StartSessionRequest{
 		UserID:           claims.UserID,
 		ItemID:           item.ID,
 		ProfileName:      quality,
-		Caps:             stream.CapabilitiesFromRequest(r),
+		Caps:             caps,
 		StartTime:        startTime,
 		AudioStreamIndex: audio,
 		BurnSubIndex:     subtitle,
@@ -245,14 +251,9 @@ func (h *StreamHandler) QualityPlaylist(w http.ResponseWriter, r *http.Request) 
 		handlers.HandleServiceError(w, r, err)
 		return
 	}
-	if ms.Decision.Method == stream.MethodDirectPlay {
-		http.Redirect(w, r, fmt.Sprintf("%s/api/v1/stream/%s/direct", h.effectiveBaseURL(r.Context()), item.ID), http.StatusTemporaryRedirect)
-		return
-	}
-
 	// Manifest VOD completo desde el principio: así hls.js deja saltar a
 	// cualquier punto y los segmentos que faltan se generan al pedirlos.
-	segmentTpl := fmt.Sprintf("/api/v1/stream/%s/%s/segment%%05d.ts%s", item.ID, quality, trackQuery(audio, subtitle))
+	segmentTpl := fmt.Sprintf("/api/v1/stream/%s/%s/segment%%05d.ts%s", item.ID, quality, segmentQuery(audio, subtitle, caps.Key()))
 	if plan := ms.SegmentPlan(); plan != nil {
 		// Remux por segmentos: duraciones reales, cortadas en keyframes.
 		writePlaylist(w)
