@@ -206,3 +206,30 @@ func TestResample_DownscaleAveragesPixels(t *testing.T) {
 		t.Errorf("expected a mid grey after downscale, got %d", got)
 	}
 }
+
+// En cuanto la miniatura aparece en disco se sirve: tiene que estar entera.
+func TestGenerateThumbnail_NeverVisibleHalfWritten(t *testing.T) {
+	dir := t.TempDir()
+	src, dst := filepath.Join(dir, "source.jpg"), filepath.Join(dir, "thumb.jpg")
+	createTestJPEG(t, src, 2400, 1600)
+	done := make(chan error, 1)
+	go func() { done <- GenerateThumbnail(src, dst, 2000) }()
+	for {
+		f, err := os.Open(dst)
+		if err != nil {
+			select {
+			case err := <-done:
+				if err != nil {
+					t.Fatal(err)
+				}
+			default:
+			}
+			continue
+		}
+		defer f.Close()
+		if _, err := jpeg.Decode(f); err != nil {
+			t.Fatalf("miniatura a medias: %v", err)
+		}
+		return
+	}
+}

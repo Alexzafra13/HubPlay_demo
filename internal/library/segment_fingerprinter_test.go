@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"log/slog"
 	"math/rand"
+	"os"
 	"testing"
 	"time"
 
@@ -23,11 +24,12 @@ import (
 // "skip episodes we couldn't fingerprint" branch is covered too.
 type stubFingerprintComputer struct {
 	prints map[string][]uint32 // key: itemID + "/" + window
+	err    error
 }
 
 func (s *stubFingerprintComputer) Available() bool { return true }
 func (s *stubFingerprintComputer) Compute(_ context.Context, itemID, _ string, window library.FingerprintWindow) ([]uint32, error) {
-	return s.prints[itemID+"/"+string(window)], nil
+	return s.prints[itemID+"/"+string(window)], s.err
 }
 
 // TestSegmentFingerprinter_DetectLibrary_EndToEnd wires the real
@@ -240,4 +242,56 @@ func concat(slices ...[]uint32) []uint32 {
 		out = append(out, s...)
 	}
 	return out
+}
+
+// Con el disco desconectado, las marcas de la temporada se borraban y
+// quedaba como ya analizada: no volvían nunca.
+func TestSegmentFingerprinter_UnreachableSeasonIsRetried(t *testing.T) {
+	ctx, now := context.Background(), time.Now()
+	database := testutil.NewTestDB(t)
+	repos := db.NewRepositories(testutil.Driver(), database)
+	must := func(err error) {
+		t.Helper()
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	must(repos.Libraries.Create(ctx, &librarymodel.Library{ID: "lib", Name: "TV", ContentType: "shows", CreatedAt: now, UpdatedAt: now}))
+	intro := makeRandHashes(1, 200)
+	stub := &stubFingerprintComputer{prints: map[string][]uint32{}, err: fmt.Errorf("stat source: %w", os.ErrNotExist)}
+	for _, it := range []librarymodel.Item{
+		{ID: "serie", Type: "series"}, {ID: "t1", Type: "season", ParentID: "serie"},
+		{ID: "e1", Type: "episode", ParentID: "t1"}, {ID: "e2", Type: "episode", ParentID: "t1"},
+	} {
+		it.LibraryID, it.Title, it.Path = "lib", it.ID, "/nas/"+it.ID
+		it.AddedAt, it.UpdatedAt, it.IsAvailable, it.DurationTicks = now, now, true, ticks(1800)
+		must(repos.Items.Create(ctx, &it))
+		stub.prints[it.ID+"/intro"] = concat(intro, makeRandHashes(int64(len(stub.prints))+10, 300))
+	}
+	must(repos.EpisodeSegments.Replace(ctx, "e1", librarymodel.EpisodeSegmentSourceFingerprint,
+		[]librarymodel.EpisodeSegment{{Kind: librarymodel.EpisodeSegmentIntro, StartTicks: 1, EndTicks: 2, Confidence: 1}}))
+	count := func() int {
+		t.Helper()
+		segs, err := repos.EpisodeSegments.ListByItem(ctx, "e1")
+		must(err)
+		n := 0
+		for _, s := range segs {
+			if s.EndTicks > 2 {
+				n += 10 // recién detectada
+			}
+			n++
+		}
+		return n
+	}
+
+	f := library.NewSegmentFingerprinter(repos.Items, repos.EpisodeSegments, stub, event.NewBus(slog.Default()), slog.Default())
+	must(f.DetectLibrary(ctx, "lib"))
+	if count() != 1 {
+		t.Error("sin disco se perdió la marca que había")
+	}
+	stub.err = nil
+	must(f.DetectLibrary(ctx, "lib"))
+	if count() != 11 {
+		t.Error("al volver el disco no se analizó la temporada")
+	}
 }

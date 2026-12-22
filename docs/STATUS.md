@@ -26,11 +26,11 @@ un servidor ya instalado no cambia hasta que se actualiza (ver abajo).
 
 ## Próxima sesión
 
-**Auditoría por bloques** (2026-12-22). En `main`: repaso general y bloque 1
-(conversión, "Seguir viendo", reproductor). Bloque 2 (usuarios, permisos y
-subidas): hecho, en PR. Quedan, en este orden: 3. escáner, metadatos y base
-de datos; 4. resto de IPTV y federación; 5. web de admin; 6. app de TV
-(pedir que se añada su repo).
+**Auditoría por bloques** (2026-12-22). En `main`: repaso general, bloque 1
+(conversión, "Seguir viendo", reproductor) y 2 (usuarios, permisos y
+subidas). Bloque 3 (escáner, metadatos y base de datos): hecho, en PR.
+Quedan, en este orden: 4. resto de IPTV y federación; 5. web de admin;
+6. app de TV (pedir que se añada su repo).
 
 Lo que nota quien lo usa, por probar en el servidor:
 - La web ya dice qué sabe reproducir: HEVC sin convertir donde se pueda, y
@@ -52,6 +52,15 @@ Lo que nota quien lo usa, por probar en el servidor:
 - Un segundo admin ya no puede borrar, bloquear ni cambiar la clave al
   propietario ni a otros admins, y cambiar carátulas pide su permiso.
 - Desactivar una cuenta o cambiarle la clave echa también a sus perfiles.
+- El límite de edad de un perfil funciona: ninguna película tenía
+  clasificación y no veía nada. La rellena el siguiente escaneo (una
+  petición a TMDb por título: el primero tarda más).
+- Lo borrado del disco deja de salir (vuelve si vuelve el fichero).
+  Renombrar o mover conserva progreso y favoritos; si el nombre nuevo dice
+  otra película, se identifica de nuevo.
+- "Actualizar metadatos" no pierde carátulas si TMDb falla y respeta las
+  puestas a mano. "Identificar" una serie rehace también sus episodios.
+- "Saltar intro" ya no se salta la escena de antes de la cabecera.
 
 Los arreglos de la app de TV (HEVC/4K, HDR y Dolby tal cual; barra con el
 tiempo real; elegir audio y fuente) ya están en `main` del servidor; mirar
@@ -67,7 +76,7 @@ Camino a 1.0: `docs/ROADMAP.md` → "Versión 1.0".
      secundarios en blanco translúcido; saga con "Continuar/Siguiente".
    - Títulos: el siguiente escaneo pone el de TMDb a las 184 películas que
      tenían el nombre del fichero (log: "item title changed" / "failed to
-     fix item title").
+     complete item").
    - Identificación: se puntúa título y año; si nada convence queda sin
      identificar ("no confident TMDB match"). Las ya mal emparejadas se
      corrigen con "Identificar".
@@ -165,8 +174,7 @@ Camino a 1.0: `docs/ROADMAP.md` → "Versión 1.0".
 
 ## Revisión del proyecto
 
-Sin leer a fondo: detector de intros, `imagerefresh.go`, repos de `db`
-salvo migrador/SQLite/usuarios/visibilidad, panel web de auditoría.
+Sin leer a fondo: panel web de auditoría.
 
 Claridad, lo siguiente si se sigue por ahí (funciona, sin prisa):
 - Funciones largas: `run()` de `cmd/hubplay` (351 líneas),
@@ -213,11 +221,12 @@ Los heredados de audits antiguos están sin verificar.
 **Biblioteca**
 - Carpeta vaciada del todo: sus items no pasan a "no disponible" (a
   sabiendas: no se distingue de un NAS desmontado).
-- TMDb/Fanart: un 404 devuelve metadatos vacíos, no error. Comprobar que
-  no pisan metadatos buenos al reescanear.
 - `enrichIfMissing` reconsulta TMDb en cada escaneo (lo amortigua la caché).
-- `ImageRefresher.RefreshForLibrary` solo mira los 50 primeros items
-  raíz. Comprobar si es a propósito.
+- Mover un fichero a otra biblioteca sí crea un título nuevo.
+- Un fichero con dos episodios (`S01E01E02`) cuenta solo como el primero;
+  dos calidades de la misma película salen como dos películas.
+- Dos carpetas que TMDb reconoce como la misma serie: la segunda se queda
+  con el nombre de su carpeta (choca con el índice único).
 
 **Auth**
 - Un perfil sin PIN puede cambiar al titular si este no tiene PIN: avisar
@@ -262,7 +271,6 @@ Los heredados de audits antiguos están sin verificar.
 **Web**
 - `auth.bootstrap` cierra sesión si el refresco falla por red. Decidir.
 - TV en directo: "canal anterior" falla con el canal fuera del filtro.
-- El escáner no avisa del final si falla al listar (el banner queda).
 - Editar una biblioteca guarda solo su primera carpeta.
 - Fase 2 del rediseño del admin. Páginas grandes sin tests.
 
