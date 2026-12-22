@@ -168,7 +168,7 @@ export function HubTVPlayer({
     <>
       {slot.kind === "filler" || !tuned.source ? (
         <div className="fixed inset-0 z-50">
-          <ContinuityScreen filler={slot} next={next} />
+          <ContinuityScreen filler={slot} promos={tuned.promos ?? (next ? [next] : [])} />
           <button
             type="button"
             onClick={onClose}

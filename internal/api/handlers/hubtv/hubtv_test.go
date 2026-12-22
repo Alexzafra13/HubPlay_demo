@@ -49,6 +49,13 @@ func (fakeImages) GetPrimaryURLs(_ context.Context, ids []string) (map[string]ma
 	return out, nil
 }
 
+// Solo "m1" tiene tráiler.
+type fakeMeta struct{}
+
+func (fakeMeta) GetMetadataBatch(context.Context, []string) (map[string]*librarymodel.Metadata, error) {
+	return map[string]*librarymodel.Metadata{"m1": {ItemID: "m1", TrailerSite: "YouTube", TrailerKey: "abc"}, "m2": {ItemID: "m2"}}, nil
+}
+
 func newTestHandler(t *testing.T) (*Handler, *hubtv.Service) {
 	t.Helper()
 	repo := db.NewHubTVRepository(testutil.Driver(), testutil.NewTestDB(t))
@@ -60,7 +67,7 @@ func newTestHandler(t *testing.T) (*Handler, *hubtv.Service) {
 		"e1": {ID: "e1", Type: "episode", Title: "Piloto", SeasonNumber: &one, EpisodeNumber: &one},
 		"e2": {ID: "e2", Type: "episode", Title: "El del sonograma", SeasonNumber: &one, EpisodeNumber: &two},
 	}
-	h := NewHandler(svc, items, fakeImages{}, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	h := NewHandler(svc, items, fakeImages{}, fakeMeta{}, slog.New(slog.NewTextHandler(io.Discard, nil)))
 	h.clock = func() time.Time { return now }
 	return h, svc
 }
@@ -173,5 +180,49 @@ func TestAdmin_CrearValidaYPreview(t *testing.T) {
 	}
 	if rec := call(h.Delete, http.MethodDelete, "/x", lb.Data[0].ID, nil); rec.Code != 404 {
 		t.Errorf("borrar otra vez: %d", rec.Code)
+	}
+}
+
+// gapService: el canal está en un hueco; después, un episodio, dos
+// películas y otro episodio.
+type gapService struct{ Service }
+
+var gapStart = time.Date(2027, 3, 10, 14, 50, 0, 0, time.UTC)
+
+func (gapService) Now(context.Context, string) (hubtv.Slot, time.Duration, hubtv.Slot, error) {
+	return hubtv.Slot{Start: gapStart, End: gapStart.Add(10 * time.Minute), Kind: hubtv.KindFiller}, 0, hubtv.Slot{}, nil
+}
+
+func (gapService) Guide(_ context.Context, _ string, from, _ time.Time) ([]hubtv.Slot, error) {
+	at := func(m int) time.Time { return from.Add(time.Duration(m) * time.Minute) }
+	return []hubtv.Slot{
+		{Start: at(0), End: at(30), Kind: hubtv.KindEpisode, ItemID: "e1", SeriesID: "s1"},
+		{Start: at(30), End: at(150), Kind: hubtv.KindMovie, ItemID: "m1"},
+		{Start: at(150), End: at(160), Kind: hubtv.KindFiller},
+		{Start: at(160), End: at(280), Kind: hubtv.KindMovie, ItemID: "m2"},
+		{Start: at(280), End: at(310), Kind: hubtv.KindEpisode, ItemID: "e2", SeriesID: "s1"},
+	}, nil
+}
+
+// En el hueco se anuncia lo que viene y las películas de después, con
+// tráiler la que lo tiene.
+func TestNow_PromosEnElHueco(t *testing.T) {
+	h, _ := newTestHandler(t)
+	h.svc = gapService{}
+	rec := call(h.Now, http.MethodGet, "/hubtv/channels/x/now", "x", nil)
+	var body struct {
+		Data struct {
+			Promos []slotOut `json:"promos"`
+		} `json:"data"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
+		t.Fatal(rec.Body.String())
+	}
+	p := body.Data.Promos
+	if len(p) != 3 || p[0].ItemID != "e1" || p[1].ItemID != "m1" || p[2].ItemID != "m2" {
+		t.Fatalf("promos: %s", rec.Body.String())
+	}
+	if p[0].Trailer != nil || p[1].Trailer == nil || p[1].Trailer.Key != "abc" || p[2].Trailer != nil {
+		t.Errorf("tráileres: %s", rec.Body.String())
 	}
 }

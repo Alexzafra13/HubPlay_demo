@@ -42,3 +42,11 @@ export function shortName(name: string): string {
   const rest = name.replace(/^hub\s*play\s*(tv)?\s*/i, "").trim();
   return rest || name;
 }
+
+/** Cómo se anuncia una promo: la primera es lo que viene; de las demás,
+ *  "Esta noche" si empieza de noche. */
+export function promoLabel(slot: HubTVSlot, first: boolean): "next" | "tonight" | "later" {
+  if (first) return "next";
+  const h = new Date(slot.start).getHours();
+  return h >= 20 || h < 6 ? "tonight" : "later";
+}

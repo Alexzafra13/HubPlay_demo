@@ -2237,6 +2237,8 @@
     "next": "A continuación",
     "tuneError": "No se pudo sintonizar el canal",
     "inMinutes_one": "En {{count}} minuto",
-    "inMinutes_other": "En {{count}} minutos"
+    "inMinutes_other": "En {{count}} minutos",
+    "later": "Más tarde",
+    "tonight": "Esta noche"
   }
 }

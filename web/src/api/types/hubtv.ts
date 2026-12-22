@@ -17,6 +17,8 @@ export interface HubTVSlot {
   backdrop_url?: string;
   /** El logo de la película o la serie (clearlogo). */
   logo_url?: string;
+  /** Solo en las promos. */
+  trailer?: { site: string; key: string };
 }
 
 export interface HubTVChannelNow {
@@ -32,6 +34,8 @@ export interface HubTVNow {
   now: HubTVSlot;
   offset_s: number;
   next?: HubTVSlot;
+  /** En un hueco: lo que viene y las películas de más tarde. */
+  promos?: HubTVSlot[];
 }
 
 export type HubTVTemplate = "cinema" | "series" | "general" | "thematic" | "kids";

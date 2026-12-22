@@ -264,3 +264,34 @@ func TestGenerate_CambioDeHora(t *testing.T) {
 		t.Errorf("no hay programa a las 22:00 de reloj")
 	}
 }
+
+// Un canal de solo películas no deja huecos de una hora antes de los
+// programas en punto: elige las que encajan.
+func TestGenerate_HuecosCortosEnUnCanalDePeliculas(t *testing.T) {
+	blocks, _ := TemplateBlocks(TemplateCinema)
+	var cat Catalog
+	for i := range 200 {
+		cat.Movies = append(cat.Movies, Movie{ID: fmt.Sprintf("m%03d", i), Duration: time.Duration(85+i*37%75) * time.Minute})
+	}
+	d1 := day(2027, 3, 1)
+	state, start := State{}, d1
+	var total time.Duration
+	gaps := 0
+	for i := range 30 {
+		d := Generate("cine", d1.AddDate(0, 0, i), start, blocks, Options{OnTheHour: true, NoRepeatDays: 14}, cat, state)
+		for _, s := range d.Slots {
+			if s.Kind == KindFiller {
+				gap := s.End.Sub(s.Start)
+				total += gap
+				gaps++
+				if gap > 30*time.Minute {
+					t.Errorf("%s: hueco de %v a las %v", d.Date, gap, s.Start.Format("15:04"))
+				}
+			}
+		}
+		state, start = d.State, d.End()
+	}
+	if gaps > 0 && total/time.Duration(gaps) > goodGap {
+		t.Errorf("hueco medio %v", total/time.Duration(gaps))
+	}
+}

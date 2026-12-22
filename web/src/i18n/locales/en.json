@@ -2237,6 +2237,8 @@
     "next": "Up next",
     "tuneError": "Couldn't tune in to the channel",
     "inMinutes_one": "In {{count}} minute",
-    "inMinutes_other": "In {{count}} minutes"
+    "inMinutes_other": "In {{count}} minutes",
+    "later": "Later",
+    "tonight": "Tonight"
   }
 }

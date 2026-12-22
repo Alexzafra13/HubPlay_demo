@@ -133,9 +133,14 @@ Camino a 1.0: `docs/ROADMAP.md` → "Versión 1.0".
      `components/admin/hubtv`): lista con encender/apagar, editar y
      borrar; asistente de 3 pasos (plantilla, contenido: toda la
      biblioteca o bibliotecas, géneros, sagas y series; ajustes) con la
-     semana de muestra antes de guardar. Siguiente: promos con tráiler en
-     la continuidad, marcar visto si se ve entero, números de canal sin
-     chocar con los IPTV, y la app de TV.
+     semana de muestra antes de guardar. Promos en los huecos
+     (2026-12-22, `ContinuityScreen`, `PromoTrailer`): lo que viene y las
+     películas de las 12 h siguientes, con su tráiler una vez cada uno (en
+     silencio, con botón de sonido; si no se puede ver, la imagen). Los
+     huecos antes de la hora en punto ya no son de 35 min de media en un
+     canal de solo películas: el generador elige las que encajan
+     (`packing`). Siguiente: marcar visto si se ve entero, números de
+     canal sin chocar con los IPTV, y la app de TV.
 4. **App de TV** (`Hubplay_Demo_Android`): al empezar, pedir que se añada
    ese repo (con escritura) y leer su `docs/memory/project-status.md`. En
    la nube hay que instalar SDK y Gradle (su §2).

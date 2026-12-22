@@ -548,6 +548,10 @@ paths:
                       now: { $ref: "#/components/schemas/HubTVSlot" }
                       offset_s: { type: number }
                       next: { $ref: "#/components/schemas/HubTVSlot" }
+                      promos:
+                        type: array
+                        description: "Only in a gap (now.kind=filler): what is next and the movies of the next 12 h, with their trailer"
+                        items: { $ref: "#/components/schemas/HubTVSlot" }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "404": { $ref: "#/components/responses/NotFound" }
   /hubtv/channels/{id}/guide:
@@ -3679,6 +3683,12 @@ components:
         poster_url: { type: string }
         backdrop_url: { type: string }
         logo_url: { type: string, description: "Clearlogo of the movie or series" }
+        trailer:
+          type: object
+          description: "Promos only"
+          properties:
+            site: { type: string, enum: [YouTube, Vimeo] }
+            key: { type: string }
     HubTVChannel:
       type: object
       required: [name, template]

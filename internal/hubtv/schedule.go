@@ -251,8 +251,48 @@ func (g *generator) pickMovie(p Pick, room time.Duration) (Movie, bool) {
 			return cmp.Compare(g.premiereScore(b), g.premiereScore(a))
 		})
 		fresh = fresh[:min(len(fresh), 5)]
+	} else {
+		fresh = packing(fresh, room)
 	}
 	return fresh[g.rng.IntN(len(fresh))], true
+}
+
+// goodGap: un hueco así antes de la hora en punto es de tele (promos).
+const goodGap = 10 * time.Minute
+
+// packing deja las películas con las que se puede llegar a la hora en
+// punto con poco hueco. Al azar, un canal de solo películas dejaba 35 min
+// de media y hasta 1 h 24. Si ninguna baja de goodGap, las que menos dejan.
+func packing(movies []Movie, room time.Duration) []Movie {
+	if room > 24*time.Hour { // sin hora en punto por delante
+		return movies
+	}
+	mins := func(d time.Duration) int { return int((d + time.Minute - 1) / time.Minute) }
+	total := int(room / time.Minute)
+	// left[r]: el hueco más corto que se puede dejar en r minutos
+	// encadenando películas de esta lista.
+	left := make([]int, total+1)
+	for r := range left {
+		left[r] = r
+		for _, m := range movies {
+			if d := mins(m.Duration); d <= r {
+				left[r] = min(left[r], left[r-d])
+			}
+		}
+	}
+	gap := func(m Movie) int { return left[max(0, total-mins(m.Duration))] }
+	best := total
+	for _, m := range movies {
+		best = min(best, gap(m))
+	}
+	best = max(best, mins(goodGap))
+	var out []Movie
+	for _, m := range movies {
+		if gap(m) <= best {
+			out = append(out, m)
+		}
+	}
+	return out
 }
 
 // premiereScore: nota, y bastante más si se añadió en los últimos 60 días.

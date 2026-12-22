@@ -38,16 +38,22 @@ type Images interface {
 	GetPrimaryURLs(ctx context.Context, itemIDs []string) (map[string]map[string]librarymodel.PrimaryImageRef, error)
 }
 
+// Metadata: el tráiler de las promos.
+type Metadata interface {
+	GetMetadataBatch(ctx context.Context, itemIDs []string) (map[string]*librarymodel.Metadata, error)
+}
+
 type Handler struct {
 	svc    Service
 	items  Items
 	images Images
+	meta   Metadata
 	clock  func() time.Time
 	logger *slog.Logger
 }
 
-func NewHandler(svc Service, items Items, images Images, logger *slog.Logger) *Handler {
-	return &Handler{svc: svc, items: items, images: images, clock: time.Now, logger: logger.With("module", "hubtv-api")}
+func NewHandler(svc Service, items Items, images Images, meta Metadata, logger *slog.Logger) *Handler {
+	return &Handler{svc: svc, items: items, images: images, meta: meta, clock: time.Now, logger: logger.With("module", "hubtv-api")}
 }
 
 const (
@@ -56,6 +62,10 @@ const (
 	maxGuide     = 72 * time.Hour
 	defaultGuide = 24 * time.Hour
 	previewDays  = 7
+	// En los huecos se anuncian lo siguiente y las películas de las
+	// próximas horas.
+	promoAhead = 12 * time.Hour
+	maxPromos  = 4
 )
 
 // slotOut: un programa listo para pintar (guía, rótulos, promos).
@@ -71,6 +81,13 @@ type slotOut struct {
 	PosterURL   string    `json:"poster_url,omitempty"`
 	BackdropURL string    `json:"backdrop_url,omitempty"`
 	LogoURL     string    `json:"logo_url,omitempty"`
+	// Trailer: solo en las promos.
+	Trailer *trailerOut `json:"trailer,omitempty"`
+}
+
+type trailerOut struct {
+	Site string `json:"site"`
+	Key  string `json:"key"`
 }
 
 type channelOut struct {
@@ -135,7 +152,48 @@ func (h *Handler) Now(w http.ResponseWriter, r *http.Request) {
 	if !next.Start.IsZero() {
 		resp["next"] = s[1]
 	}
+	if cur.Kind == hubtv.KindFiller {
+		promos, err := h.promos(r.Context(), id, cur.End)
+		if err != nil {
+			handlers.HandleServiceError(w, r, err)
+			return
+		}
+		resp["promos"] = promos
+	}
 	handlers.RespondData(w, http.StatusOK, resp)
+}
+
+// promos: lo que se anuncia en un hueco: primero lo que viene (sea lo que
+// sea) y luego las películas de las próximas horas, con su tráiler.
+func (h *Handler) promos(ctx context.Context, id string, from time.Time) ([]slotOut, error) {
+	slots, err := h.svc.Guide(ctx, id, from, from.Add(promoAhead))
+	if err != nil {
+		return nil, err
+	}
+	var picked []hubtv.Slot
+	var ids []string
+	for _, s := range slots {
+		if s.Kind == hubtv.KindFiller || len(picked) == maxPromos {
+			continue
+		}
+		if s.Kind == hubtv.KindMovie {
+			ids = append(ids, s.ItemID)
+		} else if len(picked) > 0 {
+			continue
+		}
+		picked = append(picked, s)
+	}
+	out := h.enrich(ctx, picked)
+	meta, err := h.meta.GetMetadataBatch(ctx, ids)
+	if err != nil {
+		h.logger.Warn("hubtv trailers", "error", err)
+	}
+	for i := range out {
+		if m := meta[out[i].ItemID]; m != nil && m.TrailerKey != "" {
+			out[i].Trailer = &trailerOut{Site: m.TrailerSite, Key: m.TrailerKey}
+		}
+	}
+	return out, nil
 }
 
 // Guide: ?from y ?to en RFC 3339; por defecto, desde ahora 24 h.
