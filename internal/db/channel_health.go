@@ -32,6 +32,13 @@ const probeErrorLimit = 500
 // genuinely dead channel.
 const UnhealthyThreshold = 3
 
+// UnhealthyRetryAfter: un canal oculto por fallos vuelve a la lista si nadie
+// lo ha comprobado en este tiempo. El comprobador pasa más a menudo y lo
+// mantiene oculto si sigue caído; los de sintonizador y cuentas Xtream no se
+// comprueban, y sin esto se quedaban ocultos para siempre (nadie puede
+// abrir un canal que no ve).
+const UnhealthyRetryAfter = time.Hour
+
 // RecordProbeSuccess resets the failure counter and marks the
 // channel as healthy. Called on any successful upstream fetch —
 // one good response is enough to clear prior failures, so a channel
@@ -172,7 +179,8 @@ func (r *ChannelRepository) HealthSummaryByLibrary(
 }
 
 // ListHealthyByLibrary returns the channels the user-facing UI should
-// render: active and below the unhealthy threshold. Sorted by number
+// render: active and below the unhealthy threshold (or not checked for
+// UnhealthyRetryAfter). Sorted by number
 // ascending — same order the M3U import produces and what viewers
 // expect in the carousel / guide.
 func (r *ChannelRepository) ListHealthyByLibrary(ctx context.Context, libraryID string) ([]*iptvmodel.Channel, error) {
@@ -183,9 +191,11 @@ func (r *ChannelRepository) ListHealthyByLibrary(ctx context.Context, libraryID 
 		        last_probe_at, last_probe_status, last_probe_error,
 		        consecutive_failures
 		 FROM channels
-		 WHERE library_id = ? AND is_active AND consecutive_failures < ?
+		 WHERE library_id = ? AND is_active
+		   AND (consecutive_failures < ? OR last_probe_at < ?)
 		 ORDER BY COALESCE(number, 999999), name`)
-	rows, err := r.db.QueryContext(ctx, query, libraryID, UnhealthyThreshold)
+	rows, err := r.db.QueryContext(ctx, query, libraryID, UnhealthyThreshold,
+		timeNow().UTC().Add(-UnhealthyRetryAfter))
 	if err != nil {
 		return nil, fmt.Errorf("list healthy channels: %w", err)
 	}

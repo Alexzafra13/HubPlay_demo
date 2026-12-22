@@ -83,8 +83,9 @@ func (s *Service) ReorderEPGSources(ctx context.Context, libraryID string, order
 	}
 	for _, id := range orderedIDs {
 		if !seen[id] {
-			return fmt.Errorf("source %s is not attached to library %s", id, libraryID)
+			return fmt.Errorf("source %s is repeated or not attached to library %s", id, libraryID)
 		}
+		seen[id] = false
 	}
 	return s.epgSources.UpdatePriorities(ctx, libraryID, orderedIDs)
 }

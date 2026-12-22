@@ -242,7 +242,10 @@ func (s *iptvFakeService) SpawnBackground(fn func(ctx context.Context)) {
 	fn(context.Background())
 }
 
-func (s *iptvFakeService) RefreshEPG(_ context.Context, _ string) (int, error) {
+func (s *iptvFakeService) RefreshEPG(ctx context.Context, _ string) (int, error) {
+	if err := ctx.Err(); err != nil {
+		return 0, err
+	}
 	return s.refreshEPGCount, s.refreshEPGErr
 }
 
@@ -1343,6 +1346,18 @@ func TestIPTVHandler_RefreshEPG_ReportsCount(t *testing.T) {
 	}
 }
 
+// Cerrar la pestaña mientras se baja la guía no la deja a medias.
+func TestIPTVHandler_RefreshEPG_SigueSiElNavegadorSeVa(t *testing.T) {
+	env := newIPTVTestEnv(t)
+	ctx, cancel := context.WithCancel(auth.WithClaims(context.Background(), &auth.Claims{UserID: "u-admin", Role: "admin"}))
+	cancel()
+	rr := httptest.NewRecorder()
+	env.router.ServeHTTP(rr, httptest.NewRequest(http.MethodPost, "/api/v1/libraries/lib-1/iptv/refresh-epg", nil).WithContext(ctx))
+	if rr.Code != http.StatusOK {
+		t.Errorf("status = %d: %s", rr.Code, rr.Body.String())
+	}
+}
+
 // ─── Public IPTV ────────────────────────────────────────────────────────────
 
 func TestIPTVHandler_PublicCountries_IncludesKnownCodes(t *testing.T) {
@@ -1402,6 +1417,40 @@ func TestIPTVHandler_ImportPublicIPTV_CreatesLibrary(t *testing.T) {
 	case <-env.svc.refreshM3UNotify:
 	case <-time.After(500 * time.Millisecond):
 		t.Error("background RefreshM3U was not called within 500ms")
+	}
+}
+
+type auditRecorder struct {
+	handlers.NoopAudit
+	importedCtx context.Context
+}
+
+func (a *auditRecorder) LogIPTVImported(ctx context.Context, _ *http.Request, _ string, _ int) {
+	a.importedCtx = ctx
+}
+
+// La importación acaba después de responder: el apunte iba con el contexto
+// ya cancelado de la petición y no se guardaba.
+func TestIPTVHandler_ImportPublicIPTV_AuditaTrasResponder(t *testing.T) {
+	env := newIPTVTestEnv(t)
+	rec := &auditRecorder{}
+	env.handler.iptvAdminHandler.audit = rec
+	ctx, cancel := context.WithCancel(auth.WithClaims(context.Background(), &auth.Claims{UserID: "u-admin", Role: "admin"}))
+	env.router.ServeHTTP(httptest.NewRecorder(),
+		httptest.NewRequest(http.MethodPost, "/api/v1/iptv/public/import", strings.NewReader(`{"country":"es"}`)).WithContext(ctx))
+	cancel()
+	if rec.importedCtx == nil || rec.importedCtx.Err() != nil {
+		t.Errorf("contexto de la auditoría = %v, want vivo", rec.importedCtx)
+	}
+}
+
+// Sin el aviso, el panel se quedaba en "importando" para siempre.
+func TestIPTVHandler_ImportPublicIPTV_AvisaSiFalla(t *testing.T) {
+	env := newIPTVTestEnv(t)
+	env.svc.refreshM3UErr = errors.New("boom")
+	env.do(http.MethodPost, "/api/v1/iptv/public/import", `{"country":"es"}`)
+	if len(env.svc.publishFailedCalls) != 1 || env.svc.publishFailedCalls[0].Error != "boom" {
+		t.Errorf("avisos = %+v, want uno con boom", env.svc.publishFailedCalls)
 	}
 }
 

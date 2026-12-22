@@ -266,10 +266,14 @@ func TestPreflightSource_HDHomeRun(t *testing.T) {
 	}
 }
 
-func TestProberWorker_NoTocaLosSintonizadores(t *testing.T) {
+// Ni las cuentas Xtream, que suelen permitir una sola conexión: comprobar
+// canales echaba a quien estaba viendo la tele.
+func TestProberWorker_NoTocaLosSintonizadoresNiLasCuentas(t *testing.T) {
 	chans := &fakeChanLister{byLib: map[string][]*iptvmodel.Channel{}}
 	libs := &fakeLibLister{libs: []*librarymodel.Library{
 		{ID: "h", ContentType: "livetv", SourceType: librarymodel.SourceHDHomeRun},
+		{ID: "x", ContentType: "livetv", SourceType: librarymodel.SourceXtream},
+		{ID: "g", ContentType: "livetv", SourceType: librarymodel.SourceM3U, M3UURL: "http://prov.example:8080/get.php?username=u&password=p"},
 		{ID: "m", ContentType: "livetv", SourceType: librarymodel.SourceM3U},
 	}}
 	w, err := NewProberWorker(NewProber(nil, nil), libs, chans, slog.New(slog.NewTextHandler(io.Discard, nil)))
@@ -277,7 +281,37 @@ func TestProberWorker_NoTocaLosSintonizadores(t *testing.T) {
 		t.Fatal(err)
 	}
 	w.runOnce(context.Background())
-	if chans.callCount("h") != 0 || chans.callCount("m") != 1 {
-		t.Errorf("h = %d, m = %d; want 0 y 1", chans.callCount("h"), chans.callCount("m"))
+	for id, want := range map[string]int{"h": 0, "x": 0, "g": 0, "m": 1} {
+		if got := chans.callCount(id); got != want {
+			t.Errorf("%s = %d, want %d", id, got, want)
+		}
+	}
+}
+
+func TestXtream_SoloAdultosNoBorraLosQueHay(t *testing.T) {
+	streams := `[{"num":1,"name":"La 1","stream_id":101,"category_id":"7"}]`
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Query().Get("action") {
+		case "get_live_categories":
+			fmt.Fprint(w, `[{"category_id":"7","category_name":"ES"},{"category_id":"9","category_name":"XXX"}]`)
+		case "get_live_streams":
+			fmt.Fprint(w, streams)
+		default:
+			fmt.Fprint(w, `{"user_info":{"auth":1,"status":"Active"}}`)
+		}
+	}))
+	defer srv.Close()
+	unblockLoopback(t)
+	svc, repos := newSourceSvc(t, xtreamLib(srv.URL))
+	ctx := context.Background()
+	if n, err := svc.RefreshM3U(ctx, "x"); err != nil || n != 1 {
+		t.Fatalf("n = %d, err = %v", n, err)
+	}
+	streams = `[{"num":3,"name":"Adultos","stream_id":103,"category_id":"9"}]`
+	if _, err := svc.RefreshM3U(ctx, "x"); err == nil {
+		t.Error("sin canales tras los filtros debe dar error")
+	}
+	if chs, _ := repos.Channels.ListByLibrary(ctx, "x", false); len(chs) != 1 {
+		t.Errorf("canales = %d, want 1", len(chs))
 	}
 }

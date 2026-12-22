@@ -212,7 +212,7 @@ func run(configPath string) error {
 		AllowPrivateUpstreams: cfg.IPTV.AllowPrivateUpstreams,
 		Transmux:              iptvTransmuxOptions(cfg, streamManager.HWAccelInfo(), metrics),
 		LogoCacheDir:          filepath.Join(cfg.Streaming.EffectiveCacheDir(), "iptv-logos"),
-		IPTVOrgLogosCachePath: filepath.Join(filepath.Dir(cfg.Database.Path), "images", "iptv-org-channels.json"),
+		IPTVOrgLogosCachePath: filepath.Join(filepath.Dir(cfg.Database.Path), "images", "iptv-org-logos.json"),
 		Logger:                logger,
 	})
 	if err != nil {

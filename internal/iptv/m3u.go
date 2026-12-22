@@ -67,11 +67,8 @@ var utf8BOM = []byte{0xEF, 0xBB, 0xBF}
 // ParseM3U parses an M3U/M3U8 playlist from a reader and returns the parsed
 // playlist: channel list plus any playlist-level metadata (EPG URL).
 //
-// Deduplicates by TvgID: if a playlist lists the same TvgID twice, only the
-// first occurrence is kept. Entries without a TvgID are never deduplicated
-// (there is nothing to key on — fall back to accepting them all, which is
-// the pre-fix behaviour). IPTV-org playlists are notorious for repeating the
-// same channel under different group categories.
+// No quita repetidos: eso lo hace tidyChannels, que ve la lista entera y
+// puede quedarse con la mejor calidad.
 //
 // Strips a leading UTF-8 BOM so the #EXTM3U header check still matches on
 // files saved by Windows tools.
@@ -110,7 +107,7 @@ func ParseM3U(r io.Reader) (*Playlist, error) {
 // Memory profile: O(1) — no slice accumulation. The largest live
 // allocation is the bufio.Scanner buffer (10MB max line, see below).
 //
-// Tolerance: TvgID dedup, BOM skipping, and #EXTM3U-optional behaviour
+// Tolerance: BOM skipping and #EXTM3U-optional behaviour
 // are preserved verbatim from ParseM3U so swapping the implementation
 // is a no-op for existing callers.
 func ParseM3UStream(r io.Reader, onChannel func(M3UChannel) error) (epgURL string, lineNum int, err error) {
@@ -135,7 +132,6 @@ func ParseM3UStream(r io.Reader, onChannel func(M3UChannel) error) (epgURL strin
 	scanner := bufio.NewScanner(br)
 	scanner.Buffer(make([]byte, 0, 1024*1024), 10*1024*1024) // 10MB max line
 
-	seen := make(map[string]bool) // TvgIDs already kept
 	var current *M3UChannel
 	headerSeen := false
 
@@ -181,13 +177,6 @@ func ParseM3UStream(r io.Reader, onChannel func(M3UChannel) error) (epgURL strin
 		if current != nil {
 			current.StreamURL = current.Headers.cutFromURL(line)
 			if isValidStreamURL(current.StreamURL) {
-				if current.TvgID != "" {
-					if seen[current.TvgID] {
-						current = nil
-						continue
-					}
-					seen[current.TvgID] = true
-				}
 				if cbErr := onChannel(*current); cbErr != nil {
 					return epgURL, lineNum, fmt.Errorf("onChannel at line %d: %w", lineNum, cbErr)
 				}

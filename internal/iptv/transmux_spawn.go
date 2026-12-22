@@ -191,7 +191,12 @@ func (m *TransmuxManager) waitReady(ctx context.Context, s *TransmuxSession) (*T
 	}
 }
 
+// hasSegment dice si ya se puede servir: un segmento y la lista que lo
+// nombra. ffmpeg escribe la lista después, y en ese hueco pedirla daba 500.
 func hasSegment(dir string) bool {
+	if _, err := os.Stat(filepath.Join(dir, "index.m3u8")); err != nil {
+		return false
+	}
 	entries, err := os.ReadDir(dir)
 	if err != nil {
 		return false

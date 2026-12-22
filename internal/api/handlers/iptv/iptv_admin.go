@@ -196,7 +196,9 @@ func (h *iptvAdminHandler) RefreshM3U(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-// RefreshEPG triggers an EPG refresh for a library.
+// RefreshEPG descarga la guía y responde al terminar. Puede tardar minutos:
+// sin el límite de 30 s del servidor, y sin cancelarse si el navegador se
+// va, que dejaba la guía a medias de bajar.
 func (h *iptvAdminHandler) RefreshEPG(w http.ResponseWriter, r *http.Request) {
 	libraryID := handlers.RequireParam(w, r, "id")
 	if libraryID == "" {
@@ -207,7 +209,10 @@ func (h *iptvAdminHandler) RefreshEPG(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	count, err := h.svc.RefreshEPG(r.Context(), libraryID)
+	_ = handlers.DisableWriteDeadline(w)
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), refreshM3UAsyncTimeout)
+	defer cancel()
+	count, err := h.svc.RefreshEPG(ctx, libraryID)
 	if err != nil {
 		h.logger.Error("EPG refresh failed", "library", libraryID, "error", err)
 		handlers.HandleServiceError(w, r, err)
@@ -315,24 +320,19 @@ func (h *iptvAdminHandler) ImportPublicIPTV(w http.ResponseWriter, r *http.Reque
 	// Refresh M3U en background via el lifecycle del service
 	// (audit olor GGGG): shutdown drena en vez de cortar el write.
 	libID := lib.ID
-	// Captura el actor + meta del request HTTP ANTES de spawn — la
-	// goroutine NO debe usar el r.Context() del request (se cancela
-	// al cerrar la respuesta). El audit emit acepta nil request, así
-	// que IP/UA quedarán vacíos; el actor_user_id se preserva via
-	// claims que pasamos en un ctx propio.
-	actorCtx := r.Context()
+	// Las claims del que importa, sin la cancelación de la petición: al
+	// responder se cancelaba y el apunte de auditoría no se guardaba.
+	actorCtx := context.WithoutCancel(r.Context())
 	h.svc.SpawnBackground(func(bgCtx context.Context) {
-		ctx, cancel := context.WithTimeout(bgCtx, 2*time.Minute)
+		ctx, cancel := context.WithTimeout(bgCtx, refreshM3UAsyncTimeout)
 		defer cancel()
 		count, err := h.svc.RefreshM3U(ctx, libID)
 		if err != nil {
 			h.logger.Error("public IPTV M3U refresh failed", "library", libID, "error", err)
+			h.svc.PublishRefreshFailed(libID, err)
 			return
 		}
 		h.logger.Info("public IPTV imported", "library", libID, "country", req.Country, "source", source.ID, "channels", count)
-		// Audit del M3U import con el count REAL de canales. Usamos
-		// actorCtx (con las claims preservadas) pero pasamos nil
-		// request porque ya no tenemos el HTTP r en este punto.
 		h.auditEmit().LogIPTVImported(actorCtx, nil, libID, count)
 		// La guía la baja RefreshM3U al terminar: la biblioteca ya tiene
 		// sus fuentes enganchadas.

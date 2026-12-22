@@ -40,6 +40,27 @@ describe("ApiClient", () => {
     vi.useRealTimers();
   });
 
+  it("bajar la guía no se corta a los 30 s", async () => {
+    vi.useFakeTimers();
+    let aborted = false;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((_: string, init: RequestInit) => new Promise((_res, rej) => {
+        init.signal?.addEventListener("abort", () => {
+          aborted = true;
+          rej(new DOMException("aborted", "AbortError"));
+        });
+      })),
+    );
+    client.refreshEPG("lib").catch(() => {});
+    client.runScheduledJobNow("lib", "epg_refresh").catch(() => {});
+    await vi.advanceTimersByTimeAsync(5 * 60_000);
+    expect(aborted).toBe(false);
+    await vi.advanceTimersByTimeAsync(6 * 60_000);
+    expect(aborted).toBe(true);
+    vi.useRealTimers();
+  });
+
   it("la búsqueda se puede cancelar", async () => {
     vi.stubGlobal(
       "fetch",

@@ -180,6 +180,9 @@ func (s *Service) fetchAndParseM3U(ctx context.Context, libraryID string, lib *l
 		if len(parsed)+vodSkipped+languageSkipped+sourceSkipped == 0 {
 			return nil, "", errNoChannels
 		}
+		if len(parsed) == 0 {
+			return nil, "", errAllFiltered
+		}
 	}
 
 	return dbChannels, playlistEPGURL, nil
@@ -216,7 +219,10 @@ var qualityRank = map[string]int{"SD": 1, "HD": 2, "FHD": 3, "UHD": 4}
 // tidyChannels limpia la lista antes de numerarla, en su mismo orden:
 //   - Si un canal viene en varias calidades ("X HD" y "X SD"), solo se
 //     queda la mejor: eran el mismo canal repetido.
-//   - Mismo nombre y mismo stream es una copia y se descarta.
+//   - Mismo nombre y mismo stream es una copia y se descarta. También
+//     mismo tvg-id y mismo nombre: iptv-org repite cada canal en varios
+//     grupos. El tvg-id solo no basta: muchas listas ponen el mismo a "La
+//     1", "La 1 Cataluña" y "La 1 (Backup)", o "none" a todos.
 //   - Los canales distintos con el mismo nombre (salas del Senado, eventos
 //     de Teledeporte en TDTChannels) se numeran para distinguirlos.
 func tidyChannels(chs []M3UChannel) []M3UChannel {
@@ -230,16 +236,20 @@ func tidyChannels(chs []M3UChannel) []M3UChannel {
 			best[d] = rank[i]
 		}
 	}
-	type key struct{ name, url string }
-	seen := make(map[key]bool, len(chs))
+	type key struct{ name, url, tvgID string }
+	seen := make(map[key]bool, 2*len(chs))
 	total := make(map[string]int, len(chs))
 	out := make([]M3UChannel, 0, len(chs))
 	for i, ch := range chs {
-		k := key{ch.Name, ch.StreamURL}
-		if rank[i] < best[display[i]] || seen[k] {
+		byURL := key{name: ch.Name, url: ch.StreamURL}
+		byTvgID := key{name: display[i], tvgID: ch.TvgID}
+		if rank[i] < best[display[i]] || seen[byURL] || seen[byTvgID] {
 			continue
 		}
-		seen[k] = true
+		seen[byURL] = true
+		if ch.TvgID != "" {
+			seen[byTvgID] = true
+		}
 		total[ch.Name]++
 		out = append(out, ch)
 	}
