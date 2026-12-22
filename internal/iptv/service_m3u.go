@@ -176,6 +176,10 @@ func (s *Service) fetchAndParseM3U(ctx context.Context, libraryID string, lib *l
 			"library", libraryID, "lines", parsedLines,
 			"channels", len(dbChannels), "vod_skipped", vodSkipped,
 			"language_skipped", languageSkipped, "source_skipped", sourceSkipped)
+		// Una cuenta caducada suele contestar 200 con la lista vacía.
+		if len(parsed)+vodSkipped+languageSkipped+sourceSkipped == 0 {
+			return nil, "", errNoChannels
+		}
 	}
 
 	return dbChannels, playlistEPGURL, nil
