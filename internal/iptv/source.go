@@ -20,6 +20,10 @@ import (
 	librarymodel "hubplay/internal/library/model"
 )
 
+// errNoChannels: sin canales no se importa: borraría los que hay, con sus
+// favoritos.
+var errNoChannels = errors.New("la fuente no devolvió ningún canal")
+
 // fetchChannels baja los canales de la fuente de la biblioteca. La URL de la
 // guía solo la anuncian las listas M3U.
 func (s *Service) fetchChannels(ctx context.Context, lib *librarymodel.Library) ([]*iptvmodel.Channel, string, error) {
@@ -38,9 +42,8 @@ func (s *Service) fetchChannels(ctx context.Context, lib *librarymodel.Library) 
 	if err != nil {
 		return nil, "", err
 	}
-	// Sin canales no se importa: borraría los que hay, con sus favoritos.
 	if len(chs) == 0 {
-		return nil, "", errors.New("la fuente no devolvió ningún canal")
+		return nil, "", errNoChannels
 	}
 
 	langs := parseLanguageFilter(lib.LanguageFilter)
