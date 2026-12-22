@@ -186,12 +186,12 @@ export default function LiveTvCustomize() {
         <div className="flex-1">
           <Link
             to="/live-tv"
-            className="inline-flex items-center gap-1 text-sm text-text-muted hover:text-text"
+            className="inline-flex items-center gap-1 text-sm text-text-muted hover:text-text-primary"
           >
             <ArrowLeft className="size-4" />
             {t("livetv.customize.back")}
           </Link>
-          <h1 className="mt-2 text-xl font-semibold text-text">
+          <h1 className="mt-2 text-xl font-semibold text-text-primary">
             {t("livetv.customize.title")}
           </h1>
           <p className="text-sm text-text-muted">

@@ -100,7 +100,7 @@ function SessionRow({ session, locale, onKill, killing }: SessionRowProps) {
   return (
     <tr className="bg-bg-base hover:bg-bg-elevated/40">
       <td className="px-3 py-2">
-        <div className="font-medium text-text-base">
+        <div className="font-medium text-text-primary">
           {session.username || session.user_id}
         </div>
         {session.username && (
@@ -108,7 +108,7 @@ function SessionRow({ session, locale, onKill, killing }: SessionRowProps) {
         )}
       </td>
       <td className="px-3 py-2">
-        <div className="font-medium text-text-base">
+        <div className="font-medium text-text-primary">
           {session.item_title || session.item_id}
         </div>
         {session.item_type && (

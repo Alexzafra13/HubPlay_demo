@@ -112,7 +112,8 @@ export default defineConfig({
     environment: "jsdom",
     setupFiles: ["./src/test/setup.ts"],
     include: ["src/**/*.test.{ts,tsx}"],
-    css: false,
+    // Solo lo lee themeClasses.test.ts; el resto de tests no lo importa.
+    css: { include: [/src\/styles\//] },
   },
   resolve: {
     alias: {

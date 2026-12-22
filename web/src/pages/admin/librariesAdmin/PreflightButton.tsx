@@ -36,7 +36,7 @@ export function PreflightButton({ source, tlsInsecure, libraryId }: Props) {
           source &&
           preflight.mutate({ ...source, tls_insecure: tlsInsecure, library_id: libraryId })
         }
-        className="px-3 py-1.5 text-xs rounded border border-border bg-bg-1 hover:border-text-muted disabled:opacity-50 disabled:cursor-not-allowed"
+        className="px-3 py-1.5 text-xs rounded border border-border bg-bg-base hover:border-text-muted disabled:opacity-50 disabled:cursor-not-allowed"
       >
         {preflight.isPending
           ? t("admin.libraries.preflightTesting", {
@@ -93,10 +93,10 @@ function PreflightVerdict({
 }) {
   const colour =
     tone === "ok"
-      ? "border-success/40 bg-success/5 text-text"
+      ? "border-success/40 bg-success/5 text-text-primary"
       : tone === "warn"
-        ? "border-warning/40 bg-warning/5 text-text"
-        : "border-error/40 bg-error/5 text-text";
+        ? "border-warning/40 bg-warning/5 text-text-primary"
+        : "border-error/40 bg-error/5 text-text-primary";
   const icon = tone === "ok" ? "✓" : tone === "warn" ? "⚠" : "✕";
 
   return (
@@ -113,7 +113,7 @@ function PreflightVerdict({
             {result.elapsed_ms} ms
           </p>
           {result.body_hint && (
-            <pre className="overflow-x-auto whitespace-pre-wrap break-all text-[10px] text-text-muted bg-bg-1 rounded p-1.5">
+            <pre className="overflow-x-auto whitespace-pre-wrap break-all text-[10px] text-text-muted bg-bg-base rounded p-1.5">
               {result.body_hint}
             </pre>
           )}

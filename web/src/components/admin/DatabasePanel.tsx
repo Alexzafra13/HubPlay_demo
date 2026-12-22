@@ -252,7 +252,7 @@ export function DatabasePanel() {
                     ? t("admin.database.dsn")
                     : t("admin.database.path")}
                 </dt>
-                <dd className="mt-1 break-all font-mono text-xs text-text">
+                <dd className="mt-1 break-all font-mono text-xs text-text-primary">
                   {liveDriver === "postgres" ? liveDSN : livePath}
                 </dd>
               </div>
@@ -260,7 +260,7 @@ export function DatabasePanel() {
                 <dt className="text-text-muted">
                   {t("admin.database.poolUsage")}
                 </dt>
-                <dd className="mt-1 text-text">
+                <dd className="mt-1 text-text-primary">
                   {status.data.pool.in_use}/{status.data.pool.max_open}{" "}
                   <span className="text-text-muted">
                     ({status.data.pool.idle} {t("admin.database.poolIdle")})
@@ -271,7 +271,7 @@ export function DatabasePanel() {
                 <dt className="text-text-muted">
                   {t("admin.database.poolWaits")}
                 </dt>
-                <dd className="mt-1 text-text">
+                <dd className="mt-1 text-text-primary">
                   {status.data.pool.wait_count} (
                   {status.data.pool.wait_duration_ms} ms)
                 </dd>
@@ -322,7 +322,7 @@ export function DatabasePanel() {
         {oneClickError && (
           <div
             role="alert"
-            className="rounded-(--radius-sm) bg-danger/10 px-3 py-2 text-sm text-danger"
+            className="rounded-(--radius-sm) bg-error/10 px-3 py-2 text-sm text-error"
           >
             ✗ {oneClickError}
           </div>
@@ -331,7 +331,7 @@ export function DatabasePanel() {
         {savedBanner && (
           <div
             role="status"
-            className="rounded-(--radius-sm) bg-info/10 px-3 py-2 text-sm text-info"
+            className="rounded-(--radius-sm) bg-accent/10 px-3 py-2 text-sm text-accent"
           >
             {savedBanner}
           </div>
@@ -349,7 +349,7 @@ export function DatabasePanel() {
           <button
             type="button"
             onClick={() => setCustomOpenManual(!customOpen)}
-            className="ml-auto inline-flex items-center gap-1 text-sm text-text-muted hover:text-text"
+            className="ml-auto inline-flex items-center gap-1 text-sm text-text-muted hover:text-text-primary"
             aria-expanded={customOpen}
           >
             {customOpen ? (
@@ -448,7 +448,7 @@ export function DatabasePanel() {
                   "mt-3 rounded-(--radius-sm) px-3 py-2 text-sm",
                   testResult.ok
                     ? "bg-success/10 text-success"
-                    : "bg-danger/10 text-danger",
+                    : "bg-error/10 text-error",
                 ].join(" ")}
               >
                 {testResult.ok ? (
@@ -475,7 +475,7 @@ export function DatabasePanel() {
             <header className="mb-3 flex items-start gap-2">
               <ShieldAlert className="mt-0.5 size-5 text-warning" />
               <div className="flex-1">
-                <h4 className="text-sm font-semibold text-text">
+                <h4 className="text-sm font-semibold text-text-primary">
                   {t("admin.database.migrateTitle")}
                 </h4>
                 <p className="text-sm text-text-muted">
@@ -517,7 +517,7 @@ export function DatabasePanel() {
             {(migration.running || migration.done || migration.error) && (
               <div className="mt-4 space-y-2 text-sm">
                 {migration.running && (
-                  <p className="text-text">
+                  <p className="text-text-primary">
                     {t("admin.database.migrateInProgress")}{" "}
                     <span className="font-mono text-xs">
                       {migration.table}{" "}
@@ -528,7 +528,7 @@ export function DatabasePanel() {
                   </p>
                 )}
                 {migration.error && (
-                  <p className="text-danger">✗ {migration.error}</p>
+                  <p className="text-error">✗ {migration.error}</p>
                 )}
                 {migration.done && !migration.error && (
                   <p className="text-success">

@@ -35,7 +35,7 @@ export function OneClickCard({
       ].join(" ")}
     >
       <div className="flex w-full items-center justify-between">
-        <span className="font-medium text-text">{label}</span>
+        <span className="font-medium text-text-primary">{label}</span>
         {active && (
           <Badge variant="success">{t("admin.database.activeNow")}</Badge>
         )}

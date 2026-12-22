@@ -67,7 +67,7 @@ export default function PeerLibraryItemsPage() {
         <Link to="/peers" className="text-sm text-text-secondary hover:text-text-primary transition-colors">
           ← {t("peers.backToList")}
         </Link>
-        <p className="mt-4 rounded border border-danger/40 bg-danger/5 p-3 text-sm text-danger">
+        <p className="mt-4 rounded border border-error/40 bg-error/5 p-3 text-sm text-error">
           {t("peers.unreachable")}
         </p>
       </div>
