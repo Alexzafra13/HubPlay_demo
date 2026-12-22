@@ -13,6 +13,7 @@ import type {
   FederationLibraryShare,
   FederationPeer,
   FederationPendingRequest,
+  FederationRemoteItem,
   FederationRemoteItemsResponse,
   FederationRemoteLibrary,
   FederationSearchResponse,
@@ -290,6 +291,24 @@ export function usePeerItems(peerID: string, libraryID: string, offset = 0, limi
     queryKey: queryKeys.myPeerItems(peerID, libraryID, offset),
     queryFn: () => api.browsePeerItems(peerID, libraryID, { offset, limit }),
     enabled: Boolean(peerID && libraryID),
+  });
+}
+
+// usePeerItem: un solo elemento de un amigo. Si se viene de su biblioteca,
+// se pinta al momento con lo que ya estaba en la lista.
+export function usePeerItem(peerID: string, libraryID: string, itemID: string) {
+  const queryClient = useQueryClient();
+  return useQuery<FederationRemoteItem>({
+    queryKey: queryKeys.myPeerItem(peerID, itemID),
+    queryFn: () => api.getPeerItem(peerID, itemID),
+    enabled: Boolean(peerID && itemID),
+    placeholderData: () =>
+      queryClient
+        .getQueriesData<FederationRemoteItemsResponse>({
+          queryKey: ["me", "peers", peerID, "libraries", libraryID, "items"],
+        })
+        .flatMap(([, page]) => page?.items ?? [])
+        .find((it) => it.id === itemID),
   });
 }
 

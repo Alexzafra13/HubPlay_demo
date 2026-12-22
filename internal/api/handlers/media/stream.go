@@ -9,10 +9,8 @@ import (
 	"strconv"
 	"strings"
 	"sync"
-	"time"
 
 	"hubplay/internal/api/handlers"
-	"hubplay/internal/domain"
 	librarymodel "hubplay/internal/library/model"
 	"hubplay/internal/stream"
 )
@@ -57,10 +55,6 @@ func NewStreamHandler(
 		logger:         logger.With("module", "stream-handler"),
 	}
 }
-
-// segmentDurationSeconds es el -hls_time de ffmpeg y la duración que
-// declara el manifest sintético: si cambia uno, cambia el otro.
-const segmentDurationSeconds float64 = 6
 
 // keyframeWarmer lo implementa *stream.Manager (los fakes de test no).
 type keyframeWarmer interface {
@@ -188,20 +182,9 @@ func (h *StreamHandler) MasterPlaylist(w http.ResponseWriter, r *http.Request) {
 	}
 	audio, subtitle := trackSelection(r)
 
-	// No anunciar calidades por encima de la fuente: hls.js gastaría
-	// huecos de transcode en reescalados inútiles (PB-10). 0 = sin filtro.
-	sourceHeight := 0
-	if mediaStreams, err := h.streams.ListByItem(r.Context(), item.ID); err == nil {
-		for _, s := range mediaStreams {
-			if s.StreamType == "video" && s.Height > sourceHeight {
-				sourceHeight = s.Height
-			}
-		}
-	}
-
-	profiles := []string{"1080p", "720p", "480p", "360p"}
-	playlist := stream.GenerateMasterPlaylist(item.ID, h.effectiveBaseURL(r.Context()), profiles, audio, subtitle, sourceHeight)
-	writePlaylist(w)
+	sourceHeight := handlers.SourceHeight(r.Context(), h.streams, item.ID)
+	playlist := stream.GenerateMasterPlaylist(item.ID, h.effectiveBaseURL(r.Context()), handlers.MasterPlaylistProfiles, audio, subtitle, sourceHeight)
+	handlers.WritePlaylistHeaders(w)
 	_, _ = fmt.Fprint(w, playlist)
 }
 
@@ -242,36 +225,8 @@ func (h *StreamHandler) QualityPlaylist(w http.ResponseWriter, r *http.Request) 
 		handlers.HandleServiceError(w, r, err)
 		return
 	}
-	// Manifest VOD completo desde el principio: así hls.js deja saltar a
-	// cualquier punto y los segmentos que faltan se generan al pedirlos.
 	segmentTpl := fmt.Sprintf("/api/v1/stream/%s/%s/segment%%05d.ts%s", item.ID, quality, segmentQuery(audio, subtitle, caps.Key()))
-	if plan := ms.SegmentPlan(); plan != nil {
-		// Remux por segmentos: duraciones reales, cortadas en keyframes.
-		writePlaylist(w)
-		_, _ = w.Write([]byte(plan.Manifest(segmentTpl)))
-		return
-	}
-	if item.DurationTicks > 0 {
-		duration := float64(item.DurationTicks) / 10_000_000
-		writePlaylist(w)
-		_, _ = w.Write([]byte(stream.SynthesizeVODManifest(duration, segmentDurationSeconds, segmentTpl)))
-		return
-	}
-
-	// Sin duración conocida (raro) no hay manifest sintético: se sirve el
-	// que va escribiendo ffmpeg y no se puede saltar.
-	manifestPath := ms.ManifestPath()
-	if err := handlers.WaitForFile(r.Context(), manifestPath, 10*time.Second); err != nil {
-		handlers.HandleServiceError(w, r, domain.NewTranscodePending())
-		return
-	}
-	writePlaylist(w)
-	http.ServeFile(w, r, manifestPath)
-}
-
-func writePlaylist(w http.ResponseWriter) {
-	w.Header().Set("Content-Type", "application/vnd.apple.mpegurl")
-	w.Header().Set("Cache-Control", handlers.CacheControlNoCache)
+	handlers.ServeQualityPlaylist(w, r, ms, item.DurationTicks, segmentTpl)
 }
 
 // DirectPlay sirve el fichero original con soporte de rangos.

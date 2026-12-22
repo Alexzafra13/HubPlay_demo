@@ -11,27 +11,21 @@ import (
 	"time"
 )
 
-const countAndNewestCachedItems = `-- name: CountAndNewestCachedItems :one
-SELECT COUNT(*) AS total, MAX(cached_at) AS newest_cached_at
-FROM federation_item_cache
+const countCachedItems = `-- name: CountCachedItems :one
+SELECT COUNT(*) FROM federation_item_cache
 WHERE peer_id = $1 AND library_id = $2
 `
 
-type CountAndNewestCachedItemsParams struct {
+type CountCachedItemsParams struct {
 	PeerID    string `json:"peer_id"`
 	LibraryID string `json:"library_id"`
 }
 
-type CountAndNewestCachedItemsRow struct {
-	Total          int64       `json:"total"`
-	NewestCachedAt interface{} `json:"newest_cached_at"`
-}
-
-func (q *Queries) CountAndNewestCachedItems(ctx context.Context, arg CountAndNewestCachedItemsParams) (CountAndNewestCachedItemsRow, error) {
-	row := q.db.QueryRowContext(ctx, countAndNewestCachedItems, arg.PeerID, arg.LibraryID)
-	var i CountAndNewestCachedItemsRow
-	err := row.Scan(&i.Total, &i.NewestCachedAt)
-	return i, err
+func (q *Queries) CountCachedItems(ctx context.Context, arg CountCachedItemsParams) (int64, error) {
+	row := q.db.QueryRowContext(ctx, countCachedItems, arg.PeerID, arg.LibraryID)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
 }
 
 const countSharedItems = `-- name: CountSharedItems :one
@@ -64,6 +58,15 @@ func (q *Queries) CountUnreadIncomingPendingRequests(ctx context.Context) (int64
 	var count int64
 	err := row.Scan(&count)
 	return count, err
+}
+
+const deleteCachedItemsByPeer = `-- name: DeleteCachedItemsByPeer :exec
+DELETE FROM federation_item_cache WHERE peer_id = $1
+`
+
+func (q *Queries) DeleteCachedItemsByPeer(ctx context.Context, peerID string) error {
+	_, err := q.db.ExecContext(ctx, deleteCachedItemsByPeer, peerID)
+	return err
 }
 
 const deleteCachedItemsForLibrary = `-- name: DeleteCachedItemsForLibrary :exec
@@ -116,6 +119,22 @@ func (q *Queries) DeleteLibraryShare(ctx context.Context, arg DeleteLibraryShare
 	return err
 }
 
+const deleteOldCachedItems = `-- name: DeleteOldCachedItems :exec
+DELETE FROM federation_item_cache
+WHERE peer_id = $1 AND library_id = $2 AND cached_at < $3
+`
+
+type DeleteOldCachedItemsParams struct {
+	PeerID    string    `json:"peer_id"`
+	LibraryID string    `json:"library_id"`
+	CachedAt  time.Time `json:"cached_at"`
+}
+
+func (q *Queries) DeleteOldCachedItems(ctx context.Context, arg DeleteOldCachedItemsParams) error {
+	_, err := q.db.ExecContext(ctx, deleteOldCachedItems, arg.PeerID, arg.LibraryID, arg.CachedAt)
+	return err
+}
+
 const deletePeer = `-- name: DeletePeer :exec
 DELETE FROM federation_peers WHERE id = $1
 `
@@ -123,6 +142,15 @@ DELETE FROM federation_peers WHERE id = $1
 // Undo of an inbound handshake that lost the race for a single-use invite.
 func (q *Queries) DeletePeer(ctx context.Context, id string) error {
 	_, err := q.db.ExecContext(ctx, deletePeer, id)
+	return err
+}
+
+const deleteSharesByPeer = `-- name: DeleteSharesByPeer :exec
+DELETE FROM federation_library_shares WHERE peer_id = $1
+`
+
+func (q *Queries) DeleteSharesByPeer(ctx context.Context, peerID string) error {
+	_, err := q.db.ExecContext(ctx, deleteSharesByPeer, peerID)
 	return err
 }
 
@@ -172,6 +200,49 @@ func (q *Queries) GetActivePendingRequestByPeer(ctx context.Context, arg GetActi
 		&i.Status,
 		&i.RespondedAt,
 		&i.RespondedByUserID,
+	)
+	return i, err
+}
+
+const getCachedItem = `-- name: GetCachedItem :one
+SELECT remote_id, library_id, type, title,
+       COALESCE(year, 0) AS year,
+       COALESCE(overview, '') AS overview,
+       has_poster, poster_color, poster_color_muted
+FROM federation_item_cache
+WHERE peer_id = $1 AND remote_id = $2
+`
+
+type GetCachedItemParams struct {
+	PeerID   string `json:"peer_id"`
+	RemoteID string `json:"remote_id"`
+}
+
+type GetCachedItemRow struct {
+	RemoteID         string `json:"remote_id"`
+	LibraryID        string `json:"library_id"`
+	Type             string `json:"type"`
+	Title            string `json:"title"`
+	Year             int32  `json:"year"`
+	Overview         string `json:"overview"`
+	HasPoster        bool   `json:"has_poster"`
+	PosterColor      string `json:"poster_color"`
+	PosterColorMuted string `json:"poster_color_muted"`
+}
+
+func (q *Queries) GetCachedItem(ctx context.Context, arg GetCachedItemParams) (GetCachedItemRow, error) {
+	row := q.db.QueryRowContext(ctx, getCachedItem, arg.PeerID, arg.RemoteID)
+	var i GetCachedItemRow
+	err := row.Scan(
+		&i.RemoteID,
+		&i.LibraryID,
+		&i.Type,
+		&i.Title,
+		&i.Year,
+		&i.Overview,
+		&i.HasPoster,
+		&i.PosterColor,
+		&i.PosterColorMuted,
 	)
 	return i, err
 }
@@ -402,37 +473,59 @@ func (q *Queries) GetServerIdentity(ctx context.Context) (GetServerIdentityRow, 
 	return i, err
 }
 
-const insertCachedItem = `-- name: InsertCachedItem :exec
-INSERT INTO federation_item_cache
-    (peer_id, library_id, remote_id, type, title, year, overview, has_poster, cached_at)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+const getSharedItem = `-- name: GetSharedItem :one
+
+SELECT i.id, i.type, i.title,
+       COALESCE(i.year, 0) AS year,
+       COALESCE(m.overview, '') AS overview,
+       EXISTS (
+         SELECT 1 FROM images img
+          WHERE img.item_id = i.id
+            AND img.type = 'primary'
+            AND img.is_primary
+       ) AS has_poster,
+       i.library_id
+FROM items i
+JOIN federation_library_shares s ON s.library_id = i.library_id
+LEFT JOIN metadata m ON m.item_id = i.id
+WHERE i.id = $1 AND s.peer_id = $2 AND s.can_browse
+  AND i.is_available
 `
 
-type InsertCachedItemParams struct {
-	PeerID    string         `json:"peer_id"`
-	LibraryID string         `json:"library_id"`
-	RemoteID  string         `json:"remote_id"`
-	Type      string         `json:"type"`
-	Title     string         `json:"title"`
-	Year      sql.NullInt32  `json:"year"`
-	Overview  sql.NullString `json:"overview"`
-	HasPoster bool           `json:"has_poster"`
-	CachedAt  time.Time      `json:"cached_at"`
+type GetSharedItemParams struct {
+	ID     string `json:"id"`
+	PeerID string `json:"peer_id"`
 }
 
-func (q *Queries) InsertCachedItem(ctx context.Context, arg InsertCachedItemParams) error {
-	_, err := q.db.ExecContext(ctx, insertCachedItem,
-		arg.PeerID,
-		arg.LibraryID,
-		arg.RemoteID,
-		arg.Type,
-		arg.Title,
-		arg.Year,
-		arg.Overview,
-		arg.HasPoster,
-		arg.CachedAt,
+type GetSharedItemRow struct {
+	ID        string `json:"id"`
+	Type      string `json:"type"`
+	Title     string `json:"title"`
+	Year      int32  `json:"year"`
+	Overview  string `json:"overview"`
+	HasPoster bool   `json:"has_poster"`
+	LibraryID string `json:"library_id"`
+}
+
+// NOTE: SearchSharedItems is implemented as raw SQL in
+// federation_repository.go because sqlc does not parse FTS5 virtual
+// tables (items_fts MATCH $5). Same precedent as item_repository.go's
+// List path.
+// One item, same gate as the listing. Unlike it, seasons and episodes
+// are allowed: their library is shared too.
+func (q *Queries) GetSharedItem(ctx context.Context, arg GetSharedItemParams) (GetSharedItemRow, error) {
+	row := q.db.QueryRowContext(ctx, getSharedItem, arg.ID, arg.PeerID)
+	var i GetSharedItemRow
+	err := row.Scan(
+		&i.ID,
+		&i.Type,
+		&i.Title,
+		&i.Year,
+		&i.Overview,
+		&i.HasPoster,
+		&i.LibraryID,
 	)
-	return err
+	return i, err
 }
 
 const insertFederationAuditEntry = `-- name: InsertFederationAuditEntry :exec
@@ -640,68 +733,6 @@ func (q *Queries) ListActiveInvites(ctx context.Context, expiresAt time.Time) ([
 			&i.ExpiresAt,
 			&i.AcceptedByPeerID,
 			&i.AcceptedAt,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Close(); err != nil {
-		return nil, err
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
-const listCachedItems = `-- name: ListCachedItems :many
-SELECT remote_id, type, title,
-       COALESCE(year, 0) AS year,
-       COALESCE(overview, '') AS overview,
-       has_poster
-FROM federation_item_cache
-WHERE peer_id = $1 AND library_id = $2
-ORDER BY LOWER(title) ASC
-LIMIT $3 OFFSET $4
-`
-
-type ListCachedItemsParams struct {
-	PeerID    string `json:"peer_id"`
-	LibraryID string `json:"library_id"`
-	Limit     int32  `json:"limit"`
-	Offset    int32  `json:"offset"`
-}
-
-type ListCachedItemsRow struct {
-	RemoteID  string `json:"remote_id"`
-	Type      string `json:"type"`
-	Title     string `json:"title"`
-	Year      int32  `json:"year"`
-	Overview  string `json:"overview"`
-	HasPoster bool   `json:"has_poster"`
-}
-
-func (q *Queries) ListCachedItems(ctx context.Context, arg ListCachedItemsParams) ([]ListCachedItemsRow, error) {
-	rows, err := q.db.QueryContext(ctx, listCachedItems,
-		arg.PeerID,
-		arg.LibraryID,
-		arg.Limit,
-		arg.Offset,
-	)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []ListCachedItemsRow{}
-	for rows.Next() {
-		var i ListCachedItemsRow
-		if err := rows.Scan(
-			&i.RemoteID,
-			&i.Type,
-			&i.Title,
-			&i.Year,
-			&i.Overview,
-			&i.HasPoster,
 		); err != nil {
 			return nil, err
 		}
@@ -975,7 +1006,6 @@ func (q *Queries) ListPendingRequests(ctx context.Context, limit int32) ([]Feder
 }
 
 const listRecentSharedItems = `-- name: ListRecentSharedItems :many
-
 SELECT i.id, i.type, i.title,
        COALESCE(i.year, 0) AS year,
        COALESCE(m.overview, '') AS overview,
@@ -1010,10 +1040,6 @@ type ListRecentSharedItemsRow struct {
 	LibraryID string `json:"library_id"`
 }
 
-// NOTE: SearchSharedItems is implemented as raw SQL in
-// federation_repository.go because sqlc does not parse FTS5 virtual
-// tables (items_fts MATCH $5). Same precedent as item_repository.go's
-// List path.
 // Most recently added items across every library shared with `peerID`
 // (CanBrowse gate). Powers the consumer-side "Recently added on
 // peers" rail: each paired peer answers with its top-N freshest
@@ -1278,6 +1304,42 @@ func (q *Queries) PruneFederationAuditBefore(ctx context.Context, occurredAt tim
 	return result.RowsAffected()
 }
 
+const reactivatePeer = `-- name: ReactivatePeer :execrows
+UPDATE federation_peers
+SET name = $1, base_url = $2, public_key = $3, status = 'paired',
+    paired_at = $4, revoked_at = NULL, last_seen_at = NULL,
+    last_seen_status_code = NULL, avatar_color = $5, avatar_image_url = $6
+WHERE id = $7 AND status = 'revoked'
+`
+
+type ReactivatePeerParams struct {
+	Name           string       `json:"name"`
+	BaseUrl        string       `json:"base_url"`
+	PublicKey      []byte       `json:"public_key"`
+	PairedAt       sql.NullTime `json:"paired_at"`
+	AvatarColor    string       `json:"avatar_color"`
+	AvatarImageUrl string       `json:"avatar_image_url"`
+	ID             string       `json:"id"`
+}
+
+// Same server paired again after a revoke: server_uuid is UNIQUE, so the
+// old row comes back with whatever the new handshake brought.
+func (q *Queries) ReactivatePeer(ctx context.Context, arg ReactivatePeerParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, reactivatePeer,
+		arg.Name,
+		arg.BaseUrl,
+		arg.PublicKey,
+		arg.PairedAt,
+		arg.AvatarColor,
+		arg.AvatarImageUrl,
+		arg.ID,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
 const setServerAvatarPath = `-- name: SetServerAvatarPath :exec
 UPDATE server_identity
 SET avatar_image_path = $1
@@ -1329,22 +1391,6 @@ type UpdatePeerLastSeenParams struct {
 
 func (q *Queries) UpdatePeerLastSeen(ctx context.Context, arg UpdatePeerLastSeenParams) error {
 	_, err := q.db.ExecContext(ctx, updatePeerLastSeen, arg.LastSeenAt, arg.LastSeenStatusCode, arg.ID)
-	return err
-}
-
-const updatePeerPaired = `-- name: UpdatePeerPaired :exec
-UPDATE federation_peers
-SET status = 'paired', paired_at = $1
-WHERE id = $2
-`
-
-type UpdatePeerPairedParams struct {
-	PairedAt sql.NullTime `json:"paired_at"`
-	ID       string       `json:"id"`
-}
-
-func (q *Queries) UpdatePeerPaired(ctx context.Context, arg UpdatePeerPairedParams) error {
-	_, err := q.db.ExecContext(ctx, updatePeerPaired, arg.PairedAt, arg.ID)
 	return err
 }
 

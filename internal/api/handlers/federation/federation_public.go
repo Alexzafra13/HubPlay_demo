@@ -112,8 +112,7 @@ func (h *FederationPublicHandler) ReceivePairingRequest(w http.ResponseWriter, r
 			handlers.RespondError(w, r, http.StatusConflict, "PEER_ALREADY_PAIRED", "this peer is already paired")
 			return
 		}
-		var ve *domain.ValidationError
-		if errors.As(err, &ve) {
+		if errors.Is(err, domain.ErrValidation) || errors.Is(err, domain.ErrPeerURLUnsafe) {
 			handlers.RespondError(w, r, http.StatusBadRequest, "INVALID_REQUEST", "request body validation failed")
 			return
 		}
@@ -308,6 +307,32 @@ func (h *FederationPublicHandler) ListLibraryItems(w http.ResponseWriter, r *htt
 	})
 }
 
+// GetItem devuelve la ficha de un elemento compartido. 404 tanto si no
+// existe como si no se comparte, para que no se puedan tantear ids.
+//
+// GET /api/v1/peer/items/{itemId}
+func (h *FederationPublicHandler) GetItem(w http.ResponseWriter, r *http.Request) {
+	peer := handlers.RequirePeer(w, r)
+	if peer == nil {
+		return
+	}
+	itemID := handlers.RequireParam(w, r, "itemId")
+	if itemID == "" {
+		return
+	}
+	item, err := h.mgr.GetSharedItem(r.Context(), peer.ID, itemID)
+	if errors.Is(err, domain.ErrNotFound) {
+		handlers.RespondError(w, r, http.StatusNotFound, "ITEM_NOT_FOUND", "item not found")
+		return
+	}
+	if err != nil {
+		h.logger.Error("federation: get shared item", "error", err, "peer_id", peer.ID, "item_id", itemID)
+		handlers.RespondError(w, r, http.StatusInternalServerError, "INTERNAL_ERROR", "failed to read item")
+		return
+	}
+	handlers.RespondJSON(w, http.StatusOK, item)
+}
+
 // SearchLibraries returns titles matching `q` from libraries the
 // calling peer has CanBrowse on. Server-side ACL via the share JOIN
 // — a peer cannot match titles in libraries not shared with them.
@@ -440,7 +465,7 @@ func (h *FederationPublicHandler) Handshake(w http.ResponseWriter, r *http.Reque
 		switch {
 		case errors.Is(err, domain.ErrInviteInvalidFormat):
 			status, code = http.StatusBadRequest, "INVITE_INVALID_FORMAT"
-		case errors.Is(err, domain.ErrValidation):
+		case errors.Is(err, domain.ErrValidation), errors.Is(err, domain.ErrPeerURLUnsafe):
 			status, code = http.StatusBadRequest, "VALIDATION_FAILED"
 		case errors.Is(err, domain.ErrInviteNotFound):
 			status, code = http.StatusForbidden, "INVITE_NOT_FOUND"

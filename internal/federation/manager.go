@@ -31,9 +31,8 @@ import (
 
 // CachedItemPage agrupa el resultado paginado de ListCachedItems.
 type CachedItemPage struct {
-	Items    []*SharedItem
-	Total    int
-	CachedAt time.Time
+	Items []*SharedItem
+	Total int
 }
 
 // Repo is the database surface the Manager needs. Declaring it here
@@ -49,7 +48,9 @@ type Repo interface {
 
 	InsertPeer(ctx context.Context, peer *Peer) error
 	DeletePeer(ctx context.Context, peerID string) error
-	UpdatePeerPaired(ctx context.Context, peerID string, at time.Time) error
+	// ReactivatePeer vuelve a emparejar una fila revocada con los datos
+	// de p, sin lo que se compartía antes ni su catálogo guardado.
+	ReactivatePeer(ctx context.Context, p *Peer) error
 	UpdatePeerRevoked(ctx context.Context, peerID string, at time.Time) error
 	UpdatePeerLastSeen(ctx context.Context, peerID string, at time.Time, statusCode int) error
 	UpdatePeerBranding(ctx context.Context, peerID, name, avatarColor, avatarImageURL string) error
@@ -64,12 +65,14 @@ type Repo interface {
 	ListSharesByPeer(ctx context.Context, peerID string) ([]*LibraryShare, error)
 	ListSharedLibrariesForPeer(ctx context.Context, peerID string) ([]*SharedLibrary, error)
 	ListSharedItems(ctx context.Context, peerID, libraryID string, offset, limit int) ([]*SharedItem, int, error)
+	GetSharedItem(ctx context.Context, peerID, itemID string) (*SharedItem, error)
 	SearchSharedItems(ctx context.Context, peerID, query string, limit int) ([]*SharedItem, error)
 	ListRecentSharedItems(ctx context.Context, peerID string, limit int) ([]*SharedItem, error)
 
 	// Catalog cache (Phase 4+).
-	UpsertCachedItems(ctx context.Context, peerID, libraryID string, items []*SharedItem, at time.Time) error
+	SaveCachedItems(ctx context.Context, peerID, libraryID string, items []*SharedItem, at time.Time, complete bool) error
 	ListCachedItems(ctx context.Context, peerID, libraryID string, offset, limit int) (CachedItemPage, error)
+	GetCachedItem(ctx context.Context, peerID, itemID string) (*SharedItem, error)
 	PurgeCachedItemsForLibrary(ctx context.Context, peerID, libraryID string) error
 
 	// Cross-peer playback state (Phase 5 follow-up, migration 028).
@@ -186,13 +189,17 @@ func DefaultConfig() Config {
 // identity, persistent state, and outbound HTTP behaviour; HTTP
 // handlers and the JWT validator both go through it.
 type Manager struct {
-	cfg       Config
-	repo      Repo
-	identity  *IdentityStore
-	clock     clock.Clock
-	logger    *slog.Logger
-	bus       EventBus
-	httpClt   *http.Client
+	cfg      Config
+	repo     Repo
+	identity *IdentityStore
+	clock    clock.Clock
+	logger   *slog.Logger
+	bus      EventBus
+	httpClt  *http.Client
+	// streamClt es para reproducir: sin límite total (un segmento por una
+	// subida doméstica tarda lo que tarde), solo hasta que el amigo
+	// empieza a contestar.
+	streamClt *http.Client
 	auditor   *Auditor
 	ratelimit *RateLimiter
 	nonces    *nonceCache
@@ -211,10 +218,11 @@ type Manager struct {
 	streamMu       sync.Mutex
 	streamSessions map[string]*PeerStreamSession
 
-	// sweeper goroutine state. cancel stops the ticker; done is closed
-	// when the goroutine has returned, so Close can wait on it.
-	sweepCancel context.CancelFunc
-	sweepDone   chan struct{}
+	// Trabajo en segundo plano (barrido de sesiones, avisos a otros
+	// servidores): Close cancela bgCtx y espera a bgWork.
+	bgCtx    context.Context
+	bgCancel context.CancelFunc
+	bgWork   sync.WaitGroup
 
 	// avatarsDir donde se guarda la foto del servidor. Vacío =
 	// uploads deshabilitados; el handler responde 503.
@@ -250,6 +258,7 @@ func NewManager(ctx context.Context, cfg Config, repo Repo, clk clock.Clock, log
 		logger:         logger.With("module", "federation"),
 		bus:            bus,
 		httpClt:        &http.Client{Timeout: cfg.HTTPTimeout, CheckRedirect: federationCheckRedirect},
+		streamClt:      newStreamClient(),
 		auditor:        NewAuditor(repo, logger),
 		ratelimit:      NewRateLimiter(clk, cfg.PeerRequestsPerMinute, cfg.PeerBurst),
 		nonces:         newNonceCache(clk),
@@ -257,9 +266,11 @@ func NewManager(ctx context.Context, cfg Config, repo Repo, clk clock.Clock, log
 		streamSessions: make(map[string]*PeerStreamSession),
 		avatarsDir:     cfg.AvatarsDir,
 	}
+	m.bgCtx, m.bgCancel = context.WithCancel(context.Background())
 	if err := m.refreshPeerCache(ctx); err != nil {
 		// Tear down the auditor we just spawned so we don't leak the
 		// background goroutine when the constructor fails.
+		m.bgCancel()
 		m.auditor.Close()
 		return nil, err
 	}
@@ -273,22 +284,18 @@ func NewManager(ctx context.Context, cfg Config, repo Repo, clk clock.Clock, log
 // any peer that opened a session and never came back to play it (the
 // JWT expires upstream, but the in-memory mapping does not).
 func (m *Manager) startStreamSweeper() {
-	ctx, cancel := context.WithCancel(context.Background())
-	m.sweepCancel = cancel
-	m.sweepDone = make(chan struct{})
-	go func() {
-		defer close(m.sweepDone)
+	m.bgWork.Go(func() {
 		t := time.NewTicker(streamSweepInterval)
 		defer t.Stop()
 		for {
 			select {
-			case <-ctx.Done():
+			case <-m.bgCtx.Done():
 				return
 			case <-t.C:
 				m.SweepStreamSessions()
 			}
 		}
-	}()
+	})
 }
 
 // Close releases background resources (audit queue, stream sweeper,
@@ -299,17 +306,15 @@ func (m *Manager) Close() {
 	if m == nil {
 		return
 	}
-	if m.sweepCancel != nil {
-		m.sweepCancel()
-		<-m.sweepDone
-		m.sweepCancel = nil
-	}
+	m.bgCancel()
+	m.bgWork.Wait()
 	if m.httpClt != nil {
 		// CloseIdleConnections is best-effort: in-flight requests are
 		// not interrupted (they finish on their own context), but TCP
 		// keepalives held in the transport's idle pool are released
 		// immediately so SIGTERM doesn't wait HTTPTimeout for them.
 		m.httpClt.CloseIdleConnections()
+		m.streamClt.CloseIdleConnections()
 	}
 	m.auditor.Close()
 }

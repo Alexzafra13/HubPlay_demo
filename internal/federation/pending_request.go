@@ -89,3 +89,14 @@ func (p *PendingRequest) Fingerprint() string {
 func (p *PendingRequest) FingerprintWords() []string {
 	return FingerprintWords(p.PeerPublicKey)
 }
+
+// serverInfo es la ficha del otro servidor que llegó con la petición.
+func (p *PendingRequest) serverInfo() *ServerInfo {
+	return &ServerInfo{
+		ServerUUID:     p.PeerServerUUID,
+		Name:           p.PeerName,
+		PublicKey:      p.PeerPublicKey,
+		AvatarColor:    p.PeerAvatarColor,
+		AvatarImageURL: p.PeerAvatarImageURL,
+	}
+}

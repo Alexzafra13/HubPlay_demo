@@ -37,6 +37,7 @@ type fakeStreamManager struct {
 	startSessionCalls int
 	sessions          map[string]*stream.ManagedSession
 	stopped           map[string]bool
+	onRestart         func(segment int)
 }
 
 func newFakeStreamManager() *fakeStreamManager {
@@ -63,7 +64,10 @@ func (m *fakeStreamManager) GetSession(key string) (*stream.ManagedSession, bool
 	return s, ok
 }
 
-func (m *fakeStreamManager) RestartSessionAt(_ string, _ int, _ float64) error {
+func (m *fakeStreamManager) RestartSessionAt(_ string, segment int, _ float64) error {
+	if m.onRestart != nil {
+		m.onRestart(segment)
+	}
 	return nil
 }
 

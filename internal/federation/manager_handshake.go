@@ -14,8 +14,6 @@ import (
 	"io"
 	"net/http"
 
-	"github.com/google/uuid"
-
 	"hubplay/internal/domain"
 )
 
@@ -52,7 +50,7 @@ func (m *Manager) ProbePeer(ctx context.Context, baseURL string) (*ServerInfo, e
 		return nil, fmt.Errorf("federation: probe %s: %w: status %d: %s", baseURL, domain.ErrPeerOffline, resp.StatusCode, body)
 	}
 	var info ServerInfo
-	if err := json.NewDecoder(resp.Body).Decode(&info); err != nil {
+	if err := json.NewDecoder(io.LimitReader(resp.Body, peerJSONLimit)).Decode(&info); err != nil {
 		return nil, fmt.Errorf("federation: decode info from %s: %w", baseURL, err)
 	}
 	if len(info.PublicKey) == 0 || info.ServerUUID == "" {
@@ -110,14 +108,9 @@ func (m *Manager) acceptInvite(ctx context.Context, baseURL, code, fallbackAdver
 	if err != nil {
 		return nil, err
 	}
-	ours := m.PublicServerInfo()
-	if ours.AdvertisedURL == "" && fallbackAdvertisedURL != "" {
-		ours.AdvertisedURL = fallbackAdvertisedURL
-	}
-
 	body, err := json.Marshal(handshakeRequest{
 		Code:       canonical,
-		RemoteInfo: ours,
+		RemoteInfo: m.ownServerInfo(fallbackAdvertisedURL),
 	})
 	if err != nil {
 		return nil, err
@@ -145,7 +138,7 @@ func (m *Manager) acceptInvite(ctx context.Context, baseURL, code, fallbackAdver
 		return nil, fmt.Errorf("federation: handshake %s: status %d: %s", baseURL, resp.StatusCode, raw)
 	}
 	var theirs ServerInfo
-	if err := json.NewDecoder(resp.Body).Decode(&theirs); err != nil {
+	if err := json.NewDecoder(io.LimitReader(resp.Body, peerJSONLimit)).Decode(&theirs); err != nil {
 		return nil, fmt.Errorf("federation: decode handshake response: %w", err)
 	}
 	if len(theirs.PublicKey) == 0 || theirs.ServerUUID == "" {
@@ -158,36 +151,11 @@ func (m *Manager) acceptInvite(ctx context.Context, baseURL, code, fallbackAdver
 		return nil, fmt.Errorf("federation: handshake %s: %w", baseURL, domain.ErrPeerKeyMismatch)
 	}
 
-	// Persist them as a paired peer. Capturamos el branding (color +
-	// URL de la foto) que el remoto publica en su ServerInfo para
-	// que PeersTable lo pinte sin tener que volver a pegarlo cada
-	// vez. Si el remoto los cambia luego, el admin pulsa el boton
-	// "Actualizar" y se refresca via Manager.RefreshPeerBranding.
-	now := m.clock.Now()
-	peer := &Peer{
-		ID:             uuid.NewString(),
-		ServerUUID:     theirs.ServerUUID,
-		Name:           theirs.Name,
-		BaseURL:        baseURL,
-		PublicKey:      theirs.PublicKey,
-		Status:         PeerPaired,
-		CreatedAt:      now,
-		PairedAt:       &now,
-		AvatarColor:    theirs.AvatarColor,
-		AvatarImageURL: theirs.AvatarImageURL,
+	peer := m.newPairedPeer(&theirs, baseURL)
+	if _, err := m.savePairedPeer(ctx, peer); err != nil {
+		return nil, err
 	}
-	if err := m.repo.InsertPeer(ctx, peer); err != nil {
-		return nil, fmt.Errorf("federation: persist peer: %w", err)
-	}
-	if err := m.refreshPeerCache(ctx); err != nil {
-		m.logger.Warn("federation: peer cache refresh after pairing failed", "err", err)
-	}
-	m.publish(EventPeerLinked, map[string]any{
-		"peer_id":     peer.ID,
-		"server_uuid": peer.ServerUUID,
-		"name":        peer.Name,
-		"fingerprint": peer.Fingerprint(),
-	})
+	m.peerLinked(ctx, peer)
 	return peer, nil
 }
 
@@ -228,10 +196,10 @@ func (m *Manager) RefreshPeerBranding(ctx context.Context, peerID string) (*Peer
 	if err := m.repo.UpdatePeerBranding(ctx, peerID, info.Name, info.AvatarColor, info.AvatarImageURL); err != nil {
 		return nil, err
 	}
-	peer.Name = info.Name
-	peer.AvatarColor = info.AvatarColor
-	peer.AvatarImageURL = info.AvatarImageURL
-	return peer, nil
+	if err := m.refreshPeerCache(ctx); err != nil {
+		m.logger.Warn("federation: peer cache refresh after branding failed", "err", err)
+	}
+	return m.repo.GetPeerByID(ctx, peerID)
 }
 
 // HandleInboundHandshake validates the code, persists the remote as a
@@ -280,30 +248,14 @@ func (m *Manager) HandleInboundHandshake(ctx context.Context, code string, remot
 		return nil, nil, domain.ErrInviteExpired
 	}
 
-	// If we've already paired with this server_uuid (e.g. retry of a
-	// previous handshake), surface as a conflict so the local admin
-	// can decide whether to revoke + re-pair.
-	if existing, err := m.repo.GetPeerByServerUUID(ctx, remote.ServerUUID); err == nil && existing != nil {
-		return nil, nil, fmt.Errorf("%w: server_uuid already paired", domain.ErrAlreadyExists)
+	if err := m.checkPairable(remote.ServerUUID); err != nil {
+		return nil, nil, err
 	}
 
-	// Mismo motivo que en AcceptInvite: capturamos el branding del
-	// remoto que recibimos en su ServerInfo para no perderlo. Si
-	// luego lo cambia, se refresca desde PeersTable manualmente.
-	peer := &Peer{
-		ID:             uuid.NewString(),
-		ServerUUID:     remote.ServerUUID,
-		Name:           remote.Name,
-		BaseURL:        remote.AdvertisedURL,
-		PublicKey:      remote.PublicKey,
-		Status:         PeerPaired,
-		CreatedAt:      now,
-		PairedAt:       &now,
-		AvatarColor:    remote.AvatarColor,
-		AvatarImageURL: remote.AvatarImageURL,
-	}
-	if err := m.repo.InsertPeer(ctx, peer); err != nil {
-		return nil, nil, fmt.Errorf("federation: persist inbound peer: %w", err)
+	peer := m.newPairedPeer(remote, remote.AdvertisedURL)
+	undo, err := m.savePairedPeer(ctx, peer)
+	if err != nil {
+		return nil, nil, err
 	}
 	// Gastar la invitación con un UPDATE condicional: si dos servidores
 	// usan el mismo enlace a la vez, ambos pasan IsUsable, pero solo uno
@@ -312,32 +264,25 @@ func (m *Manager) HandleInboundHandshake(ctx context.Context, code string, remot
 	// primero porque accepted_by_peer_id tiene FK a federation_peers.
 	won, err := m.repo.MarkInviteUsed(ctx, inv.ID, peer.ID, now)
 	if err != nil || !won {
-		if delErr := m.repo.DeletePeer(ctx, peer.ID); delErr != nil {
-			m.logger.Error("federation: undo peer insert after losing invite", "err", delErr, "peer_id", peer.ID)
+		if undoErr := undo(ctx); undoErr != nil {
+			m.logger.Error("federation: undo pairing after losing invite", "err", undoErr, "peer_id", peer.ID)
 		}
 		if err != nil {
 			return nil, nil, fmt.Errorf("federation: mark invite used: %w", err)
 		}
 		return nil, nil, domain.ErrInviteAlreadyUsed
 	}
-	if err := m.refreshPeerCache(ctx); err != nil {
-		m.logger.Warn("federation: peer cache refresh after inbound handshake failed", "err", err)
-	}
 	m.publish(EventInviteUsed, map[string]any{
 		"invite_id": inv.ID,
 		"peer_id":   peer.ID,
 	})
-	m.publish(EventPeerLinked, map[string]any{
-		"peer_id":     peer.ID,
-		"server_uuid": peer.ServerUUID,
-		"name":        peer.Name,
-		"fingerprint": peer.Fingerprint(),
-	})
+	m.peerLinked(ctx, peer)
 	return peer, m.PublicServerInfo(), nil
 }
 
 // remoteHandshakeError maps the error code in a remote's JSON error
-// body ({"error":{"code":...}}) to the matching domain sentinel.
+// body ({"error":{"code":...}}) to the matching domain sentinel. Sirve
+// también para las peticiones de emparejamiento.
 func remoteHandshakeError(raw []byte) error {
 	var body struct {
 		Error struct {
@@ -358,6 +303,10 @@ func remoteHandshakeError(raw []byte) error {
 		return domain.ErrInviteInvalidFormat
 	case "PEER_ALREADY_PAIRED":
 		return domain.ErrAlreadyExists
+	case "PAIRING_REQUESTS_DISABLED":
+		return domain.ErrPairingRequestsDisabled
+	case "QUOTA_EXCEEDED":
+		return domain.ErrPairingRequestQuotaExceeded
 	}
 	return nil
 }
@@ -386,12 +335,9 @@ func (m *Manager) InspectInviteLink(ctx context.Context, rawLink string) (*Serve
 		m.logger.Warn("federation: invite link key mismatch on probe", "base_url", link.BaseURL)
 		return nil, nil, fmt.Errorf("federation: probe %s: %w", link.BaseURL, domain.ErrPeerKeyMismatch)
 	}
-	if info.ServerUUID == m.PublicServerInfo().ServerUUID {
-		return nil, nil, fmt.Errorf("federation: %w: this is our own invite", domain.ErrValidation)
-	}
-	// Already friends: say so now instead of after "Conectar".
-	if _, err := m.LookupByServerUUID(info.ServerUUID); err == nil {
-		return nil, nil, fmt.Errorf("federation: %w: already paired with %s", domain.ErrAlreadyExists, info.ServerUUID)
+	// Se dice ahora y no después de pulsar "Conectar".
+	if err := m.checkPairable(info.ServerUUID); err != nil {
+		return nil, nil, err
 	}
 	return info, link, nil
 }

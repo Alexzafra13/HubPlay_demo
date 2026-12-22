@@ -160,6 +160,8 @@ func newFedTestEnv(t *testing.T) *fedTestEnv {
 	r.Group(func(r chi.Router) {
 		r.Use(federation.RequirePeerJWT(mgr))
 		r.Post("/api/v1/peer/stream/{itemId}/session", fedHandler.StartSession)
+		r.Get("/api/v1/peer/items/{itemId}", NewFederationPublicHandler(mgr, testutil.NopLogger()).GetItem)
+		r.Get("/api/v1/peer/stream/session/{sessionId}/master.m3u8", fedHandler.MasterPlaylist)
 		r.Get("/api/v1/peer/stream/session/{sessionId}/subtitles", fedHandler.Subtitles)
 		r.Get("/api/v1/peer/stream/session/{sessionId}/{quality}/index.m3u8", fedHandler.QualityPlaylist)
 		r.Get("/api/v1/peer/stream/session/{sessionId}/{quality}/{segment}", fedHandler.Segment)

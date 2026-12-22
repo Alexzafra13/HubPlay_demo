@@ -13,7 +13,7 @@
 //   - attachPrimaryImageColors has a runtime-sized IN list.
 //   - ListCachedItems uses `ORDER BY ... COLLATE NOCASE` which is
 //     SQLite-only; the Postgres branch substitutes `LOWER(...)`.
-//   - UpsertCachedItems' inner INSERT was raw historically because
+//   - SaveCachedItems' inner INSERT was raw historically because
 //     sqlc 1.31.1 truncated the surrounding query file; we keep it
 //     raw with dialect-aware placeholder rewrite.
 //
@@ -43,7 +43,7 @@ type Repository struct {
 	driver string
 
 	searchSharedItemsSQL string
-	insertCachedItemSQL  string
+	saveCachedItemSQL    string
 	listCachedItemsSQL   string
 }
 
@@ -60,12 +60,19 @@ func NewRepository(driver string, database *sql.DB) *Repository {
 	// case-insensitive sort use different syntax per dialect; everything
 	// else (`?`, BOOLEAN truthy predicates) is portable once rewritten.
 	r.searchSharedItemsSQL = db.RewritePlaceholders(driver, buildSearchSharedItemsSQL(driver))
-	r.insertCachedItemSQL = db.RewritePlaceholders(driver, `
+	r.saveCachedItemSQL = db.RewritePlaceholders(driver, `
 		INSERT INTO federation_item_cache
 		    (peer_id, library_id, remote_id, type, title,
 		     year, overview, has_poster,
 		     poster_color, poster_color_muted, cached_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+		ON CONFLICT (peer_id, remote_id) DO UPDATE SET
+		    library_id = excluded.library_id, type = excluded.type,
+		    title = excluded.title, year = excluded.year,
+		    overview = excluded.overview, has_poster = excluded.has_poster,
+		    poster_color = excluded.poster_color,
+		    poster_color_muted = excluded.poster_color_muted,
+		    cached_at = excluded.cached_at`)
 	r.listCachedItemsSQL = db.RewritePlaceholders(driver, fmt.Sprintf(`
 		SELECT remote_id, type, title,
 		       COALESCE(year, 0) AS year,

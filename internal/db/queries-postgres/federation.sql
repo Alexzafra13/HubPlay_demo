@@ -70,10 +70,20 @@ INSERT INTO federation_peers
      paired_at, avatar_color, avatar_image_url)
 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10);
 
--- name: UpdatePeerPaired :exec
+-- name: ReactivatePeer :execrows
+-- Same server paired again after a revoke: server_uuid is UNIQUE, so the
+-- old row comes back with whatever the new handshake brought.
 UPDATE federation_peers
-SET status = 'paired', paired_at = $1
-WHERE id = $2;
+SET name = $1, base_url = $2, public_key = $3, status = 'paired',
+    paired_at = $4, revoked_at = NULL, last_seen_at = NULL,
+    last_seen_status_code = NULL, avatar_color = $5, avatar_image_url = $6
+WHERE id = $7 AND status = 'revoked';
+
+-- name: DeleteSharesByPeer :exec
+DELETE FROM federation_library_shares WHERE peer_id = $1;
+
+-- name: DeleteCachedItemsByPeer :exec
+DELETE FROM federation_item_cache WHERE peer_id = $1;
 
 -- name: UpdatePeerRevoked :execrows
 UPDATE federation_peers
@@ -218,6 +228,25 @@ LIMIT $3 OFFSET $4;
 -- tables (items_fts MATCH $5). Same precedent as item_repository.go's
 -- List path.
 
+-- name: GetSharedItem :one
+-- One item, same gate as the listing. Unlike it, seasons and episodes
+-- are allowed: their library is shared too.
+SELECT i.id, i.type, i.title,
+       COALESCE(i.year, 0) AS year,
+       COALESCE(m.overview, '') AS overview,
+       EXISTS (
+         SELECT 1 FROM images img
+          WHERE img.item_id = i.id
+            AND img.type = 'primary'
+            AND img.is_primary
+       ) AS has_poster,
+       i.library_id
+FROM items i
+JOIN federation_library_shares s ON s.library_id = i.library_id
+LEFT JOIN metadata m ON m.item_id = i.id
+WHERE i.id = $1 AND s.peer_id = $2 AND s.can_browse
+  AND i.is_available;
+
 -- name: ListRecentSharedItems :many
 -- Most recently added items across every library shared with `peerID`
 -- (CanBrowse gate). Powers the consumer-side "Recently added on
@@ -252,25 +281,21 @@ LIMIT $2;
 DELETE FROM federation_item_cache
 WHERE peer_id = $1 AND library_id = $2;
 
--- name: InsertCachedItem :exec
-INSERT INTO federation_item_cache
-    (peer_id, library_id, remote_id, type, title, year, overview, has_poster, cached_at)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9);
+-- name: DeleteOldCachedItems :exec
+DELETE FROM federation_item_cache
+WHERE peer_id = $1 AND library_id = $2 AND cached_at < $3;
 
--- name: CountAndNewestCachedItems :one
-SELECT COUNT(*) AS total, MAX(cached_at) AS newest_cached_at
-FROM federation_item_cache
-WHERE peer_id = $1 AND library_id = $2;
-
--- name: ListCachedItems :many
-SELECT remote_id, type, title,
+-- name: GetCachedItem :one
+SELECT remote_id, library_id, type, title,
        COALESCE(year, 0) AS year,
        COALESCE(overview, '') AS overview,
-       has_poster
+       has_poster, poster_color, poster_color_muted
 FROM federation_item_cache
-WHERE peer_id = $1 AND library_id = $2
-ORDER BY LOWER(title) ASC
-LIMIT $3 OFFSET $4;
+WHERE peer_id = $1 AND remote_id = $2;
+
+-- name: CountCachedItems :one
+SELECT COUNT(*) FROM federation_item_cache
+WHERE peer_id = $1 AND library_id = $2;
 
 -- ============================================================
 -- federation_progress (028) -- cross-peer Continue Watching

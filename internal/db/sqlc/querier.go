@@ -35,7 +35,7 @@ type Querier interface {
 	// antes de llamar; aqui solo desreferenciamos.
 	ClearUserAvatarPath(ctx context.Context, id string) error
 	ConsumeDeviceCode(ctx context.Context, arg ConsumeDeviceCodeParams) (int64, error)
-	CountAndNewestCachedItems(ctx context.Context, arg CountAndNewestCachedItemsParams) (CountAndNewestCachedItemsRow, error)
+	CountCachedItems(ctx context.Context, arg CountCachedItemsParams) (int64, error)
 	CountExternalIDsByItem(ctx context.Context, itemID string) (int64, error)
 	CountItemsByLibrary(ctx context.Context, libraryID string) (int64, error)
 	CountSessionsByUser(ctx context.Context, userID string) (int64, error)
@@ -79,6 +79,7 @@ type Querier interface {
 	// these queries. Rotation/overlap policy lives in internal/auth/keystore.go.
 	CreateSigningKey(ctx context.Context, arg CreateSigningKeyParams) error
 	CreateUser(ctx context.Context, arg CreateUserParams) error
+	DeleteCachedItemsByPeer(ctx context.Context, peerID string) error
 	// ============================================================
 	// catalog cache (Phase 4 + 027)
 	// ============================================================
@@ -112,6 +113,7 @@ type Querier interface {
 	// Table schema: migrations/sqlite/001_initial_schema.sql (CREATE TABLE media_streams).
 	// PK: (item_id, stream_index).
 	DeleteMediaStreamsByItem(ctx context.Context, itemID string) error
+	DeleteOldCachedItems(ctx context.Context, arg DeleteOldCachedItemsParams) error
 	// Limpieza periodica: borrar las leidas con mas de 30 dias para que
 	// la tabla no crezca sin limite. Las no-leidas se conservan siempre.
 	DeleteOldReadNotifications(ctx context.Context, readAt sql.NullTime) (int64, error)
@@ -126,6 +128,7 @@ type Querier interface {
 	DeleteSession(ctx context.Context, id string) error
 	DeleteSessionByRefreshTokenHash(ctx context.Context, refreshTokenHash string) error
 	DeleteSessionsByAccount(ctx context.Context, arg DeleteSessionsByAccountParams) error
+	DeleteSharesByPeer(ctx context.Context, peerID string) error
 	DeleteUser(ctx context.Context, id string) (int64, error)
 	// Barrido periodico: marca como 'expired' las pendientes que han
 	// pasado su TTL. Lo invoca un job (lo wireamos en Phase 5) o se
@@ -136,6 +139,7 @@ type Querier interface {
 	// de duplicar (el indice unico parcial sobre status='pending' lo
 	// haria fallar igualmente, esto solo es mas legible).
 	GetActivePendingRequestByPeer(ctx context.Context, arg GetActivePendingRequestByPeerParams) (FederationPendingRequest, error)
+	GetCachedItem(ctx context.Context, arg GetCachedItemParams) (GetCachedItemRow, error)
 	GetChannelByID(ctx context.Context, id string) (GetChannelByIDRow, error)
 	GetChannelOverride(ctx context.Context, arg GetChannelOverrideParams) (ChannelOverride, error)
 	// Movie collections (sagas).
@@ -196,6 +200,13 @@ type Querier interface {
 	GetServerIdentity(ctx context.Context) (GetServerIdentityRow, error)
 	GetSessionByID(ctx context.Context, id string) (Session, error)
 	GetSessionByRefreshTokenHash(ctx context.Context, refreshTokenHash string) (Session, error)
+	// NOTE: SearchSharedItems is implemented as raw SQL in
+	// federation_repository.go because sqlc does not parse FTS5 virtual
+	// tables (items_fts MATCH ?). Same precedent as item_repository.go's
+	// List path.
+	// One item, same gate as the listing. Unlike it, seasons and episodes
+	// are allowed: their library is shared too.
+	GetSharedItem(ctx context.Context, arg GetSharedItemParams) (GetSharedItemRow, error)
 	GetSigningKey(ctx context.Context, id string) (JwtSigningKey, error)
 	// Studios (production companies + TV networks).
 	//
@@ -223,7 +234,6 @@ type Querier interface {
 	// for libraries created after migration 041.
 	GrantPrimaryAdminLibraryAccess(ctx context.Context, libraryID string) error
 	HasLockedImageForKind(ctx context.Context, arg HasLockedImageForKindParams) (bool, error)
-	InsertCachedItem(ctx context.Context, arg InsertCachedItemParams) error
 	// Chapter markers per item (movie or episode), keyed by start time.
 	//
 	// Table schema: migrations/sqlite/001_initial_schema.sql (CREATE TABLE chapters).
@@ -285,7 +295,6 @@ type Querier interface {
 	// and every admin in the install should see the badge.
 	ListAdminIDs(ctx context.Context) ([]string, error)
 	ListAllPaths(ctx context.Context) ([]LibraryPath, error)
-	ListCachedItems(ctx context.Context, arg ListCachedItemsParams) ([]ListCachedItemsRow, error)
 	ListChannelFavorites(ctx context.Context, userID string) ([]ListChannelFavoritesRow, error)
 	ListChannelFavoritesWithChannel(ctx context.Context, userID string) ([]ListChannelFavoritesWithChannelRow, error)
 	ListChannelGroups(ctx context.Context, libraryID string) ([]sql.NullString, error)
@@ -371,10 +380,6 @@ type Querier interface {
 	ListPendingRequests(ctx context.Context, limit int64) ([]FederationPendingRequest, error)
 	ListProviders(ctx context.Context) ([]Provider, error)
 	ListProvidersByType(ctx context.Context, type_ string) ([]Provider, error)
-	// NOTE: SearchSharedItems is implemented as raw SQL in
-	// federation_repository.go because sqlc does not parse FTS5 virtual
-	// tables (items_fts MATCH ?). Same precedent as item_repository.go's
-	// List path.
 	// Most recently added items across every library shared with `peerID`
 	// (CanBrowse gate). Powers the consumer-side "Recently added on
 	// peers" rail: each paired peer answers with its top-N freshest
@@ -414,6 +419,9 @@ type Querier interface {
 	// without splitting NullInt branches.
 	NextLibraryEPGSourcePriority(ctx context.Context, libraryID string) (interface{}, error)
 	PruneFederationAuditBefore(ctx context.Context, occurredAt time.Time) (int64, error)
+	// Same server paired again after a revoke: server_uuid is UNIQUE, so the
+	// old row comes back with whatever the new handshake brought.
+	ReactivatePeer(ctx context.Context, arg ReactivatePeerParams) (int64, error)
 	// Per-user "continue watching" history for LiveTV channels.
 	//
 	// Table schema: migrations/sqlite/012_channel_watch_history.sql.
@@ -464,7 +472,6 @@ type Querier interface {
 	// desde la PeersTable cuando pulsa el boton refresh (idempotente).
 	UpdatePeerBranding(ctx context.Context, arg UpdatePeerBrandingParams) error
 	UpdatePeerLastSeen(ctx context.Context, arg UpdatePeerLastSeenParams) error
-	UpdatePeerPaired(ctx context.Context, arg UpdatePeerPairedParams) error
 	UpdatePeerRevoked(ctx context.Context, arg UpdatePeerRevokedParams) (int64, error)
 	// A partir del 90% cuenta como visto: lo normal es salir en los creditos,
 	// y sin esto la serie desaparecia de Seguir viendo (mismo corte) y tampoco

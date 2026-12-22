@@ -80,6 +80,8 @@ export const queryKeys = {
   myPeerLibraries: (peerID: string) => ["me", "peers", peerID, "libraries"] as const,
   myPeerItems: (peerID: string, libraryID: string, offset: number) =>
     ["me", "peers", peerID, "libraries", libraryID, "items", offset] as const,
+  myPeerItem: (peerID: string, itemID: string) =>
+    ["me", "peers", peerID, "items", itemID] as const,
   myPeerItemChildren: (peerID: string, itemID: string) =>
     ["me", "peers", peerID, "items", itemID, "children"] as const,
   myPeersSearch: (q: string) => ["me", "peers", "search", q] as const,

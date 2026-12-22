@@ -79,23 +79,47 @@ func (r *Repository) UpdatePeerBranding(ctx context.Context, peerID, name, avata
 	return nil
 }
 
-func (r *Repository) UpdatePeerPaired(ctx context.Context, peerID string, at time.Time) error {
-	var err error
+// ReactivatePeer vuelve a emparejar un servidor revocado. Lo que se le
+// compartía antes y su catálogo guardado se borran en la misma
+// transacción: volver a ser amigos no debe reabrir bibliotecas solo.
+func (r *Repository) ReactivatePeer(ctx context.Context, p *federation.Peer) error {
+	tx, err := r.db.BeginTx(ctx, nil)
+	if err != nil {
+		return fmt.Errorf("begin reactivate peer tx: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+
+	var pairedAt sql.NullTime
+	if p.PairedAt != nil {
+		pairedAt = sql.NullTime{Time: *p.PairedAt, Valid: true}
+	}
+	var n int64
 	if r.useSQLite() {
-		err = r.sq.UpdatePeerPaired(ctx, sqlc.UpdatePeerPairedParams{
-			PairedAt: sql.NullTime{Time: at, Valid: true},
-			ID:       peerID,
+		q := r.sq.WithTx(tx)
+		n, err = q.ReactivatePeer(ctx, sqlc.ReactivatePeerParams{
+			Name: p.Name, BaseUrl: p.BaseURL, PublicKey: []byte(p.PublicKey), PairedAt: pairedAt,
+			AvatarColor: p.AvatarColor, AvatarImageUrl: p.AvatarImageURL, ID: p.ID,
 		})
+		if err == nil {
+			err = errors.Join(q.DeleteSharesByPeer(ctx, p.ID), q.DeleteCachedItemsByPeer(ctx, p.ID))
+		}
 	} else {
-		err = r.pq.UpdatePeerPaired(ctx, sqlc_pg.UpdatePeerPairedParams{
-			PairedAt: sql.NullTime{Time: at, Valid: true},
-			ID:       peerID,
+		q := r.pq.WithTx(tx)
+		n, err = q.ReactivatePeer(ctx, sqlc_pg.ReactivatePeerParams{
+			Name: p.Name, BaseUrl: p.BaseURL, PublicKey: []byte(p.PublicKey), PairedAt: pairedAt,
+			AvatarColor: p.AvatarColor, AvatarImageUrl: p.AvatarImageURL, ID: p.ID,
 		})
+		if err == nil {
+			err = errors.Join(q.DeleteSharesByPeer(ctx, p.ID), q.DeleteCachedItemsByPeer(ctx, p.ID))
+		}
 	}
 	if err != nil {
-		return fmt.Errorf("update peer paired: %w", err)
+		return fmt.Errorf("reactivate peer: %w", err)
 	}
-	return nil
+	if n == 0 {
+		return domain.ErrPeerNotFound
+	}
+	return tx.Commit()
 }
 
 // DeletePeer borra un peer recién insertado (deshacer un handshake que
