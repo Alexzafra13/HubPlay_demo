@@ -5,17 +5,6 @@
 
 import type { Library } from "@/api/types";
 
-export function scanStatusVariant(status: string) {
-  switch (status) {
-    case "scanning":
-      return "warning" as const;
-    case "error":
-      return "error" as const;
-    default:
-      return "success" as const;
-  }
-}
-
 // originLabel returns the secondary identity of a library: the source host
 // for IPTV, the first filesystem path for media. Truncated on purpose —
 // the full value lives in the tooltip (originTitle).

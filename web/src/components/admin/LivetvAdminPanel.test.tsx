@@ -55,6 +55,16 @@ vi.mock("./ChannelsWithoutEPGPanel", () => ({
 }));
 
 import { LivetvAdminPanel } from "./LivetvAdminPanel";
+import { useEventStream } from "@/hooks/useEventStream";
+import type { Library } from "@/api/types";
+
+const LIB = {
+  id: "lib-1",
+  name: "TV",
+  content_type: "livetv",
+  paths: [],
+  item_count: 100,
+} as unknown as Library;
 
 function wrap(node: React.ReactElement) {
   const client = new QueryClient({
@@ -82,7 +92,7 @@ beforeEach(() => {
 
 describe("LivetvAdminPanel routing", () => {
   it("defaults to the sources tab on mount", async () => {
-    render(wrap(<LivetvAdminPanel libraryId="lib-1" totalChannels={100} />));
+    render(wrap(<LivetvAdminPanel library={LIB} />));
 
     await screen.findByTestId("sub-sources");
     expect(screen.queryByTestId("sub-schedule")).not.toBeInTheDocument();
@@ -103,14 +113,14 @@ describe("LivetvAdminPanel routing", () => {
         last_channel_count: 5,
       },
     ]);
-    render(wrap(<LivetvAdminPanel libraryId="lib-1" totalChannels={100} />));
+    render(wrap(<LivetvAdminPanel library={LIB} />));
 
     await screen.findByTestId("sub-channel-order");
     expect(screen.queryByTestId("sub-sources")).not.toBeInTheDocument();
   });
 
   it("hides the unhealthy tab when unhealthy_count is zero", async () => {
-    render(wrap(<LivetvAdminPanel libraryId="lib-1" totalChannels={100} />));
+    render(wrap(<LivetvAdminPanel library={LIB} />));
 
     await screen.findByTestId("sub-sources");
     // The Unhealthy tab is suppressed when count=0 — the operator
@@ -128,7 +138,7 @@ describe("LivetvAdminPanel routing", () => {
       without_epg_count: 0,
     });
 
-    render(wrap(<LivetvAdminPanel libraryId="lib-1" totalChannels={100} />));
+    render(wrap(<LivetvAdminPanel library={LIB} />));
 
     // Wait for the data-driven tab to appear after the summary
     // loads. Match by aria-controls suffix since the visible text
@@ -143,7 +153,7 @@ describe("LivetvAdminPanel routing", () => {
   });
 
   it("switches the active panel when a tab is clicked", async () => {
-    render(wrap(<LivetvAdminPanel libraryId="lib-1" totalChannels={100} />));
+    render(wrap(<LivetvAdminPanel library={LIB} />));
 
     await screen.findByTestId("sub-sources");
     // Click the schedule tab. Same DOM-attribute trick as above —
@@ -167,9 +177,60 @@ describe("LivetvAdminPanel routing", () => {
       without_epg_count: 25,
     });
 
-    render(wrap(<LivetvAdminPanel libraryId="lib-1" totalChannels={100} />));
+    render(wrap(<LivetvAdminPanel library={LIB} />));
 
     // 75 of 100 matched → "(75%)" inside the matched-count span.
     await screen.findByText("(75%)");
+  });
+
+  it("al arreglar el último canal con fallos vuelve a la pestaña inicial", async () => {
+    apiMock.getChannelHealthSummary.mockResolvedValue({
+      library_id: "lib-1",
+      total_count: 100,
+      unhealthy_count: 1,
+      without_epg_count: 0,
+    });
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <QueryClientProvider client={client}>
+        <LivetvAdminPanel library={LIB} />
+      </QueryClientProvider>,
+    );
+    await waitFor(() => expect(document.querySelector('[aria-controls$="-unhealthy"]')).not.toBeNull());
+    fireEvent.click(document.querySelector('[aria-controls$="-unhealthy"]')!);
+    await screen.findByTestId("sub-unhealthy");
+
+    apiMock.getChannelHealthSummary.mockResolvedValue({
+      library_id: "lib-1",
+      total_count: 100,
+      unhealthy_count: 0,
+      without_epg_count: 0,
+    });
+    await client.invalidateQueries();
+    await screen.findByTestId("sub-sources");
+  });
+
+  it.each([
+    ["epg_url", { ...LIB, epg_url: "https://x/guide.xml" }],
+    ["xtream", { ...LIB, source_type: "xtream" }],
+  ])("la guía propia de la biblioteca (%s) cuenta como guía", async (_name, library) => {
+    render(wrap(<LivetvAdminPanel library={library as Library} />));
+    await screen.findByTestId("sub-channel-order");
+    expect(screen.queryByText(/no epg source|sin fuente epg/i)).toBeNull();
+  });
+
+  it("un fallo de canal en otra biblioteca no refresca esta", async () => {
+    render(wrap(<LivetvAdminPanel library={LIB} />));
+    await screen.findByTestId("sub-sources");
+    const [, onEvent] = vi.mocked(useEventStream).mock.lastCall!;
+    const calls = () => apiMock.getChannelHealthSummary.mock.calls.length;
+    const before = calls();
+
+    onEvent('{"type":"channel.health.changed","data":{"library_id":"otra"}}');
+    await new Promise((r) => setTimeout(r, 350));
+    expect(calls()).toBe(before);
+
+    onEvent('{"type":"channel.health.changed","data":{"library_id":"lib-1"}}');
+    await waitFor(() => expect(calls()).toBe(before + 1));
   });
 });

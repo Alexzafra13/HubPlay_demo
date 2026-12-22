@@ -148,16 +148,10 @@ export function useSetUserLibraryAccess() {
   return useMutation<void, Error, { userId: string; libraryIds: string[] }>({
     mutationFn: ({ userId, libraryIds }) =>
       api.setUserLibraryAccess(userId, libraryIds),
-    onSuccess: (_data, vars) => {
-      // The matrix view this user just saved reads from
-      // queryKeys.userLibraryAccess(...); invalidate that key so the
-      // next open shows the post-PUT state. Also drop any profile-
-      // scoped cache pointing at the same household (the GET endpoint
-      // normalises profile ids server-side, but we can't enumerate
-      // them client-side, so we wipe the whole `users` subtree).
-      queryClient.invalidateQueries({
-        queryKey: queryKeys.userLibraryAccess(vars.userId),
-      });
+    onSuccess: () => {
+      // Los perfiles heredan el acceso del titular y cada uno tiene su
+      // entrada en caché: caen todas.
+      queryClient.invalidateQueries({ queryKey: queryKeys.users });
     },
   });
 }

@@ -17,7 +17,7 @@ import {
   useReplaceLibraryChannelOrder,
   useResetLibraryChannelOrder,
 } from "@/api/hooks";
-import { Button, Spinner } from "@/components/common";
+import { Button, MutationError, Spinner } from "@/components/common";
 import { Sparkles } from "lucide-react";
 import { arrayMove } from "@dnd-kit/sortable";
 import {
@@ -61,15 +61,34 @@ export function AdminChannelOrderPanel({ libraryId }: Props) {
         name: c.name,
         group_name: c.group_name,
         hidden: !!c.hidden,
-        logo_url: c.logo_url ?? undefined,
-        logo_initials: c.logo_initials,
-        logo_bg: c.logo_bg,
-        logo_fg: c.logo_fg,
       })),
     );
     setDirty(false);
     if (seededFor !== libraryId) setSavedMessage(null);
   }
+
+  // Los logos no son parte del borrador: se cambian aparte (iptv-org, editor
+  // de logo) y tienen que verse aunque haya un orden sin guardar.
+  const shown = useMemo(() => {
+    const byId = new Map(channelsQ.data?.map((c) => [c.id, c]));
+    return draft.map((d) => {
+      const c = byId.get(d.id);
+      return {
+        ...d,
+        logo_url: c?.logo_url ?? undefined,
+        logo_initials: c?.logo_initials,
+        logo_bg: c?.logo_bg,
+        logo_fg: c?.logo_fg,
+      };
+    });
+  }, [draft, channelsQ.data]);
+
+  /** El orden lo ha reescrito el servidor: se tira el borrador. */
+  const reseed = useCallback(async () => {
+    await channelsQ.refetch();
+    setDirty(false);
+    setSeededData(null);
+  }, [channelsQ]);
 
   const reorder = useCallback((from: number, to: number) => {
     setDraft((d) => {
@@ -102,7 +121,7 @@ export function AdminChannelOrderPanel({ libraryId }: Props) {
     setSavedMessage(null);
   }, []);
 
-  const handleSave = useCallback(async () => {
+  const handleSave = useCallback(() => {
     // Una sola pasada para los dos arrays — antes hacíamos map + filter
     // + map (3 recorridos sobre la misma lista, hasta cientos de canales).
     const orderedIDs: string[] = [];
@@ -111,42 +130,32 @@ export function AdminChannelOrderPanel({ libraryId }: Props) {
       orderedIDs.push(c.id);
       if (c.hidden) hiddenIDs.push(c.id);
     }
-    await replaceOrder.mutateAsync({
-      libraryId,
-      ordered_channel_ids: orderedIDs,
-      hidden_channel_ids: hiddenIDs,
-    });
-    setDirty(false);
-    setSavedMessage(
-      t("admin.livetv.channelOrder.saved", { defaultValue: "Orden guardado." }),
+    replaceOrder.mutate(
+      { libraryId, ordered_channel_ids: orderedIDs, hidden_channel_ids: hiddenIDs },
+      {
+        onSuccess: () => {
+          setDirty(false);
+          setSavedMessage(t("admin.livetv.channelOrder.saved", { defaultValue: "Orden guardado." }));
+        },
+      },
     );
   }, [draft, libraryId, replaceOrder, t]);
 
-  const handleReset = useCallback(async () => {
+  const handleReset = useCallback(() => {
     const msg = t("admin.livetv.channelOrder.resetConfirm", {
       defaultValue:
         "¿Restaurar el orden original del M3U? Tus reordenaciones y canales ocultos se perderán.",
     });
     if (!confirm(msg)) return;
-    await resetOrder.mutateAsync(libraryId);
-    const result = await channelsQ.refetch();
-    if (result.data) {
-      setDraft(
-        result.data.map((c) => ({
-          id: c.id,
-          name: c.name,
-          group_name: c.group_name,
-          hidden: !!c.hidden,
-        })),
-      );
-      setDirty(false);
-    }
-    setSavedMessage(
-      t("admin.livetv.channelOrder.resetDone", {
-        defaultValue: "Orden restaurado al del M3U.",
-      }),
-    );
-  }, [channelsQ, libraryId, resetOrder, t]);
+    resetOrder.mutate(libraryId, {
+      onSuccess: () =>
+        void reseed().then(() =>
+          setSavedMessage(
+            t("admin.livetv.channelOrder.resetDone", { defaultValue: "Orden restaurado al del M3U." }),
+          ),
+        ),
+    });
+  }, [libraryId, reseed, resetOrder, t]);
 
   const hint = useMemo(
     () =>
@@ -158,15 +167,8 @@ export function AdminChannelOrderPanel({ libraryId }: Props) {
   );
 
   const editingChannel = editingLogoFor
-    ? draft.find((c) => c.id === editingLogoFor)
+    ? shown.find((c) => c.id === editingLogoFor)
     : null;
-
-  // Tras aplicar un preset de país el orden lo ha reescrito el backend:
-  // refetch + re-seed del draft (mismo truco que el refresh de logos).
-  const handlePresetApplied = useCallback(async () => {
-    await channelsQ.refetch();
-    setSeededFor(null);
-  }, [channelsQ]);
 
   const refreshLogos = useRefreshLogosFromIPTVOrg();
   const [iptvOrgMessage, setIPTVOrgMessage] = useState<string | null>(null);
@@ -175,8 +177,6 @@ export function AdminChannelOrderPanel({ libraryId }: Props) {
     setIPTVOrgMessage(null);
     try {
       const res = await refreshLogos.mutateAsync(libraryId);
-      await channelsQ.refetch();
-      setSeededFor(null);
       // Mensaje rico: explica el "por qué" cuando updated=0. Sin esto
       // el operador ve "0 canales actualizados" sin pista de si es
       // porque ya tenía logos, sin tvg-id, o no hay match en la base.
@@ -230,20 +230,16 @@ export function AdminChannelOrderPanel({ libraryId }: Props) {
         );
       }
     } catch {
-      setIPTVOrgMessage(
-        t("admin.livetv.channelOrder.iptvOrgError", {
-          defaultValue: "No se ha podido contactar con iptv-org. Inténtalo de nuevo.",
-        }),
-      );
+      // Lo enseña refreshLogos.isError.
     }
-  }, [channelsQ, libraryId, refreshLogos, t]);
+  }, [libraryId, refreshLogos, t]);
 
   return (
     <>
       {/* Herramientas: acciones de un clic que reescriben logos u orden
           de toda la lista. Lado a lado en escritorio, apiladas en móvil. */}
       <div className="mb-4 grid min-w-0 gap-3 lg:grid-cols-2">
-        <ChannelPresetBar libraryId={libraryId} onApplied={handlePresetApplied} />
+        <ChannelPresetBar libraryId={libraryId} onApplied={reseed} />
 
         <section className="flex min-w-0 flex-col gap-3 rounded-(--radius-md) border border-border bg-bg-elevated/40 p-3">
           <div className="min-w-0">
@@ -280,11 +276,19 @@ export function AdminChannelOrderPanel({ libraryId }: Props) {
               {iptvOrgMessage}
             </p>
           )}
+          {refreshLogos.isError && (
+            <p role="alert" className="text-xs text-error">
+              {t("admin.livetv.channelOrder.iptvOrgError", {
+                defaultValue: "No se ha podido contactar con iptv-org. Inténtalo de nuevo.",
+              })}
+            </p>
+          )}
         </section>
       </div>
 
+      <MutationError of={[replaceOrder, resetOrder]} className="mb-3" />
       <ChannelOrderEditor
-        draft={draft}
+        draft={shown}
         loading={channelsQ.isLoading}
         onReorder={reorder}
         onToggleHidden={toggleHidden}

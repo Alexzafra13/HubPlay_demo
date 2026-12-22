@@ -7,7 +7,7 @@ import {
   useUpdateSystemSetting,
 } from "@/api/hooks";
 import type { SystemSetting } from "@/api/types";
-import { Button, Input, Spinner } from "@/components/common";
+import { Button, Input, MutationError, Spinner } from "@/components/common";
 import type { TFunction } from "i18next";
 import { GlassPanel } from "@/components/common/GlassPanel";
 import { GlassSelect } from "@/components/common/GlassSelect";
@@ -176,10 +176,6 @@ function SettingRow({ setting }: SettingRowProps) {
   const dirty = draft !== setting.effective;
   const isSaving = update.isPending;
   const isResetting = reset.isPending;
-  const errorMsg =
-    update.error && update.variables?.key === setting.key
-      ? update.error.message
-      : undefined;
 
   // Block save on empty drafts. Saving "" would write an empty
   // override, which is semantically distinct from "no override" and
@@ -297,11 +293,12 @@ function SettingRow({ setting }: SettingRowProps) {
             value={draft}
             onChange={(e) => setDraft(e.target.value)}
             placeholder={setting.default || t("admin.system.unset")}
-            error={errorMsg}
             aria-label={labelText}
             disabled={isSaving || isResetting}
           />
         )}
+
+        <MutationError of={[update, reset]} />
 
         {showActions && (
           <div className="flex flex-wrap items-center justify-end gap-2">

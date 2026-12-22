@@ -6,7 +6,7 @@
 // Lives in a Sheet, not a Modal, because editing a row is a
 // contextual action — the user wants to keep the row list visible
 // while they tweak. The folder picker is still a step inside the
-// SAME sheet (view: 'form' | 'browse') so a leaked overlay remains
+// SAME sheet (`browsing`) so a leaked overlay remains
 // structurally impossible.
 
 import { useEffect, useState } from "react";
@@ -19,6 +19,7 @@ import type { IPTVSource, IPTVSourceType, Library } from "@/api/types";
 import { SOURCE_OPTIONS } from "./constants";
 import { LanguageMultiSelect } from "./LanguageMultiSelect";
 import { EMPTY_SOURCE_FIELDS, resolveSource } from "./liveTvFormState";
+import { LibraryPathsField } from "./LibraryPathsField";
 import { PreflightButton } from "./PreflightButton";
 import { EpgField, SourceFields, SourceTabs } from "./SourceFields";
 import { TLSInsecureToggle } from "./TLSInsecureToggle";
@@ -42,13 +43,14 @@ export function LibraryEditModal({ target, onClose }: LibraryEditModalProps) {
   const refreshM3U = useRefreshM3U();
 
   const [name, setName] = useState("");
-  const [path, setPath] = useState("");
+  const [paths, setPaths] = useState<string[]>([""]);
   const [sourceType, setSourceType] = useState<IPTVSourceType>("m3u");
   const [fields, setFields] = useState(EMPTY_SOURCE_FIELDS);
   const [epgURL, setEPGURL] = useState("");
   const [languageFilter, setLanguageFilter] = useState<string[]>([]);
   const [tlsInsecure, setTLSInsecure] = useState(false);
-  const [view, setView] = useState<"form" | "browse">("form");
+  // Con el explorador abierto, la fila de carpeta que se está eligiendo.
+  const [browsing, setBrowsing] = useState<number | null>(null);
 
   // Hydrate from target on each open. `target` is the source of
   // truth; local state mirrors it while the modal is shown.
@@ -61,11 +63,11 @@ export function LibraryEditModal({ target, onClose }: LibraryEditModalProps) {
   /* eslint-disable react-hooks/set-state-in-effect */
   useEffect(() => {
     if (!target) {
-      setView("form");
+      setBrowsing(null);
       return;
     }
     setName(target.name);
-    setPath((target.paths ?? [])[0] ?? "");
+    setPaths(target.paths?.length ? target.paths : [""]);
     setSourceType(target.source_type ?? "m3u");
     setFields({
       ...EMPTY_SOURCE_FIELDS,
@@ -120,11 +122,12 @@ export function LibraryEditModal({ target, onClose }: LibraryEditModalProps) {
       return;
     }
 
-    if (!path.trim()) return;
+    const folders = paths.map((p) => p.trim()).filter(Boolean);
+    if (folders.length === 0) return;
     updateLibrary.mutate(
       {
         id: target.id,
-        data: { name: name.trim(), paths: [path.trim()] },
+        data: { name: name.trim(), paths: folders },
       },
       { onSuccess: onClose },
     );
@@ -140,18 +143,18 @@ export function LibraryEditModal({ target, onClose }: LibraryEditModalProps) {
       isOpen={target !== null}
       onClose={onClose}
       title={
-        view === "browse"
+        browsing !== null
           ? t("admin.libraries.browseFolders")
           : t("admin.libraries.editLibrary")
       }
       description={
-        view === "form" && target
+        browsing === null && target
           ? `${target.content_type} · ${target.id.slice(0, 8)}`
           : undefined
       }
       size="lg"
       footer={
-        view === "form" ? (
+        browsing === null ? (
           <>
             <Button variant="secondary" onClick={onClose}>
               {t("common.cancel")}
@@ -166,14 +169,14 @@ export function LibraryEditModal({ target, onClose }: LibraryEditModalProps) {
         ) : null
       }
     >
-      {view === "browse" ? (
+      {browsing !== null ? (
         <FolderBrowserContent
           useAdmin
           onSelect={(picked) => {
-            setPath(picked);
-            setView("form");
+            setPaths((prev) => prev.map((p, i) => (i === browsing ? picked : p)));
+            setBrowsing(null);
           }}
-          onCancel={() => setView("form")}
+          onCancel={() => setBrowsing(null)}
         />
       ) : (
         <form onSubmit={handleSubmit} className="flex flex-col gap-5">
@@ -216,26 +219,7 @@ export function LibraryEditModal({ target, onClose }: LibraryEditModalProps) {
               )}
             </>
           ) : (
-            <div className="flex flex-col gap-2">
-              <div className="flex items-end gap-2">
-                <div className="flex-1">
-                  <Input
-                    label={t("admin.libraries.path")}
-                    placeholder={t("admin.libraries.pathPlaceholder")}
-                    value={path}
-                    onChange={(e) => setPath(e.target.value)}
-                    required
-                  />
-                </div>
-                <Button
-                  type="button"
-                  variant="secondary"
-                  onClick={() => setView("browse")}
-                >
-                  {t("common.browse")}
-                </Button>
-              </div>
-            </div>
+            <LibraryPathsField paths={paths} onChange={setPaths} onBrowse={setBrowsing} />
           )}
 
           {updateLibrary.error && (

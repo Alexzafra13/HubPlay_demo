@@ -28,7 +28,6 @@ export interface Library extends Omit<IPTVSource, "password"> {
   path_status?: { path: string; accessible: boolean }[];
   item_count: number;
   scan_mode: string;
-  scan_status: "idle" | "scanning" | "error";
   created_at: string;
   // Solo IPTV. La fuente y la guía solo las recibe el admin.
   epg_url?: string;

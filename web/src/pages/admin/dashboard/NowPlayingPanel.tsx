@@ -19,12 +19,12 @@
 import { useTranslation } from "react-i18next";
 import { useAdminStreamSessions, useKillAdminStreamSession } from "@/api/hooks";
 import type { AdminStreamSession } from "@/api/types";
-import { Badge, EmptyState, Spinner } from "@/components/common";
+import { Badge, EmptyState, MutationError, Spinner } from "@/components/common";
 import { useNowTick } from "@/hooks/useNowTick";
 import type { TFunction } from "i18next";
 
 export function NowPlayingPanel() {
-  const { t, i18n } = useTranslation();
+  const { t } = useTranslation();
   const { data, isLoading, isError } = useAdminStreamSessions();
   const killMutation = useKillAdminStreamSession();
   // 1 Hz local tick so the elapsed column climbs smoothly between
@@ -60,6 +60,8 @@ export function NowPlayingPanel() {
   }
 
   return (
+    <div className="flex flex-col gap-2">
+    <MutationError of={[killMutation]} />
     <div className="overflow-x-auto rounded-lg border border-border-subtle">
       <table className="min-w-full text-sm">
         <thead className="bg-bg-elevated text-text-muted">
@@ -77,7 +79,6 @@ export function NowPlayingPanel() {
             <SessionRow
               key={s.session_id}
               session={s}
-              locale={i18n.language}
               onKill={() => killMutation.mutate({ sessionID: s.session_id })}
               killing={killMutation.isPending && killMutation.variables?.sessionID === s.session_id}
             />
@@ -85,17 +86,17 @@ export function NowPlayingPanel() {
         </tbody>
       </table>
     </div>
+    </div>
   );
 }
 
 interface SessionRowProps {
   session: AdminStreamSession;
-  locale: string;
   onKill: () => void;
   killing: boolean;
 }
 
-function SessionRow({ session, locale, onKill, killing }: SessionRowProps) {
+function SessionRow({ session, onKill, killing }: SessionRowProps) {
   const { t } = useTranslation();
   return (
     <tr className="bg-bg-base hover:bg-bg-elevated/40">
@@ -124,7 +125,7 @@ function SessionRow({ session, locale, onKill, killing }: SessionRowProps) {
         {session.profile || "—"}
       </td>
       <td className="px-3 py-2 text-text-muted">
-        {formatElapsed(session.started_at, locale, t)}
+        {formatElapsed(session.started_at, t)}
       </td>
       <td className="px-3 py-2 text-right">
         <button
@@ -155,7 +156,7 @@ function MethodBadge({ method }: { method: AdminStreamSession["method"] }) {
 // on every render — the useNowTick(1000) at the panel level re-renders
 // once a second, so elapsed values climb smoothly between SSE-driven
 // invalidations without any network traffic.
-function formatElapsed(startedAtISO: string, locale: string, t: TFunction): string {
+function formatElapsed(startedAtISO: string, t: TFunction): string {
   const startedAt = Date.parse(startedAtISO);
   if (Number.isNaN(startedAt)) return "—";
   const seconds = Math.max(0, Math.floor((Date.now() - startedAt) / 1000));
@@ -167,7 +168,5 @@ function formatElapsed(startedAtISO: string, locale: string, t: TFunction): stri
   if (hours > 0) {
     return `${hours}h ${minutes}m`;
   }
-  // Avoid unused-locale warning when ICU plural fallback isn't needed.
-  void locale;
   return `${minutes}m`;
 }

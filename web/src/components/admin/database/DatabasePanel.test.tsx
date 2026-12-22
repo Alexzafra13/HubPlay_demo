@@ -154,4 +154,29 @@ describe("DatabasePanel", () => {
     await waitFor(() => expect(screen.getByText(/✗/)).toBeInTheDocument());
     expect(start).not.toBeDisabled();
   });
+
+  // Guardar un DSN sin probar deja el servidor sin arrancar.
+  it("cambiar el formulario tras probarlo vuelve a bloquear Guardar", async () => {
+    vi.mocked(api.getAdminDatabase).mockResolvedValue({
+      driver: "sqlite",
+      path: "/config/hubplay.db",
+      pool: { max_open: 1, open: 1, in_use: 0, idle: 1, wait_count: 0, wait_duration_ms: 0 },
+    });
+    vi.mocked(api.testAdminDatabase).mockResolvedValue({ ok: true, duration_ms: 5 });
+    renderWithClient(<DatabasePanel />);
+    const save = await screen.findByRole("button", { name: /admin\.database\.save$/i });
+    fireEvent.click(screen.getByRole("button", { name: /admin\.database\.test/i }));
+    await waitFor(() => expect(save).toBeEnabled());
+
+    fireEvent.click(screen.getByRole("radio", { name: "PostgreSQL" }));
+    expect(save).toBeDisabled();
+  });
+
+  it("un reinicio rechazado se ve", async () => {
+    vi.mocked(api.getAdminDatabase).mockRejectedValue(new Error("x"));
+    vi.mocked(api.restartServer).mockRejectedValue(new Error("solo el propietario"));
+    renderWithClient(<DatabasePanel />);
+    fireEvent.click(await screen.findByRole("button", { name: /restartOnly/ }));
+    expect(await screen.findByText("solo el propietario")).toBeInTheDocument();
+  });
 });

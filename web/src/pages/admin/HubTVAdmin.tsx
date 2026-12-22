@@ -3,7 +3,7 @@ import { useTranslation } from "react-i18next";
 import { Plus } from "lucide-react";
 import { useDeleteHubTVChannel, useHubTVAdminChannels, useSaveHubTVChannel } from "@/api/hooks";
 import type { HubTVChannel } from "@/api/types";
-import { Button, EmptyState, Spinner } from "@/components/common";
+import { Button, EmptyState, MutationError, Spinner } from "@/components/common";
 import { GlassSwitch } from "@/components/common/GlassToggle";
 import { ChannelWizard } from "@/components/admin/hubtv/ChannelWizard";
 import { isWholeLibrary, newChannel, nextNumber } from "@/components/admin/hubtv/presets";
@@ -28,7 +28,7 @@ function pickedCount(c: HubTVChannel): number | null {
 
 export default function HubTVAdmin() {
   const { t } = useTranslation();
-  const { data, isLoading } = useHubTVAdminChannels();
+  const { data, isLoading, error } = useHubTVAdminChannels();
   const save = useSaveHubTVChannel();
   const del = useDeleteHubTVChannel();
   const [editing, setEditing] = useState<HubTVChannel | null>(null);
@@ -48,8 +48,11 @@ export default function HubTVAdmin() {
           )
         }
       />
+      <MutationError of={[save, del]} />
       {isLoading ? (
         <Spinner />
+      ) : error && !data ? (
+        <EmptyState title={t("admin.hubtv.loadError")} description={error.message} />
       ) : channels.length === 0 ? (
         <EmptyState
           icon={<HubTVLogo className="h-10" />}

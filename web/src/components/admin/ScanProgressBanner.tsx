@@ -1,12 +1,10 @@
 import { useTranslation } from "react-i18next";
 import { Loader2 } from "lucide-react";
-import { useScanProgress } from "@/api/hooks";
+import type { ScanProgress } from "@/api/hooks";
 
 // ScanProgressBanner — renders one row per actively-scanning library.
 // Disappears when no scan is running so the header doesn't jitter on
-// every page load. The data comes from /api/v1/events SSE; the
-// useScanProgress hook owns the connection lifetime so this component
-// is just a thin display.
+// every page load. The page owns the live data (useScanProgress).
 //
 // We deliberately don't show a fractional progress bar: the scanner
 // doesn't pre-walk to compute a total (would be slow on big trees),
@@ -14,9 +12,8 @@ import { useScanProgress } from "@/api/hooks";
 // the current relative path reads "alive and progressing" without
 // pretending to know how much is left.
 
-export function ScanProgressBanner() {
+export function ScanProgressBanner({ scans }: { scans: Map<string, ScanProgress> }) {
   const { t } = useTranslation();
-  const scans = useScanProgress();
   if (scans.size === 0) return null;
 
   return (

@@ -8,14 +8,9 @@
 //     when absent — the i18n string for the file count must always
 //     be there.
 
-import { describe, it, expect, vi } from "vitest";
+import { describe, it, expect } from "vitest";
 import { render, screen } from "@testing-library/react";
 import "@/i18n";
-
-const useScanProgressMock = vi.hoisted(() => vi.fn());
-vi.mock("@/api/hooks", () => ({
-  useScanProgress: useScanProgressMock,
-}));
 
 import { ScanProgressBanner } from "./ScanProgressBanner";
 
@@ -42,22 +37,20 @@ function makeMap(
 
 describe("ScanProgressBanner", () => {
   it("renders nothing when there are no active scans", () => {
-    useScanProgressMock.mockReturnValue(new Map());
+    const scans = new Map();
 
-    const { container } = render(<ScanProgressBanner />);
+    const { container } = render(<ScanProgressBanner scans={scans} />);
 
     expect(container).toBeEmptyDOMElement();
   });
 
   it("renders one row per active scan with name and file count", () => {
-    useScanProgressMock.mockReturnValue(
-      makeMap([
+    const scans = makeMap([
         { libraryId: "lib-1", libraryName: "Películas", scanned: 142 },
         { libraryId: "lib-2", libraryName: "Series", scanned: 7 },
-      ]),
-    );
+      ]);
 
-    render(<ScanProgressBanner />);
+    render(<ScanProgressBanner scans={scans} />);
 
     // Bilingual matchers — jsdom defaults to en-US so the test
     // environment renders English copy unless we force es; matching
@@ -73,30 +66,26 @@ describe("ScanProgressBanner", () => {
   });
 
   it("shows the current path when provided", () => {
-    useScanProgressMock.mockReturnValue(
-      makeMap([
+    const scans = makeMap([
         {
           libraryId: "lib-1",
           libraryName: "Películas",
           scanned: 9,
           currentPath: "Acción/2024/Heat.mkv",
         },
-      ]),
-    );
+      ]);
 
-    render(<ScanProgressBanner />);
+    render(<ScanProgressBanner scans={scans} />);
 
     expect(screen.getByText("Acción/2024/Heat.mkv")).toBeInTheDocument();
   });
 
   it("omits the path slot when currentPath is missing", () => {
-    useScanProgressMock.mockReturnValue(
-      makeMap([
+    const scans = makeMap([
         { libraryId: "lib-1", libraryName: "Películas", scanned: 1 },
-      ]),
-    );
+      ]);
 
-    render(<ScanProgressBanner />);
+    render(<ScanProgressBanner scans={scans} />);
 
     // The path span uses a font-mono class as its only distinguishing
     // marker — if the component ever rendered the slot unconditionally

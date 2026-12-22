@@ -67,7 +67,7 @@ export function CorsOriginsPanel() {
 
   async function handleDelete(origin: string) {
     clearFeedback();
-    if (!confirm(t("admin.cors.deleteConfirm", { origin, defaultValue: `Eliminar ${origin}?` }))) {
+    if (!confirm(t("admin.cors.deleteConfirm", { origin, defaultValue: "¿Eliminar {{origin}}?" }))) {
       return;
     }
     try {

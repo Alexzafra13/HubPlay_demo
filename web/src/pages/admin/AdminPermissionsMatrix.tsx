@@ -2,7 +2,7 @@ import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ShieldCheck, Info } from "lucide-react";
 
-import type { User, UserPermissions } from "@/api/types";
+import { ApiError, type User, type UserPermissions } from "@/api/types";
 import { useSetUserPermissions } from "@/api/hooks";
 import { UserAvatar } from "@/components/common";
 import { GlassCheckbox } from "@/components/common/GlassToggle";
@@ -154,7 +154,7 @@ export function AdminPermissionsMatrix({
       { userId: target.id, flags: { [col.key]: next } },
       {
         onError: (err) => {
-          const msg = mapErrorToI18n(err.message, t);
+          const msg = mapErrorToI18n(err, t);
           setErrors((prev) => ({
             ...prev,
             [cellKey(target.id, col.key)]: msg,
@@ -166,14 +166,14 @@ export function AdminPermissionsMatrix({
 
   if (ordered.length === 0) {
     return (
-      <section className="rounded-lg border border-neutral-800 bg-neutral-900/40 p-6">
+      <section className="rounded-lg border border-border bg-bg-card p-6">
         <header className="flex items-center gap-2 mb-2">
-          <ShieldCheck size={18} className="text-amber-400" />
+          <ShieldCheck size={18} className="text-warning" />
           <h2 className="text-base font-semibold">
             {t("admin.users.permissionsMatrixTitle")}
           </h2>
         </header>
-        <p className="text-sm text-neutral-400">
+        <p className="text-sm text-text-muted">
           {t("admin.users.permissionsMatrixEmpty")}
         </p>
       </section>
@@ -181,14 +181,14 @@ export function AdminPermissionsMatrix({
   }
 
   return (
-    <section className="rounded-lg border border-neutral-800 bg-neutral-900/40 p-4 sm:p-6">
+    <section className="rounded-lg border border-border bg-bg-card p-4 sm:p-6">
       <header className="mb-3 flex items-start gap-2">
-        <ShieldCheck size={18} className="text-amber-400 mt-0.5 shrink-0" />
+        <ShieldCheck size={18} className="text-warning mt-0.5 shrink-0" />
         <div>
           <h2 className="text-base font-semibold">
             {t("admin.users.permissionsMatrixTitle")}
           </h2>
-          <p className="text-sm text-neutral-400 mt-1">
+          <p className="text-sm text-text-muted mt-1">
             {t("admin.users.permissionsMatrixHint")}
           </p>
         </div>
@@ -199,20 +199,20 @@ export function AdminPermissionsMatrix({
       <div className="overflow-x-auto -mx-4 sm:mx-0">
         <table className="w-full min-w-[760px] text-sm">
           <thead>
-            <tr className="text-left border-b border-neutral-800">
-              <th className="sticky left-0 bg-neutral-900/60 px-3 py-2 font-medium text-neutral-300 z-10">
+            <tr className="text-left border-b border-border">
+              <th className="sticky left-0 bg-bg-card px-3 py-2 font-medium text-text-secondary z-10">
                 {t("admin.users.permissionsHeaderUser")}
               </th>
               {COLUMNS.map((col) => (
                 <th
                   key={col.key}
-                  className="px-3 py-2 font-medium text-neutral-300 align-bottom"
+                  className="px-3 py-2 font-medium text-text-secondary align-bottom"
                   scope="col"
                 >
                   <div className="flex items-center gap-1">
                     <span>{t(`admin.users.${col.headerKey}`)}</span>
                     <span
-                      className="text-neutral-500 cursor-help"
+                      className="text-text-muted cursor-help"
                       title={t(`admin.users.${col.descKey}`)}
                       aria-label={t(`admin.users.${col.descKey}`)}
                     >
@@ -220,7 +220,7 @@ export function AdminPermissionsMatrix({
                     </span>
                   </div>
                   {col.ownerOnly && (
-                    <span className="block text-[10px] uppercase tracking-wide text-amber-500 mt-0.5">
+                    <span className="block text-[10px] uppercase tracking-wide text-warning mt-0.5">
                       {t("admin.users.permissionsOwnerBadge")}
                     </span>
                   )}
@@ -234,9 +234,9 @@ export function AdminPermissionsMatrix({
               return (
                 <tr
                   key={u.id}
-                  className="border-b border-neutral-800/50 hover:bg-neutral-900/30"
+                  className="border-b border-border-subtle hover:bg-bg-hover"
                 >
-                  <td className="sticky left-0 bg-neutral-900/60 px-3 py-2 z-10">
+                  <td className="sticky left-0 bg-bg-card px-3 py-2 z-10">
                     <div className="flex items-center gap-2 min-w-[180px]">
                       <UserAvatar user={u} size="sm" />
                       <div className="flex flex-col">
@@ -244,7 +244,7 @@ export function AdminPermissionsMatrix({
                           {u.display_name || u.username}
                         </span>
                         {isOwner && (
-                          <span className="inline-flex items-center gap-1 text-[10px] font-semibold uppercase tracking-wide text-amber-400">
+                          <span className="inline-flex items-center gap-1 text-[10px] font-semibold uppercase tracking-wide text-warning">
                             <ShieldCheck size={10} aria-hidden />
                             {t("admin.users.permissionsOwnerBadge")}
                           </span>
@@ -263,7 +263,7 @@ export function AdminPermissionsMatrix({
                         <label
                           className={`inline-flex items-center justify-center size-7 rounded ${
                             editable
-                              ? "cursor-pointer hover:bg-neutral-800"
+                              ? "cursor-pointer hover:bg-bg-elevated"
                               : "cursor-not-allowed opacity-60"
                           }`}
                           title={
@@ -284,7 +284,7 @@ export function AdminPermissionsMatrix({
                           />
                         </label>
                         {err && (
-                          <p className="text-[10px] text-red-400 mt-1 max-w-[120px]">
+                          <p className="text-[10px] text-error mt-1 max-w-[120px]">
                             {err}
                           </p>
                         )}
@@ -301,16 +301,10 @@ export function AdminPermissionsMatrix({
   );
 }
 
-// mapErrorToI18n traduce los códigos de error que el backend
-// (PermissionsHandler) emite a copy localizable. Cualquier código
-// desconocido cae a un mensaje genérico — preferible a mostrar
-// el text crudo del backend al usuario final.
-function mapErrorToI18n(message: string, t: (k: string) => string): string {
-  if (message.includes("OWNER_IMMUTABLE")) {
-    return t("admin.users.permissionsErrorOwnerImmutable");
-  }
-  if (message.includes("OWNER_ONLY")) {
-    return t("admin.users.permissionsErrorOwnerOnly");
-  }
+// Los rechazos del servidor que el admin puede entender; el resto, genérico.
+function mapErrorToI18n(err: Error, t: (k: string) => string): string {
+  const code = err instanceof ApiError ? err.code : "";
+  if (code === "OWNER_IMMUTABLE") return t("admin.users.permissionsErrorOwnerImmutable");
+  if (code === "OWNER_ONLY") return t("admin.users.permissionsErrorOwnerOnly");
   return t("admin.users.permissionsErrorGeneric");
 }

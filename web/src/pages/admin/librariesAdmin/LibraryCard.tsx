@@ -21,7 +21,8 @@ import {
   useRefreshEPG,
 } from "@/api/hooks";
 import type { Library } from "@/api/types";
-import { originLabel, originTitle, scanStatusVariant } from "./helpers";
+import { useCan } from "@/hooks/useCan";
+import { originLabel, originTitle } from "./helpers";
 import { formatBytes } from "@/utils/formatBytes";
 import type { TFunction } from "i18next";
 import { GlassPanel } from "@/components/common/GlassPanel";
@@ -52,6 +53,7 @@ export interface LibraryDiskInfo {
 interface LibraryCardProps {
   library: Library;
   diskInfo?: LibraryDiskInfo;
+  scanning: boolean;
   onEdit: (lib: Library) => void;
   onDelete: (lib: Library) => void;
   onShowMessage: (msg: RefreshMessage) => void;
@@ -60,6 +62,7 @@ interface LibraryCardProps {
 export function LibraryCard({
   library: lib,
   diskInfo,
+  scanning,
   onEdit,
   onDelete,
   onShowMessage,
@@ -72,70 +75,34 @@ export function LibraryCard({
   const refreshEPG = useRefreshEPG();
 
   const isLivetv = lib.content_type === "livetv";
+  // Los mismos permisos que pide el servidor para cada acción.
+  const canManage = useCan("can_manage_libraries");
+  const canIPTV = useCan("can_manage_iptv");
+  const canArtwork = useCan("can_change_artwork");
+
+  const report = (type: RefreshMessage["type"], text: string) =>
+    onShowMessage({ type, text, libId: lib.id });
 
   const doRefreshM3U = () =>
     refreshM3U.mutate(lib.id, {
       onSuccess: (data) =>
-        onShowMessage({
-          type: "success",
-          text: t("admin.libraries.refreshM3USuccess", {
-            defaultValue: `{{count}} canales importados`,
-            count: data.channels_imported,
-          }),
-          libId: lib.id,
-        }),
-      onError: () =>
-        onShowMessage({
-          type: "error",
-          text: t("admin.libraries.refreshM3UFailed", {
-            defaultValue: "No se pudo refrescar el M3U.",
-          }),
-          libId: lib.id,
-        }),
+        report("success", t("admin.libraries.refreshM3USuccess", { count: data.channels_imported })),
+      onError: () => report("error", t("admin.libraries.refreshM3UFailed")),
     });
 
   const doRefreshEPG = () =>
     refreshEPG.mutate(lib.id, {
       onSuccess: (data) =>
-        onShowMessage({
-          type: "success",
-          text: t("admin.libraries.refreshEPGSuccess", {
-            defaultValue: `{{count}} programas importados`,
-            count: data.programs_imported,
-          }),
-          libId: lib.id,
-        }),
-      onError: () =>
-        onShowMessage({
-          type: "error",
-          text: t("admin.libraries.refreshEPGFailed", {
-            defaultValue: "No se pudo refrescar la guía EPG.",
-          }),
-          libId: lib.id,
-        }),
+        report("success", t("admin.libraries.refreshEPGSuccess", { count: data.programs_imported })),
+      onError: () => report("error", t("admin.libraries.refreshEPGFailed")),
     });
 
-  const doScan = () =>
+  const doScan = (refreshMetadata = false) =>
     scanLibrary.mutate(
-      { id: lib.id },
+      { id: lib.id, refreshMetadata },
       {
-        onSuccess: () =>
-          onShowMessage({
-            type: "success",
-            text: t("admin.libraries.scanStarted", {
-              defaultValue:
-                "Escaneo iniciado. La biblioteca se actualizará en segundo plano.",
-            }),
-            libId: lib.id,
-          }),
-        onError: () =>
-          onShowMessage({
-            type: "error",
-            text: t("admin.libraries.scanFailed", {
-              defaultValue: "No se pudo iniciar el escaneo.",
-            }),
-            libId: lib.id,
-          }),
+        onSuccess: () => report("success", t("admin.libraries.scanStarted")),
+        onError: () => report("error", t("admin.libraries.scanFailed")),
       },
     );
 
@@ -144,17 +111,8 @@ export function LibraryCard({
       { libraryId: lib.id },
       {
         onSuccess: (data) =>
-          onShowMessage({
-            type: "success",
-            text: t("admin.libraries.refreshImagesSuccess", { count: data.updated }),
-            libId: lib.id,
-          }),
-        onError: () =>
-          onShowMessage({
-            type: "error",
-            text: t("admin.libraries.refreshImagesFailed"),
-            libId: lib.id,
-          }),
+          report("success", t("admin.libraries.refreshImagesSuccess", { count: data.updated })),
+        onError: () => report("error", t("admin.libraries.refreshImagesFailed")),
       },
     );
 
@@ -179,19 +137,17 @@ export function LibraryCard({
                 </span>
               </>
             )}
-            {!isLivetv && lib.scan_status && (
+            {scanning && (
               <>
                 <span aria-hidden className="size-0.5 rounded-full bg-border shrink-0" />
-                <Badge variant={scanStatusVariant(lib.scan_status)}>
-                  {lib.scan_status}
-                </Badge>
+                <Badge variant="warning">{t("admin.libraries.scanning")}</Badge>
               </>
             )}
           </div>
         </div>
         {/* One primary action, one secondary, the rest in "⋯". */}
         <div className="flex flex-wrap items-center gap-2 sm:shrink-0">
-          {isLivetv ? (
+          {isLivetv && canIPTV && (
             <>
               {/* Channels, EPG, order and health live on the
                   library's own page: that's the primary action. */}
@@ -208,7 +164,8 @@ export function LibraryCard({
                 {t("admin.libraries.refreshM3U", { defaultValue: "Actualizar canales" })}
               </Button>
             </>
-          ) : (
+          )}
+          {!isLivetv && canManage && (
             <Button
               variant="secondary"
               size="sm"
@@ -217,8 +174,8 @@ export function LibraryCard({
                 scanLibrary.variables?.id === lib.id &&
                 !scanLibrary.variables?.refreshMetadata
               }
-              disabled={lib.scan_status === "scanning"}
-              onClick={doScan}
+              disabled={scanning}
+              onClick={() => doScan()}
             >
               {t("admin.libraries.scan")}
             </Button>
@@ -232,23 +189,23 @@ export function LibraryCard({
               {
                 label: t("admin.libraries.refreshGuide", { defaultValue: "Actualizar guía" }),
                 onClick: doRefreshEPG,
-                hidden: !isLivetv,
+                hidden: !isLivetv || !canIPTV,
               },
               {
                 label: t("admin.libraries.refreshMetadata"),
                 hint: t("admin.libraries.refreshMetadataTooltip"),
-                onClick: () => scanLibrary.mutate({ id: lib.id, refreshMetadata: true }),
-                disabled: lib.scan_status === "scanning",
-                hidden: isLivetv,
+                onClick: () => doScan(true),
+                disabled: scanning,
+                hidden: isLivetv || !canManage,
               },
               {
                 label: t("admin.libraries.refreshImages"),
                 onClick: doRefreshImages,
-                disabled: lib.scan_status === "scanning",
-                hidden: isLivetv,
+                disabled: scanning,
+                hidden: isLivetv || !canArtwork,
               },
-              { label: t("common.edit"), onClick: () => onEdit(lib) },
-              { label: t("common.delete"), onClick: () => onDelete(lib), danger: true },
+              { label: t("common.edit"), onClick: () => onEdit(lib), hidden: !canManage },
+              { label: t("common.delete"), onClick: () => onDelete(lib), danger: true, hidden: !canManage },
             ]}
           />
         </div>

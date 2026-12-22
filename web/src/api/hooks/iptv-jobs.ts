@@ -10,6 +10,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { UseQueryOptions } from "@tanstack/react-query";
 import { api } from "../client";
 import { queryKeys } from "../queryKeys";
+import { invalidateLiveTvLibrary } from "./livetv-cache";
 import type {
   IPTVScheduledJob,
   IPTVScheduledJobKind,
@@ -61,32 +62,7 @@ export function useRunScheduledJobNow(libraryId: string) {
   const queryClient = useQueryClient();
   return useMutation<IPTVScheduledJob | null, Error, IPTVScheduledJobKind>({
     mutationFn: (kind) => api.runScheduledJobNow(libraryId, kind),
-    onSuccess: (_data, kind) => {
-      // Always invalidate the schedule list so last_run_at refreshes.
-      queryClient.invalidateQueries({
-        queryKey: queryKeys.scheduledJobs(libraryId),
-      });
-      // A manual run does the same work as the scheduled one, so
-      // piggy-back the cache invalidations from useRefreshM3U /
-      // useRefreshEPG — otherwise the UI would show stale data after
-      // "Run now" until the user navigates away and back.
-      if (kind === "m3u_refresh") {
-        queryClient.invalidateQueries({ queryKey: queryKeys.libraries });
-        queryClient.invalidateQueries({ queryKey: queryKeys.library(libraryId) });
-        queryClient.invalidateQueries({
-          queryKey: queryKeys.channels(libraryId),
-        });
-        queryClient.invalidateQueries({ queryKey: ["bulk-schedule"] });
-      } else if (kind === "epg_refresh") {
-        queryClient.invalidateQueries({ queryKey: ["bulk-schedule"] });
-        queryClient.invalidateQueries({ queryKey: ["channels"] });
-        queryClient.invalidateQueries({
-          queryKey: queryKeys.libraryEPGSources(libraryId),
-        });
-        queryClient.invalidateQueries({
-          queryKey: queryKeys.channelsWithoutEPG(libraryId),
-        });
-      }
-    },
+    // Hace lo mismo que "Actualizar canales" / "Actualizar guía".
+    onSuccess: () => invalidateLiveTvLibrary(queryClient, libraryId),
   });
 }
