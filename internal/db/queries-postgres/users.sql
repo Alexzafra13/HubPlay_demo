@@ -129,7 +129,6 @@ UPDATE users SET avatar_path = $1 WHERE id = $2;
 -- antes de llamar; aqui solo desreferenciamos.
 UPDATE users SET avatar_path = NULL WHERE id = $1;
 
--- ListProfilesForOwner + upload mutations: hand-rolled in
--- user_repository.go, not sqlc. See SQLite sibling for the rationale
--- (sqlc 1.31.1 truncates the mutations the same way it did with
--- ListProfilesForOwner). SELECTs still flow through sqlc.
+-- ListProfilesForOwner (user_repository.go) and the upload permission and
+-- quota updates (user_upload_quota.go) are raw SQL: sqlc 1.31.1 truncates
+-- them. See the SQLite sibling.

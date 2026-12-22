@@ -2496,6 +2496,32 @@ paths:
         "400": { description: "Target is a profile, or library_ids contains an empty value" }
         "404": { description: User or one of the library_ids does not exist }
 
+  /users/{id}/upload:
+    put:
+      tags: [users]
+      summary: Set the upload permission and quota of an account
+      description: |
+        Needs `can_manage_users`; accounts of other admins can only be
+        changed by the owner. The owner uploads without limit and does
+        not need it. A quota below what is already used is accepted and
+        blocks further uploads.
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [can_upload, quota_bytes]
+              properties:
+                can_upload:  { type: boolean }
+                quota_bytes: { type: integer, format: int64, minimum: 0 }
+      responses:
+        "204": { description: Updated }
+        "400": { description: Negative quota }
+        "403": { description: Caller cannot manage this account }
+
   /users/{id}/content-rating:
     put:
       tags: [users]

@@ -76,6 +76,10 @@ func (s *userFakeService) PrimaryAdminID(_ context.Context) (string, error) {
 	return "", nil
 }
 
+func (s *userFakeService) SetUpload(_ context.Context, _ string, _ bool, _ int64) error {
+	return nil
+}
+
 func (s *userFakeService) SetAccessExpiresAt(_ context.Context, _ string, _ *time.Time) error {
 	return nil
 }

@@ -15,6 +15,7 @@ import (
 	"hubplay/internal/db"
 	"hubplay/internal/library"
 	librarymodel "hubplay/internal/library/model"
+	"hubplay/internal/provider"
 	"hubplay/internal/stream"
 	"hubplay/internal/testutil"
 	"hubplay/internal/user"
@@ -60,6 +61,9 @@ func newStreamTestApp(t *testing.T) *streamTestApp {
 		Auth: api.AuthDeps{
 			Auth:  authSvc,
 			Users: userSvc,
+
+			UserRepo:    repos.Users,
+			Permissions: auth.NewPermissionChecker(repos.Users),
 		},
 		Streaming: api.StreamingDeps{
 			StreamManager: streamMgr,
@@ -68,7 +72,10 @@ func newStreamTestApp(t *testing.T) *streamTestApp {
 			Libraries:    libSvc,
 			Items:        repos.Items,
 			MediaStreams: repos.MediaStreams,
+			Images:       repos.Images,
+			ExternalIDs:  repos.ExternalIDs,
 		},
+		Providers: api.ProvidersDeps{Manager: provider.NewManager(repos.Providers, slog.Default())},
 		Admin: api.AdminDeps{
 			DB:       db.NewMaintenance(testutil.Driver(), database),
 			Activity: db.NewActivityRepository(testutil.Driver(), database),
@@ -78,7 +85,8 @@ func newStreamTestApp(t *testing.T) *streamTestApp {
 			Logger:  slog.Default(),
 		},
 		Server: api.ServerDeps{
-			Config: cfg,
+			Config:  cfg,
+			DataDir: t.TempDir(),
 		},
 	})
 

@@ -7,69 +7,34 @@ import (
 	"hubplay/internal/domain"
 )
 
-// SetCanUpload flips the permission flag. The decision (who can,
-// primary-admin gate, etc.) lives in the service.
-//
-// Raw SQL via rewritePlaceholders — see the long comment on
-// ListProfilesForOwner for the sqlc 1.31.1 parser bug that forces
-// hand-rolling the upload-permission mutations.
-func (r *UserRepository) SetCanUpload(ctx context.Context, id string, canUpload bool) error {
-	driver := DriverSQLite
-	if !r.useSQLite() {
-		driver = DriverPostgres
-	}
-	query := rewritePlaceholders(driver, `UPDATE users SET can_upload = ? WHERE id = ?`)
-	// SQLite stores BOOLEAN as 0/1 INTEGER; modernc.org/sqlite handles
-	// the bool→int marshal natively, so we don't need a coerce here.
-	if _, err := r.db.ExecContext(ctx, query, canUpload, id); err != nil {
-		return fmt.Errorf("set can upload: %w", err)
+// SetUpload guarda el permiso de subir y el tope de bytes. SQL a mano: sqlc
+// 1.31 trunca estos UPDATE (ver ListProfilesForOwner).
+func (r *UserRepository) SetUpload(ctx context.Context, id string, canUpload bool, quotaBytes int64) error {
+	query := rewritePlaceholders(r.driver(), `UPDATE users SET can_upload = ?, upload_quota_bytes = ? WHERE id = ?`)
+	if _, err := r.db.ExecContext(ctx, query, canUpload, quotaBytes, id); err != nil {
+		return fmt.Errorf("set upload: %w", err)
 	}
 	return nil
 }
 
-// SetUploadQuota fija el tope absoluto en bytes. El service valida
-// >=0 y >= upload_used_bytes (no podemos bajar la cuota por debajo
-// de lo ya ocupado — quedaría inconsistente).
-func (r *UserRepository) SetUploadQuota(ctx context.Context, id string, quotaBytes int64) error {
-	driver := DriverSQLite
-	if !r.useSQLite() {
-		driver = DriverPostgres
-	}
-	query := rewritePlaceholders(driver, `UPDATE users SET upload_quota_bytes = ? WHERE id = ?`)
-	if _, err := r.db.ExecContext(ctx, query, quotaBytes, id); err != nil {
-		return fmt.Errorf("set upload quota: %w", err)
-	}
-	return nil
-}
-
-// ReserveUploadBytes incrementa upload_used_bytes en `delta` si y
-// solo si la fila cumple can_upload=true y (used+delta) <= quota.
-// Devuelve domain.ErrUploadQuotaExceeded cuando la condición falla
-// (la query ENFORCA todo en el WHERE — no hay window race entre un
-// SELECT y un UPDATE).
-//
-// Caller responsibility: invocar ReleaseUploadBytes(delta) si el
-// upload se aborta o falla downstream, para no dejar reservados
-// bytes que nunca se materializaron en disco.
-//
-// El comparador `can_upload = 1` aquí asume SQLite-style 0/1; en
-// Postgres BOOLEAN se compara igual con 1 vía TRUE → 1 via implicit
-// cast? No — Postgres es estricto. Branch por driver.
-func (r *UserRepository) ReserveUploadBytes(ctx context.Context, id string, delta int64) error {
-	var query string
+func (r *UserRepository) driver() string {
 	if r.useSQLite() {
-		query = `UPDATE users
-			SET upload_used_bytes = upload_used_bytes + ?
-			WHERE id = ?
-			  AND can_upload = 1
-			  AND upload_used_bytes + ? <= upload_quota_bytes`
-	} else {
-		query = rewritePlaceholders(DriverPostgres, `UPDATE users
-			SET upload_used_bytes = upload_used_bytes + ?
-			WHERE id = ?
-			  AND can_upload = TRUE
-			  AND upload_used_bytes + ? <= upload_quota_bytes`)
+		return DriverSQLite
 	}
+	return DriverPostgres
+}
+
+// ReserveUploadBytes suma `delta` al espacio usado si el usuario puede subir y
+// le cabe; el propietario, siempre: el disco es suyo. Si no,
+// domain.ErrUploadQuotaExceeded. Todo va en el WHERE para que dos subidas a
+// la vez no se cuelen juntas. Si la subida no llega a entrar hay que
+// devolverlo con ReleaseUploadBytes.
+func (r *UserRepository) ReserveUploadBytes(ctx context.Context, id string, delta int64) error {
+	query := rewritePlaceholders(r.driver(), `UPDATE users
+		SET upload_used_bytes = upload_used_bytes + ?
+		WHERE id = ?
+		  AND (is_owner = TRUE
+		       OR (can_upload = TRUE AND upload_used_bytes + ? <= upload_quota_bytes))`)
 	res, err := r.db.ExecContext(ctx, query, delta, id, delta)
 	if err != nil {
 		return fmt.Errorf("reserve upload bytes: %w", err)

@@ -8,7 +8,6 @@ import (
 	fedhandler "hubplay/internal/api/handlers/federation"
 	"hubplay/internal/api/handlers/me"
 	"hubplay/internal/api/handlers/media"
-	"hubplay/internal/auth"
 	"hubplay/internal/federation"
 )
 
@@ -137,11 +136,7 @@ func mountAdminAuthAndFederation(r chi.Router, deps Dependencies) {
 		// Owner-only (migración 055): JWT signing keys protegen la
 		// autenticación de todo el server. Rotar/podar es una
 		// operación que sólo el dueño de la instalación debería tocar.
-		if deps.Auth.Permissions != nil {
-			r.Use(deps.Auth.Permissions.RequireOwner)
-		} else {
-			r.Use(auth.RequireAdmin)
-		}
+		r.Use(deps.Auth.Permissions.RequireOwner)
 		r.Get("/", adminAuth.ListKeys)
 		r.Post("/rotate", adminAuth.Rotate)
 		r.Post("/prune", adminAuth.Prune)
@@ -210,11 +205,7 @@ func mountAdminAuthAndFederation(r chi.Router, deps Dependencies) {
 		// abre superficie de salida de datos (catálogo, posters
 		// proxied). Operación de instalación, no de admin del día
 		// a día.
-		if deps.Auth.Permissions != nil {
-			r.Use(deps.Auth.Permissions.RequireOwner)
-		} else {
-			r.Use(auth.RequireAdmin)
-		}
+		r.Use(deps.Auth.Permissions.RequireOwner)
 		r.Get("/", adminFed.ListPeers)
 		r.Get("/identity", adminFed.GetServerIdentity)
 		r.Put("/identity", adminFed.UpdateServerIdentity)

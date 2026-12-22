@@ -137,9 +137,5 @@ UPDATE users SET avatar_path = NULL WHERE id = ?;
 -- See the long comment on UserRepository.ListProfilesForOwner for the
 -- sqlc 1.31.x parser bug that forced the move.
 --
--- Upload-permission + quota mutations (migration 053) are also raw SQL
--- in user_repository.go (SetCanUpload, SetUploadQuota, Reserve / Release
--- UploadBytes) - sqlc 1.31.1 truncates these UPDATE queries the same
--- way it does ListProfilesForOwner. The SELECT side (GetUserByID,
--- GetUserByUsername, ListUsers) still picks up can_upload + the two
--- byte counters from sqlc - only the mutations are hand-rolled.
+-- Upload permission and quota updates are raw SQL too, in
+-- user_upload_quota.go: sqlc 1.31.1 truncates them the same way.

@@ -107,20 +107,10 @@ func (s *LoginService) Login(ctx context.Context, username, password, deviceName
 		return nil, fmt.Errorf("login: %w", domain.ErrInvalidPassword)
 	}
 
-	// Estado de la cuenta DESPUÉS de la clave: comprobarlo antes dejaba
-	// saber, sin conocer la clave, si una cuenta existe y está desactivada
-	// o caducada. Temporary-access window check. Lazy enforcement — no
-	// background job; la comparación ocurre aquí en cada login Y
-	// dentro del middleware JWT (así un token ya emitido no sobrevive
-	// más de un JWT TTL después del deadline). Sentinel distinto del
-	// genérico "cuenta deshabilitada" para que la UI pueda mostrar
-	// un mensaje a medida ("contacta al admin para extender acceso").
-	if user.AccessExpiresAt != nil && !user.AccessExpiresAt.After(s.clock.Now()) {
-		return nil, fmt.Errorf("login: %w", domain.ErrAccessExpired)
-	}
-
-	if !user.IsActive {
-		return nil, fmt.Errorf("login: %w", domain.ErrAccountDisabled)
+	// Después de la clave: antes dejaba saber, sin conocerla, si una cuenta
+	// existe y está desactivada o caducada.
+	if err := checkAccount(ctx, s.users, user, s.clock.Now()); err != nil {
+		return nil, fmt.Errorf("login: %w", err)
 	}
 
 	s.rateLimiter.recordSuccess(userKey)
@@ -214,20 +204,10 @@ func (s *LoginService) RefreshToken(ctx context.Context, refreshToken, ip string
 		return nil, fmt.Errorf("refresh user lookup: %w", err)
 	}
 
-	// Temporary-access window: misma lazy enforcement que Login.
-	// Sin esta comprobación un user cuya ventana expiró mid-session
-	// podría seguir extendiéndose via /auth/refresh y montar tokens
-	// indefinidamente (la ruta validate-token la pilla en un TTL
-	// pero refresh emite uno fresco, así que el deadline slipearía
-	// otro full TTL por llamada).
-	if user.AccessExpiresAt != nil && !user.AccessExpiresAt.After(s.clock.Now()) {
+	// Sin esto, una cuenta caducada seguiría renovando su sesión.
+	if err := checkAccount(ctx, s.users, user, s.clock.Now()); err != nil {
 		s.rateLimiter.recordFailure(ipKey)
-		return nil, fmt.Errorf("refresh: %w", domain.ErrAccessExpired)
-	}
-
-	if !user.IsActive {
-		s.rateLimiter.recordFailure(ipKey)
-		return nil, fmt.Errorf("refresh: %w", domain.ErrAccountDisabled)
+		return nil, fmt.Errorf("refresh: %w", err)
 	}
 
 	s.rateLimiter.recordSuccess(ipKey)
@@ -284,27 +264,26 @@ func (s *LoginService) ValidateToken(ctx context.Context, tokenStr string) (*Cla
 	if err != nil {
 		return nil, fmt.Errorf("validate: %w", domain.ErrInvalidToken)
 	}
-	// El JWT es cripto-válido, pero el usuario puede haber cambiado desde
-	// que se emitió. Ya hay que leerlo de la BD en cada request (ventana de
-	// acceso temporal y cuenta activa), así que se aprovecha para:
-	//   - rechazar el token de un usuario BORRADO (antes un NotFound se
-	//     ignoraba y el token seguía valiendo hasta caducar);
-	//   - tomar el rol de la BD, no del token: un admin degradado deja de
-	//     serlo en la siguiente request, no AccessTokenTTL después.
-	// Otros errores de BD no tumban la request (fail-open por
-	// disponibilidad, igual que antes); el rol queda el del token.
-	user, err := s.users.GetByID(ctx, claims.UserID)
-	switch {
-	case errors.Is(err, domain.ErrNotFound):
-		return nil, fmt.Errorf("validate: %w", domain.ErrInvalidToken)
-	case err == nil && user != nil:
-		if user.AccessExpiresAt != nil && !user.AccessExpiresAt.After(s.clock.Now()) {
-			return nil, fmt.Errorf("validate: %w", domain.ErrAccessExpired)
+	// La firma vale, pero desde que se emitió pueden haber cerrado la sesión
+	// desde otro dispositivo, borrado o desactivado la cuenta o cambiado el
+	// rol: se mira en la BD y el cambio se nota en la siguiente petición.
+	// Un fallo de la BD no echa a nadie.
+	if claims.SessionID != "" {
+		if _, err := s.sessions.GetByID(ctx, claims.SessionID); errors.Is(err, domain.ErrNotFound) {
+			return nil, fmt.Errorf("validate: session closed: %w", domain.ErrInvalidToken)
 		}
-		if !user.IsActive {
-			return nil, fmt.Errorf("validate: %w", domain.ErrAccountDisabled)
-		}
-		claims.Role = user.Role
 	}
+	user, err := s.users.GetByID(ctx, claims.UserID)
+	if errors.Is(err, domain.ErrNotFound) {
+		return nil, fmt.Errorf("validate: %w", domain.ErrInvalidToken)
+	}
+	if err != nil {
+		return claims, nil
+	}
+	err = checkAccount(ctx, s.users, user, s.clock.Now())
+	if errors.Is(err, domain.ErrAccessExpired) || errors.Is(err, domain.ErrAccountDisabled) {
+		return nil, fmt.Errorf("validate: %w", err)
+	}
+	claims.Role = user.Role
 	return claims, nil
 }
