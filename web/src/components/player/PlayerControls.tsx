@@ -1,23 +1,22 @@
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useRef } from "react";
 import type { FC, ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { TimeDisplay } from "./TimeDisplay";
 import {
   AudioIcon,
-  BackIcon,
   ExitFullscreenIcon,
   FullscreenIcon,
-  HeartIcon,
   LargePauseIcon,
   LargePlayIcon,
   PiPIcon,
-  SkipBackIcon,
-  SkipForwardIcon,
   SubtitleIcon,
 } from "./icons";
 import { enrichAudioTracks, type AudioStreamInfo, type AudioTrack } from "./audioTracks";
 import type { SubtitleTrack, QualityLevel, ChapterMarker, TrickplayProps } from "./playerControlsTypes";
+import { FavoriteButton } from "./FavoriteButton";
+import { PlayerTopBar } from "./PlayerTopBar";
 import { SeekBar } from "./SeekBar";
+import { SkipButton } from "./SkipButton";
 import { type TrackOption, TrackButton, SettingsButton } from "./TrackMenus";
 import { VolumeControl } from "./VolumeControl";
 import { PLAYER_GLASS, PLAYER_GLASS_BTN } from "./playerGlass";
@@ -162,12 +161,6 @@ const PlayerControls: FC<PlayerControlsProps> = ({
 }) => {
   const { t } = useTranslation();
 
-  // Contadores de pulso para re-disparar las animaciones por remount
-  // (key): el arco de los botones ±10s gira en la dirección del salto;
-  // el corazón late + emite su anillo de glow.
-  const [skipPulse, setSkipPulse] = useState({ back: 0, fwd: 0 });
-  const [favPulse, setFavPulse] = useState(0);
-
   // Aggregate the open state of the three pickers (Audio, Subs,
   // Settings) into one boolean and bubble it up. The parent uses
   // it to pin the controls overlay so the auto-hide timer can't
@@ -216,52 +209,6 @@ const PlayerControls: FC<PlayerControlsProps> = ({
       : undefined,
   }));
 
-  const skipBack = (
-    <button
-      type="button"
-      onClick={() => {
-        onSkip(-10);
-        setSkipPulse((p) => ({ ...p, back: p.back + 1 }));
-      }}
-      className={`${PLAYER_GLASS} inline-flex size-12 sm:size-14 items-center justify-center rounded-full text-white/90 transition-colors hover:bg-white/15 hover:text-white cursor-pointer`}
-      aria-label={t("playerControls.skipBack")}
-    >
-      <span
-        key={skipPulse.back}
-        className={
-          skipPulse.back > 0
-            ? "inline-flex animate-[hp-skip-nudge-back_280ms_ease-out]"
-            : "inline-flex"
-        }
-      >
-        <SkipBackIcon />
-      </span>
-    </button>
-  );
-
-  const skipForward = (
-    <button
-      type="button"
-      onClick={() => {
-        onSkip(10);
-        setSkipPulse((p) => ({ ...p, fwd: p.fwd + 1 }));
-      }}
-      className={`${PLAYER_GLASS} inline-flex size-12 sm:size-14 items-center justify-center rounded-full text-white/90 transition-colors hover:bg-white/15 hover:text-white cursor-pointer`}
-      aria-label={t("playerControls.skipForward")}
-    >
-      <span
-        key={skipPulse.fwd}
-        className={
-          skipPulse.fwd > 0
-            ? "inline-flex animate-[hp-skip-nudge-fwd_280ms_ease-out]"
-            : "inline-flex"
-        }
-      >
-        <SkipForwardIcon />
-      </span>
-    </button>
-  );
-
   return (
     <div className="absolute inset-0 flex flex-col justify-between z-10">
       {/* Degradados: el texto suelto (título, tiempo) se lee sobre
@@ -269,37 +216,13 @@ const PlayerControls: FC<PlayerControlsProps> = ({
       <div className="absolute inset-x-0 top-0 h-32 bg-gradient-to-b from-black/60 to-transparent pointer-events-none" />
       <div className="absolute inset-x-0 bottom-0 h-40 bg-gradient-to-t from-black/70 to-transparent pointer-events-none" />
 
-      {/* Arriba: volver + logo o título. */}
-      <div className="relative flex items-center gap-3 px-4 pt-4">
-        <button
-          type="button"
-          onClick={onClose}
-          className={`${PLAYER_GLASS} ${PLAYER_GLASS_BTN}`}
-          aria-label={t("playerControls.back")}
-        >
-          <BackIcon />
-        </button>
-        {logoUrl ? (
-          <img
-            src={logoUrl}
-            alt={title ?? ""}
-            loading="eager"
-            decoding="async"
-            className="h-8 sm:h-10 max-w-[60vw] sm:max-w-[40vw] w-auto object-contain object-left drop-shadow-[0_2px_12px_rgba(0,0,0,0.7)]"
-          />
-        ) : title ? (
-          <h2 className="text-sm font-medium text-white/90 truncate">
-            {title}
-          </h2>
-        ) : null}
-        {topRight && <div className="ml-auto flex min-w-0 items-center gap-2">{topRight}</div>}
-      </div>
+      <PlayerTopBar onClose={onClose} title={title} logoUrl={logoUrl} right={topRight} />
 
       {/* Centro, como en iOS: saltos de ±10 s a los lados del play. En
           táctil eran imprescindibles (sin teclado solo quedaba arrastrar
           la barra). El arco del icono gira hacia el salto al pulsar. */}
       <div className="relative flex items-center justify-center gap-6 sm:gap-10">
-        {skipBack}
+        <SkipButton dir="back" onSkip={onSkip} />
         <button
           type="button"
           onClick={onPlayPause}
@@ -308,7 +231,7 @@ const PlayerControls: FC<PlayerControlsProps> = ({
         >
           {isPlaying ? <LargePauseIcon /> : <LargePlayIcon />}
         </button>
-        {skipForward}
+        <SkipButton dir="fwd" onSkip={onSkip} />
       </div>
 
       {/* Abajo: barra de progreso; debajo, el tiempo y una cápsula de
@@ -336,42 +259,7 @@ const PlayerControls: FC<PlayerControlsProps> = ({
               su propio desenfoque sin ver el vídeo. */}
           <div className="relative isolate flex items-center rounded-full p-0.5 sm:p-1">
             <span aria-hidden="true" className={`${PLAYER_GLASS} pointer-events-none absolute inset-0 -z-10 rounded-full`} />
-            {onToggleFavorite && (
-              <button
-                type="button"
-                onClick={() => {
-                  setFavPulse((n) => n + 1);
-                  onToggleFavorite();
-                }}
-                className={`relative ${PLAYER_GLASS_BTN}`}
-                style={isFavorite ? { color: "var(--color-accent-light)" } : undefined}
-                aria-label={
-                  isFavorite
-                    ? t("playerControls.favoriteRemove")
-                    : t("playerControls.favoriteAdd")
-                }
-                aria-pressed={!!isFavorite}
-              >
-                {favPulse > 0 && (
-                  <span
-                    key={`ring-${favPulse}`}
-                    aria-hidden="true"
-                    className="pointer-events-none absolute inset-1 rounded-full animate-[hp-fav-ring_520ms_ease-out_forwards]"
-                    style={{ boxShadow: "0 0 0 1.5px var(--color-accent), 0 0 14px var(--color-accent-glow)" }}
-                  />
-                )}
-                <span
-                  key={`heart-${favPulse}`}
-                  className={
-                    favPulse > 0
-                      ? "inline-flex animate-[hp-fav-burst_450ms_ease-out]"
-                      : "inline-flex"
-                  }
-                >
-                  <HeartIcon filled={!!isFavorite} />
-                </span>
-              </button>
-            )}
+            {onToggleFavorite && <FavoriteButton isFavorite={!!isFavorite} onToggle={onToggleFavorite} />}
 
             {audioOptions.length > 0 && (
               <TrackButton
