@@ -51,6 +51,9 @@ repos, **sin probar** (actualizar servidor y app a la vez):
   (se quedaba la pantalla gris).
 
 También en `main` de los dos repos, **sin probar en la tele ni con YouTube**:
+(Probado el 2026-12-23 en Chrome con el servidor real, películas de 4 min y
+un YouTube simulado: corte en los créditos, las dos pausas y la película
+siguiente a su hora. Falta la app en la tele y YouTube y TMDb de verdad.)
 - Pausa entre películas elegible en cada canal (Admin → HubPlay TV →
   Ajustes): sin pausa, corta (3 min, el tráiler de la siguiente) o como en
   el cine (8 min: estrenos de TMDb y al final el de la siguiente). HubPlay
