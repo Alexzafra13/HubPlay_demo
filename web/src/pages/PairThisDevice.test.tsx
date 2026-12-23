@@ -5,6 +5,8 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter, Route, Routes } from "react-router";
 import "@/i18n";
 import { api } from "@/api/client";
+import { ProtectedRoute } from "@/components/layout/ProtectedRoute";
+import { useAuthStore } from "@/store/auth";
 import PairThisDevice from "./PairThisDevice";
 
 // Como en App: la página llega con lazy() dentro de Suspense.
@@ -39,6 +41,9 @@ beforeEach(() => {
   approvedOnServer = false;
   FakeEventSource.instances = [];
   vi.stubGlobal("EventSource", FakeEventSource);
+  localStorage.clear();
+  useAuthStore.setState({ user: null, isAuthenticated: false, bootstrapped: true });
+  vi.spyOn(api, "getMe").mockResolvedValue({ id: "u1", username: "ana", role: "user" } as never);
   vi.spyOn(api, "startDeviceCode").mockResolvedValue({
     device_code: "dev-1",
     user_code: "ABCD-EFGH",
@@ -71,7 +76,11 @@ describe("PairThisDevice", () => {
         <MemoryRouter initialEntries={["/pair"]}>
           <Routes>
             <Route path="/pair" element={<PairThisDevice />} />
-            <Route path="/" element={<p>home</p>} />
+            {/* Con la protección real: sin apuntar la sesión, acababa en /login. */}
+            <Route element={<ProtectedRoute />}>
+              <Route path="/" element={<p>home</p>} />
+            </Route>
+            <Route path="/login" element={<p>login</p>} />
           </Routes>
         </MemoryRouter>
       </QueryClientProvider>,

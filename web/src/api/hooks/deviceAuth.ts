@@ -12,7 +12,7 @@
 
 import { useMutation } from "@tanstack/react-query";
 import { api } from "../client";
-import type { DeviceStartResponse } from "../types";
+import type { DeviceStartResponse, User } from "../types";
 
 export function useApproveDeviceCode() {
   return useMutation<{ approved: boolean }, Error, string>({
@@ -26,12 +26,12 @@ export function useStartDeviceCode() {
   });
 }
 
+/** Canjea el código ya aprobado (el servidor pone las cookies) y devuelve de quién es la sesión. */
 export function usePollDeviceCode() {
-  return useMutation<
-    { access_token: string; refresh_token: string; expires_at: string },
-    Error,
-    string
-  >({
-    mutationFn: (deviceCode) => api.pollDeviceCode(deviceCode),
+  return useMutation<User, Error, string>({
+    mutationFn: async (deviceCode) => {
+      await api.pollDeviceCode(deviceCode);
+      return api.getMe();
+    },
   });
 }
