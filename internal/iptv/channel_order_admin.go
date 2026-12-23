@@ -56,9 +56,11 @@ func (c *ChannelOrderOps) GetChannelsForLibraryAdmin(ctx context.Context, librar
 			out = append(out, &cp)
 		}
 		sort.SliceStable(out, func(i, j int) bool { return out[i].Number < out[j].Number })
-		return out, rows, nil
+		out, err = c.inListRange(ctx, libraryID, out)
+		return out, rows, err
 	}
-	return applyAdminOverlay(channels, rows), rows, nil
+	channels, err = c.inListRange(ctx, libraryID, applyAdminOverlay(channels, rows))
+	return channels, rows, err
 }
 
 // ── Library admin curation writes ─────────────────────────────────

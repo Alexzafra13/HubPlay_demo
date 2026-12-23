@@ -41,7 +41,7 @@ func TestPublicCountry_FindSource(t *testing.T) {
 }
 
 func TestPublicSourceFilter_TDTSoloEspaña(t *testing.T) {
-	keep := PublicSourceFilter("https://www.tdtchannels.com/lists/tv.m3u8")
+	keep := findPublicList("https://www.tdtchannels.com/lists/tv.m3u8").source.Keep
 	if keep == nil {
 		t.Fatal("TDTChannels sin filtro")
 	}
@@ -62,10 +62,10 @@ func TestPublicSourceFilter_TDTSoloEspaña(t *testing.T) {
 			t.Errorf("%s (%s) = %v, quería %v", c.ch.Name, c.ch.GroupName, got, c.want)
 		}
 	}
-	if PublicSourceFilter("https://iptv-org.github.io/iptv/countries/es.m3u") != nil {
+	if findPublicList("https://iptv-org.github.io/iptv/countries/es.m3u").source.Keep != nil {
 		t.Error("iptv-org no debería filtrar: ya es solo de España")
 	}
-	if PublicSourceFilter("http://mi-lista/tv.m3u") != nil {
+	if findPublicList("http://mi-lista/tv.m3u").source.Keep != nil {
 		t.Error("una lista propia no se filtra")
 	}
 }
@@ -87,7 +87,7 @@ func TestPublicSourceFilter_ListasFASTSoloEspañol(t *testing.T) {
 		if !ok {
 			t.Fatalf("España sin la lista %s", c.source)
 		}
-		if got := PublicSourceFilter(src.M3UURL)(M3UChannel{Name: c.name}); got != c.want {
+		if got := findPublicList(src.M3UURL).source.Keep(M3UChannel{Name: c.name}); got != c.want {
 			t.Errorf("%s: %s = %v, quería %v", c.source, c.name, got, c.want)
 		}
 	}

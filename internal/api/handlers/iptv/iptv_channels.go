@@ -20,6 +20,7 @@ type channelBrowseOps interface {
 	GetChannels(ctx context.Context, libraryID string, activeOnly bool) ([]*iptvmodel.Channel, error)
 	GetChannelsForUser(ctx context.Context, libraryID, userID string, activeOnly bool) ([]*iptvmodel.Channel, error)
 	GetChannelsForUserPersonalisation(ctx context.Context, libraryID, userID string) ([]*iptvmodel.Channel, error)
+	WithoutRepeated(ctx context.Context, libraryID, userID string, canSee func(libraryID string) bool, channels []*iptvmodel.Channel) ([]*iptvmodel.Channel, error)
 	GetChannel(ctx context.Context, id string) (*iptvmodel.Channel, error)
 	GetGroups(ctx context.Context, libraryID string) ([]string, error)
 	GetSchedule(ctx context.Context, channelID string, from, to time.Time) ([]*iptvmodel.EPGProgram, error)
@@ -82,6 +83,9 @@ func (h *iptvChannelHandler) ListChannels(w http.ResponseWriter, r *http.Request
 		channels, err = h.svc.GetChannelsForUserPersonalisation(r.Context(), libraryID, userID)
 	default:
 		channels, err = h.svc.GetChannelsForUser(r.Context(), libraryID, userID, activeOnly)
+	}
+	if err == nil && userID != "" {
+		channels, err = h.svc.WithoutRepeated(r.Context(), libraryID, userID, libraryAccess(r, h.access, h.logger), channels)
 	}
 	if err != nil {
 		handlers.HandleServiceError(w, r, err)

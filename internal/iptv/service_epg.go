@@ -200,13 +200,17 @@ func (s *Service) guideTargets(ctx context.Context, libraryID string) (*guideTar
 		t.libraryOf[ch.ID] = ch.LibraryID
 	}
 	for _, id := range libs {
-		t.indexes = append(t.indexes, buildChannelIndex(byLib[id]))
-		if id == libraryID {
-			continue
-		}
 		other, err := s.libraries.GetByID(ctx, id)
 		if err != nil {
 			return nil, fmt.Errorf("get library %s: %w", id, err)
+		}
+		index := buildChannelIndex(byLib[id])
+		if findPublicList(other.M3UURL).source.OrderPreset != "" {
+			index.numberMap = nil // los números se los pusimos nosotros
+		}
+		t.indexes = append(t.indexes, index)
+		if id == libraryID {
+			continue
 		}
 		if !s.hasEPGConfigured(ctx, other) {
 			continue

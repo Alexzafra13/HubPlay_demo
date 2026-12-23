@@ -158,12 +158,14 @@ Camino a 1.0: `docs/ROADMAP.md` → "Versión 1.0".
 6. **TV pública.** Ninguna lista trae Antena 3, Telecinco, laSexta ni
    Cuatro. Los canales con varias opciones salen numerados: unos son salas
    (Senado 1–8) y otros espejos (Alcarria TV 1–2), y TDTChannels no los
-   distingue. Con TDTChannels e iptv-org a la vez, cada canal sale dos
-   veces. EnerGeek Retro/Fan: no se sabe si el doblaje es latino.
+   distingue. EnerGeek Retro/Fan: no se sabe si el doblaje es latino.
    Pluto TV (152 canales) y Samsung TV Plus (149) se eligen al agregar
    España, cada una como biblioteca aparte, con guía en todos: **falta ver
    que el vídeo va** (pasan por `jmp2.uk`, ajeno). Un canal nuevo en otro idioma se cuela
-   hasta apuntarlo en `public.go`. Repetidos entre las dos: unos 25.
+   hasta apuntarlo en `public.go`. Con varias a la vez: TDT primero con los
+   números de la tele, Pluto desde el 1000, Samsung desde el 4000 y cada
+   canal una sola vez (por nombre: "La Promesa (RTVE)" y "RTVE La Promesa"
+   siguen siendo dos). iptv-org no tiene tramo: sus números chocan.
    La lista de Plex no se ofrece (lleva el token de otra persona).
    Las listas y guías se actualizan solas por defecto (24 h y 6 h), también
    las que ya había: el programador activa lo que nadie configuró.
