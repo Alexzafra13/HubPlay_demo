@@ -380,6 +380,7 @@ type Library struct {
 	SourcePassword  string         `json:"source_password"`
 	XtreamFormat    string         `json:"xtream_format"`
 	SourceUserAgent string         `json:"source_user_agent"`
+	Disabled        int32          `json:"disabled"`
 }
 
 type LibraryAccess struct {

@@ -37,6 +37,7 @@ SELECT c.id, c.library_id, c.name, c.number,
        h.last_watched_at
 FROM   channel_watch_history h
 JOIN   channels c ON c.stream_url = h.stream_url
+JOIN   libraries l ON l.id = c.library_id AND l.disabled = 0
 WHERE  h.user_id = ?
   AND  c.is_active = 1
 ORDER BY h.last_watched_at DESC, c.library_id ASC

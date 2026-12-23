@@ -5,7 +5,7 @@ import "@/i18n";
 import type { User } from "@/api/types";
 
 const apiMock = vi.hoisted(() => ({
-  getLibraries: vi.fn(),
+  getAllLibraries: vi.fn(),
   getUserLibraryAccess: vi.fn(),
   setUserLibraryAccess: vi.fn(),
 }));
@@ -18,7 +18,7 @@ const user = { id: "u1", username: "ana" } as User;
 
 describe("LibraryAccessDialog", () => {
   it("parte de lo que dice el servidor, no de lo que había en caché", async () => {
-    apiMock.getLibraries.mockResolvedValue([
+    apiMock.getAllLibraries.mockResolvedValue([
       { id: "a", name: "Pelis", content_type: "movies" },
       { id: "b", name: "Series", content_type: "shows" },
     ]);

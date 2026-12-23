@@ -13,6 +13,7 @@ import (
 
 	authmodel "hubplay/internal/auth/model"
 	"hubplay/internal/db"
+	iptvmodel "hubplay/internal/iptv/model"
 	librarymodel "hubplay/internal/library/model"
 	"hubplay/internal/testutil"
 )
@@ -224,4 +225,64 @@ func TestPublicLineup_SusNumerosNoCasanConLaGuia(t *testing.T) {
 			t.Errorf("el 27 de la guía casó con %v", found)
 		}
 	}
+}
+
+// Una lista desactivada no sale en ninguna parte ni se refresca, y al
+// activarla vuelve como estaba.
+func TestPublicLineup_ListaDesactivada(t *testing.T) {
+	svc, repos := spanishLineup(t)
+	ctx := context.Background()
+	id := channelID(t, repos, "tdtchannels", "24h")
+	if err := repos.Libraries.GrantAccess(ctx, "u", "tdtchannels"); err != nil {
+		t.Fatal(err)
+	}
+	if err := svc.AddFavorite(ctx, "u", id); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.RecordWatch(ctx, "u", id); err != nil {
+		t.Fatal(err)
+	}
+	if err := repos.IPTVSchedules.EnableDefaults(ctx); err != nil {
+		t.Fatal(err)
+	}
+	check := func(when string, shown bool) {
+		t.Helper()
+		favorites, err := svc.ListFavoriteChannels(ctx, "u")
+		if err != nil {
+			t.Fatal(err)
+		}
+		recent, _, err := svc.ListContinueWatching(ctx, "u", 10, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		live, err := repos.Home.LiveNow(ctx, "u", 30)
+		if err != nil {
+			t.Fatal(err)
+		}
+		jobs, err := repos.IPTVSchedules.ListDue(ctx, time.Now())
+		if err != nil {
+			t.Fatal(err)
+		}
+		due := slices.ContainsFunc(jobs, func(j *iptvmodel.IPTVScheduledJob) bool { return j.LibraryID == "tdtchannels" })
+		if (len(favorites) == 1) != shown || (len(recent) == 1) != shown || (len(live) > 0) != shown || due != shown {
+			t.Errorf("%s: favoritos %d, seguir viendo %d, Inicio %d, se refresca %v", when, len(favorites), len(recent), len(live), due)
+		}
+	}
+	set := func(disabled bool) {
+		t.Helper()
+		lib, err := repos.Libraries.GetByID(ctx, "tdtchannels")
+		if err != nil {
+			t.Fatal(err)
+		}
+		lib.Disabled = disabled
+		if err := repos.Libraries.Update(ctx, lib); err != nil {
+			t.Fatal(err)
+		}
+	}
+	check("activa", true)
+	set(true)
+	check("desactivada", false)
+	wantLineup(t, "Pluto enseña el que tapaba la TDT", lineup(t, svc, "plutotv", everything)[:1], "1002 Realmadrid TV")
+	set(false)
+	check("activada otra vez", true)
 }

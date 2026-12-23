@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"hubplay/internal/api/handlers"
@@ -169,6 +170,10 @@ func (h *LibraryHandler) List(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	// Solo la administración pide también las listas de TV desactivadas.
+	if r.URL.Query().Get("include_disabled") != "true" {
+		libs = slices.DeleteFunc(libs, func(lib *librarymodel.Library) bool { return lib.Disabled })
+	}
 	// La web y la app enseñan los canales en el orden de las bibliotecas.
 	iptv.SortLiveTVLibraries(libs)
 	items := make([]map[string]any, len(libs))
@@ -288,6 +293,7 @@ func libraryResponse(lib *librarymodel.Library, admin bool) map[string]any {
 	}
 	if lib.ContentType == "livetv" {
 		resp["source_type"] = lib.SourceType
+		resp["disabled"] = lib.Disabled
 	}
 	if admin {
 		resp["m3u_url"] = lib.M3UURL

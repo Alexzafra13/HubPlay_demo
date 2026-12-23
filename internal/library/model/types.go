@@ -58,6 +58,7 @@ type Library struct {
 	SourcePassword  string // no sale nunca en la API ni en los logs
 	XtreamFormat    string
 	SourceUserAgent string // para los canales que no traen el suyo
+	Disabled        bool   // lista de TV escondida para todos, admin incluido
 	CreatedAt       time.Time
 	UpdatedAt       time.Time
 	Paths           []string // populated by GetByID/List

@@ -1,7 +1,7 @@
 import { useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { useCreatePeerShare, useDeletePeerShare, usePeerShares } from "@/api/hooks/federation";
-import { useLibraries } from "@/api/hooks/media";
+import { useAllLibraries } from "@/api/hooks/media";
 import type { FederationLibraryShare, FederationPeer, Library } from "@/api/types";
 import { MutationError, Spinner } from "@/components/common";
 import { GlassCheckbox } from "@/components/common/GlassToggle";
@@ -21,7 +21,7 @@ type Scope = (typeof SCOPES)[number]["scope"];
 // (idempotent UPSERT on the backend).
 export function SharesPanel({ peer }: { peer: FederationPeer }) {
   const { t } = useTranslation();
-  const libraries = useLibraries();
+  const libraries = useAllLibraries();
   const shares = usePeerShares(peer.id, true);
   const create = useCreatePeerShare(peer.id);
   const remove = useDeletePeerShare(peer.id);

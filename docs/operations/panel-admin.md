@@ -73,6 +73,10 @@ La guía (EPG) es opcional en todas; con Xtream se usa la de la cuenta.
 cuántos canales tiene el sintonizador. La contraseña no se vuelve a
 mostrar: al editar, déjala vacía para conservarla.
 
+Para esconder una lista sin borrarla: menú **⋯ → Desactivar**. Deja de
+verse para todos en la web y en la app, y no se actualiza; **Activar** la
+devuelve con sus canales, orden y favoritos.
+
 - **Se actualizan solas:** los canales cada 24 h y la guía cada 6 h. Se
   cambia o se apaga en la página de la biblioteca (**Gestionar**).
 - **Pluto TV y Samsung TV Plus:** en **Pública** → España, además de

@@ -41,7 +41,7 @@ const apiMock = vi.hoisted(() => ({
   createProfile: vi.fn(),
   switchProfile: vi.fn(),
   listProfiles: vi.fn(),
-  getLibraries: vi.fn(),
+  getAllLibraries: vi.fn(),
   getUserLibraryAccess: vi.fn(),
   setUserLibraryAccess: vi.fn(),
   createPersonalIPTVLibrary: vi.fn(),
@@ -120,7 +120,7 @@ beforeEach(() => {
   apiMock.getUsers.mockResolvedValue([PARENT_ADMIN, PARENT_USER, KID_PROFILE]);
   apiMock.getMe.mockResolvedValue(PARENT_ADMIN);
   apiMock.listProfiles.mockResolvedValue([]);
-  apiMock.getLibraries.mockResolvedValue([
+  apiMock.getAllLibraries.mockResolvedValue([
     { id: "lib-movies", name: "Películas", content_type: "movies", item_count: 0 },
     { id: "lib-tv", name: "TV", content_type: "livetv", item_count: 0 },
   ]);

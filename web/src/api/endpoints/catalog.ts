@@ -66,6 +66,8 @@ export function catalogApi(h: Http) {
     // ─── Bibliotecas ───
 
     getLibraries: () => h.get<Library[]>("/libraries"),
+    /** También las listas de TV desactivadas. */
+    getAllLibraries: () => h.get<Library[]>("/libraries", { include_disabled: "true" }),
     getLibrary: (id: string) => h.get<Library>(`/libraries/${id}`),
     createLibrary: (data: CreateLibraryRequest) => h.post<Library>("/libraries", data),
     updateLibrary: (id: string, data: UpdateLibraryRequest) => h.put<Library>(`/libraries/${id}`, data),

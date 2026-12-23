@@ -19,6 +19,7 @@ import {
   useRefreshLibraryImages,
   useRefreshM3U,
   useRefreshEPG,
+  useSetLibraryDisabled,
 } from "@/api/hooks";
 import type { Library } from "@/api/types";
 import { useCan } from "@/hooks/useCan";
@@ -73,6 +74,7 @@ export function LibraryCard({
   const refreshImages = useRefreshLibraryImages();
   const refreshM3U = useRefreshM3U();
   const refreshEPG = useRefreshEPG();
+  const setDisabled = useSetLibraryDisabled();
 
   const isLivetv = lib.content_type === "livetv";
   // Los mismos permisos que pide el servidor para cada acción.
@@ -89,6 +91,16 @@ export function LibraryCard({
         report("success", importSummary(data, t)),
       onError: () => report("error", t("admin.libraries.refreshM3UFailed")),
     });
+
+  const toggleDisabled = () =>
+    setDisabled.mutate(
+      { id: lib.id, disabled: !lib.disabled },
+      {
+        onSuccess: () =>
+          report("success", t(lib.disabled ? "admin.libraries.enabledDone" : "admin.libraries.disabledDone", { name: lib.name })),
+        onError: () => report("error", t("admin.libraries.toggleFailed")),
+      },
+    );
 
   const doRefreshEPG = () =>
     refreshEPG.mutate(lib.id, {
@@ -137,6 +149,7 @@ export function LibraryCard({
                 </span>
               </>
             )}
+            {lib.disabled && <Badge>{t("admin.libraries.disabled")}</Badge>}
             {scanning && (
               <>
                 <span aria-hidden className="size-0.5 rounded-full bg-border shrink-0" />
@@ -154,16 +167,23 @@ export function LibraryCard({
               <Button size="sm" onClick={() => navigate(`/admin/libraries/${lib.id}`)}>
                 {t("admin.libraries.manage", { defaultValue: "Gestionar" })}
               </Button>
-              <Button
-                variant="secondary"
-                size="sm"
-                isLoading={refreshM3U.isPending && refreshM3U.variables === lib.id}
-                onClick={doRefreshM3U}
-                title={originTitle(lib) || undefined}
-              >
-                {t("admin.libraries.refreshM3U", { defaultValue: "Actualizar canales" })}
-              </Button>
+              {!lib.disabled && (
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  isLoading={refreshM3U.isPending && refreshM3U.variables === lib.id}
+                  onClick={doRefreshM3U}
+                  title={originTitle(lib) || undefined}
+                >
+                  {t("admin.libraries.refreshM3U", { defaultValue: "Actualizar canales" })}
+                </Button>
+              )}
             </>
+          )}
+          {lib.disabled && canManage && (
+            <Button variant="secondary" size="sm" isLoading={setDisabled.isPending} onClick={toggleDisabled}>
+              {t("admin.libraries.enable")}
+            </Button>
           )}
           {!isLivetv && canManage && (
             <Button
@@ -203,6 +223,13 @@ export function LibraryCard({
                 onClick: doRefreshImages,
                 disabled: scanning,
                 hidden: isLivetv || !canArtwork,
+              },
+              {
+                label: t("admin.libraries.disable"),
+                hint: t("admin.libraries.disableHint"),
+                onClick: toggleDisabled,
+                disabled: setDisabled.isPending,
+                hidden: !isLivetv || !!lib.disabled || !canManage,
               },
               { label: t("common.edit"), onClick: () => onEdit(lib), hidden: !canManage },
               { label: t("common.delete"), onClick: () => onDelete(lib), danger: true, hidden: !canManage },

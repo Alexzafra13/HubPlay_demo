@@ -357,6 +357,9 @@ type UpdateRequest struct {
 
 	// TLSInsecure: nil = leave as-is, true / false = explicit toggle.
 	TLSInsecure *bool `json:"tls_insecure,omitempty"`
+
+	// Disabled esconde una lista de TV sin borrarla. nil = como esté.
+	Disabled *bool `json:"disabled,omitempty"`
 }
 
 func (s *Service) Update(ctx context.Context, id string, req UpdateRequest) (*librarymodel.Library, error) {
@@ -406,6 +409,12 @@ func (s *Service) Update(ctx context.Context, id string, req UpdateRequest) (*li
 	}
 	if req.TLSInsecure != nil {
 		lib.TLSInsecure = *req.TLSInsecure
+	}
+	if req.Disabled != nil {
+		if *req.Disabled && lib.ContentType != "livetv" {
+			return nil, domain.NewValidationError(map[string]string{"disabled": "only live TV libraries can be disabled"})
+		}
+		lib.Disabled = *req.Disabled
 	}
 	lib.UpdatedAt = s.clock.Now()
 
