@@ -134,3 +134,41 @@ func TestUserChannelOrder_ReplaceAllReplaces(t *testing.T) {
 		t.Errorf("row 1 = %+v, want ch-a@2 hidden", rows[1])
 	}
 }
+
+// Las pantallas guardan lista a lista: ordenar la segunda borraba el orden y
+// los ocultos de la primera.
+func TestUserChannelOrder_ReplaceAllNoTocaLasOtrasListas(t *testing.T) {
+	database := testutil.NewTestDB(t)
+	repo := db.NewUserChannelOrderRepository(testutil.Driver(), database)
+	testutil.Exec(t, database, "INSERT INTO users (id, username, display_name, password_hash, role) VALUES (?, ?, ?, ?, ?)",
+		"u-1", "alice", "Alice", "$2a$", "user")
+	for _, lib := range []string{"tdt", "pluto"} {
+		testutil.Exec(t, database, "INSERT INTO libraries (id, name, content_type) VALUES (?, ?, ?)", lib, lib, "livetv")
+		for i, n := range []string{"a", "b"} {
+			testutil.Exec(t, database, "INSERT INTO channels (id, library_id, name, number, stream_url, is_active) VALUES (?, ?, ?, ?, ?, ?)",
+				lib+"-"+n, lib, n, i+1, "http://stream/"+lib+n, true)
+		}
+	}
+	ctx := context.Background()
+	save := func(entries ...iptvmodel.UserChannelOrderEntry) {
+		t.Helper()
+		if err := repo.ReplaceAll(ctx, "u-1", entries); err != nil {
+			t.Fatal(err)
+		}
+	}
+	save(iptvmodel.UserChannelOrderEntry{ChannelID: "tdt-b"}, iptvmodel.UserChannelOrderEntry{ChannelID: "tdt-a", Hidden: true})
+	save(iptvmodel.UserChannelOrderEntry{ChannelID: "pluto-b"}, iptvmodel.UserChannelOrderEntry{ChannelID: "pluto-a"})
+	save(iptvmodel.UserChannelOrderEntry{ChannelID: "pluto-a"}) // pluto-b vuelve a su sitio
+
+	rows, err := repo.List(ctx, "u-1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := map[string]iptvmodel.UserChannelOrderEntry{}
+	for _, r := range rows {
+		got[r.ChannelID] = r
+	}
+	if len(got) != 3 || got["tdt-b"].Position != 1 || got["tdt-a"].Position != 2 || !got["tdt-a"].Hidden || got["pluto-a"].Position != 1 {
+		t.Errorf("filas = %+v", rows)
+	}
+}

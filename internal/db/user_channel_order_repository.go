@@ -117,31 +117,37 @@ func (r *UserChannelOrderRepository) List(ctx context.Context, userID string) ([
 	return out, rows.Err()
 }
 
-// ReplaceAll wipes every override for a user and re-installs the
-// provided ordering atomically. Used by the panel's "Save order"
-// button which sends the entire reordered list (vs. asking the
-// frontend to compute and send only the deltas). One round trip,
-// one transaction, no partial states.
+// ReplaceAll installs the provided ordering atomically, replacing the
+// user's overrides in the libraries those channels belong to. Used by
+// the panel's "Save order" button, which sends one whole library: the
+// user's order in the other ones stays as it was.
 //
-// Channels NOT present in `entries` are left without an override
-// row — they fall through to the admin defaults. That's the only
+// Channels of those libraries NOT present in `entries` are left without
+// an override row — they fall through to the admin defaults. That's the only
 // way the user can opt back into the admin's ordering for a subset
 // of channels without nuking the entire personalisation.
 func (r *UserChannelOrderRepository) ReplaceAll(ctx context.Context, userID string, entries []iptvmodel.UserChannelOrderEntry) error {
+	// Sin canales no se sabe de qué lista habla: se borra todo.
+	if len(entries) == 0 {
+		return r.Reset(ctx, userID)
+	}
 	tx, err := r.db.BeginTx(ctx, nil)
 	if err != nil {
 		return fmt.Errorf("begin tx: %w", err)
 	}
 	defer tx.Rollback() //nolint:errcheck
 
-	delQ := RewritePlaceholders(r.driver,
-		`DELETE FROM user_channel_order WHERE user_id = ?`)
-	if _, err := tx.ExecContext(ctx, delQ, userID); err != nil {
-		return fmt.Errorf("clear user_channel_order: %w", err)
+	del := `
+		DELETE FROM user_channel_order
+		WHERE user_id = ? AND channel_id IN (
+			SELECT id FROM channels WHERE library_id IN (
+				SELECT library_id FROM channels WHERE id IN (?` + strings.Repeat(", ?", len(entries)-1) + `)))`
+	delArgs := []any{userID}
+	for _, e := range entries {
+		delArgs = append(delArgs, e.ChannelID)
 	}
-
-	if len(entries) == 0 {
-		return tx.Commit()
+	if _, err := tx.ExecContext(ctx, RewritePlaceholders(r.driver, del), delArgs...); err != nil {
+		return fmt.Errorf("clear user_channel_order: %w", err)
 	}
 
 	// Build a single multi-row INSERT — N round trips would dominate

@@ -3498,8 +3498,9 @@ paths:
       tags: [livetv, user-data]
       summary: Replace the caller's channel order and hidden channels
       description: |
-        Whole replacement: channels in neither list go back to the
-        admin's position. Other devices get `user.channel.order.updated`
+        Replaces the order of the libraries the channels belong to; the
+        caller's order in other libraries is kept. Channels of those
+        libraries in neither list go back to the admin's position. Other devices get `user.channel.order.updated`
         on `/me/events`.
       requestBody:
         required: true

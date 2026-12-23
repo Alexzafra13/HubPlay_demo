@@ -203,4 +203,20 @@ test.describe("smoke: zapping Live TV", () => {
     }));
     expect(scroll).toBeLessThanOrEqual(client);
   });
+
+  test("en el móvil el botón de guardar el orden no queda tapado", async ({ page }) => {
+    // La barra de pestañas lo tapaba. Pantalla baja: así va pegado abajo.
+    await page.setViewportSize({ width: 390, height: 500 });
+    await loginViaUI(page, server);
+    await page.goto(`${server.baseURL}/live-tv/customize`);
+    await page.getByRole("button", { name: /^Ocultar/ }).first().click();
+    await page.evaluate(() => window.scrollTo(0, 0));
+    const save = page.getByRole("button", { name: "Guardar", exact: true });
+    await expect(save).toBeEnabled();
+    const onTop = await save.evaluate((el) => {
+      const r = el.getBoundingClientRect();
+      return el.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2));
+    });
+    expect(onTop).toBe(true);
+  });
 });

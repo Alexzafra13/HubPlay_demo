@@ -64,6 +64,12 @@ proyecto" (abajo).
   renombrar conserva el progreso; subir archivos (permiso y espacio en
   Admin → Usuarios → menú → "Subidas").
 - Listas IPTV: los canales `rtmp`/`rtsp`/`udp` se saltan y se dice cuántos.
+- Ordenar canales en el móvil: "Guardar" queda por encima de la barra de
+  pestañas; guardar una lista ya no borra el orden de las otras (sí lo hace
+  "Restaurar", que las devuelve todas a la vez).
+- **Por decidir:** ordenar en una sola lista los canales de varias fuentes.
+  Hoy cada fuente se ordena aparte y salen una detrás de otra. Pide servidor
+  (orden común), web (opción "Todas") y app (respetar ese orden).
 - Servidores amigos (los dos al día): se conectan solo por enlace y la
   campana avisa a quien invitó; biblioteca entera, saltos en el vídeo, y
   volver tras desconectarse (en los dos lados, y compartir de nuevo).
