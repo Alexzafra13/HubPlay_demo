@@ -57,6 +57,11 @@ func (m *fakeStreamManager) StartSession(ctx context.Context, req stream.StartSe
 	return nil, errors.New("not configured")
 }
 
+// Variants: la de verdad, que no necesita ffmpeg.
+func (m *fakeStreamManager) Variants(ctx context.Context, item *librarymodel.Item, streams []*librarymodel.MediaStream, req stream.StartSessionRequest) []string {
+	return (&stream.Manager{}).Variants(ctx, item, streams, req)
+}
+
 func (m *fakeStreamManager) GetSession(key string) (*stream.ManagedSession, bool) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -300,6 +305,21 @@ func TestStreamHandler_MasterPlaylist_HappyPath(t *testing.T) {
 	body, _ := readBody(resp)
 	if !strings.HasPrefix(body, "#EXTM3U") {
 		t.Errorf("master playlist malformed (prefix): %q", body[:min(30, len(body))])
+	}
+}
+
+func TestStreamHandler_MasterPlaylist_CalidadElegida(t *testing.T) {
+	env := newStreamTestEnv(t)
+	env.items.byID["item-1"] = &librarymodel.Item{ID: "item-1", Type: "movie", Container: "mp4"}
+	env.streams.byItem["item-1"] = []*librarymodel.MediaStream{{StreamType: "video", Codec: "h264", Width: 1920, Height: 1080}}
+
+	resp, err := http.Get(env.server.URL + "/api/v1/stream/item-1/master.m3u8?quality=720p")
+	if err != nil {
+		t.Fatalf("get: %v", err)
+	}
+	body, _ := readBody(resp)
+	if strings.Count(body, "index.m3u8") != 1 || !strings.Contains(body, "/720p-convert/index.m3u8") {
+		t.Errorf("quiero solo 720p convertido: %s", body)
 	}
 }
 

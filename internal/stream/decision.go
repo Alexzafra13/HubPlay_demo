@@ -100,17 +100,16 @@ func Decide(item *librarymodel.Item, streams []*librarymodel.MediaStream, caps *
 	hdrOK := !isHDR(videoStream) || hdrFormatInSet(videoStream.HDRType, eff.HDRFormats)
 
 	// Selección de profile para cualquier path que toque ffmpeg.
-	profile := DefaultProfile()
-	if requestedProfile != "" {
-		if p, ok := Profiles[requestedProfile]; ok {
-			profile = p
-		}
-	}
+	profile, convert := qualityProfile(requestedProfile)
 
 	// Canales objetivo si el audio acaba transcodeado. Antes era un
 	// `-ac 2` incondicional: las fuentes 5.1/7.1 perdían el surround
 	// aunque el cliente decodificara AAC multicanal. PB-22.
 	audioChannels := transcodeAudioChannels(audioStream, eff.MaxAudioChannels)
+
+	if convert {
+		return transcodeDecision(videoStream, profile, audioChannels)
+	}
 
 	// DirectPlay: todo compatible — sin sesión ffmpeg.
 	if videoOK && audioOK && containerOK && hdrOK {
@@ -190,10 +189,7 @@ func RequireHLS(d PlaybackDecision, item *librarymodel.Item, streams []*librarym
 	}
 	videoStream, audioStream := pickStreams(streams, audioStreamIndex)
 	eff := effectiveCapabilities(caps)
-	profile := DefaultProfile()
-	if p, ok := Profiles[requestedProfile]; ok {
-		profile = p
-	}
+	profile, _ := qualityProfile(requestedProfile)
 	audioChannels := transcodeAudioChannels(audioStream, eff.MaxAudioChannels)
 	if videoStream == nil || !tsCopyableVideo[videoStream.Codec] || !containerInSet(item.Container, remuxableContainers) {
 		return transcodeDecision(videoStream, profile, audioChannels)

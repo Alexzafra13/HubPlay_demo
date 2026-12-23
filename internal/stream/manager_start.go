@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"os"
+	"slices"
 	"strings"
 	"time"
 
@@ -47,7 +48,7 @@ func (m *Manager) checkSessionCaps(userID string, decision PlaybackDecision) err
 // resolveBurnSubtitle localiza el stream de subtítulos en el índice
 // pedido y devuelve un BurnSubtitleSpec si es un codec que requiere
 // burn-in. Devuelve nil si el índice es < 0 o fuera de rango.
-func (m *Manager) resolveBurnSubtitle(mediaStreams []*librarymodel.MediaStream, burnSubIndex int, inputPath string) *BurnSubtitleSpec {
+func resolveBurnSubtitle(mediaStreams []*librarymodel.MediaStream, burnSubIndex int, inputPath string) *BurnSubtitleSpec {
 	if burnSubIndex < 0 {
 		return nil
 	}
@@ -91,6 +92,22 @@ func (m *Manager) decidePlayback(ctx context.Context, item *librarymodel.Item, m
 		decision.ToneMap = isHDR(video)
 	}
 	return decision
+}
+
+// Variants son las variantes que se anuncian para req. Una calidad elegida va
+// sola y convertida, y se ignora si no tiene sentido para esta fuente. En
+// automático, si el vídeo se copia todas serían la misma copia: solo una.
+func (m *Manager) Variants(ctx context.Context, item *librarymodel.Item, mediaStreams []*librarymodel.MediaStream, req StartSessionRequest) []string {
+	names := Qualities(mediaStreams)
+	burnSub := resolveBurnSubtitle(mediaStreams, req.BurnSubIndex, item.Path)
+	forced := m.shouldForceDirectPlay(ctx)
+	if slices.Contains(names, req.ProfileName) && !forced {
+		return []string{req.ProfileName + convertSuffix}
+	}
+	if m.decidePlayback(ctx, item, mediaStreams, req, burnSub).CopyVideo {
+		return names[:1]
+	}
+	return names
 }
 
 // validateAudioStreamIndex rechaza índices de audio fuera de rango

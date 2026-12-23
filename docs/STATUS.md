@@ -65,8 +65,7 @@ siguiente a su hora. Falta la app en la tele y YouTube y TMDb de verdad.)
 - Entrar a un canal a mitad de película podía dar error al convertir (el
   salto se tomaba por una avería de ffmpeg). Arreglado.
 
-**Después**, por orden: lo que falle al probar; el menú de
-calidad; Dependabot; partir ficheros grandes de la app; podar este fichero.
+**Después**, por orden: lo que falle al probar; Dependabot; partir ficheros grandes de la app; podar este fichero.
 
 Las tres decisiones del 2026-12-22, hechas en la rama
 `claude/intelligent-lovelace-z802hn`, **sin PR todavía**. Probadas con dos
@@ -79,6 +78,9 @@ servidores reales actualizados desde la versión de `main`:
   de invitación. La campana avisa a quien invitó cuando su amigo se conecta.
 
 Lo que nota quien lo usa, por probar en el servidor:
+- Menú de calidad: elegir 720p convierte de verdad y sigue en el mismo punto
+  (antes no bajaba nada si el vídeo se servía copiado). Las panorámicas en
+  1080p ya ofrecen 1080p.
 - La web ya dice qué sabe reproducir: HEVC sin convertir donde se pueda, y
   5.1. Tele y navegador con la misma cuenta no comparten conversión.
 - Anime en 10 bits convertido se ve (salía H.264 que nadie lee); el cine a
@@ -257,8 +259,6 @@ Claridad, lo siguiente si se sigue por ahí (funciona, sin prisa):
 Los heredados de audits antiguos están sin verificar.
 
 **Reproducción e IPTV**
-- El menú de calidad no baja la calidad si el vídeo se sirve copiado: todas
-  las variantes son la misma copia.
 - Descarga de imágenes: resuelve y luego conecta (DNS rebinding); con
   `HTTP(S)_PROXY` el dialer vería la IP del proxy. Decidir.
 - Upstream IPTV finito que ffmpeg procesa entero → 502.

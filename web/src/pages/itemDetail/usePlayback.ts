@@ -31,6 +31,10 @@ export interface PlayerSourceInfo {
   // pick up the same value. Drives the picker's "selected"
   // indicator for burn-in entries (PGS / DVDSUB / ASS).
   burnSubtitleIndex: number;
+  /** Calidades que ofrece el menú. */
+  qualities: string[];
+  /** La elegida ("720p"); null = automática. */
+  quality: string | null;
   // Subtítulo de texto elegido en la ficha antes de reproducir (índice
   // absoluto del stream): el reproductor arranca con él puesto.
   initialTextSubtitleIndex?: number;
@@ -49,13 +53,17 @@ export interface PlayerSourceInfo {
 //   - ?audio=N for the user's preferred-language pick (-1 = file default)
 //   - ?subtitle=N for an active PGS / DVDSUB / ASS burn-in (-1 = off)
 //   - ?shared=1 en un canal de HubPlay TV: la misma conversión para todos
+//   - ?quality=720p si se elige calidad: el servidor convierte aunque el
+//     navegador sepa reproducir el fichero, que es como de verdad baja
 //
 // Both go through the master playlist so the manager session key
 // and the per-variant URLs hls.js fetches all agree on the same
 // session — without this, an ABR switch would lose the burn-in (or
 // the dub) silently.
-export async function resolvePlayerSource(itemId: string, audioStreamIndex: number, burnSubtitleIndex: number, shared = false): Promise<PlayerSourceInfo> {
+export async function resolvePlayerSource(itemId: string, audioStreamIndex: number, burnSubtitleIndex: number, { shared = false, quality: wanted = null }: { shared?: boolean; quality?: string | null } = {}): Promise<PlayerSourceInfo> {
   const info = await api.getStreamInfo(itemId);
+  // La del episodio anterior puede no existir en este.
+  const quality = wanted && info.profiles.includes(wanted) ? wanted : null;
   let method: PlaybackMethod = PLAYBACK_METHOD_MAP[info.method] ?? "transcode";
   // El fichero tal cual suena con su pista por defecto y el navegador no sabe
   // cambiarla: un MP4 dual sonaba en inglés aunque se eligiera español.
@@ -70,10 +78,12 @@ export async function resolvePlayerSource(itemId: string, audioStreamIndex: numb
   if (burnSubtitleIndex >= 0 && method === "direct_play") {
     method = "transcode";
   }
+  if (quality) method = "transcode";
   const params: string[] = [];
   if (audioStreamIndex >= 0) params.push(`audio=${audioStreamIndex}`);
   if (burnSubtitleIndex >= 0) params.push(`subtitle=${burnSubtitleIndex}`);
   if (shared) params.push("shared=1");
+  if (quality) params.push(`quality=${quality}`);
   const query = params.length > 0 ? `?${params.join("&")}` : "";
   return {
     playbackMethod: method,
@@ -82,6 +92,8 @@ export async function resolvePlayerSource(itemId: string, audioStreamIndex: numb
     directUrl: method === "direct_play" ? `/api/v1/stream/${itemId}/direct` : null,
     audioStreamIndex,
     burnSubtitleIndex,
+    qualities: info.profiles,
+    quality,
   };
 }
 
@@ -166,6 +178,8 @@ export interface UsePlaybackResult extends PlayerOverlayState {
    *  burnSubtitleIndex=-1) and primes a resume at the current
    *  playhead so the user doesn't notice the seam. */
   switchBurnSubtitle: (subtitleIndex: number, resumeAtSeconds: number) => Promise<void>;
+  /** Lo mismo para la calidad; null vuelve a la automática. */
+  switchQuality: (quality: string | null, resumeAtSeconds: number) => Promise<void>;
   /** Up-next promo card data for the player overlay. undefined when
    *  there's no next episode. */
   nextUpInfo: NextUpInfo | undefined;
@@ -328,14 +342,19 @@ export function usePlayback({
     playerInfoRef.current = playerInfo;
   }, [playerInfo]);
 
-  // Cambiar de pista es volver a abrir el mismo vídeo en el mismo punto. Si
+  // Cambiar de pista o de calidad es volver a abrir el mismo vídeo en el mismo punto. Si
   // falla se queda la que sonaba, en vez de echar al usuario a la ficha.
   const switchTracks = useCallback(
-    async (audio: number, burnSubtitle: number, resumeAtSeconds: number) => {
-      if (!playingItemId) return;
+    async (
+      change: Partial<Pick<PlayerSourceInfo, "audioStreamIndex" | "burnSubtitleIndex" | "quality">>,
+      resumeAtSeconds: number,
+    ) => {
+      const current = playerInfoRef.current;
+      if (!playingItemId || !current) return;
+      const { audioStreamIndex, burnSubtitleIndex, quality } = { ...current, ...change };
       try {
-        const source = await resolvePlayerSource(playingItemId, audio, burnSubtitle);
-        const wasHls = !!playerInfoRef.current?.masterPlaylistUrl;
+        const source = await resolvePlayerSource(playingItemId, audioStreamIndex, burnSubtitleIndex, { quality });
+        const wasHls = !!current.masterPlaylistUrl;
         setPlayerInfo({ ...source, startPosition: resumeAtSeconds });
         // Entre variantes HLS el servidor para la anterior; al pasar al
         // fichero tal cual no se entera, y seguía convirtiendo 5 minutos.
@@ -349,13 +368,18 @@ export function usePlayback({
 
   const switchAudioStream = useCallback(
     (streamIndex: number, resumeAtSeconds: number) =>
-      switchTracks(streamIndex, playerInfoRef.current?.burnSubtitleIndex ?? -1, resumeAtSeconds),
+      switchTracks({ audioStreamIndex: streamIndex }, resumeAtSeconds),
     [switchTracks],
   );
 
   const switchBurnSubtitle = useCallback(
     (subtitleIndex: number, resumeAtSeconds: number) =>
-      switchTracks(playerInfoRef.current?.audioStreamIndex ?? -1, subtitleIndex, resumeAtSeconds),
+      switchTracks({ burnSubtitleIndex: subtitleIndex }, resumeAtSeconds),
+    [switchTracks],
+  );
+
+  const switchQuality = useCallback(
+    (quality: string | null, resumeAtSeconds: number) => switchTracks({ quality }, resumeAtSeconds),
     [switchTracks],
   );
 
@@ -373,8 +397,10 @@ export function usePlayback({
         // Auto-advance to the next episode clears any burn-in choice:
         // a PGS / ASS pick on the current episode rarely makes sense
         // for the next one (different release, different streams).
-        // -1 lets the next episode start clean.
-        const source = await resolvePlayerSource(nextEp.id, audioIdx, -1);
+        // -1 lets the next episode start clean. La calidad sí se queda: la
+        // conexión sigue siendo la misma.
+        const quality = playerInfoRef.current?.quality;
+        const source = await resolvePlayerSource(nextEp.id, audioIdx, -1, { quality });
         isPlayingRef.current = true;
         setPlayerInfo(source);
       } catch {
@@ -405,5 +431,6 @@ export function usePlayback({
     handleClosePlayer,
     switchAudioStream,
     switchBurnSubtitle,
+    switchQuality,
   };
 }

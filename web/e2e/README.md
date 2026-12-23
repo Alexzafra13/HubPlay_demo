@@ -12,6 +12,7 @@ no ve nada de esto (layout, MSE, hls.js, sesiones de transcode).
 | `playback.spec.ts` | (a) login → play → primer frame → seek lejano (seek-restart de ffmpeg) → cerrar → resume en posición |
 | `upnext.spec.ts` | (b) fin de episodio → overlay UpNext → reproducir el siguiente |
 | `audio-switch.spec.ts` | (c) cambio de dub mid-play (`?audio=N`, sesión nueva — PB-6) mantiene la posición |
+| `quality-switch.spec.ts` | bajar la calidad de un vídeo que iba directo lo convierte de verdad y mantiene la posición |
 | `livetv-zap.spec.ts` | (d) import M3U → transmux → zapear 3 canales sin spinner colgado |
 | `server-down.spec.ts` | (e) SIGKILL al backend mid-play + seek → error terminal acotado (PB-16), no bucle infinito |
 

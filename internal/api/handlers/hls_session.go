@@ -179,23 +179,3 @@ func serveSegmentFile(w http.ResponseWriter, r *http.Request, path string) {
 	w.Header().Set("Cache-Control", CacheControlHourly)
 	http.ServeFile(w, r, path)
 }
-
-// MasterPlaylistProfiles son las calidades que se ofrecen por HLS.
-var MasterPlaylistProfiles = []string{"1080p", "720p", "480p", "360p"}
-
-// SourceHeight es la altura del vídeo original, para no anunciar calidades
-// por encima de la fuente: gastarían huecos de transcode en reescalados
-// inútiles (PB-10). 0 si no se sabe.
-func SourceHeight(ctx context.Context, streams MediaStreamRepository, itemID string) int {
-	mediaStreams, err := streams.ListByItem(ctx, itemID)
-	if err != nil {
-		return 0
-	}
-	height := 0
-	for _, s := range mediaStreams {
-		if s.StreamType == "video" && s.Height > height {
-			height = s.Height
-		}
-	}
-	return height
-}

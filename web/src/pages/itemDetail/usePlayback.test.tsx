@@ -17,7 +17,7 @@ vi.mock("@/api/client", () => ({
 vi.mock("@/components/online/audioLang", () => ({ useAudioLang: () => "" }));
 
 const info = (method: "DirectPlay" | "DirectStream" | "Transcode") =>
-  vi.mocked(api.getStreamInfo).mockResolvedValue({ method, default_audio: 0 });
+  vi.mocked(api.getStreamInfo).mockResolvedValue({ method, default_audio: 0, profiles: ["1080p", "720p"] });
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -48,13 +48,54 @@ describe("resolvePlayerSource", () => {
 
   it("en un canal, la misma conversión para todos", async () => {
     info("Transcode");
-    expect(await resolvePlayerSource("peli", 1, -1, true)).toMatchObject({
+    expect(await resolvePlayerSource("peli", 1, -1, { shared: true })).toMatchObject({
       masterPlaylistUrl: "/api/v1/stream/peli/master.m3u8?audio=1&shared=1",
     });
   });
 });
 
+describe("elegir calidad", () => {
+  it("convierte aunque el navegador sepa reproducir el fichero", async () => {
+    info("DirectPlay");
+    expect(await resolvePlayerSource("peli", -1, -1, { quality: "720p" })).toMatchObject({
+      playbackMethod: "transcode",
+      directUrl: null,
+      masterPlaylistUrl: "/api/v1/stream/peli/master.m3u8?quality=720p",
+      quality: "720p",
+    });
+  });
+
+  it("si este vídeo no la tiene, automática", async () => {
+    info("DirectPlay");
+    expect(await resolvePlayerSource("peli", -1, -1, { quality: "4K" })).toMatchObject({
+      playbackMethod: "direct_play",
+      quality: null,
+    });
+  });
+});
+
 describe("usePlayback", () => {
+  it("cambiar de audio conserva la calidad, y viceversa", async () => {
+    info("DirectPlay");
+    const { result } = renderHook(() => usePlayback({ pageItemId: "peli" }), {
+      wrapper: ({ children }: { children: ReactNode }) => (
+        <QueryClientProvider client={new QueryClient()}>{children}</QueryClientProvider>
+      ),
+    });
+    await act(() => result.current.handlePlay("peli"));
+    await act(() => result.current.switchQuality("720p", 60));
+    await act(() => result.current.switchAudioStream(1, 90));
+    expect(result.current.playerInfo).toMatchObject({
+      masterPlaylistUrl: "/api/v1/stream/peli/master.m3u8?audio=1&quality=720p",
+      startPosition: 90,
+    });
+    await act(() => result.current.switchQuality(null, 120));
+    expect(result.current.playerInfo).toMatchObject({
+      playbackMethod: "direct_stream",
+      masterPlaylistUrl: "/api/v1/stream/peli/master.m3u8?audio=1",
+    });
+  });
+
   it("al quitar un subtítulo quemado y volver al fichero, para la conversión", async () => {
     info("DirectPlay");
     const client = new QueryClient();

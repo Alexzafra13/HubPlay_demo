@@ -152,9 +152,11 @@ func (h *StreamHandler) Info(w http.ResponseWriter, r *http.Request) {
 	// Debe coincidir con lo que luego elija StartSession, incluido el
 	// interruptor force_direct_play y la pista de audio que va a sonar.
 	var decision stream.PlaybackDecision
+	qualities := stream.Qualities(mediaStreams)
 	if h.settings != nil {
 		if v, _ := h.settings.GetOr(r.Context(), "playback.force_direct_play", "false"); v == "true" {
 			decision = stream.DecideForceDirectPlay(item, mediaStreams)
+			qualities = []string{}
 		}
 	}
 	if decision.Method == "" {
@@ -175,14 +177,15 @@ func (h *StreamHandler) Info(w http.ResponseWriter, r *http.Request) {
 		"video_codec": decision.VideoCodec,
 		"audio_codec": decision.AudioCodec,
 		"container":   decision.Container,
-		"profiles":    stream.ProfileNames(),
+		"profiles":    qualities,
 		// La pista que suena en /direct: el navegador no sabe cambiarla, así
 		// que para otra la web pide HLS.
 		"default_audio": stream.DefaultAudioOrdinal(mediaStreams),
 	})
 }
 
-// MasterPlaylist devuelve la playlist HLS con una variante por calidad.
+// MasterPlaylist devuelve la playlist HLS principal. ?quality=720p fija esa
+// calidad; sin él, automática.
 func (h *StreamHandler) MasterPlaylist(w http.ResponseWriter, r *http.Request) {
 	longResponse(w)
 	item := h.loadItem(w, r)
@@ -191,8 +194,18 @@ func (h *StreamHandler) MasterPlaylist(w http.ResponseWriter, r *http.Request) {
 	}
 	audio, subtitle := trackSelection(r)
 
-	sourceHeight := handlers.SourceHeight(r.Context(), h.streams, item.ID)
-	playlist := stream.GenerateMasterPlaylist(item.ID, h.effectiveBaseURL(r.Context()), handlers.MasterPlaylistProfiles, audio, subtitle, sourceHeight, isShared(r))
+	mediaStreams, err := h.streams.ListByItem(r.Context(), item.ID)
+	if err != nil {
+		handlers.HandleServiceError(w, r, err)
+		return
+	}
+	variants := h.manager.Variants(r.Context(), item, mediaStreams, stream.StartSessionRequest{
+		ProfileName:      r.URL.Query().Get("quality"),
+		Caps:             stream.CapabilitiesFromRequest(r),
+		AudioStreamIndex: audio,
+		BurnSubIndex:     subtitle,
+	})
+	playlist := stream.GenerateMasterPlaylist(item.ID, h.effectiveBaseURL(r.Context()), variants, audio, subtitle, isShared(r))
 	handlers.WritePlaylistHeaders(w)
 	_, _ = fmt.Fprint(w, playlist)
 }
