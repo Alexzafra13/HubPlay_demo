@@ -28,7 +28,7 @@ func (s *Service) SavePlaylistFile(ctx context.Context, libraryID string, r io.R
 	zw := gzip.NewWriter(&gz)
 	channels := 0
 	_, _, err = ParseM3UStream(io.TeeReader(r, zw), func(ch M3UChannel) error {
-		if !IsVODChannel(ch) {
+		if ch.playable() && !IsVODChannel(ch) {
 			channels++
 		}
 		return nil

@@ -26,9 +26,6 @@ package iptv
 //   - Concurrency is bounded by a semaphore so a 500-channel library
 //     does not open 500 connections in parallel against a CDN that
 //     would tarpit or rate-limit us.
-//   - Non-HTTP schemes (rtmp, rtsp, udp) are reported as "ok" without
-//     probing. We have no way to validate them cheaply and the proxy
-//     will catch real breakage when a user tunes in.
 
 import (
 	"context"
@@ -156,11 +153,6 @@ schedule:
 			case probeKindOK:
 				summary.OK++
 				p.reporter.RecordProbeSuccess(ctx, ch.ID)
-			case probeKindSkip:
-				summary.Skipped++
-				// Skipped (non-HTTP) channels are reported as
-				// success — see file header comment.
-				p.reporter.RecordProbeSuccess(ctx, ch.ID)
 			case probeKindFail:
 				summary.Failed++
 				p.reporter.RecordProbeFailure(ctx, ch.ID, outcome.err)
@@ -184,7 +176,7 @@ schedule:
 // ProbeSummary is the per-run report from ProbeChannels.
 type ProbeSummary struct {
 	Total   int // channels in the input list
-	OK      int // probe succeeded (HTTP 2xx + valid magic, or non-HTTP scheme)
+	OK      int // probe succeeded (HTTP 2xx + valid magic)
 	Failed  int // probe failed (HTTP error, bad magic, timeout)
 	Skipped int // ctx cancelled before this channel was probed
 }
@@ -194,7 +186,6 @@ type probeKind int
 const (
 	probeKindOK probeKind = iota
 	probeKindFail
-	probeKindSkip
 )
 
 type probeOutcome struct {
@@ -210,14 +201,6 @@ func (p *Prober) probeOne(parent context.Context, streamURL string) probeOutcome
 	streamURL = strings.TrimSpace(streamURL)
 	if streamURL == "" {
 		return probeOutcome{kind: probeKindFail, err: fmt.Errorf("empty stream url")}
-	}
-
-	// Non-HTTP schemes (rtmp://, rtsp://, udp://) cannot be probed
-	// with net/http. Treat as "skip / pass" so we don't penalise
-	// channels we can't validate cheaply.
-	lower := strings.ToLower(streamURL)
-	if !strings.HasPrefix(lower, "http://") && !strings.HasPrefix(lower, "https://") {
-		return probeOutcome{kind: probeKindSkip}
 	}
 
 	ctx, cancel := context.WithTimeout(parent, p.timeout)

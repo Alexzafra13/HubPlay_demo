@@ -144,24 +144,6 @@ func TestProber_TimeoutCountsAsFailure(t *testing.T) {
 	}
 }
 
-func TestProber_NonHTTPSchemeIsSkippedAndCountsOk(t *testing.T) {
-	t.Parallel()
-	rep := newFakeReporter()
-	p := NewProber(nil, rep)
-	channels := []*iptvmodel.Channel{
-		{ID: "c1", StreamURL: "rtmp://server/live"},
-		{ID: "c2", StreamURL: "udp://239.0.0.1:1234"},
-	}
-	summary := p.ProbeChannels(context.Background(), channels)
-	if summary.Skipped != 2 {
-		t.Fatalf("want skipped=2 got %+v", summary)
-	}
-	ok, fails := rep.snapshot()
-	if ok["c1"] != 1 || ok["c2"] != 1 || len(fails) != 0 {
-		t.Fatalf("non-HTTP must be reported as success: ok=%v fails=%v", ok, fails)
-	}
-}
-
 func TestProber_EmptyURLFails(t *testing.T) {
 	t.Parallel()
 	rep := newFakeReporter()

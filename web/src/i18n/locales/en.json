@@ -920,6 +920,8 @@
       "refreshEPGSuccess_other": "{{count}} programmes imported",
       "refreshM3USuccess_one": "{{count}} channel imported",
       "refreshM3USuccess_other": "{{count}} channels imported",
+      "refreshM3USkipped_one": "{{count}} channel can't be played (rtmp, rtsp or udp) and was skipped",
+      "refreshM3USkipped_other": "{{count}} channels can't be played (rtmp, rtsp or udp) and were skipped",
       "addFolder": "Add folder"
     },
     "providers": {

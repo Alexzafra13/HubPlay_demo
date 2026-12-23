@@ -74,6 +74,12 @@ export function usePreflightM3U() {
 // wins the race against the local timeout.
 const REFRESH_M3U_TIMEOUT_MS = 11 * 60 * 1000;
 
+/** Lo que contesta una importación: unplayable = saltados por no ser http. */
+export interface PlaylistImport {
+  channels_imported: number;
+  unplayable: number;
+}
+
 /**
  * useRefreshM3U — kicks off an async M3U import and resolves when the
  * server publishes the matching SSE completion event.
@@ -93,7 +99,7 @@ const REFRESH_M3U_TIMEOUT_MS = 11 * 60 * 1000;
  */
 export function useRefreshM3U() {
   const queryClient = useQueryClient();
-  return useMutation<{ channels_imported: number }, Error, string>({
+  return useMutation<PlaylistImport, Error, string>({
     mutationFn: async (libraryId) => {
       // Open the SSE stream BEFORE issuing the POST so we don't miss
       // the completion event for a fast import (small playlist that
@@ -104,7 +110,7 @@ export function useRefreshM3U() {
       });
 
       try {
-        return await new Promise<{ channels_imported: number }>(
+        return await new Promise<PlaylistImport>(
           (resolve, reject) => {
             let settled = false;
             const cleanup = () => {
@@ -136,11 +142,11 @@ export function useRefreshM3U() {
               if (settled) return;
               try {
                 const evt = JSON.parse(e.data) as {
-                  data?: { library_id?: string; channels_count?: number };
+                  data?: { library_id?: string; channels_count?: number; unplayable?: number };
                 };
                 if (evt.data?.library_id !== libraryId) return;
                 cleanup();
-                resolve({ channels_imported: evt.data.channels_count ?? 0 });
+                resolve({ channels_imported: evt.data.channels_count ?? 0, unplayable: evt.data.unplayable ?? 0 });
               } catch {
                 /* malformed event payload — ignore and keep waiting */
               }

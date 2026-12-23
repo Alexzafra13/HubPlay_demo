@@ -6,13 +6,14 @@ import type { Library } from "@/api/types";
 
 const me = vi.hoisted(() => ({ data: {} as Record<string, boolean> }));
 const scan = vi.hoisted(() => vi.fn());
+const refresh = vi.hoisted(() => vi.fn());
 vi.mock("@/api/hooks", () => {
   const idle = () => ({ mutate: vi.fn(), isPending: false });
   return {
     useMe: () => me,
     useScanLibrary: () => ({ mutate: scan, isPending: false }),
     useRefreshLibraryImages: idle,
-    useRefreshM3U: idle,
+    useRefreshM3U: () => ({ mutate: refresh, isPending: false }),
     useRefreshEPG: idle,
   };
 });
@@ -51,6 +52,17 @@ describe("LibraryCard", () => {
     expect(scan.mock.calls[0][0]).toEqual({ id: "l1", refreshMetadata: true });
     scan.mock.calls[0][1].onError();
     expect(onShowMessage).toHaveBeenCalledWith(expect.objectContaining({ type: "error" }));
+  });
+
+  it("al importar una lista dice cuántos canales se ha saltado", () => {
+    me.data = { can_manage_iptv: true };
+    const onShowMessage = show(tv);
+    fireEvent.click(screen.getByRole("button", { name: /channels/i }));
+    const { onSuccess } = refresh.mock.calls[0][1];
+    onSuccess({ channels_imported: 12, unplayable: 3 });
+    expect(onShowMessage.mock.lastCall?.[0].text).toMatch(/12 channels imported\. 3 channels can't be played/);
+    onSuccess({ channels_imported: 12, unplayable: 0 });
+    expect(onShowMessage.mock.lastCall?.[0].text).toBe("12 channels imported");
   });
 
   it("con permiso solo para la TV en vivo no se ofrece escanear, editar ni borrar", () => {

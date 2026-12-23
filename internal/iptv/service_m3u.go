@@ -75,10 +75,12 @@ func (s *Service) RunRefreshM3U(ctx context.Context, libraryID string) (int, err
 	log.Info("refreshing IPTV channels", "source", lib.SourceType, "url", redactURL(playlistURL(lib)))
 
 	// 1. Bajar y filtrar los canales de la fuente.
-	dbChannels, playlistEPGURL, err := s.fetchChannels(WithStreamHeaders(ctx, StreamHeaders{UserAgent: lib.SourceUserAgent}), lib)
+	src, err := s.fetchChannels(WithStreamHeaders(ctx, StreamHeaders{UserAgent: lib.SourceUserAgent}), lib)
 	if err != nil {
 		return 0, err
 	}
+
+	dbChannels := src.channels
 
 	// El User-Agent de la biblioteca, para los canales que no traen el suyo.
 	for _, ch := range dbChannels {
@@ -96,7 +98,7 @@ func (s *Service) RunRefreshM3U(ctx context.Context, libraryID string) (int, err
 	s.reapplyOverrides(ctx, libraryID)
 
 	// 4. Persistir EPG URL descubierta y publicar evento.
-	epgDiscovered := s.persistDiscoveredEPG(ctx, libraryID, playlistEPGURL, lib)
+	epgDiscovered := s.persistDiscoveredEPG(ctx, libraryID, src.epgURL, lib)
 
 	log.Info("M3U refresh complete", "channels", len(dbChannels))
 	s.publish(event.Event{
@@ -104,6 +106,7 @@ func (s *Service) RunRefreshM3U(ctx context.Context, libraryID string) (int, err
 		Data: map[string]any{
 			"library_id":     libraryID,
 			"channels_count": len(dbChannels),
+			"unplayable":     src.unplayable,
 		},
 	})
 
@@ -116,13 +119,12 @@ func (s *Service) RunRefreshM3U(ctx context.Context, libraryID string) (int, err
 }
 
 // fetchAndParseM3U descarga y parsea el M3U stream, aplicando filtros
-// VOD y de idioma. Devuelve canales listos para persistir y la URL
-// EPG descubierta (si existe).
-func (s *Service) fetchAndParseM3U(ctx context.Context, libraryID string, lib *librarymodel.Library) ([]*iptvmodel.Channel, string, error) {
+// VOD, de idioma y de lo que no se puede ver.
+func (s *Service) fetchAndParseM3U(ctx context.Context, libraryID string, lib *librarymodel.Library) (fetched, error) {
 	listURL := playlistURL(lib)
 	body, err := s.openPlaylist(ctx, lib)
 	if err != nil {
-		return nil, "", fmt.Errorf("fetch M3U: %w", err)
+		return fetched{}, fmt.Errorf("fetch M3U: %w", err)
 	}
 	defer body.Close() //nolint:errcheck
 
@@ -131,6 +133,7 @@ func (s *Service) fetchAndParseM3U(ctx context.Context, libraryID string, lib *l
 		parsed          []M3UChannel
 		vodSkipped      int
 		languageSkipped int
+		unplayable      int
 	)
 	allowedLangs := parseLanguageFilter(lib.LanguageFilter)
 	keep := PublicSourceFilter(lib.M3UURL)
@@ -148,6 +151,10 @@ func (s *Service) fetchAndParseM3U(ctx context.Context, libraryID string, lib *l
 			sourceSkipped++
 			return nil
 		}
+		if !ch.playable() {
+			unplayable++
+			return nil
+		}
 		parsed = append(parsed, ch)
 		return nil
 	})
@@ -158,7 +165,7 @@ func (s *Service) fetchAndParseM3U(ctx context.Context, libraryID string, lib *l
 		if errors.Is(parseErr, ErrNotM3U) {
 			s.logger.Error("M3U source did not return a playlist",
 				"library", libraryID, "url", redactURL(listURL), "hint", "HTML/error page received")
-			return nil, "", fmt.Errorf("the M3U URL returned an HTML page, not a playlist — "+
+			return fetched{}, fmt.Errorf("the M3U URL returned an HTML page, not a playlist — "+
 				"likely causes: account suspended, IP blocked, bad credentials, or rate-limit. "+
 				"Verify the URL in a browser. Underlying: %w", parseErr)
 		}
@@ -169,23 +176,27 @@ func (s *Service) fetchAndParseM3U(ctx context.Context, libraryID string, lib *l
 				"channels", len(dbChannels), "vod_skipped", vodSkipped,
 				"language_skipped", languageSkipped, "error", parseErr)
 		} else {
-			return nil, "", fmt.Errorf("parse M3U: %w", parseErr)
+			return fetched{}, fmt.Errorf("parse M3U: %w", parseErr)
 		}
 	} else {
 		s.logger.Info("M3U parse complete",
 			"library", libraryID, "lines", parsedLines,
 			"channels", len(dbChannels), "vod_skipped", vodSkipped,
-			"language_skipped", languageSkipped, "source_skipped", sourceSkipped)
+			"language_skipped", languageSkipped, "source_skipped", sourceSkipped,
+			"unplayable", unplayable)
 		// Una cuenta caducada suele contestar 200 con la lista vacía.
-		if len(parsed)+vodSkipped+languageSkipped+sourceSkipped == 0 {
-			return nil, "", errNoChannels
+		if len(parsed)+vodSkipped+languageSkipped+sourceSkipped+unplayable == 0 {
+			return fetched{}, errNoChannels
+		}
+		if len(parsed) == 0 && unplayable > 0 {
+			return fetched{}, errAllUnplayable
 		}
 		if len(parsed) == 0 {
-			return nil, "", errAllFiltered
+			return fetched{}, errAllFiltered
 		}
 	}
 
-	return dbChannels, playlistEPGURL, nil
+	return fetched{channels: dbChannels, epgURL: playlistEPGURL, unplayable: unplayable}, nil
 }
 
 // toDBChannels limpia y numera los canales de una fuente.

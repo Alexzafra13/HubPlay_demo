@@ -33,6 +33,7 @@ import { Spinner, EmptyState, Button } from "@/components/common";
 import { LivetvAdminPanel } from "@/components/admin/LivetvAdminPanel";
 import { hasBuiltInGuide } from "@/components/admin/livetv/health";
 import type { Library } from "@/api/types";
+import { importSummary } from "./helpers";
 
 export default function LibraryDetailPage() {
   const { t } = useTranslation();
@@ -153,10 +154,7 @@ function LivetvHeaderActions({ library }: { library: Library }) {
               onSuccess: (data) =>
                 setMessage({
                   ok: true,
-                  text: t("admin.libraries.refreshM3USuccess", {
-                    defaultValue: "{{count}} canales importados",
-                    count: data.channels_imported,
-                  }),
+                  text: importSummary(data, t),
                 }),
               onError: () =>
                 setMessage({

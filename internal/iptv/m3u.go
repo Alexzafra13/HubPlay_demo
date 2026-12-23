@@ -32,6 +32,13 @@ func isValidStreamURL(rawURL string) bool {
 	return allowedStreamSchemes[scheme]
 }
 
+// playable: el reproductor y el conversor solo leen http(s). Lo demás
+// (rtmp, rtsp, udp, rtp) no se importa: salía en la lista y nunca se veía.
+func (ch M3UChannel) playable() bool {
+	u := strings.ToLower(ch.StreamURL)
+	return strings.HasPrefix(u, "http://") || strings.HasPrefix(u, "https://")
+}
+
 // M3UChannel represents a parsed channel entry from an M3U playlist.
 type M3UChannel struct {
 	Name      string
