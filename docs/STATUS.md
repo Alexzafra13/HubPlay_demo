@@ -189,8 +189,10 @@ Claridad, lo siguiente si se sigue por ahí (funciona, sin prisa):
   repasado: los de limpieza de efectos (`useHls`, `useLiveHls`,
   `useSourceAttach`) son falsas alarmas. Quedan ahí los diálogos sin foco
   atrapado.
-  Los 7 de datos sin refrescar, mirados: ninguno deja datos viejos.
-  Sin mirar: administración y `liquid-glass`.
+  Los 7 de datos sin refrescar y los de administración, mirados: falsas
+  alarmas el orden de canales y los dobles clics. Quedan los de tamaño y
+  animaciones, etiquetas de formulario y `span` pulsables dentro de
+  botones (`ChannelCard`, `NowNextRow`).
 - Babel se queda en la 7 hasta que el compilador de React soporte la 8.
 - 35 `time.Sleep` en tests (la convención pide no usarlos).
 - `TestValidatePeerURL_AcceptsPublicHTTPS` necesita DNS: falla en la nube,

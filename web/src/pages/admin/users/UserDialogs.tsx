@@ -132,6 +132,7 @@ function PinDialog({ user, onClose }: { user: User; onClose: () => void }) {
           value={pin}
           onChange={(e) => setPinValue(e.target.value.replace(/[^0-9]/g, "").slice(0, 4))}
           placeholder="••••"
+          aria-label={t("admin.users.pinModalTitle", { defaultValue: "PIN del perfil" })}
           className="w-32 self-center rounded-lg border border-border bg-bg-card px-4 py-2.5 text-center font-mono text-2xl tracking-[0.6em] text-text-primary focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/30"
         />
         {error && <p className="text-center text-xs text-error">{error}</p>}

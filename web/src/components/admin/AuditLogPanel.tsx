@@ -304,7 +304,10 @@ export function AuditLogPanel() {
                     <EventIcon type={row.event_type} />
                   </td>
                   <td className="px-3 py-2.5" title={row.event_type}>
-                    {eventLabel(row.event_type, t)}
+                    {/* Con teclado no se llegaba a la fila; el clic sube a ella. */}
+                    <button type="button" className="cursor-pointer text-left">
+                      {eventLabel(row.event_type, t)}
+                    </button>
                   </td>
                   <td className="px-3 py-2.5 text-xs">
                     <ActorCell row={row} />

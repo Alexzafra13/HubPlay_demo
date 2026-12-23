@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { FileVideo } from "lucide-react";
-import { Button } from "@/components/common";
+import { Button, Modal } from "@/components/common";
 
 // CollisionDecision: qué hacer con un fichero concreto que ya existe
 // en el destino. El modal pre-arranque colecta una decisión por
@@ -57,29 +57,18 @@ export function CollisionModal({
   const overwriteCount = state.filter((s) => s.decision === "overwrite").length;
 
   return (
-    <div
-      role="dialog"
-      aria-modal="true"
-      onClick={onCancel}
-      onKeyDown={(e) => {
-        if (e.key === "Escape") onCancel();
-      }}
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4"
+    <Modal
+      isOpen
+      onClose={onCancel}
+      size="lg"
+      title={t("uploads.collision.title", {
+        count: state.length,
+        defaultValue: "{{count}} fichero(s) ya existen en el destino",
+      })}
     >
-      <div
-        role="presentation"
-        onClick={(e) => e.stopPropagation()}
-        onKeyDown={(e) => e.stopPropagation()}
-        className="w-full max-w-2xl max-h-[80vh] overflow-hidden rounded-lg border border-border bg-bg-base shadow-2xl flex flex-col"
-      >
-        <header className="border-b border-border px-5 py-4">
-          <h3 className="text-base font-semibold text-text-primary">
-            {t("uploads.collision.title", {
-              count: state.length,
-              defaultValue: "{{count}} fichero(s) ya existen en el destino",
-            })}
-          </h3>
-          <p className="mt-1 text-sm text-text-muted">
+      <div className="-mx-6 -my-4 flex max-h-[70vh] flex-col">
+        <header className="border-b border-border px-5 py-3">
+          <p className="text-sm text-text-muted">
             {t("uploads.collision.hint", {
               defaultValue:
                 "Decide qué hacer con cada uno. Sobrescribir reemplaza el fichero; renombrar añade un sufijo; saltar cancela esa subida.",
@@ -192,7 +181,7 @@ export function CollisionModal({
           </div>
         </footer>
       </div>
-    </div>
+    </Modal>
   );
 }
 

@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef } from "react";
 import { createPortal } from "react-dom";
+import { useTranslation } from "react-i18next";
 import type { FC, ReactNode } from "react";
 import { useModalStack, modalStackSelectors } from "@/store/modalStack";
 import { GlassCard } from "@/components/liquid-glass/glass-card";
@@ -45,6 +46,7 @@ const Modal: FC<ModalProps> = ({
   children,
   size = "md",
 }) => {
+  const { t } = useTranslation();
   const dialogRef = useRef<HTMLDivElement>(null);
 
   // Stable, opaque id for this Modal's lifetime. Used to register
@@ -207,7 +209,7 @@ const Modal: FC<ModalProps> = ({
               <button
                 onClick={onClose}
                 className="rounded-full p-1.5 text-white/60 transition-colors hover:bg-white/10 hover:text-white cursor-pointer"
-                aria-label="Close"
+                aria-label={t("common.close")}
               >
                 <svg
                   className="size-5"

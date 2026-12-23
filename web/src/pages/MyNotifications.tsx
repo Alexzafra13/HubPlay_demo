@@ -171,15 +171,8 @@ function NotificationRow({ notif }: { notif: AppNotification }) {
     }
   }
 
-  function handleMarkRead(e: React.MouseEvent) {
-    e.stopPropagation();
-    if (!notif.read_at) {
-      markRead.mutate(notif.id);
-    }
-  }
-
   return (
-    <li>
+    <li className="relative">
       <button
         type="button"
         onClick={openNotification}
@@ -187,7 +180,7 @@ function NotificationRow({ notif }: { notif: AppNotification }) {
           "flex w-full items-start gap-3 rounded-md border px-4 py-3 text-left transition-colors",
           notif.read_at
             ? "border-border-subtle bg-bg-elevated hover:bg-bg-hover"
-            : "border-accent/30 bg-accent/[0.04] hover:bg-accent/[0.06]",
+            : "border-accent/30 bg-accent/[0.04] pr-11 hover:bg-accent/[0.06]",
         ].join(" ")}
       >
         <NotificationIcon kind={notif.kind} unread={!notif.read_at} />
@@ -203,18 +196,7 @@ function NotificationRow({ notif }: { notif: AppNotification }) {
             >
               {notif.title}
             </p>
-            {!notif.read_at ? (
-              <button
-                type="button"
-                onClick={handleMarkRead}
-                aria-label={t("notifications.markRead", {
-                  defaultValue: "Marcar como leída",
-                })}
-                className="flex-none rounded p-1 text-text-muted hover:bg-bg-hover hover:text-text-primary"
-              >
-                <X className="size-3.5" />
-              </button>
-            ) : (
+            {notif.read_at && (
               <Check className="mt-0.5 size-3.5 flex-none text-text-muted/60" />
             )}
           </div>
@@ -228,6 +210,19 @@ function NotificationRow({ notif }: { notif: AppNotification }) {
           </p>
         </div>
       </button>
+      {/* Hermano y no hijo: un botón dentro de otro no es válido. */}
+      {!notif.read_at && (
+        <button
+          type="button"
+          onClick={() => markRead.mutate(notif.id)}
+          aria-label={t("notifications.markRead", {
+            defaultValue: "Marcar como leída",
+          })}
+          className="absolute right-3 top-3 rounded p-1 text-text-muted hover:bg-bg-hover hover:text-text-primary"
+        >
+          <X className="size-3.5" />
+        </button>
+      )}
     </li>
   );
 }

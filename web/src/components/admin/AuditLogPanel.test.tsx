@@ -212,5 +212,14 @@ describe("AuditLogPanel — drawer detalle", () => {
     expect(within(dialog).getByText(/Firefox\/115/)).toBeInTheDocument();
     // Payload formateado contiene la key.
     expect(within(dialog).getByText(/can_edit_metadata/)).toBeInTheDocument();
+
+    // Escape no cerraba: la propia ventana paraba la tecla.
+    await user.keyboard("{Escape}");
+    expect(screen.queryByRole("dialog")).toBeNull();
+
+    // Y a la fila se llega con teclado.
+    within(td).getByRole("button").focus();
+    await user.keyboard("{Enter}");
+    expect(await screen.findByRole("dialog")).toBeInTheDocument();
   });
 });
