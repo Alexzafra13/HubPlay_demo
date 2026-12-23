@@ -30,6 +30,7 @@ const { FakeHls } = vi.hoisted(() => {
     static Events = {
       MANIFEST_PARSED: "hlsManifestParsed",
       ERROR: "hlsError",
+      FRAG_LOADED: "hlsFragLoaded",
     };
     static ErrorTypes = {
       NETWORK_ERROR: "networkError",
@@ -286,6 +287,26 @@ describe("useLiveHls", () => {
     });
     expect(onFatalError).toHaveBeenCalledWith("network", expect.any(String));
     expect(hls.destroyed).toBe(true);
+  });
+
+  it("cortes sueltos de los que se recupera no agotan los reintentos", () => {
+    const onFatalError = vi.fn();
+    mountHook({
+      videoRef: { current: null },
+      streamUrl: "http://stream/live.m3u8",
+      unavailableMessage: "no",
+      onFatalError,
+    });
+    const hls = FakeHls.instances[0];
+    act(() => {
+      for (let i = 0; i < 5; i++) {
+        hls.emit("hlsError", { fatal: true, type: "networkError", details: "fragLoadError" });
+        hls.emit("hlsFragLoaded", {});
+      }
+    });
+    expect(hls.startLoadCalls).toHaveLength(5);
+    expect(hls.destroyed).toBe(false);
+    expect(onFatalError).not.toHaveBeenCalled();
   });
 
   it("classifies manifest-load errors as kind=manifest", () => {

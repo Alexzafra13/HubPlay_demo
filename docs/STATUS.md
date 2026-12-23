@@ -190,8 +190,6 @@ Claridad, lo siguiente si se sigue por ahí (funciona, sin prisa):
   `useSourceAttach`) son falsas alarmas. Quedan ahí `VideoPlayer` y
   `PlayerControls` (más de 300 líneas) y los diálogos sin foco atrapado.
   Sin mirar: administración y `liquid-glass`.
-- `useLiveHls`: los 3 reintentos de red no se reponen nunca; un canal
-  abierto horas podría caerse al cuarto corte. Sin comprobar.
 - Babel se queda en la 7 hasta que el compilador de React soporte la 8.
 - 35 `time.Sleep` en tests (la convención pide no usarlos).
 - `TestValidatePeerURL_AcceptsPublicHTTPS` necesita DNS: falla en la nube,

@@ -228,6 +228,11 @@ export function useLiveHls({
       hls.on(Hls.Events.MANIFEST_PARSED, () => {
         video.play().catch(() => {});
       });
+      // Ha vuelto a llegar vídeo: el próximo corte tiene sus tres intentos.
+      // Sin esto, un canal abierto horas se caía al cuarto.
+      hls.on(Hls.Events.FRAG_LOADED, () => {
+        networkRetries = 0;
+      });
       hls.on(Hls.Events.ERROR, (_event, data) => {
         if (!data.fatal) return;
         if (data.type === Hls.ErrorTypes.MEDIA_ERROR) {
