@@ -2,7 +2,7 @@
 //
 // Why queries and mutations live in the same file (the rest of the
 // `hooks/` directory keeps them in separate modules): every mutation
-// here invalidates a `queryKeys.channels(...)` or `queryKeys.channel
+// here invalidates a `queryKeys.channels` or `queryKeys.channel
 // Favorite{IDs,s}` query that's also defined in this file, and the
 // optimistic-update helper `useFavoriteMutation` reaches into the IDs
 // cache directly. Splitting them would mean reading two files to
@@ -25,13 +25,11 @@ import type {
   EPGProgram,
 } from "../types";
 
-export function useChannels(
-  libraryId?: string,
-  options?: Partial<UseQueryOptions<Channel[]>>,
-) {
+/** Los canales de todas las listas, en el orden del usuario. */
+export function useAllChannels(options?: Partial<UseQueryOptions<Channel[]>>) {
   return useQuery<Channel[]>({
-    queryKey: queryKeys.channels(libraryId),
-    queryFn: () => api.getChannels(libraryId),
+    queryKey: queryKeys.allChannels,
+    queryFn: () => api.getAllChannels(),
     ...options,
   });
 }

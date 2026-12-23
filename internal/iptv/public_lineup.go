@@ -86,21 +86,13 @@ func (s PublicSource) numberChannels(channels []*iptvmodel.Channel) {
 	}
 }
 
-// inListRange lleva al tramo de su lista los canales ya ordenados: al
-// ordenar a mano las posiciones vuelven a empezar en el 1.
-func (c *ChannelOrderOps) inListRange(ctx context.Context, libraryID string, channels []*iptvmodel.Channel) ([]*iptvmodel.Channel, error) {
+// listSource es la fuente pública de la biblioteca; vacía si no es de una.
+func (c *ChannelOrderOps) listSource(ctx context.Context, libraryID string) (PublicSource, error) {
 	lib, err := c.libraries.GetByID(ctx, libraryID)
 	if err != nil {
-		return nil, fmt.Errorf("get library: %w", err)
+		return PublicSource{}, fmt.Errorf("get library: %w", err)
 	}
-	source := findPublicList(lib.M3UURL).source
-	out := make([]*iptvmodel.Channel, len(channels))
-	for i, ch := range channels {
-		cp := *ch
-		cp.Number = source.number(ch.Number)
-		out[i] = &cp
-	}
-	return out, nil
+	return findPublicList(lib.M3UURL).source, nil
 }
 
 // WithoutRepeated quita de channels, los de una biblioteca, los que el

@@ -49,49 +49,22 @@ func (h *iptvPersonalisationHandler) publishOrderUpdated(userID string) {
 	})
 }
 
-type meIPTVChannelOrderRequest struct {
-	// OrderedChannelIDs is the user's complete preferred ordering of
-	// one library (or several); the other libraries are not touched.
-	// Channels of it NOT in this list lose their override row and fall
-	// back to the admin's default position. The panel always sends
-	// the full visible list so the server doesn't have to merge
-	// partial orderings — keeps the contract dead simple.
-	OrderedChannelIDs []string `json:"ordered_channel_ids"`
-	// HiddenChannelIDs is the set of channel IDs the user wants
-	// hidden. Pass-through to the service which writes one row per
-	// (ordered or hidden) channel. Channels that appear ONLY in
-	// HiddenChannelIDs (not in OrderedChannelIDs) get a row too —
-	// the personalisation panel calls this when the user hides a
-	// channel without reordering.
-	HiddenChannelIDs []string `json:"hidden_channel_ids"`
-}
-
-// ReplaceChannelOrder accepts the full reordered + hidden list and
-// persists it in one transaction.
+// ReplaceChannelOrder guarda el orden y los ocultos del usuario: los de una
+// lista entera o los de todas a la vez. Las listas de las que no venga
+// ningún canal no se tocan.
 func (h *iptvPersonalisationHandler) ReplaceChannelOrder(w http.ResponseWriter, r *http.Request) {
 	claims := auth.GetClaims(r.Context())
 	if claims == nil {
 		handlers.RespondAppError(w, r.Context(), domain.NewUnauthorized("auth required"))
 		return
 	}
-	var req meIPTVChannelOrderRequest
+	var req channelOrderRequest
 	if err := handlers.DecodeJSON(w, r, &req); err != nil {
 		handlers.RespondError(w, r, http.StatusBadRequest, "INVALID_JSON", "invalid or malformed JSON body")
 		return
 	}
-	hiddenSet := make(map[string]bool, len(req.HiddenChannelIDs))
-	// Build the union of ordered + hidden IDs so a channel the user
-	// hid without reordering still gets persisted. The service's
-	// ReplaceAll wipes any row not present in the union — that's how
-	// the "restore admin order for a subset" flow works.
-	allIDs := append([]string(nil), req.OrderedChannelIDs...)
-	for _, id := range req.HiddenChannelIDs {
-		hiddenSet[id] = true
-		if !contains(allIDs, id) {
-			allIDs = append(allIDs, id)
-		}
-	}
-	if err := h.svc.ReplaceChannelOrder(r.Context(), claims.UserID, allIDs, hiddenSet); err != nil {
+	ordered, hidden := req.channels()
+	if err := h.svc.ReplaceChannelOrder(r.Context(), claims.UserID, ordered, hidden); err != nil {
 		handlers.HandleServiceError(w, r, err)
 		return
 	}
@@ -157,13 +130,4 @@ func (h *iptvPersonalisationHandler) ResetChannelOrder(w http.ResponseWriter, r 
 	}
 	h.publishOrderUpdated(claims.UserID)
 	handlers.RespondData(w, http.StatusOK, map[string]any{"status": "ok"})
-}
-
-func contains(s []string, target string) bool {
-	for _, v := range s {
-		if v == target {
-			return true
-		}
-	}
-	return false
 }

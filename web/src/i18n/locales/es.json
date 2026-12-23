@@ -1300,7 +1300,10 @@
         "iptvOrgHint": "Busca en la base pública de iptv-org el logo de los canales que no lo traen en la lista.",
         "iptvOrgNoTvgID": "{{count}} sin tvg-id (hace falta para buscar)",
         "iptvOrgNoneUpdated": "Ningún canal actualizado{{breakdown}}.",
-        "iptvOrgNotInDB": "{{count}} sin coincidencia en iptv-org"
+        "iptvOrgNotInDB": "{{count}} sin coincidencia en iptv-org",
+        "scope": "Qué ordenar",
+        "onlyThisList": "Solo esta lista",
+        "resetAllConfirm": "¿Devolver todas las listas a su orden original? Se pierden las reordenaciones y los canales ocultos de todas."
       },
       "channelPreset": {
         "title": "Orden estándar",
@@ -1921,7 +1924,8 @@
       "emptyHint": "Cuando el administrador refresque la lista M3U, tus canales aparecerán aquí.",
       "noLibraries": "No hay bibliotecas de TV en directo configuradas.",
       "noLibrariesHint": "Pide al administrador que configure una fuente IPTV primero.",
-      "scopeHint": "Solo cambia tu vista. El administrador define el orden por defecto y puede ocultar canales para todos."
+      "scopeHint": "Solo cambia tu vista. El administrador define el orden por defecto y puede ocultar canales para todos.",
+      "allLists": "Todas las listas"
     }
   },
   "uploads": {

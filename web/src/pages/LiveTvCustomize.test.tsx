@@ -145,6 +145,20 @@ describe("LiveTvCustomize", () => {
     expect(after[0]).toHaveTextContent("Beta");
   });
 
+  it("con varias listas abre todas juntas y deja elegir una", async () => {
+    apiMock.getLibraries.mockResolvedValue([
+      { id: "lib-1", name: "TDT", content_type: "livetv" },
+      { id: "lib-2", name: "Pluto", content_type: "livetv" },
+    ]);
+    render(wrap(<LiveTvCustomize />));
+    expect((await screen.findAllByTestId("customize-row"))[0]).toHaveTextContent("TDT");
+    expect(apiMock.getChannelsForPersonalisation).toHaveBeenCalledWith("all");
+
+    fireEvent.click(screen.getByRole("button", { name: /^(biblioteca|library)/i }));
+    fireEvent.click(await screen.findByRole("menuitemradio", { name: "Pluto" }));
+    await waitFor(() => expect(apiMock.getChannelsForPersonalisation).toHaveBeenLastCalledWith("lib-2"));
+  });
+
   it("reorders rows via the position-jump input", async () => {
     render(wrap(<LiveTvCustomize />));
 

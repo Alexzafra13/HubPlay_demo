@@ -38,7 +38,7 @@ describe("api/hooks barrel", () => {
   });
 
   it("re-exports channels hooks", () => {
-    expect(hooks.useChannels).toBeTypeOf("function");
+    expect(hooks.useAllChannels).toBeTypeOf("function");
     expect(hooks.useAddChannelFavorite).toBeTypeOf("function");
     expect(hooks.useRemoveChannelFavorite).toBeTypeOf("function");
     expect(hooks.useBulkSchedule).toBeTypeOf("function");

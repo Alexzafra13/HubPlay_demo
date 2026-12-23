@@ -6,8 +6,8 @@
 // edit stays local until the user clicks "Guardar".
 //
 // UX shape (v1):
-//   - One library at a time (most home users have one IPTV library
-//     anyway). A dropdown switches between them.
+//   - Con varias listas se ordenan todas juntas o, con el
+//     desplegable, una sola.
 //   - Each row: drag handle (visual only for v1) + ↑↓ buttons +
 //     hide toggle + channel name + group.
 //   - "Restaurar orden del administrador" button wipes the user's
@@ -33,18 +33,10 @@ import {
 } from "@/api/hooks";
 import { arrayMove } from "@dnd-kit/sortable";
 import { EmptyState, MutationError } from "@/components/common";
-import { ChannelOrderEditor } from "@/components/livetv/ChannelOrderEditor";
+import { ALL_LISTS } from "@/api/types";
+import { ChannelOrderEditor, type DraftChannel } from "@/components/livetv/ChannelOrderEditor";
+import { draftChannel } from "@/components/livetv/draftChannel";
 import { GlassSelect } from "@/components/common/GlassSelect";
-
-// Working copy of one channel as the user reorders / toggles. Local
-// to the page — once "Guardar" persists, we refetch the canonical
-// list.
-interface DraftChannel {
-  id: string;
-  name: string;
-  group_name: string | null;
-  hidden: boolean;
-}
 
 export default function LiveTvCustomize() {
   const { t } = useTranslation();
@@ -59,7 +51,11 @@ export default function LiveTvCustomize() {
   // syncing it from livetvLibs in an effect — the latter trips the
   // react-hooks/set-state-in-effect lint and cascades renders.
   const [selectedLibrary, setSelectedLibrary] = useState<string | null>(null);
-  const libraryId = selectedLibrary ?? livetvLibs[0]?.id ?? "";
+  const libraryId = selectedLibrary ?? (livetvLibs.length > 1 ? ALL_LISTS : livetvLibs[0]?.id) ?? "";
+  const listNames = useMemo(
+    () => (libraryId === ALL_LISTS ? new Map(livetvLibs.map((l) => [l.id, l.name])) : undefined),
+    [libraryId, livetvLibs],
+  );
 
   const channelsQ = useChannelsForPersonalisation(libraryId || undefined);
   const replaceOrder = useReplaceChannelOrder();
@@ -82,12 +78,7 @@ export default function LiveTvCustomize() {
       setSeededForLibrary(libraryId);
       setSeededData(channelsQ.data);
       setDraft(
-        channelsQ.data.map((c) => ({
-          id: c.id,
-          name: c.name,
-          group_name: c.group_name,
-          hidden: !!c.hidden,
-        })),
+        channelsQ.data.map((c) => draftChannel(c, listNames)),
       );
       setDirty(false);
       if (seededForLibrary !== libraryId) setSavedMessage(null);
@@ -161,19 +152,14 @@ export default function LiveTvCustomize() {
         void channelsQ.refetch().then((result) => {
           if (result.data) {
             setDraft(
-              result.data.map((c) => ({
-                id: c.id,
-                name: c.name,
-                group_name: c.group_name,
-                hidden: !!c.hidden,
-              })),
+              result.data.map((c) => draftChannel(c, listNames)),
             );
             setDirty(false);
           }
           setSavedMessage(t("livetv.customize.resetDone"));
         }),
     });
-  }, [channelsQ, resetOrder, t]);
+  }, [channelsQ, listNames, resetOrder, t]);
 
   if (livetvLibs.length === 0) {
     return (
@@ -217,7 +203,10 @@ export default function LiveTvCustomize() {
             onChange={setSelectedLibrary}
             label={t("livetv.customize.library")}
             className="mt-1 w-full"
-            options={livetvLibs.map((l) => ({ value: l.id, label: l.name }))}
+            options={[
+              { value: ALL_LISTS, label: t("livetv.customize.allLists") },
+              ...livetvLibs.map((l) => ({ value: l.id, label: l.name })),
+            ]}
           />
         </div>
       )}

@@ -20,6 +20,7 @@ import type {
   UpsertScheduledJobRequest,
 } from "../types";
 import type { Http } from "../http";
+import { ALL_LISTS } from "../types/livetv";
 
 // El servidor acepta hasta 5000 canales por petición; con lotes de 1000
 // hay margen y los lotes van en paralelo.
@@ -30,13 +31,14 @@ const REFRESH_TIMEOUT_MS = 10 * 60_000;
 
 export function livetvApi(h: Http) {
   const lib = (id: string, rest: string) => `/libraries/${id}${rest}`;
+  const listOrAll = (id: string, rest: string) =>
+    id === ALL_LISTS ? `/iptv/channels${rest}` : lib(id, `/channels${rest}`);
   const channel = (id: string, rest = "") => `/channels/${encodeURIComponent(id)}${rest}`;
 
   return {
     // ─── Canales ───
 
-    getChannels: async (libraryId?: string) =>
-      libraryId ? h.get<Channel[]>(lib(libraryId, "/channels")) : [],
+    getAllChannels: () => h.get<Channel[]>("/me/iptv/channels"),
 
     getChannel: (id: string) => h.get<Channel>(`/channels/${id}`),
 
@@ -45,10 +47,13 @@ export function livetvApi(h: Http) {
 
     /** Con los que ha ocultado el usuario, nunca los que oculta el admin. */
     getChannelsForPersonalisation: (libraryId: string) =>
-      h.get<Channel[]>(lib(libraryId, "/channels"), { include_hidden: "true" }),
+      h.get<Channel[]>(
+        libraryId === ALL_LISTS ? "/me/iptv/channels" : lib(libraryId, "/channels"),
+        { include_hidden: "true" },
+      ),
 
     getChannelsForLibraryAdmin: (libraryId: string) =>
-      h.get<Channel[]>(lib(libraryId, "/channels/admin-view")),
+      h.get<Channel[]>(listOrAll(libraryId, "/admin-view")),
 
     patchChannel: (channelId: string, req: PatchChannelRequest) =>
       h.patch<ChannelWithoutEPG>(`/channels/${channelId}`, req),
@@ -80,10 +85,10 @@ export function livetvApi(h: Http) {
     // ─── Orden y visibilidad: de la biblioteca (admin) ───
 
     replaceLibraryChannelOrder: async (libraryId: string, req: ChannelOrderRequest) => {
-      await h.put(lib(libraryId, "/channels/order"), req);
+      await h.put(listOrAll(libraryId, "/order"), req);
     },
     resetLibraryChannelOrder: async (libraryId: string) => {
-      await h.del(lib(libraryId, "/channels/order"));
+      await h.del(listOrAll(libraryId, "/order"));
     },
     getChannelOrderPresets: (libraryId: string) =>
       h.get<ChannelPresetResult[]>(lib(libraryId, "/channels/order/presets")),

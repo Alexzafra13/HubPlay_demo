@@ -60,13 +60,13 @@ func TestReplaceForLibrary_PreservesOverlaysAcrossRefresh(t *testing.T) {
 
 	// User + admin curation, a favourite, an admin-disabled channel
 	// and one EPG programme, all hanging off channel ids.
-	if err := repos.ChannelOrder.Upsert(ctx, "u-1", "gen-3", 1, false); err != nil {
+	if err := repos.ChannelOrder.Upsert(ctx, "u-1", iptvmodel.UserChannelOrderEntry{ChannelID: "gen-3", Position: 1, Hidden: false}); err != nil {
 		t.Fatal(err)
 	}
-	if err := repos.ChannelOrder.Upsert(ctx, "u-1", "gen-2", 99, true); err != nil {
+	if err := repos.ChannelOrder.Upsert(ctx, "u-1", iptvmodel.UserChannelOrderEntry{ChannelID: "gen-2", Position: 99, Hidden: true}); err != nil {
 		t.Fatal(err)
 	}
-	if err := repos.LibraryChannelOrder.Upsert(ctx, libID, "gen-1", 7, false); err != nil {
+	if err := repos.LibraryChannelOrder.Upsert(ctx, libID, iptvmodel.LibraryChannelOrderEntry{ChannelID: "gen-1", Position: 7, Hidden: false}); err != nil {
 		t.Fatal(err)
 	}
 	if err := repos.ChannelFavorites.Add(ctx, "u-1", "gen-1"); err != nil {
@@ -149,7 +149,7 @@ func TestReplaceForLibrary_MatchesByNameWhenURLRotates(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	if err := repos.ChannelOrder.Upsert(ctx, "u-1", "gen-1", 5, false); err != nil {
+	if err := repos.ChannelOrder.Upsert(ctx, "u-1", iptvmodel.UserChannelOrderEntry{ChannelID: "gen-1", Position: 5, Hidden: false}); err != nil {
 		t.Fatal(err)
 	}
 	if err := repos.Channels.RecordProbeFailure(ctx, "gen-1", "boom"); err != nil {

@@ -1300,7 +1300,10 @@
         "iptvOrgHint": "Looks up logos on the public iptv-org database for channels whose playlist has none.",
         "iptvOrgNoTvgID": "{{count}} without tvg-id (needed to search)",
         "iptvOrgNoneUpdated": "No channels updated{{breakdown}}.",
-        "iptvOrgNotInDB": "{{count}} not found on iptv-org"
+        "iptvOrgNotInDB": "{{count}} not found on iptv-org",
+        "scope": "What to order",
+        "onlyThisList": "Only this list",
+        "resetAllConfirm": "Restore every list to its original order? Reorderings and hidden channels in all of them will be lost."
       },
       "channelPreset": {
         "title": "Standard order",
@@ -1921,7 +1924,8 @@
       "emptyHint": "Once the admin refreshes the M3U list, your channels will appear here.",
       "noLibraries": "No Live TV libraries configured.",
       "noLibrariesHint": "Ask the admin to set up an IPTV source first.",
-      "scopeHint": "Only changes your view. The admin sets the default order and can hide channels for everyone."
+      "scopeHint": "Only changes your view. The admin sets the default order and can hide channels for everyone.",
+      "allLists": "All lists"
     }
   },
   "uploads": {

@@ -180,3 +180,6 @@ export interface ChannelHealthSummary {
   unhealthy_count: number;
   without_epg_count: number;
 }
+
+/** En lugar de una biblioteca, al ordenar canales: todas las listas a la vez. */
+export const ALL_LISTS = "all";

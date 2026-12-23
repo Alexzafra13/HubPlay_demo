@@ -4,6 +4,7 @@ import (
 	"context"
 	"log/slog"
 	"net/http"
+	"slices"
 
 	"hubplay/internal/api/handlers"
 	"hubplay/internal/iptv"
@@ -11,14 +12,17 @@ import (
 )
 
 // adminChannelOrderManager es el contrato mínimo para la curación
-// admin de orden de canales. 6 de ~50 métodos.
+// admin de orden de canales.
 type adminChannelOrderManager interface {
-	GetChannelsForLibraryAdmin(ctx context.Context, libraryID string, includeHidden bool) ([]*iptvmodel.Channel, []iptvmodel.LibraryChannelOrderEntry, error)
+	GetChannelsForLibraryAdmin(ctx context.Context, libraryID string) ([]*iptvmodel.Channel, []iptvmodel.LibraryChannelOrderEntry, error)
 	ReplaceLibraryChannelOrder(ctx context.Context, libraryID string, orderedIDs []string, hiddenIDs map[string]bool) error
 	SetLibraryChannelVisibility(ctx context.Context, libraryID, channelID string, hidden bool) error
 	ResetLibraryChannelOrder(ctx context.Context, libraryID string) error
 	PreviewChannelOrderPresets(ctx context.Context, libraryID string) ([]iptv.ChannelPresetResult, error)
 	ApplyChannelOrderPreset(ctx context.Context, libraryID, code string) (iptv.ChannelPresetResult, error)
+	GetAllChannelsForAdmin(ctx context.Context) ([]*iptvmodel.Channel, map[string]bool, error)
+	ReplaceAllChannelsOrder(ctx context.Context, orderedIDs []string, hiddenIDs map[string]bool) error
+	ResetAllChannelsOrder(ctx context.Context) error
 }
 
 type iptvAdminOrderHandler struct {
@@ -26,9 +30,30 @@ type iptvAdminOrderHandler struct {
 	logger *slog.Logger
 }
 
-type libraryChannelOrderRequest struct {
+type channelOrderRequest struct {
 	OrderedChannelIDs []string `json:"ordered_channel_ids"`
 	HiddenChannelIDs  []string `json:"hidden_channel_ids"`
+}
+
+// channels da todos los canales en orden y cuáles van ocultos. Los que solo
+// vienen como ocultos van al final.
+func (req channelOrderRequest) channels() ([]string, map[string]bool) {
+	hidden := make(map[string]bool, len(req.HiddenChannelIDs))
+	for _, id := range req.HiddenChannelIDs {
+		hidden[id] = true
+	}
+	all := slices.Clone(req.OrderedChannelIDs)
+	ordered := make(map[string]bool, len(all))
+	for _, id := range all {
+		ordered[id] = true
+	}
+	for _, id := range req.HiddenChannelIDs {
+		if !ordered[id] {
+			ordered[id] = true
+			all = append(all, id)
+		}
+	}
+	return all, hidden
 }
 
 // ReplaceLibraryChannelOrder accepts the full reordered + hidden
@@ -40,20 +65,13 @@ func (h *iptvAdminOrderHandler) ReplaceLibraryChannelOrder(w http.ResponseWriter
 	if libraryID == "" {
 		return
 	}
-	var req libraryChannelOrderRequest
+	var req channelOrderRequest
 	if err := handlers.DecodeJSON(w, r, &req); err != nil {
 		handlers.RespondError(w, r, http.StatusBadRequest, "INVALID_JSON", "invalid or malformed JSON body")
 		return
 	}
-	hiddenSet := make(map[string]bool, len(req.HiddenChannelIDs))
-	allIDs := append([]string(nil), req.OrderedChannelIDs...)
-	for _, id := range req.HiddenChannelIDs {
-		hiddenSet[id] = true
-		if !contains(allIDs, id) {
-			allIDs = append(allIDs, id)
-		}
-	}
-	if err := h.svc.ReplaceLibraryChannelOrder(r.Context(), libraryID, allIDs, hiddenSet); err != nil {
+	ordered, hidden := req.channels()
+	if err := h.svc.ReplaceLibraryChannelOrder(r.Context(), libraryID, ordered, hidden); err != nil {
 		handlers.HandleServiceError(w, r, err)
 		return
 	}
@@ -114,7 +132,7 @@ func (h *iptvAdminOrderHandler) ListLibraryChannelsAdmin(w http.ResponseWriter, 
 	if libraryID == "" {
 		return
 	}
-	channels, rows, err := h.svc.GetChannelsForLibraryAdmin(r.Context(), libraryID, true)
+	channels, rows, err := h.svc.GetChannelsForLibraryAdmin(r.Context(), libraryID)
 	if err != nil {
 		handlers.HandleServiceError(w, r, err)
 		return
@@ -125,11 +143,16 @@ func (h *iptvAdminOrderHandler) ListLibraryChannelsAdmin(w http.ResponseWriter, 
 			hidden[o.ChannelID] = true
 		}
 	}
+	handlers.RespondData(w, http.StatusOK, adminChannelList(channels, hidden))
+}
+
+func adminChannelList(channels []*iptvmodel.Channel, hidden map[string]bool) []map[string]any {
 	result := make([]map[string]any, 0, len(channels))
 	for _, ch := range channels {
 		dto := toChannelDTO(ch, "/api/v1/channels/"+ch.ID+"/stream")
 		out := map[string]any{
 			"id":         dto.ID,
+			"library_id": dto.LibraryID,
 			"name":       dto.Name,
 			"number":     dto.Number,
 			"group_name": dto.GroupName,
@@ -146,7 +169,40 @@ func (h *iptvAdminOrderHandler) ListLibraryChannelsAdmin(w http.ResponseWriter, 
 		}
 		result = append(result, out)
 	}
-	handlers.RespondData(w, http.StatusOK, result)
+	return result
+}
+
+// ListAllChannelsAdmin, ReplaceAllChannelsOrder y ResetAllChannelsOrder son
+// lo mismo que las de una biblioteca, con todas las listas a la vez.
+func (h *iptvAdminOrderHandler) ListAllChannelsAdmin(w http.ResponseWriter, r *http.Request) {
+	channels, hidden, err := h.svc.GetAllChannelsForAdmin(r.Context())
+	if err != nil {
+		handlers.HandleServiceError(w, r, err)
+		return
+	}
+	handlers.RespondData(w, http.StatusOK, adminChannelList(channels, hidden))
+}
+
+func (h *iptvAdminOrderHandler) ReplaceAllChannelsOrder(w http.ResponseWriter, r *http.Request) {
+	var req channelOrderRequest
+	if err := handlers.DecodeJSON(w, r, &req); err != nil {
+		handlers.HandleServiceError(w, r, err)
+		return
+	}
+	ordered, hidden := req.channels()
+	if err := h.svc.ReplaceAllChannelsOrder(r.Context(), ordered, hidden); err != nil {
+		handlers.HandleServiceError(w, r, err)
+		return
+	}
+	handlers.RespondData(w, http.StatusOK, map[string]any{"status": "ok"})
+}
+
+func (h *iptvAdminOrderHandler) ResetAllChannelsOrder(w http.ResponseWriter, r *http.Request) {
+	if err := h.svc.ResetAllChannelsOrder(r.Context()); err != nil {
+		handlers.HandleServiceError(w, r, err)
+		return
+	}
+	handlers.RespondData(w, http.StatusOK, map[string]any{"status": "ok"})
 }
 
 // ListChannelOrderPresets returns every built-in country preset with

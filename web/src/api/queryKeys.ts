@@ -43,7 +43,9 @@ export const queryKeys = {
   latestItems: (libraryId?: string) => ["items", "latest", libraryId] as const,
   continueWatching: ["continue-watching"] as const,
   nextUp: ["next-up"] as const,
-  channels: (libraryId?: string) => ["channels", libraryId] as const,
+  /** Prefijo de todo lo de canales: invalidarlo los refresca en todas partes. */
+  channels: ["channels"] as const,
+  allChannels: ["channels", "all"] as const,
   channel: (id: string) => ["channels", id] as const,
   channelSchedule: (id: string) => ["channels", id, "schedule"] as const,
   channelFavoriteIDs: ["channel-favorites", "ids"] as const,
