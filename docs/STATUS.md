@@ -50,8 +50,7 @@ repos, **sin probar** (actualizar servidor y app a la vez):
 - Un tráiler solo se ve si cabe entero, y uno colgado se quita a los 6 s
   (se quedaba la pantalla gris).
 
-En la rama `claude/intelligent-lovelace-z802hn` de los dos repos (sin PR
-todavía), **sin probar en la tele ni con YouTube**:
+También en `main` de los dos repos, **sin probar en la tele ni con YouTube**:
 - Pausa entre películas elegible en cada canal (Admin → HubPlay TV →
   Ajustes): sin pausa, corta (3 min, el tráiler de la siguiente) o como en
   el cine (8 min: estrenos de TMDb y al final el de la siguiente). HubPlay
