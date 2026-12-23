@@ -46,13 +46,6 @@ export function NotificationsDropdown({
     }
   }
 
-  function handleMarkSingleRead(e: React.MouseEvent, n: AppNotification) {
-    e.stopPropagation();
-    if (!n.read_at) {
-      markRead.mutate(n.id);
-    }
-  }
-
   return (
     <div
       role="menu"
@@ -97,14 +90,14 @@ export function NotificationsDropdown({
         ) : (
           <ul className="divide-y divide-border-subtle">
             {visible.map((n) => (
-              <li key={n.id}>
+              <li key={n.id} className="relative">
                 <button
                   type="button"
                   onClick={() => handleEntryClick(n)}
                   className={[
                     "w-full text-left px-4 py-3 transition-colors",
                     "hover:bg-bg-base",
-                    !n.read_at ? "bg-accent/[0.04]" : "",
+                    !n.read_at ? "bg-accent/[0.04] pr-10" : "",
                   ].join(" ")}
                 >
                   <div className="flex items-start gap-3">
@@ -121,18 +114,6 @@ export function NotificationsDropdown({
                         >
                           {n.title}
                         </p>
-                        {!n.read_at && (
-                          <button
-                            type="button"
-                            onClick={(e) => handleMarkSingleRead(e, n)}
-                            aria-label={t("notifications.markRead", {
-                              defaultValue: "Marcar como leída",
-                            })}
-                            className="flex-none p-1 rounded text-text-muted hover:text-text-primary hover:bg-bg-hover transition-colors"
-                          >
-                            <X className="size-3" />
-                          </button>
-                        )}
                         {n.read_at && (
                           <Check className="flex-none size-3 text-text-muted/60 mt-1" />
                         )}
@@ -148,6 +129,20 @@ export function NotificationsDropdown({
                     </div>
                   </div>
                 </button>
+                {/* Hermano y no hijo: un botón dentro de otro no es válido y
+                    hay navegadores que dan el clic al de fuera. */}
+                {!n.read_at && (
+                  <button
+                    type="button"
+                    onClick={() => markRead.mutate(n.id)}
+                    aria-label={t("notifications.markRead", {
+                      defaultValue: "Marcar como leída",
+                    })}
+                    className="absolute right-3 top-2.5 p-1 rounded text-text-muted hover:text-text-primary hover:bg-bg-hover transition-colors"
+                  >
+                    <X className="size-3" />
+                  </button>
+                )}
               </li>
             ))}
           </ul>

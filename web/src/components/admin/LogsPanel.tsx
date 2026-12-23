@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useListSize } from "@/hooks/useListSize";
 import {
@@ -43,6 +43,13 @@ export function LogsPanel() {
   const [bufferedCount, setBufferedCount] = useState(0);
   const scrollRef = useRef<HTMLDivElement>(null);
   const pausedRef = useRef(paused);
+  // Al final de la lista: las líneas nuevas arrastran. Se apunta al hacer
+  // scroll; medido al llegar una línea, su propia altura ya cuenta como
+  // haber subido.
+  const followRef = useRef(true);
+  // Dónde lo dejó el propio panel: el aviso de ese scroll llega después,
+  // con más líneas ya puestas, y parecería que se ha subido a leer.
+  const autoTopRef = useRef(0);
 
   useEffect(() => {
     pausedRef.current = paused;
@@ -79,20 +86,13 @@ export function LogsPanel() {
   }, []);
 
   const onTogglePause = () => {
-    setPaused((prev) => {
-      if (prev) {
-        const drained = bufferRef.current;
-        bufferRef.current = [];
-        setBufferedCount(0);
-        if (drained.length > 0) {
-          setEntries((prevEntries) => {
-            const next = prevEntries.concat(drained);
-            return next.length > MAX_ENTRIES ? next.slice(-MAX_ENTRIES) : next;
-          });
-        }
-      }
-      return !prev;
-    });
+    if (paused) {
+      const drained = bufferRef.current;
+      bufferRef.current = [];
+      setBufferedCount(0);
+      setEntries((prev) => prev.concat(drained).slice(-MAX_ENTRIES));
+    }
+    setPaused(!paused);
   };
 
   // Filtrado memoizado: levels + module + search en cascada.
@@ -122,19 +122,12 @@ export function LogsPanel() {
     return Array.from(set).sort();
   }, [entries]);
 
-  // Auto-scroll a la nueva entrada solo cuando NO esta pausado y NO
-  // estamos en plena exploracion (el user ha scrolleado hacia arriba).
-  // Heuristica simple: si el scroll esta a menos de 32 px del fondo,
-  // se asume "siguiendo en vivo"; si no, el user esta leyendo y no
-  // queremos saltarle el cursor.
-  useEffect(() => {
-    if (paused) return;
+  // Layout y no efecto normal: que no se pinte un instante arriba.
+  useLayoutEffect(() => {
     const el = scrollRef.current;
-    if (!el) return;
-    const distanceFromBottom = el.scrollHeight - el.scrollTop - el.clientHeight;
-    if (distanceFromBottom < 32) {
-      el.scrollTop = el.scrollHeight;
-    }
+    if (paused || !el || !followRef.current) return;
+    el.scrollTop = el.scrollHeight;
+    autoTopRef.current = el.scrollTop;
   }, [visible, paused]);
 
   const toggleLevel = (lvl: Level) => {
@@ -288,6 +281,11 @@ export function LogsPanel() {
       {/* Log box */}
       <div
         ref={scrollRef}
+        onScroll={(e) => {
+          const el = e.currentTarget;
+          if (el.scrollTop === autoTopRef.current) return;
+          followRef.current = el.scrollHeight - el.scrollTop - el.clientHeight < 32;
+        }}
         className={[
           "overflow-y-auto rounded-md border border-border-subtle bg-bg-base",
           fullscreen ? "flex-1" : "h-80",

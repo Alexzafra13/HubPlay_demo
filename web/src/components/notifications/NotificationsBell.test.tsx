@@ -103,6 +103,9 @@ describe("NotificationsBell", () => {
     const menu = await screen.findByRole("menu");
     expect(menu).toBeTruthy();
     expect(menu.textContent).toContain("Hola");
+    // «Marcar como leída» estaba dentro del botón de la notificación.
+    expect(menu.querySelector("button button")).toBeNull();
+    expect(screen.getByRole("button", { name: /mark as read|marcar como leída/i })).toBeTruthy();
   });
 
   // Si hay notifs leidas pero ninguna unread, el bell sigue visible

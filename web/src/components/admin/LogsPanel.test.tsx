@@ -222,3 +222,52 @@ describe("LogsPanel copiar", () => {
     await waitFor(() => expect(container.querySelector(".lucide-check")).not.toBeNull());
   });
 });
+
+describe("LogsPanel, seguir el final", () => {
+  // jsdom no mide: la caja enseña 100 px y cada fila ocupa 40.
+  const alto = () => document.querySelectorAll("li").length * 40;
+  beforeEach(() => {
+    vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockReturnValue(100);
+    vi.spyOn(HTMLElement.prototype, "scrollHeight", "get").mockImplementation(alto);
+  });
+  afterEach(() => void vi.restoreAllMocks());
+
+  const emitir = (n: number) =>
+    act(() => {
+      for (let i = 0; i < n; i++) {
+        MockEventSource.instances[0].emit({ seq: Math.random(), ts: new Date().toISOString(), level: "INFO", msg: "x" });
+      }
+    });
+  const caja = () => document.querySelector("li")!.closest("div")!;
+
+  // Con más de una línea de golpe se quedaba donde estaba: al abrir, en lo
+  // más viejo.
+  it("abre abajo y sigue las nuevas aunque lleguen juntas", () => {
+    render(<LogsPanel />);
+    emitir(10);
+    expect(caja().scrollTop).toBe(alto());
+    emitir(5);
+    expect(caja().scrollTop).toBe(alto());
+  });
+
+  // El navegador avisa del scroll en el fotograma siguiente: si para
+  // entonces ha llegado otra línea, no es que se haya subido a leer.
+  it("no toma por lectura el scroll que hace él mismo", () => {
+    render(<LogsPanel />);
+    emitir(10);
+    const mide = vi.spyOn(HTMLElement.prototype, "scrollHeight", "get").mockReturnValue(alto() + 200);
+    fireEvent.scroll(caja());
+    mide.mockImplementation(alto);
+    emitir(5);
+    expect(caja().scrollTop).toBe(alto());
+  });
+
+  it("si se ha subido a leer, no se mueve", () => {
+    render(<LogsPanel />);
+    emitir(10);
+    caja().scrollTop = 50;
+    fireEvent.scroll(caja());
+    emitir(1);
+    expect(caja().scrollTop).toBe(50);
+  });
+});

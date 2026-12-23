@@ -18,6 +18,7 @@ import {
   AlertTriangle,
 } from "lucide-react";
 import type { AuditLogEntry } from "@/api/types";
+import { Modal } from "@/components/common";
 
 export function EventIcon({ type }: { type: string }) {
   // Mapa prefix → componente. El eye scan rápido del operador
@@ -79,36 +80,8 @@ export function RowDetail({
   }, [row.payload]);
 
   return (
-    <div
-      role="dialog"
-      aria-modal="true"
-      onClick={onClose}
-      onKeyDown={(e) => {
-        if (e.key === "Escape") onClose();
-      }}
-      className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4"
-    >
-      <div
-        role="presentation"
-        onClick={(e) => e.stopPropagation()}
-        onKeyDown={(e) => e.stopPropagation()}
-        className="w-full max-w-2xl max-h-[80vh] overflow-auto rounded-lg border border-border bg-bg-base p-5 shadow-xl"
-      >
-        <div className="mb-3 flex items-start justify-between gap-3">
-          <h3 className="text-base font-semibold flex items-center gap-2">
-            <EventIcon type={row.event_type} />
-            <span className="font-mono">{row.event_type}</span>
-          </h3>
-          <button
-            type="button"
-            onClick={onClose}
-            className="text-text-muted hover:text-text-primary"
-            aria-label={t("common.close", { defaultValue: "Cerrar" })}
-          >
-            ✕
-          </button>
-        </div>
-
+    <Modal isOpen onClose={onClose} title={row.event_type} size="lg">
+      <div className="max-h-[70vh] overflow-auto">
         <dl className="grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-2 text-sm mb-4">
           <DLine
             label={t("admin.audit.detailWhen", { defaultValue: "Cuándo" })}
@@ -172,7 +145,7 @@ export function RowDetail({
           </div>
         )}
       </div>
-    </div>
+    </Modal>
   );
 }
 

@@ -20,6 +20,7 @@
 
 import { useEffect, useId, useRef } from "react";
 import { createPortal } from "react-dom";
+import { useTranslation } from "react-i18next";
 import type { FC, ReactNode } from "react";
 import { useModalStack, modalStackSelectors } from "@/store/modalStack";
 
@@ -70,6 +71,7 @@ const Sheet: FC<SheetProps> = ({
   size = "md",
   footer,
 }) => {
+  const { t } = useTranslation();
   const dialogRef = useRef<HTMLDivElement>(null);
   const id = useId();
   const push = useModalStack((s) => s.push);
@@ -206,7 +208,7 @@ const Sheet: FC<SheetProps> = ({
               type="button"
               onClick={onClose}
               className="mt-0.5 -ml-1.5 p-1.5 rounded-full text-white/55 hover:text-white hover:bg-white/10 transition-colors"
-              aria-label="Close"
+              aria-label={t("common.close")}
             >
               <svg
                 className="size-4"
