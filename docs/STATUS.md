@@ -65,7 +65,7 @@ siguiente a su hora. Falta la app en la tele y YouTube y TMDb de verdad.)
 - Entrar a un canal a mitad de película podía dar error al convertir (el
   salto se tomaba por una avería de ffmpeg). Arreglado.
 
-**Después**, por orden: lo que falle al probar; encadenar temporadas; el menú de
+**Después**, por orden: lo que falle al probar; el menú de
 calidad; apagar sin esperar 30 s; igualar "visto" (app 95 %, servidor
 90 %); Dependabot; partir ficheros grandes de la app; podar este fichero.
 
@@ -260,7 +260,6 @@ Los heredados de audits antiguos están sin verificar.
 **Reproducción e IPTV**
 - El menú de calidad no baja la calidad si el vídeo se sirve copiado: todas
   las variantes son la misma copia.
-- En el último episodio de una temporada no se encadena la siguiente.
 - Descarga de imágenes: resuelve y luego conecta (DNS rebinding); con
   `HTTP(S)_PROXY` el dialer vería la IP del proxy. Decidir.
 - Upstream IPTV finito que ffmpeg procesa entero → 502.
