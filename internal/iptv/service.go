@@ -169,7 +169,7 @@ func NewService(
 		FavoritesOps:    newFavoritesOps(favorites),
 		WatchHistoryOps: newWatchHistoryOps(channels, watchHistory),
 		HealthOps:       newHealthOps(channels, pub, iptvLogger),
-		ChannelOrderOps: newChannelOrderOps(channels, channelOrder, libraryChannelOrder, logoOverrides, iptvLogger),
+		ChannelOrderOps: newChannelOrderOps(channels, libraries, channelOrder, libraryChannelOrder, logoOverrides, iptvLogger),
 
 		channels:    channels,
 		epgPrograms: epgPrograms,

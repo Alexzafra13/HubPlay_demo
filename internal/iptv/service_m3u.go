@@ -136,7 +136,8 @@ func (s *Service) fetchAndParseM3U(ctx context.Context, libraryID string, lib *l
 		unplayable      int
 	)
 	allowedLangs := importLanguages(lib)
-	keep := PublicSourceFilter(lib.M3UURL)
+	source := findPublicList(lib.M3UURL).source
+	keep := source.Keep
 	sourceSkipped := 0
 	playlistEPGURL, parsedLines, parseErr := ParseM3UStream(body, func(ch M3UChannel) error {
 		if IsVODChannel(ch) {
@@ -159,6 +160,7 @@ func (s *Service) fetchAndParseM3U(ctx context.Context, libraryID string, lib *l
 		return nil
 	})
 	dbChannels := toDBChannels(libraryID, parsed, now)
+	source.numberChannels(dbChannels)
 
 	// Tolerar descargas truncadas: si ya hay suficientes canales, commitear.
 	if parseErr != nil {
@@ -361,7 +363,7 @@ func (s *Service) triggerPostImportTasks(lib *librarymodel.Library, refreshEPG b
 // listas públicas ya vienen por país y no dicen el idioma: sus grupos
 // ("Cine", "Series") no casaban con ninguno y se quitaban todos los canales.
 func importLanguages(lib *librarymodel.Library) []string {
-	if _, public := findPublicSource(lib.M3UURL); public {
+	if findPublicList(lib.M3UURL).source.ID != "" {
 		return nil
 	}
 	return parseLanguageFilter(lib.LanguageFilter)

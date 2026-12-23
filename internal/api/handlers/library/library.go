@@ -11,6 +11,7 @@ import (
 	"hubplay/internal/api/handlers"
 	"hubplay/internal/auth"
 	authmodel "hubplay/internal/auth/model"
+	"hubplay/internal/iptv"
 	"hubplay/internal/library"
 	librarymodel "hubplay/internal/library/model"
 )
@@ -168,6 +169,8 @@ func (h *LibraryHandler) List(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	// La web y la app enseñan los canales en el orden de las bibliotecas.
+	iptv.SortLiveTVLibraries(libs)
 	items := make([]map[string]any, len(libs))
 	for i, lib := range libs {
 		resp := libraryResponse(lib, claims.Role == "admin")

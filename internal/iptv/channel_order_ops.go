@@ -40,6 +40,7 @@ import (
 // el overlay-at-read-time es stateless por construcción.
 type ChannelOrderOps struct {
 	channels            *db.ChannelRepository
+	libraries           *db.LibraryRepository
 	channelOrder        *db.UserChannelOrderRepository
 	libraryChannelOrder *db.LibraryChannelOrderRepository
 	logoOverrides       *db.ChannelLogoOverrideRepository
@@ -54,6 +55,7 @@ type ChannelOrderOps struct {
 
 func newChannelOrderOps(
 	channels *db.ChannelRepository,
+	libraries *db.LibraryRepository,
 	channelOrder *db.UserChannelOrderRepository,
 	libraryChannelOrder *db.LibraryChannelOrderRepository,
 	logoOverrides *db.ChannelLogoOverrideRepository,
@@ -61,6 +63,7 @@ func newChannelOrderOps(
 ) *ChannelOrderOps {
 	return &ChannelOrderOps{
 		channels:            channels,
+		libraries:           libraries,
 		channelOrder:        channelOrder,
 		libraryChannelOrder: libraryChannelOrder,
 		logoOverrides:       logoOverrides,
@@ -266,13 +269,13 @@ func (c *ChannelOrderOps) GetChannelsForUser(ctx context.Context, libraryID, use
 	}
 
 	if userID == "" || c.channelOrder == nil {
-		return channels, nil
+		return c.inListRange(ctx, libraryID, channels)
 	}
 	overrides, err := c.channelOrder.List(ctx, userID)
 	if err != nil {
 		return nil, fmt.Errorf("load user channel order: %w", err)
 	}
-	return applyOrderOverlay(channels, overrides), nil
+	return c.inListRange(ctx, libraryID, applyOrderOverlay(channels, overrides))
 }
 
 // GetChannelsForUserPersonalisation devuelve la vista que muestra
@@ -309,7 +312,7 @@ func (c *ChannelOrderOps) GetChannelsForUserPersonalisation(ctx context.Context,
 		channels = applyAdminOverlay(channels, adminRows)
 	}
 	if userID == "" || c.channelOrder == nil {
-		return channels, nil
+		return c.inListRange(ctx, libraryID, channels)
 	}
 	overrides, err := c.channelOrder.List(ctx, userID)
 	if err != nil {
@@ -331,7 +334,7 @@ func (c *ChannelOrderOps) GetChannelsForUserPersonalisation(ctx context.Context,
 		out = append(out, &cp)
 	}
 	sort.SliceStable(out, func(i, j int) bool { return out[i].Number < out[j].Number })
-	return out, nil
+	return c.inListRange(ctx, libraryID, out)
 }
 
 // ── User-facing writes ────────────────────────────────────────────

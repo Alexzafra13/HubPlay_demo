@@ -77,6 +77,11 @@ mostrar: al editar, déjala vacía para conservarla.
   cambia o se apaga en la página de la biblioteca (**Gestionar**).
 - **Pluto TV y Samsung TV Plus:** en **Pública** → España, además de
   TDTChannels. Gratis, con anuncios y solo en español; no son oficiales.
+- **Varias listas de España a la vez:** sale primero TDTChannels, numerada
+  como la tele; luego tus listas, Pluto TV (del 1000 en adelante) y Samsung
+  TV Plus (del 4000). Un canal que está en varias sale una vez, en la primera
+  que lo tenga; si ahí falla, lo ocultas o quitas esa lista, sale el de la
+  siguiente. Un favorito no se quita nunca. En **Gestionar** se ven todos.
 - **Archivo M3U:** no se actualiza solo. Si tu proveedor te pasa otro,
   súbelo desde **Editar**; se conservan favoritos y orden.
 - **User-Agent:** rellénalo solo si tu proveedor lo pide. Lo que diga la

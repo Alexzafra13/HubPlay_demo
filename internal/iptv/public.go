@@ -22,9 +22,16 @@ type PublicSource struct {
 	EPGCatalog  []string // ids de publicEPGSources
 	// Keep, si no es nil, decide qué canales de la lista se importan.
 	Keep func(M3UChannel) bool
+	// OrderPreset numera la lista al importarla como la tele de ese país.
+	OrderPreset string
+	// FirstNumber abre un tramo de números para que varias listas del mismo
+	// país no compartan ninguno (0 = desde el 1).
+	FirstNumber int
 }
 
-// Sources devuelve las listas del país; la primera es la de por defecto.
+// Sources devuelve las listas del país; la primera es la de por defecto. Con
+// varias puestas a la vez, salen en este orden y un canal repetido se queda
+// en la primera que lo tenga (public_lineup.go).
 // España usa TDTChannels: medido el 2026-12-11, 328 canales que responden
 // frente a 214 de iptv-org, solo emisiones oficiales y guía con sus mismos
 // ids (casi el doble de canales con guía). iptv-org queda de alternativa:
@@ -44,8 +51,9 @@ func (c PublicCountry) Sources() []PublicSource {
 			M3UURL:      "https://www.tdtchannels.com/lists/tv.m3u8",
 			// Solo su guía: casa por id con sus canales y no se mezcla
 			// con otra (davidmuma añadía 5 canales de 515).
-			EPGCatalog: []string{"tdtchannels"},
-			Keep:       tdtSpainOnly,
+			EPGCatalog:  []string{"tdtchannels"},
+			Keep:        tdtSpainOnly,
+			OrderPreset: "es",
 		}
 		pluto := PublicSource{
 			ID:          "plutotv",
@@ -54,6 +62,7 @@ func (c PublicCountry) Sources() []PublicSource {
 			M3UURL:      fastPlaylists + "plutotv_es.m3u",
 			EPGCatalog:  []string{"plutotv-es"},
 			Keep:        dropNames(plutoOtherLanguages),
+			FirstNumber: 1000,
 		}
 		samsung := PublicSource{
 			ID:          "samsungtvplus",
@@ -62,6 +71,7 @@ func (c PublicCountry) Sources() []PublicSource {
 			M3UURL:      fastPlaylists + "samsungtvplus_es.m3u",
 			EPGCatalog:  []string{"samsungtvplus-es"},
 			Keep:        dropNames(samsungOtherLanguagesOrTDT),
+			FirstNumber: 4000, // ya vienen del 4001 en adelante
 		}
 		iptvOrg.EPGCatalog = []string{"davidmuma-guiatv"}
 		return []PublicSource{tdt, pluto, samsung, iptvOrg}
@@ -119,23 +129,28 @@ func dropNames(names []string) func(M3UChannel) bool {
 	return func(ch M3UChannel) bool { return !slices.Contains(names, ch.Name) }
 }
 
-// PublicSourceFilter devuelve el filtro de la lista pública con esa URL, o
-// nil. Va por URL porque la biblioteca solo guarda la URL del M3U, y así
-// el filtro se aplica también en cada actualización.
-func PublicSourceFilter(m3uURL string) func(M3UChannel) bool {
-	source, _ := findPublicSource(m3uURL)
-	return source.Keep
+// publicList es una lista pública y su puesto entre las de su país; el valor
+// cero es una lista que no es pública.
+type publicList struct {
+	source  PublicSource
+	country string
+	rank    int
+	// siblings: el país tiene más listas.
+	siblings bool
 }
 
-func findPublicSource(m3uURL string) (PublicSource, bool) {
+// findPublicList va por URL porque la biblioteca solo guarda la URL del M3U, y
+// así el filtro y los números se aplican también en cada actualización.
+func findPublicList(m3uURL string) publicList {
 	for _, c := range PublicCountries() {
-		for _, s := range c.Sources() {
+		sources := c.Sources()
+		for i, s := range sources {
 			if s.M3UURL == m3uURL {
-				return s, true
+				return publicList{source: s, country: c.Code, rank: i, siblings: len(sources) > 1}
 			}
 		}
 	}
-	return PublicSource{}, false
+	return publicList{}
 }
 
 // FindSource busca una lista del país; id vacío = la de por defecto.

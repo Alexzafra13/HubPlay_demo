@@ -524,6 +524,10 @@ func (s *iptvFakeService) GetChannelsForUser(ctx context.Context, libraryID, use
 	return s.GetChannels(ctx, libraryID, activeOnly)
 }
 
+func (s *iptvFakeService) WithoutRepeated(_ context.Context, _, _ string, _ func(string) bool, channels []*iptvmodel.Channel) ([]*iptvmodel.Channel, error) {
+	return channels, nil
+}
+
 func (s *iptvFakeService) ListChannelOverrides(_ context.Context, userID string) ([]iptvmodel.UserChannelOrderEntry, error) {
 	return nil, nil
 }
