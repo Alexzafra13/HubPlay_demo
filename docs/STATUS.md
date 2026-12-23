@@ -156,9 +156,7 @@ Camino a 1.0: `docs/ROADMAP.md` → "Versión 1.0".
      película en dos canales el mismo día.
 4. **App de TV** (`Hubplay_Demo_Android`): añadir ese repo con escritura y
    leer su `docs/memory/project-status.md` (en la nube hay que instalar SDK y
-   Gradle, su §2). Pendiente: pide la guía de todos los canales de golpe
-   (hacerlo por partes, como la web), y con `from=-1`, que el servidor lee
-   como "dentro de 1 h": falta el programa actual si acaba antes.
+   Gradle, su §2). La guía también va ya por partes (sin probar en la tele).
 5. **Cristal líquido** (cómo está hecho: `ARCHITECTURE.md`; reglas:
    `CONVENTIONS.md` → Frontend). Queda con el aspecto viejo, de más a menos
    visible: tablas y cajas internas de admin (`bg-bg-card`), diálogos de
