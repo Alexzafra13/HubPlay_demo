@@ -2,11 +2,12 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useQueryClient } from "@tanstack/react-query";
 import { api } from "@/api/client";
-import { queryKeys, useItem, useItemChildren } from "@/api/hooks";
-import type { ItemDetail, MediaItem, PlaybackMethod } from "@/api/types";
+import { queryKeys, useItem } from "@/api/hooks";
+import type { ItemDetail, PlaybackMethod } from "@/api/types";
 import type { PlayChoice } from "@/components/media/useTrackChoice";
 import { useAudioLang } from "@/components/online/audioLang";
 import { pickAudioStreamIndex } from "@/utils/playbackPrefs";
+import { useNextEpisode } from "./useNextEpisode";
 
 // HLS protocol map shared between initial play and auto-advance.
 const PLAYBACK_METHOD_MAP: Record<string, PlaybackMethod> = {
@@ -146,7 +147,7 @@ export interface UsePlaybackResult extends PlayerOverlayState {
    *  instead of the page's default item (used by EpisodeRow on
    *  season pages). */
   handlePlay: (targetId?: string, choice?: PlayChoice) => Promise<void>;
-  /** Hooked into VideoPlayer.onEnded — finds the next sibling
+  /** Hooked into VideoPlayer.onEnded — finds the next
    *  episode and advances to it without closing the overlay. */
   handlePlayerEnded: () => void;
   /** Hooked into VideoPlayer.onClose — tears the overlay down and
@@ -166,7 +167,7 @@ export interface UsePlaybackResult extends PlayerOverlayState {
    *  playhead so the user doesn't notice the seam. */
   switchBurnSubtitle: (subtitleIndex: number, resumeAtSeconds: number) => Promise<void>;
   /** Up-next promo card data for the player overlay. undefined when
-   *  there's no next sibling. */
+   *  there's no next episode. */
   nextUpInfo: NextUpInfo | undefined;
   /** Detalle del item EN REPRODUCCIÓN (≠ item de la página cuando se
    *  reproduce un episodio desde la temporada/serie o tras un
@@ -187,7 +188,7 @@ export interface UsePlaybackResult extends PlayerOverlayState {
  *   - Resolve the right HLS / direct URL for the chosen item.
  *   - Track which item is currently playing (may differ from the
  *     page's URL id when an episode row is clicked on a season page).
- *   - Auto-advance to the next sibling episode on `onEnded`.
+ *   - Auto-advance to the next episode on `onEnded`.
  *   - Prefetch the next episode's detail so the up-next overlay has
  *     a warm cache.
  *   - DELETE the streaming session on close + on retarget so the
@@ -227,22 +228,6 @@ export function usePlayback({
   // "siguiente episodio". Cache-hit gratis: handlePlay siembra esta
   // query y el prefetch del siguiente episodio la calienta de antemano.
   const { data: playingItem } = useItem(playingItemId ?? "");
-
-  // Episodios hermanos para next-up/auto-advance: hijos de la
-  // temporada del episodio EN REPRODUCCIÓN. Para películas (o nada
-  // sonando) el parent queda null y la query ni se dispara — el
-  // pipeline de next-up se apaga solo.
-  const siblingParentId =
-    playingItem?.type === "episode" ? playingItem.parent_id : null;
-  const { data: siblings } = useItemChildren(siblingParentId ?? "", {
-    enabled: !!siblingParentId,
-  });
-  const siblingEpisodes = useMemo<MediaItem[]>(() => {
-    if (!siblings || siblings.length === 0) return [];
-    return siblings
-      .filter((s) => s.type === "episode")
-      .sort((a, b) => (a.episode_number ?? 0) - (b.episode_number ?? 0));
-  }, [siblings]);
 
   const cleanup = useCallback(async (itemId: string) => {
     await cleanupSession(itemId);
@@ -311,11 +296,7 @@ export function usePlayback({
   // the current episode starts playing (warmer cache for the auto-
   // advance round-trip) and to feed the up-next overlay so it knows
   // what to promote when the current video ends.
-  const nextEpisode = useMemo<MediaItem | undefined>(() => {
-    if (!playingItemId || siblingEpisodes.length === 0) return undefined;
-    const idx = siblingEpisodes.findIndex((ep) => ep.id === playingItemId);
-    return idx >= 0 ? siblingEpisodes[idx + 1] : undefined;
-  }, [playingItemId, siblingEpisodes]);
+  const nextEpisode = useNextEpisode(playingItem);
 
   useEffect(() => {
     if (!nextEpisode) return;
@@ -379,10 +360,8 @@ export function usePlayback({
   );
 
   const handlePlayerEnded = useCallback(() => {
-    if (!playingItemId || siblingEpisodes.length === 0) return;
-    const idx = siblingEpisodes.findIndex((ep) => ep.id === playingItemId);
-    const nextEp = idx >= 0 ? siblingEpisodes[idx + 1] : undefined;
-    if (!nextEp) return;
+    if (!playingItemId || !nextEpisode) return;
+    const nextEp = nextEpisode;
 
     setPlayingItemId(nextEp.id);
     void (async () => {
@@ -403,7 +382,7 @@ export function usePlayback({
         setPlayerInfo(null);
       }
     })();
-  }, [playingItemId, siblingEpisodes, cleanup, preferredAudio]);
+  }, [playingItemId, nextEpisode, cleanup, preferredAudio]);
 
   const handleClosePlayer = useCallback(async () => {
     setShowPlayer(false);
