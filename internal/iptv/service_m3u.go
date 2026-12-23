@@ -135,7 +135,7 @@ func (s *Service) fetchAndParseM3U(ctx context.Context, libraryID string, lib *l
 		languageSkipped int
 		unplayable      int
 	)
-	allowedLangs := parseLanguageFilter(lib.LanguageFilter)
+	allowedLangs := importLanguages(lib)
 	keep := PublicSourceFilter(lib.M3UURL)
 	sourceSkipped := 0
 	playlistEPGURL, parsedLines, parseErr := ParseM3UStream(body, func(ch M3UChannel) error {
@@ -355,6 +355,16 @@ func (s *Service) triggerPostImportTasks(lib *librarymodel.Library, refreshEPG b
 			}
 		})
 	}
+}
+
+// importLanguages son los idiomas por los que se filtra al importar. Las
+// listas públicas ya vienen por país y no dicen el idioma: sus grupos
+// ("Cine", "Series") no casaban con ninguno y se quitaban todos los canales.
+func importLanguages(lib *librarymodel.Library) []string {
+	if _, public := findPublicSource(lib.M3UURL); public {
+		return nil
+	}
+	return parseLanguageFilter(lib.LanguageFilter)
 }
 
 // parseLanguageFilter separa el valor de columna comma-separated en la

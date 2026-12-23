@@ -1,6 +1,10 @@
 package iptv
 
-import "testing"
+import (
+	"testing"
+
+	librarymodel "hubplay/internal/library/model"
+)
 
 // Las guías que engancha cada lista tienen que existir en el catálogo:
 // un id mal escrito dejaría la biblioteca sin programación sin avisar.
@@ -86,6 +90,21 @@ func TestPublicSourceFilter_ListasFASTSoloEspañol(t *testing.T) {
 		if got := PublicSourceFilter(src.M3UURL)(M3UChannel{Name: c.name}); got != c.want {
 			t.Errorf("%s: %s = %v, quería %v", c.source, c.name, got, c.want)
 		}
+	}
+}
+
+// Marcar "Español" en una lista pública la dejaba sin ningún canal.
+func TestImportLanguages_ListaPublicaSinFiltroDeIdioma(t *testing.T) {
+	es, _ := FindCountry("es")
+	for _, src := range es.Sources() {
+		lib := &librarymodel.Library{M3UURL: src.M3UURL, LanguageFilter: "es"}
+		if !MatchesLanguageFilter(M3UChannel{Name: "Curro Jiménez", GroupName: "Series"}, importLanguages(lib)) {
+			t.Errorf("%s: el idioma quita canales", src.ID)
+		}
+	}
+	own := &librarymodel.Library{M3UURL: "http://mi-lista/tv.m3u", LanguageFilter: "es,en"}
+	if got := importLanguages(own); len(got) != 2 {
+		t.Errorf("lista propia: idiomas = %v, quería es y en", got)
 	}
 }
 

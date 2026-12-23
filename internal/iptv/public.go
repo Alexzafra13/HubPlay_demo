@@ -123,14 +123,19 @@ func dropNames(names []string) func(M3UChannel) bool {
 // nil. Va por URL porque la biblioteca solo guarda la URL del M3U, y así
 // el filtro se aplica también en cada actualización.
 func PublicSourceFilter(m3uURL string) func(M3UChannel) bool {
+	source, _ := findPublicSource(m3uURL)
+	return source.Keep
+}
+
+func findPublicSource(m3uURL string) (PublicSource, bool) {
 	for _, c := range PublicCountries() {
 		for _, s := range c.Sources() {
 			if s.M3UURL == m3uURL {
-				return s.Keep
+				return s, true
 			}
 		}
 	}
-	return nil
+	return PublicSource{}, false
 }
 
 // FindSource busca una lista del país; id vacío = la de por defecto.
