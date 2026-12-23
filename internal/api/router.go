@@ -242,6 +242,8 @@ func applyGlobalMiddleware(r chi.Router, deps Dependencies) {
 		}))
 	}
 	r.Use(CSRFProtect)
+	// El último: el registro y las métricas cuentan lo que sale de verdad.
+	r.Use(Compress)
 }
 
 // mountMetricsEndpoint registra el /metrics handler de Prometheus en
