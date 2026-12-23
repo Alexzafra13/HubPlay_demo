@@ -50,8 +50,9 @@ func (h *iptvPersonalisationHandler) publishOrderUpdated(userID string) {
 }
 
 type meIPTVChannelOrderRequest struct {
-	// OrderedChannelIDs is the user's complete preferred ordering.
-	// Channels NOT in this list lose their override row and fall
+	// OrderedChannelIDs is the user's complete preferred ordering of
+	// one library (or several); the other libraries are not touched.
+	// Channels of it NOT in this list lose their override row and fall
 	// back to the admin's default position. The panel always sends
 	// the full visible list so the server doesn't have to merge
 	// partial orderings — keeps the contract dead simple.

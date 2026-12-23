@@ -401,10 +401,11 @@ export function ChannelOrderEditor({
       )}
 
       {/* Sticky save bar — visible only while there are unsaved
-          changes, so the panel stays calm at rest. */}
+          changes, so the panel stays calm at rest. En el móvil, por
+          encima de la barra de pestañas, que la tapaba. */}
       <div
         className={[
-          "sticky bottom-0 -mx-3 mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-border bg-bg-card/95 p-3 backdrop-blur transition-opacity",
+          "sticky bottom-[calc(env(safe-area-inset-bottom)+80px)] z-10 -mx-3 md:bottom-0 mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-border bg-bg-card/95 p-3 backdrop-blur transition-opacity",
           dirty ? "opacity-100" : "pointer-events-none opacity-0",
         ].join(" ")}
       >
