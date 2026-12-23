@@ -1,8 +1,9 @@
-// Package torrentstream is a BitTorrent streaming engine for LEGAL
-// sources: Internet Archive, public-domain / Creative Commons content,
-// and magnets the operator adds and is entitled to use. It deliberately
-// contains NO indexer scraping — the in-app search (search.go) queries
-// legitimate catalogues only.
+// Package torrentstream is a BitTorrent streaming engine: Internet
+// Archive, public-domain / Creative Commons content, magnets the operator
+// adds, and the torrents of the add-ons the operator configures (the
+// online player). It contains NO indexer scraping of its own — the in-app
+// search (search.go) queries legitimate catalogues only. Off by default;
+// it exposes the server's IP to peers (docs/operations/fuentes-online.md).
 //
 // What it does: given a magnet (or an http(s) .torrent URL), it resolves
 // the metadata, picks the main file, and exposes a *sequential* reader so
@@ -13,97 +14,21 @@
 package torrentstream
 
 import (
-	"bytes"
 	"context"
-	"errors"
 	"fmt"
 	"log/slog"
 	"os"
 	"path/filepath"
-	"strings"
+	"strconv"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/anacrolix/torrent"
-	"github.com/anacrolix/torrent/metainfo"
-
-	"hubplay/internal/imaging"
+	"github.com/anacrolix/torrent/storage"
+	"github.com/anacrolix/torrent/types/infohash"
+	"golang.org/x/time/rate"
 )
-
-// maxTorrentFileBytes caps how large a fetched .torrent metainfo file may
-// be. Generous for big multi-file torrents, small enough to bound memory.
-const maxTorrentFileBytes = 8 << 20
-
-// Sentinel errors. Handlers map these to HTTP status codes; keeping them
-// here (rather than constructing AppError in the engine) preserves the
-// project's layering — the engine has no HTTP dependency.
-var (
-	// ErrDisabled is returned by New when torrent streaming is off.
-	ErrDisabled = errors.New("torrentstream: disabled")
-	// ErrTooManySessions is returned when the active-session cap is hit.
-	ErrTooManySessions = errors.New("torrentstream: max sessions reached")
-	// ErrMetadataTimeout is returned when a magnet's metadata cannot be
-	// resolved within MetadataTimeout (no reachable peers/trackers).
-	ErrMetadataTimeout = errors.New("torrentstream: timed out resolving metadata")
-	// ErrNoFiles is returned when a resolved torrent has no files.
-	ErrNoFiles = errors.New("torrentstream: torrent has no files")
-	// ErrDownloadActive se devuelve al intentar descartar un job que está
-	// copiando a la biblioteca: cancelarlo dejaría ficheros a medias allí.
-	ErrDownloadActive = errors.New("torrentstream: download is copying to the library")
-	// ErrDownloadCanceled: el admin canceló el job desde el panel.
-	ErrDownloadCanceled = errors.New("torrentstream: download canceled")
-	// ErrDownloadStalled: el job no avanzó ni un byte en DownloadStallTimeout
-	// (swarm muerto). Sin esto la goroutine, el holder y el scratch vivían
-	// para siempre.
-	ErrDownloadStalled = errors.New("torrentstream: download stalled (no progress)")
-	// ErrDuplicateDownload: ya hay un job activo para el mismo infohash
-	// (p.ej. magnet y .torrent del mismo contenido). Se mantiene el primero.
-	ErrDuplicateDownload = errors.New("torrentstream: already downloading this torrent")
-)
-
-// Options configures the manager. Zero values are filled with sane
-// defaults by withDefaults so callers can pass a near-empty struct.
-type Options struct {
-	Enabled         bool
-	DataDir         string        // scratch root; per-session subdirs underneath
-	MaxSessions     int           // active torrents cap (default 4)
-	IdleTimeout     time.Duration // close a session after this long without reads (default 5m)
-	Readahead       int64         // sequential read-ahead window in bytes (default 16 MiB)
-	MetadataTimeout time.Duration // wait for magnet→info (default 60s)
-	// DownloadStallTimeout falla una descarga-a-biblioteca que lleva este
-	// tiempo sin completar ni un byte (default 30m).
-	DownloadStallTimeout time.Duration
-	// AllowPrivateUpstreams relaja el guard SSRF al bajar un .torrent por
-	// http(s): permite hosts privados/LAN (p.ej. el Prowlarr empaquetado en
-	// docker, que resuelve a una IP privada). Opt-in del operador. Default
-	// false (igual que iptv.allow_private_upstreams).
-	AllowPrivateUpstreams bool
-	// Sink recibe los cambios de estado de las descargas para empujarlos por
-	// SSE. Opcional (nil ⇒ el front cae al fetch puntual).
-	Sink DownloadEventSink
-}
-
-func (o Options) withDefaults() Options {
-	if o.MaxSessions <= 0 {
-		o.MaxSessions = 4
-	}
-	if o.IdleTimeout <= 0 {
-		o.IdleTimeout = 5 * time.Minute
-	}
-	if o.Readahead <= 0 {
-		o.Readahead = 16 << 20
-	}
-	if o.MetadataTimeout <= 0 {
-		o.MetadataTimeout = 60 * time.Second
-	}
-	if o.DownloadStallTimeout <= 0 {
-		o.DownloadStallTimeout = 30 * time.Minute
-	}
-	if o.DataDir == "" {
-		o.DataDir = filepath.Join(os.TempDir(), "hubplay-torrent")
-	}
-	return o
-}
 
 // Manager owns the torrent client and the live sessions. Safe for
 // concurrent use.
@@ -123,8 +48,25 @@ type Manager struct {
 	// Drop + limpieza de scratch cuando el contador llega a cero, así una
 	// descarga que termina no tira el stream activo y viceversa.
 	holders map[string]int
+	// dirs/storages: los torrents que bajan fuera del scratch (su carpeta y
+	// su almacenamiento, que se cierra al soltarlo); purged: carpetas ya
+	// limpiadas de restos en este proceso.
+	dirs     map[string]string
+	storages map[string]storage.ClientImplCloser
+	purged   map[string]bool
+	// dlRunning: descargas en marcha; dlQueue: las que esperan, por orden
+	// (ver enqueueLocked).
+	dlRunning int
+	dlQueue   []*downloadJob
+	// upload: el límite de subida (se cambia en marcha); incomingAt y
+	// peeredAt: ver NetState.
+	upload     *rate.Limiter
+	incomingAt *atomic.Int64
+	peeredAt   *atomic.Int64
 
 	downloads map[string]*downloadJob // keyed by job id
+	dlSeq     int                     // orden de llegada
+	saveMu    sync.Mutex              // una escritura a la vez en Store
 	dlCtx     context.Context         // background ctx for download goroutines
 	dlCancel  context.CancelFunc
 
@@ -141,11 +83,6 @@ type Manager struct {
 	downloadTick time.Duration
 }
 
-// tuneClientConfig es un seam de tests (package-level, ver conventions.md):
-// los tests lo usan para un cliente hermético (sin DHT ni trackers, puerto
-// efímero). En producción no hace nada.
-var tuneClientConfig = func(*torrent.ClientConfig) {}
-
 // New builds a Manager and starts its idle reaper. Returns ErrDisabled
 // (and a nil Manager) when opts.Enabled is false so the caller can simply
 // skip wiring the feature.
@@ -160,11 +97,23 @@ func New(opts Options, logger *slog.Logger) (*Manager, error) {
 	if err := os.MkdirAll(opts.DataDir, 0o755); err != nil {
 		return nil, fmt.Errorf("torrentstream: create data dir: %w", err)
 	}
+	// Al arrancar no hay sesiones ni descargas: lo que quede es de antes de
+	// un reinicio (717 MB en el servidor). "transcode" es del VOD, que se
+	// limpia solo.
+	if n := purgeScratch(opts.DataDir); n > 0 {
+		logger.Info("torrentstream: restos de antes borrados", "entradas", n)
+	}
 
-	cfg := torrent.NewDefaultClientConfig()
-	cfg.DataDir = opts.DataDir
-	cfg.DisableIPv6 = true // many container hosts have no IPv6 socket family
-	cfg.Seed = false       // we are a leech-to-watch client, not a seeder
+	cfg := clientConfig(opts)
+	upload := cfg.UploadRateLimiter
+	var incomingAt, peeredAt atomic.Int64
+	cfg.Callbacks.CompletedHandshake = func(pc *torrent.PeerConn, _ infohash.T) {
+		now := time.Now().UnixNano()
+		peeredAt.Store(now)
+		if pc.Discovery == torrent.PeerSourceIncoming {
+			incomingAt.Store(now)
+		}
+	}
 	tuneClientConfig(cfg)
 
 	client, err := torrent.NewClient(cfg)
@@ -183,6 +132,12 @@ func New(opts Options, logger *slog.Logger) (*Manager, error) {
 		sessions:     make(map[string]*Session),
 		bySrc:        make(map[string]*Session),
 		holders:      make(map[string]int),
+		dirs:         make(map[string]string),
+		storages:     make(map[string]storage.ClientImplCloser),
+		purged:       map[string]bool{opts.DataDir: true},
+		upload:       upload,
+		incomingAt:   &incomingAt,
+		peeredAt:     &peeredAt,
 		downloads:    make(map[string]*downloadJob),
 		dlCtx:        dlCtx,
 		dlCancel:     dlCancel,
@@ -192,21 +147,29 @@ func New(opts Options, logger *slog.Logger) (*Manager, error) {
 		downloadTick: time.Second,
 	}
 	go m.reapLoop()
+	m.resumeDownloads()
 	return m, nil
 }
 
 // GetOrStart returns the session for uri (magnet or http(s) .torrent),
 // starting it if needed. It blocks until the metadata resolves or
-// MetadataTimeout / ctx fires.
+// MetadataTimeout / ctx fires. Plays the largest file.
 func (m *Manager) GetOrStart(ctx context.Context, uri string) (*Session, error) {
+	return m.GetOrStartFile(ctx, uri, FileSpec{Index: -1})
+}
+
+// GetOrStartFile: como GetOrStart, viendo el fichero que dice spec. Cada
+// fichero de un torrent es su propia sesión; el torrent se comparte.
+func (m *Manager) GetOrStartFile(ctx context.Context, uri string, spec FileSpec) (*Session, error) {
+	src := uri + spec.alias()
 	// Fast path: this exact src is already streaming — re-join without
 	// re-adding the torrent or waiting on metadata again.
-	if s, ok := m.GetActive(uri); ok {
+	if s, ok := m.GetActive(src); ok {
 		s.touch(m.now())
 		return s, nil
 	}
 
-	t, err := m.addTorrent(uri)
+	t, err := m.addTorrentIn(uri, m.pickDir(spec.SizeHint))
 	if err != nil {
 		return nil, err
 	}
@@ -228,14 +191,27 @@ func (m *Manager) GetOrStart(ctx context.Context, uri string) (*Session, error) 
 		return nil, ErrMetadataTimeout
 	}
 
+	file, idx := spec.pick(t)
+	if file == nil {
+		m.release(t)
+		return nil, ErrNoFiles
+	}
+	// El fichero mayor es la sesión de siempre (clave = infohash); otro
+	// fichero del mismo torrent, la suya.
+	key := ih
+	if spec.alias() != "" {
+		key = ih + "/" + strconv.Itoa(idx)
+	}
+
+	m.evictForRoom()
 	m.mu.Lock()
-	if s, ok := m.sessions[ih]; ok {
+	if s, ok := m.sessions[key]; ok {
 		s.touch(m.now())
 		// Registra también este src como alias de la sesión: el mismo
 		// contenido puede llegar como magnet y como URL .torrent, y sin
 		// el alias cada GetActive(uri) fallaría y cada GetOrStart
 		// repetiría addTorrent + espera de metadata.
-		m.bySrc[uri] = s
+		m.bySrc[src] = s
 		m.mu.Unlock()
 		m.release(t) // la sesión existente ya tiene su propio holder
 		return s, nil
@@ -247,12 +223,13 @@ func (m *Manager) GetOrStart(ctx context.Context, uri string) (*Session, error) 
 		m.release(t)
 		return nil, ErrTooManySessions
 	}
-
-	file := largestFile(t)
-	if file == nil {
+	// Lo que falta del fichero acaba en el disco: un remux 4K son 60-90
+	// GB, y llenar el disco tumba la base de datos con él.
+	if free, err := freeDisk(filepath.Join(m.rootOf(ih), ".")); err == nil &&
+		file.Length()-file.BytesCompleted()+diskMargin > int64(free) {
 		m.mu.Unlock()
 		m.release(t)
-		return nil, ErrNoFiles
+		return nil, fmt.Errorf("%w: %d MB y quedan %d MB", ErrNoSpace, file.Length()>>20, free>>20)
 	}
 	s := &Session{
 		infoHash:  ih,
@@ -261,8 +238,8 @@ func (m *Manager) GetOrStart(ctx context.Context, uri string) (*Session, error) 
 		readahead: m.opts.Readahead,
 	}
 	s.touch(m.now())
-	m.sessions[ih] = s
-	m.bySrc[uri] = s
+	m.sessions[key] = s
+	m.bySrc[src] = s
 	m.mu.Unlock()
 	m.logger.Info("torrentstream: session started",
 		"infohash", ih, "name", t.Name(), "file", file.DisplayPath(), "bytes", file.Length())
@@ -278,7 +255,11 @@ func (m *Manager) acquire(ih string) {
 
 // release suelta un holder; si era el último hace Drop del torrent y borra su
 // copia de scratch del disco. Seguro de llamar sin tener m.mu cogido.
-func (m *Manager) release(t *torrent.Torrent) {
+func (m *Manager) release(t *torrent.Torrent) { m.drop(t, false) }
+
+// drop: como release; con keep, sin borrar sus datos del disco (para
+// reintentar pasarlos a la biblioteca).
+func (m *Manager) drop(t *torrent.Torrent, keep bool) {
 	if t == nil {
 		return
 	}
@@ -289,90 +270,29 @@ func (m *Manager) release(t *torrent.Torrent) {
 		m.holders[ih]--
 	}
 	last := m.holders[ih] <= 0
+	root := m.rootOf(ih)
+	st := m.storages[ih]
 	if last {
 		delete(m.holders, ih)
+		delete(m.dirs, ih)
+		delete(m.storages, ih)
 	}
 	m.mu.Unlock()
 	if !last {
 		return
 	}
 	t.Drop()
-	if p := m.scratchPath(name); p != "" {
+	if st != nil {
+		_ = st.Close()
+	}
+	if keep {
+		return
+	}
+	if p := scratchPathIn(root, name); p != "" {
 		if err := os.RemoveAll(p); err != nil {
 			m.logger.Warn("torrentstream: scratch cleanup failed", "path", p, "error", err)
 		}
 	}
-}
-
-// scratchPath devuelve la ruta en disco de los datos de un torrent bajo el
-// DataDir de scratch, o "" si no puede determinarla con seguridad. anacrolix
-// escribe en DataDir/<name> tanto para torrents de un fichero como de varios,
-// así que ese es el nodo a borrar. El guard impide jamás devolver el propio
-// DataDir o escapar de él (evita un RemoveAll catastrófico).
-func (m *Manager) scratchPath(name string) string {
-	name = strings.TrimSpace(name)
-	if name == "" {
-		return ""
-	}
-	root := filepath.Clean(m.opts.DataDir)
-	p := filepath.Clean(filepath.Join(root, name))
-	if p == root || !strings.HasPrefix(p, root+string(os.PathSeparator)) {
-		return ""
-	}
-	return p
-}
-
-func (m *Manager) addTorrent(uri string) (*torrent.Torrent, error) {
-	// .torrent over HTTP vs magnet. The source is not restricted to any
-	// single catalogue — the operator chooses what to add. For HTTP
-	// .torrent URLs the fetch is SSRF-guarded (see addTorrentFromURL);
-	// magnets resolve over the BitTorrent network, not a server fetch.
-	if strings.HasPrefix(uri, "http://") || strings.HasPrefix(uri, "https://") {
-		return m.addTorrentFromURL(uri)
-	}
-	t, err := m.client.AddMagnet(uri)
-	if err != nil {
-		return nil, fmt.Errorf("torrentstream: add magnet: %w", err)
-	}
-	return t, nil
-}
-
-func (m *Manager) addTorrentFromURL(rawURL string) (*torrent.Torrent, error) {
-	// Defensive: a magnet must never reach the .torrent HTTP fetch path
-	// (addTorrent already routes magnets to AddMagnet, but guard here too
-	// so a future caller can't accidentally http-fetch a magnet).
-	if strings.HasPrefix(strings.ToLower(strings.TrimSpace(rawURL)), "magnet:") {
-		t, err := m.client.AddMagnet(rawURL)
-		if err != nil {
-			return nil, fmt.Errorf("torrentstream: add magnet: %w", err)
-		}
-		return t, nil
-	}
-	// A .torrent fetch is SSRF-guarded: imaging.SafeGetWith rejects URLs
-	// resolving to loopback / LAN / link-local / cloud-metadata and
-	// re-validates every redirect hop, so an arbitrary URL can't make the
-	// server reach internal services.
-	//
-	// When the operator opts in (AllowPrivateUpstreams — e.g. the bundled
-	// Prowlarr lives on the docker network at a private IP and serves the
-	// .torrent via /{id}/download), loopback/RFC1918 become reachable, but
-	// link-local (169.254.169.254 metadata), unspecified and multicast stay
-	// blocked and redirects are still re-validated — the flag relaxes the
-	// range, it never disables the guard.
-	data, _, err := imaging.SafeGetWith(rawURL, maxTorrentFileBytes, 20*time.Second,
-		imaging.SafeGetOpts{AllowPrivate: m.allowPrivate})
-	if err != nil {
-		return nil, fmt.Errorf("torrentstream: fetch .torrent: %w", err)
-	}
-	mi, err := metainfo.Load(bytes.NewReader(data))
-	if err != nil {
-		return nil, fmt.Errorf("torrentstream: parse .torrent: %w", err)
-	}
-	t, err := m.client.AddTorrent(mi)
-	if err != nil {
-		return nil, fmt.Errorf("torrentstream: add torrent: %w", err)
-	}
-	return t, nil
 }
 
 // Close stops the reaper and the torrent client. Idempotent: a second call
@@ -386,6 +306,11 @@ func (m *Manager) Close() error {
 		if errs := m.client.Close(); len(errs) > 0 {
 			m.closeErr = errs[0]
 		}
+		m.mu.Lock()
+		for _, st := range m.storages {
+			_ = st.Close()
+		}
+		m.mu.Unlock()
 	})
 	return m.closeErr
 }
@@ -431,48 +356,6 @@ func (m *Manager) reapIdle(now time.Time) {
 	}
 }
 
-// downloadRetention es cuánto se conserva un job terminal (completed/failed)
-// antes de que el reaper lo purgue. Suficiente para que el panel admin lo vea
-// un rato; sin esto el mapa de descargas crecería indefinidamente.
-const downloadRetention = 10 * time.Minute
-
-// pruneDownloads elimina los jobs terminales que llevan más de
-// downloadRetention en ese estado.
-func (m *Manager) pruneDownloads(now time.Time) {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	for id, j := range m.downloads {
-		if st, fin := j.terminalSince(); !isActiveDownload(st) && !fin.IsZero() &&
-			now.Sub(fin) > downloadRetention {
-			delete(m.downloads, id)
-		}
-	}
-}
-
-// RemoveDownload quita un job del listado (el "×" del panel). Si es
-// terminal solo lo descarta; si está en cola o descargando lo CANCELA (su
-// goroutine suelta el torrent y limpia el scratch al salir) y desaparece
-// del listado de inmediato. Un job copiando a la biblioteca no se toca
-// (ErrDownloadActive): está a punto de acabar y cortarlo dejaría ficheros
-// a medias en la biblioteca. (false, nil) si el id no existe.
-func (m *Manager) RemoveDownload(id string) (bool, error) {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	j, ok := m.downloads[id]
-	if !ok {
-		return false, nil
-	}
-	switch s := j.get(); {
-	case s.Status == DownloadCopying:
-		return false, ErrDownloadActive
-	case isActiveDownload(s.Status):
-		j.markCanceled()
-		j.cancel()
-	}
-	delete(m.downloads, id)
-	return true, nil
-}
-
 // GetActive returns the session previously started for src, if it is
 // still live. Unlike GetOrStart it never starts a download — it's the
 // "play what's already running" path, so any user can call it without
@@ -489,42 +372,4 @@ func (m *Manager) activeCount() int {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	return len(m.sessions)
-}
-
-// largestFile picks the biggest file — the usual "main video" heuristic.
-func largestFile(t *torrent.Torrent) *torrent.File {
-	var best *torrent.File
-	for _, f := range t.Files() {
-		if best == nil || f.Length() > best.Length() {
-			best = f
-		}
-	}
-	return best
-}
-
-// guessContentType maps a filename to a Content-Type for the <video> tag.
-// Browsers can play mp4/webm natively; mkv/avi/ts would want a remux step
-// (future work, reusing the IPTV ffmpeg path) — we still label them so a
-// direct download / VLC works.
-func guessContentType(name string) string {
-	switch strings.ToLower(filepath.Ext(name)) {
-	case ".mp4", ".m4v":
-		return "video/mp4"
-	case ".webm":
-		return "video/webm"
-	case ".mkv":
-		return "video/x-matroska"
-	case ".avi":
-		return "video/x-msvideo"
-	case ".ts":
-		return "video/mp2t"
-	case ".mov":
-		return "video/quicktime"
-	case ".mp3":
-		return "audio/mpeg"
-	case ".flac":
-		return "audio/flac"
-	default:
-		return "application/octet-stream"
-	}
 }

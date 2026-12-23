@@ -18,12 +18,13 @@ import (
 // INTEGER → NullInt64 in SQLite, NullInt32 / int32 in Postgres; the
 // param paths branch per backend.
 type PeopleRepository struct {
+	db *sql.DB
 	sq *sqlc.Queries
 	pq *sqlc_pg.Queries
 }
 
 func NewPeopleRepository(driver string, database *sql.DB) *PeopleRepository {
-	r := &PeopleRepository{}
+	r := &PeopleRepository{db: database}
 	if IsPostgres(driver) {
 		r.pq = sqlc_pg.New(database)
 	} else {
@@ -165,69 +166,50 @@ func (r *PeopleRepository) ReplaceItemPeople(ctx context.Context, itemID string,
 	return nil
 }
 
+// Solo títulos sueltos: los créditos por episodio no se juntan aquí.
+var sqlFilmography = `
+SELECT i.id, i.type, i.title, COALESCE(i.year, 0), ip.role,
+       COALESCE(ip.character_name, ''), COALESCE(ip.sort_order, 0), COALESCE(img.id, '')
+FROM item_people ip
+JOIN items i ON i.id = ip.item_id
+LEFT JOIN images img ON img.item_id = i.id AND img.type = 'primary' AND img.is_primary
+WHERE ip.person_id = ?
+  AND i.type IN ('movie', 'series')
+  AND i.is_available
+  AND ` + visibleTo + `
+ORDER BY COALESCE(i.year, 0) DESC, i.title ASC, ip.sort_order ASC`
+
 // ListFilmographyByPerson returns the deduped, sorted filmography for
 // a person — one row per (movie | series) the person has a credit on.
 // When the same person has multiple credits on the same title (e.g.
 // directed AND wrote the same movie), only the row with the lowest
 // sort_order is kept; that's almost always the most prominent role
 // (TMDb pads writer/producer credits with high sort_order values).
-func (r *PeopleRepository) ListFilmographyByPerson(ctx context.Context, personID string) ([]*librarymodel.FilmographyEntry, error) {
-	if r.useSQLite() {
-		rows, err := r.sq.ListFilmographyByPerson(ctx, personID)
-		if err != nil {
-			return nil, fmt.Errorf("list filmography: %w", err)
-		}
-		out := make([]*librarymodel.FilmographyEntry, 0, len(rows))
-		seen := make(map[string]struct{}, len(rows))
-		for _, row := range rows {
-			if _, ok := seen[row.ItemID]; ok {
-				continue
-			}
-			seen[row.ItemID] = struct{}{}
-			year := 0
-			if row.Year.Valid {
-				year = int(row.Year.Int64)
-			}
-			out = append(out, &librarymodel.FilmographyEntry{
-				ItemID:         row.ItemID,
-				Type:           row.Type,
-				Title:          row.Title,
-				Year:           year,
-				Role:           row.Role,
-				CharacterName:  row.CharacterName,
-				SortOrder:      int(row.SortOrder),
-				PrimaryImageID: row.PrimaryImageID,
-			})
-		}
-		return out, nil
+func (r *PeopleRepository) ListFilmographyByPerson(ctx context.Context, personID, userID string) ([]*librarymodel.FilmographyEntry, error) {
+	driver := DriverSQLite
+	if !r.useSQLite() {
+		driver = DriverPostgres
 	}
-	rows, err := r.pq.ListFilmographyByPerson(ctx, personID)
+	rows, err := r.db.QueryContext(ctx, rewritePlaceholders(driver, sqlFilmography), personID, userID)
 	if err != nil {
 		return nil, fmt.Errorf("list filmography: %w", err)
 	}
-	out := make([]*librarymodel.FilmographyEntry, 0, len(rows))
-	seen := make(map[string]struct{}, len(rows))
-	for _, row := range rows {
-		if _, ok := seen[row.ItemID]; ok {
+	defer rows.Close() //nolint:errcheck
+	out := make([]*librarymodel.FilmographyEntry, 0)
+	seen := make(map[string]bool)
+	for rows.Next() {
+		var e librarymodel.FilmographyEntry
+		if err := rows.Scan(&e.ItemID, &e.Type, &e.Title, &e.Year, &e.Role,
+			&e.CharacterName, &e.SortOrder, &e.PrimaryImageID); err != nil {
+			return nil, fmt.Errorf("scan filmography: %w", err)
+		}
+		if seen[e.ItemID] {
 			continue
 		}
-		seen[row.ItemID] = struct{}{}
-		year := 0
-		if row.Year.Valid {
-			year = int(row.Year.Int32)
-		}
-		out = append(out, &librarymodel.FilmographyEntry{
-			ItemID:         row.ItemID,
-			Type:           row.Type,
-			Title:          row.Title,
-			Year:           year,
-			Role:           row.Role,
-			CharacterName:  row.CharacterName,
-			SortOrder:      int(row.SortOrder),
-			PrimaryImageID: row.PrimaryImageID,
-		})
+		seen[e.ItemID] = true
+		out = append(out, &e)
 	}
-	return out, nil
+	return out, rows.Err()
 }
 
 func (r *PeopleRepository) ListByItem(ctx context.Context, itemID string) ([]*librarymodel.ItemPersonCredit, error) {

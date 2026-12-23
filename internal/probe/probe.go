@@ -230,12 +230,8 @@ func parseOutput(data []byte) (*Result, error) {
 		stream.HDRType = detectHDR(s.ColorTransfer, s.Profile, s.SideDataList)
 
 		if s.Tags != nil {
-			if lang, ok := s.Tags["language"].(string); ok {
-				stream.Language = lang
-			}
-			if title, ok := s.Tags["title"].(string); ok {
-				stream.Title = title
-			}
+			stream.Language = tag(s.Tags, "language")
+			stream.Title = tag(s.Tags, "title")
 		}
 
 		if s.Disposition != nil {
@@ -262,9 +258,7 @@ func parseOutput(data []byte) (*Result, error) {
 			End:   time.Duration(end * float64(time.Second)),
 		}
 		if c.Tags != nil {
-			if t, ok := c.Tags["title"].(string); ok {
-				ch.Title = t
-			}
+			ch.Title = tag(c.Tags, "title")
 		}
 		result.Chapters = append(result.Chapters, ch)
 	}
@@ -328,4 +322,18 @@ func parseInt(s string) int {
 func parseInt64(s string) int64 {
 	v, _ := strconv.ParseInt(s, 10, 64)
 	return v
+}
+
+// tag lee una etiqueta sin distinguir mayúsculas: hay MKV con "LANGUAGE"
+// y "TITLE", y se quedaban sin idioma.
+func tag(tags map[string]any, name string) string {
+	if v, ok := tags[name].(string); ok {
+		return v
+	}
+	for k, v := range tags {
+		if s, ok := v.(string); ok && strings.EqualFold(k, name) {
+			return s
+		}
+	}
+	return ""
 }

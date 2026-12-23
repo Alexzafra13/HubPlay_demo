@@ -79,15 +79,6 @@ WHERE role = 'admin' AND parent_user_id IS NULL
 ORDER BY created_at ASC
 LIMIT 1;
 
--- name: ListAdminIDs :many
--- Returns every admin (role='admin', household head) so a feature
--- can fan-out a notification to all of them at once. Used by the
--- notification service when federation receives a pairing request
--- and every admin in the install should see the badge.
-SELECT id FROM users
-WHERE role = 'admin' AND parent_user_id IS NULL AND is_active = 1
-ORDER BY created_at ASC;
-
 -- name: DeleteUser :execrows
 DELETE FROM users WHERE id = ?;
 
@@ -137,9 +128,5 @@ UPDATE users SET avatar_path = NULL WHERE id = ?;
 -- See the long comment on UserRepository.ListProfilesForOwner for the
 -- sqlc 1.31.x parser bug that forced the move.
 --
--- Upload-permission + quota mutations (migration 053) are also raw SQL
--- in user_repository.go (SetCanUpload, SetUploadQuota, Reserve / Release
--- UploadBytes) - sqlc 1.31.1 truncates these UPDATE queries the same
--- way it does ListProfilesForOwner. The SELECT side (GetUserByID,
--- GetUserByUsername, ListUsers) still picks up can_upload + the two
--- byte counters from sqlc - only the mutations are hand-rolled.
+-- Upload permission and quota updates are raw SQL too, in
+-- user_upload_quota.go: sqlc 1.31.1 truncates them the same way.

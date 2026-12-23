@@ -66,7 +66,8 @@ func TestRecoverer_ErrAbortHandlerPropagates(t *testing.T) {
 func TestRequestLogger_LogIPs(t *testing.T) {
 	run := func(logIPs bool) string {
 		var buf bytes.Buffer
-		logger := slog.New(slog.NewJSONHandler(&buf, nil))
+		// DEBUG: un GET que va bien ya no sale en INFO.
+		logger := slog.New(slog.NewJSONHandler(&buf, &slog.HandlerOptions{Level: slog.LevelDebug}))
 		h := middleware.ClientIPFromXFF("10.0.0.0/8")(RequestLogger(logger, logIPs)(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 			w.WriteHeader(http.StatusNoContent)
 		})))

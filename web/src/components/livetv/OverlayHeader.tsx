@@ -2,6 +2,7 @@ import { useTranslation } from "react-i18next";
 import type { Channel } from "@/api/types";
 import { ChannelLogo } from "./ChannelLogo";
 import { capitalize } from "./epgHelpers";
+import { channelNumber } from "./channelNumber";
 
 interface OverlayHeaderProps {
   channel: Channel;
@@ -66,7 +67,7 @@ export function OverlayHeader({
       <div className="min-w-0 flex-1">
         <div className="flex items-center gap-2">
           <span className="font-mono text-[10px] uppercase tracking-widest text-tv-fg-3">
-            CH {channel.number}
+            CH {channelNumber(channel)}
           </span>
           <span className="truncate text-sm font-semibold text-tv-fg-0">
             {channel.name}

@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"log/slog"
 	"os"
-	"path/filepath"
 	"runtime"
 	"strconv"
 	"strings"
@@ -62,6 +61,9 @@ type Manager struct {
 	// Colapsa racers paralelos (init burst, double-click, hls.js mount)
 	// en una sola ejecución vía singleflight.
 	startGroup singleflight.Group
+	// spawnMu: un arranque de transcode cada vez, para que el límite de
+	// sesiones cuente de verdad.
+	spawnMu sync.Mutex
 	// hwAccel es el snapshot de detección de acelerador al arranque.
 	hwAccel HWAccelResult
 	// forceDirectPlayLookup es el hook opcional a runtime settings para
@@ -89,6 +91,12 @@ type ManagedSession struct {
 	BurnSubtitle *BurnSubtitleSpec
 	Decision     PlaybackDecision
 	LastAccessed time.Time
+	// Shared: la ven a la vez varios usuarios (un canal de HubPlay TV).
+	Shared bool
+	// viewers: los inicios de sesión que la están viendo (con Manager.mu) y
+	// de quién son. La misma cuenta en dos aparatos comparte la conversión,
+	// y al cerrar uno se cortaba el otro.
+	viewers map[string]string
 
 	// restartMu serializa RestartSessionAt POR sesión. El outer m.mu
 	// solo protege el map; el trabajo ffmpeg cancel+spawn es per-sesión
@@ -194,13 +202,9 @@ func NewManager(deps Deps) *Manager {
 		hwAccel:   hwResult,
 		clock:     clk,
 	}
-	// Caché de índices de keyframes, hermana de la de transcode (igual
-	// que la de subtítulos): sobrevive a las sesiones.
-	keyframeDir := ""
-	if cacheDir != "" {
-		keyframeDir = filepath.Join(filepath.Dir(cacheDir), "keyframes")
-	}
-	m.keyframes = NewKeyframeStore(keyframeDir, "", logger)
+	// Caché de índices de keyframes: sobrevive a las sesiones (cada una
+	// solo borra su propia carpeta).
+	m.keyframes = NewKeyframeStore(cfg.CacheSubdir("keyframes"), "", logger)
 
 	if deps.Metrics != nil {
 		m.metrics = deps.Metrics
@@ -209,6 +213,10 @@ func NewManager(deps Deps) *Manager {
 	m.bus = deps.EventBus
 	m.forceDirectPlayLookup = deps.ForceDirectPlayLookup
 
+	// Al arrancar no hay sesiones: lo que quede es de antes de un reinicio.
+	if n := m.transcoder.PurgeStale(); n > 0 {
+		logger.Info("transcodificaciones viejas borradas", "carpetas", n)
+	}
 	go m.cleanupLoop()
 	return m
 }
@@ -250,12 +258,19 @@ func (m *Manager) publish(e event.Event) {
 }
 
 // SessionKey identifica una sesión. Audio y subtítulo forman parte de la
-// clave: cambiarlos a mitad de reproducción crea otra sesión.
-func SessionKey(userID, itemID, profile string, audioStreamIndex, burnSubIndex int) string {
+// clave: cambiarlos a mitad de reproducción crea otra sesión. capsKey
+// (Capabilities.Key) también: la misma cuenta en la tele y en un navegador
+// compartía la conversión del primero, y el HEVC o el AC3 que la tele pide
+// tal cual el navegador no lo reproduce.
+func SessionKey(userID, itemID, profile string, audioStreamIndex, burnSubIndex int, capsKey string) string {
 	return itemPrefix(userID, itemID) + profile +
 		":" + strconv.Itoa(audioStreamIndex) +
-		":" + strconv.Itoa(burnSubIndex)
+		":" + strconv.Itoa(burnSubIndex) +
+		":" + capsKey
 }
+
+// SharedOwner hace de usuario en la clave de una sesión compartida.
+const SharedOwner = "shared"
 
 func itemPrefix(userID, itemID string) string {
 	return userID + ":" + itemID + ":"
@@ -291,34 +306,57 @@ type StartSessionRequest struct {
 	StartTime        float64
 	AudioStreamIndex int
 	BurnSubIndex     int
-	// RequireHLS: el cliente no puede descargar el fichero tal cual (la
-	// federación solo proxya HLS), así que DirectPlay se rebaja a remux.
-	// No entra en la key: un mismo usuario/item siempre llega por el
-	// mismo camino (los usuarios de peer llevan prefijo propio).
-	RequireHLS bool
+	// Viewer: el inicio de sesión (aparato) que la pide.
+	Viewer string
+	// Shared: la misma conversión para todos los que la pidan igual, sea
+	// quien sea. Quien llama comprueba antes que puede ver el item.
+	Shared bool
 }
 
-func (r StartSessionRequest) sessionKey() string {
-	return SessionKey(r.UserID, r.ItemID, r.ProfileName, r.AudioStreamIndex, r.BurnSubIndex)
+func (r StartSessionRequest) owner() string {
+	if r.Shared {
+		return SharedOwner
+	}
+	return r.UserID
+}
+
+// SessionKey es la clave de la sesión que abre esta petición.
+func (r StartSessionRequest) SessionKey() string {
+	return SessionKey(r.owner(), r.ItemID, r.ProfileName, r.AudioStreamIndex, r.BurnSubIndex, r.Caps.Key())
 }
 
 // StartSession crea o devuelve una sesión existente para el item dado.
 // Llamadas concurrentes para la misma key colapsan en un solo spawn
 // de ffmpeg vía singleflight.
 func (m *Manager) StartSession(ctx context.Context, req StartSessionRequest) (*ManagedSession, error) {
-	key := req.sessionKey()
+	key := req.SessionKey()
 
 	if ms := m.existingSession(key); ms != nil {
+		m.addViewer(ms, req)
 		return ms, nil
 	}
 
+	// Sin la cancelación del primero que llega: si se iba (hls.js repite la
+	// petición), los que esperaban su resultado fallaban con él.
+	startCtx := context.WithoutCancel(ctx)
 	v, err, _ := m.startGroup.Do(key, func() (any, error) {
-		return m.startSessionSlow(ctx, key, req)
+		return m.startSessionSlow(startCtx, key, req)
 	})
 	if err != nil {
 		return nil, err
 	}
-	return v.(*ManagedSession), nil
+	ms := v.(*ManagedSession)
+	m.addViewer(ms, req)
+	return ms, nil
+}
+
+func (m *Manager) addViewer(ms *ManagedSession, req StartSessionRequest) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if ms.viewers == nil {
+		ms.viewers = map[string]string{}
+	}
+	ms.viewers[viewerKey(req.UserID, req.Viewer)] = req.UserID
 }
 
 // startSessionSlow busca el item, decide cómo servirlo y arranca ffmpeg.
@@ -351,24 +389,25 @@ func (m *Manager) startSessionSlow(ctx context.Context, key string, req StartSes
 	}
 	burnSub := m.resolveBurnSubtitle(mediaStreams, req.BurnSubIndex, item.Path)
 
-	decision := m.decidePlayback(ctx, item, mediaStreams, req.Caps, req.ProfileName, req.AudioStreamIndex, burnSub)
-	if req.RequireHLS {
-		decision = RequireHLS(decision, item, mediaStreams, req.Caps, req.ProfileName, req.AudioStreamIndex)
-	}
-	if decision.Method == MethodDirectPlay {
-		return m.buildDirectPlaySession(key, req.UserID, req.ItemID, decision), nil
-	}
+	decision := m.decidePlayback(ctx, item, mediaStreams, req, burnSub)
 
 	// Al cambiar de calidad o de pista las variantes anteriores seguían vivas
 	// 5 min ocupando huecos, y dos cambios agotaban el límite (PB-10).
-	m.stopSessions(m.keysForItem(req.UserID, req.ItemID, key))
+	m.leaveItem(req.owner(), req.ItemID, key, viewerKey(req.UserID, req.Viewer))
 
+	// Comprobar el límite y registrar van juntos: dos arranques a la vez
+	// veían los dos el mismo hueco libre.
+	if !decision.CopyVideo {
+		m.spawnMu.Lock()
+		defer m.spawnMu.Unlock()
+	}
 	if err := m.checkSessionCaps(req.UserID, decision); err != nil {
 		return nil, err
 	}
 
 	ms := &ManagedSession{
 		UserID:           req.UserID,
+		Shared:           req.Shared,
 		InputPath:        item.Path,
 		AudioStreamIndex: req.AudioStreamIndex,
 		BurnSubtitle:     burnSub,
@@ -382,24 +421,35 @@ func (m *Manager) startSessionSlow(ctx context.Context, key string, req StartSes
 	return m.spawnTranscodeSession(key, req.ItemID, req.StartTime, ms)
 }
 
-// keysForItem devuelve las sesiones de un usuario para un item, salvo `except`.
-func (m *Manager) keysForItem(userID, itemID, except string) []string {
-	prefix := itemPrefix(userID, itemID)
+// viewerKey: un inicio de sesión de un usuario.
+func viewerKey(userID, viewer string) string { return userID + ":" + viewer }
+
+// leaveItem: viewer deja las sesiones de owner para un item, salvo
+// `except`, y se paran las que ya no ve nadie. Devuelve cuántas.
+func (m *Manager) leaveItem(owner, itemID, except, viewer string) int {
+	prefix := itemPrefix(owner, itemID)
+	left := map[string]*ManagedSession{}
 	m.mu.Lock()
-	defer m.mu.Unlock()
-	var keys []string
-	for k := range m.sessions {
-		if k != except && strings.HasPrefix(k, prefix) {
-			keys = append(keys, k)
+	for k, ms := range m.sessions {
+		if k == except || !strings.HasPrefix(k, prefix) {
+			continue
+		}
+		delete(ms.viewers, viewer)
+		if len(ms.viewers) == 0 {
+			left[k] = ms
+			delete(m.sessions, k)
 		}
 	}
-	return keys
-}
+	active := len(m.sessions)
+	m.mu.Unlock()
 
-func (m *Manager) stopSessions(keys []string) {
-	for _, k := range keys {
-		m.StopSession(k)
+	for k, ms := range left {
+		m.finish(k, ms, "session stopped")
 	}
+	if len(left) > 0 {
+		m.metrics.SetActiveSessions(active)
+	}
+	return len(left)
 }
 
 func (m *Manager) existingSession(key string) *ManagedSession {

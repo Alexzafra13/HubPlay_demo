@@ -79,7 +79,11 @@ const sqlitePragmas = "" +
 	"&_pragma=temp_store(MEMORY)" +
 	"&_pragma=mmap_size(268435456)" +
 	"&_pragma=wal_autocheckpoint(1000)" +
-	"&_txlock=immediate"
+	"&_txlock=immediate" +
+	// Fechas como "2006-01-02 15:04:05.999999999-07:00": por defecto el
+	// driver usa time.Time.String(), con el reloj monotónico ("m=+918.99").
+	// Las ya guardadas así se siguen leyendo.
+	"&_time_format=sqlite"
 
 // sqlitePoolMaxOpenConns caps concurrent SQLite connections. SQLite
 // with WAL allows multiple readers + one writer; capping helps avoid

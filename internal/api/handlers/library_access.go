@@ -38,3 +38,18 @@ func CanAccessLibrary(r *http.Request, access LibraryAccessService, logger *slog
 	}
 	return ok
 }
+
+// CanSeeItem dice si quien hace la petición puede ver ese item. Sin sesión, o
+// si la consulta falla, no. Quien llama responde 404: un 403 diría que existe.
+func CanSeeItem(r *http.Request, visibility ItemVisibility, logger *slog.Logger, itemID string) bool {
+	claims := auth.GetClaims(r.Context())
+	if claims == nil {
+		return false
+	}
+	visible, err := visibility.VisibleItems(r.Context(), claims.UserID, []string{itemID})
+	if err != nil {
+		logger.Error("item visibility check failed", "user", claims.UserID, "item", itemID, "error", err)
+		return false
+	}
+	return visible[itemID]
+}

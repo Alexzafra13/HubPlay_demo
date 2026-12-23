@@ -1,4 +1,5 @@
 import { useTranslation } from "react-i18next";
+import { relativeTime } from "@/utils/relativeTime";
 import { Link, useNavigate } from "react-router";
 import { Check, CheckCheck, Handshake, Inbox, X } from "lucide-react";
 import {
@@ -6,7 +7,6 @@ import {
   useMarkNotificationRead,
 } from "@/api/hooks/notifications";
 import type { AppNotification, NotificationKind } from "@/api/types";
-import type { TFunction } from "i18next";
 
 // NotificationsDropdown — panel desplegable que pinta hasta 10
 // notificaciones (las mas recientes; el limit del fetch ya las
@@ -26,7 +26,7 @@ export function NotificationsDropdown({
   unreadCount,
   onClose,
 }: Props) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const navigate = useNavigate();
   const markRead = useMarkNotificationRead();
   const markAllRead = useMarkAllNotificationsRead();
@@ -143,7 +143,7 @@ export function NotificationsDropdown({
                         </p>
                       )}
                       <p className="mt-1 text-[10px] text-text-muted/70">
-                        {formatRelative(n.created_at, t)}
+                        {relativeTime(n.created_at, i18n.language)}
                       </p>
                     </div>
                   </div>
@@ -187,17 +187,9 @@ function NotificationIcon({
   let Icon = Inbox;
   let color = "text-text-muted";
   switch (kind) {
-    case "federation.pairing_request_received":
-      Icon = Handshake;
-      color = unread ? "text-accent" : "text-text-muted";
-      break;
-    case "federation.pairing_request_accepted":
+    case "federation.invite_used":
       Icon = Handshake;
       color = unread ? "text-success" : "text-text-muted";
-      break;
-    case "federation.pairing_request_declined":
-      Icon = Handshake;
-      color = unread ? "text-warning" : "text-text-muted";
       break;
   }
   return (
@@ -210,34 +202,4 @@ function NotificationIcon({
       <Icon className="size-4" />
     </div>
   );
-}
-
-// formatRelative simple: "ahora" / "Nm" / "Nh" / "Nd". El dropdown
-// es efimero - cualquier user que quiera precision puede ver el
-// timestamp en la pagina detallada (futura).
-function formatRelative(
-  iso: string,
-  t: TFunction,
-): string {
-  const ts = new Date(iso).getTime();
-  if (Number.isNaN(ts)) return iso;
-  const ageMs = Date.now() - ts;
-  const ageMin = Math.floor(ageMs / 60_000);
-  if (ageMin < 1) return t("notifications.now", { defaultValue: "ahora" });
-  if (ageMin < 60)
-    return t("notifications.minAgo", {
-      defaultValue: "hace {{n}}m",
-      n: ageMin,
-    });
-  const ageH = Math.floor(ageMin / 60);
-  if (ageH < 24)
-    return t("notifications.hourAgo", {
-      defaultValue: "hace {{n}}h",
-      n: ageH,
-    });
-  const ageD = Math.floor(ageH / 24);
-  return t("notifications.dayAgo", {
-    defaultValue: "hace {{n}}d",
-    n: ageD,
-  });
 }

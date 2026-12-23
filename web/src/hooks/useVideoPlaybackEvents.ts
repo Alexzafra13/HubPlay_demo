@@ -85,12 +85,6 @@ interface UseVideoPlaybackEventsOptions {
    *  silencioso y el item nunca quedaba visto (PB-17). */
   peerId?: string;
   knownDuration?: number;
-  /** Notificación a cada timeupdate (incluido durante seek). */
-  onProgress?: (
-    currentTime: number,
-    duration: number,
-    buffered: number,
-  ) => void;
   /**
    * Disparado al alcanzar fin de stream. El padre decide UI gating
    * (up-next overlay vs auto-advance inmediato).
@@ -105,28 +99,15 @@ interface UseVideoPlaybackEventsOptions {
 }
 
 /**
- * Consolida el estado de playback (antes 5 useState distintos) y la
- * cascada de setState en el handler de eventos del <video> en un único
- * useReducer + un solo effect de suscripción.
- *
- * Antes: el effect principal de VideoPlayer tenía 6 listeners con 9
- * setState distribuidos, y deps `[itemId, knownDuration, showControls,
- * keepControlsVisible, updateTime, nextUp]`. Cada cambio de identidad
- * de cualquiera (especialmente showControls que cambia al togglear
- * isPlaying en useControlsVisibility) re-suscribía los 6 listeners,
- * con riesgo de perder eventos durante el churn.
- *
- * Ahora: deps `[videoRef, itemId]`. Los callbacks se leen via refs
- * latest-value (patrón pragmático del repo en lugar de useEffectEvent
- * que aún es experimental). Cada timeupdate dispatch un único action
- * con short-circuit si nada cambió.
+ * Estado de la reproducción a partir de los eventos del `<video>`: un
+ * reducer y una sola suscripción. Los callbacks se leen por ref para no
+ * volver a suscribirse (y perder eventos) cada vez que cambian.
  */
 export function useVideoPlaybackEvents({
   videoRef,
   itemId,
   peerId,
   knownDuration,
-  onProgress,
   onEnded,
   onActivity,
   onSettled,
@@ -134,13 +115,11 @@ export function useVideoPlaybackEvents({
 }: UseVideoPlaybackEventsOptions): PlaybackSnapshot {
   const [state, dispatch] = useReducer(playbackReducer, INITIAL);
 
-  const onProgressRef = useRef(onProgress);
   const onEndedRef = useRef(onEnded);
   const onActivityRef = useRef(onActivity);
   const onSettledRef = useRef(onSettled);
   const knownDurationRef = useRef(knownDuration);
   useEffect(() => {
-    onProgressRef.current = onProgress;
     onEndedRef.current = onEnded;
     onActivityRef.current = onActivity;
     onSettledRef.current = onSettled;
@@ -209,8 +188,6 @@ export function useVideoPlaybackEvents({
       if (!seeking && video.currentTime > 0.5) {
         lastGoodTimeRef.current = video.currentTime;
       }
-
-      onProgressRef.current?.(video.currentTime, effectiveDuration, buffered);
     };
 
     const onEndedHandler = () => {

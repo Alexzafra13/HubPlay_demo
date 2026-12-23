@@ -199,7 +199,12 @@ func TestOpenAPISpec_StructureValidForGenerators(t *testing.T) {
 					t.Errorf("$ref roto: %s", ref)
 				}
 			}
-			for _, child := range n {
+			for k, child := range n {
+				// "{ description: Movie id, or ... }" sin comillas: lo de detrás
+				// de la coma pasa a ser una clave sin valor.
+				if child == nil && strings.Contains(k, " ") {
+					t.Errorf("clave suelta %q (¿descripción sin comillas?)", k)
+				}
 				walk(child)
 			}
 		case []any:

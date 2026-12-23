@@ -10,31 +10,72 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
+
+	"github.com/google/uuid"
 
 	"hubplay/internal/procutil"
 )
 
-// Session representa un proceso ffmpeg activo. Los campos cmd/cancel/done
-// son internos al paquete; el lifecycle se controla vía Stop. El tracking
-// de qué sesiones existen vive en Manager.sessions — el Transcoder es
-// stateless (audit LL 2026-05-14).
+// Session es una conversión en curso y su carpeta de salida. Qué sesiones
+// existen lo sabe Manager.sessions; el Transcoder no guarda estado.
 type Session struct {
 	ID        string
 	ItemID    string
 	Profile   Profile
 	OutputDir string
 	StartedAt time.Time
-	cmd       *exec.Cmd
-	cancel    context.CancelFunc
-	done      chan struct{}
-	stderr    *stderrTail
+
+	// El ffmpeg en marcha: cambia con cada salto (Transcoder.RestartAt).
+	// stopped evita que un salto a medias resucite una sesión ya parada.
+	mu      sync.Mutex
+	proc    *ffmpegProcess
+	stopped bool
+	// requested: el último segmento pedido (pace.go).
+	requested atomic.Int64
 
 	// Remux por segmentos (DirectStream con índice de keyframes): sin
 	// ffmpeg largo; cada segmento lo genera remux bajo demanda según
 	// plan. Nil en transcode y en el remux clásico.
 	remux *segmentRemuxer
 	plan  *SegmentPlan
+}
+
+// ffmpegProcess es un ffmpeg lanzado; done se cierra cuando termina.
+type ffmpegProcess struct {
+	cancel context.CancelFunc
+	done   chan struct{}
+	killed atomic.Bool // lo paramos nosotros: no es una avería
+}
+
+// kill lo para y espera a que salga, como mucho maxWait.
+func (p *ffmpegProcess) kill(maxWait time.Duration) {
+	p.killed.Store(true)
+	p.cancel()
+	select {
+	case <-p.done:
+	case <-time.After(maxWait):
+	}
+}
+
+// process devuelve el ffmpeg actual (nil en el remux por segmentos).
+func (s *Session) process() *ffmpegProcess {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.proc
+}
+
+// setProcess coloca p si la sesión sigue viva. false = la pararon mientras
+// arrancaba y p es huérfano (PB-9).
+func (s *Session) setProcess(p *ffmpegProcess) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.stopped {
+		return false
+	}
+	s.proc = p
+	return true
 }
 
 // SegmentPlan devuelve el plan de cortes reales si la sesión es un remux
@@ -90,10 +131,8 @@ func (t *stderrTail) String() string {
 	return string(t.buf)
 }
 
-// Transcoder spawnea procesos ffmpeg. Stateless: ni map ni mutex — cada
-// llamada a Start/RestartAt arranca un nuevo proceso y devuelve la
-// Session resultante. La responsabilidad de tracking (qué sesiones
-// existen, cuándo pararlas) es del Manager.
+// Transcoder lanza ffmpeg. Sin estado: qué sesiones existen y cuándo
+// pararlas es cosa del Manager.
 type Transcoder struct {
 	baseDir          string
 	ffmpeg           string
@@ -160,83 +199,142 @@ func NewTranscoder(cfg TranscoderConfig) *Transcoder {
 	}
 }
 
-// sessionDirName convierte la clave de sesión (user:item:profile:audio:sub)
-// en un nombre de directorio válido en todos los sistemas: ':' no está
-// permitido en nombres de fichero en Windows (ERROR_INVALID_NAME), y con la
-// clave cruda todo transcode / direct-stream fallaba en el instalador
-// nativo. La clave en memoria no cambia; solo el nombre en disco.
-func sessionDirName(sessionID string) string {
-	return strings.ReplaceAll(sessionID, ":", "_")
+// PurgeStale borra las carpetas de sesión que quedaron de antes (un
+// reinicio no deja que cada sesión borre la suya): en el servidor había
+// ~870 MB de transcodificaciones de otros días. Solo las que tienen forma
+// de sesión (usuario_item_perfil_audio_sub, con el usuario como UUID):
+// en la misma carpeta viven las demás cachés.
+func (t *Transcoder) PurgeStale() int {
+	entries, err := os.ReadDir(t.baseDir)
+	if err != nil {
+		return 0
+	}
+	n := 0
+	for _, e := range entries {
+		if !e.IsDir() || !isSessionDir(e.Name()) {
+			continue
+		}
+		if os.RemoveAll(filepath.Join(t.baseDir, e.Name())) == nil {
+			n++
+		}
+	}
+	return n
 }
 
-// Start arranca una sesión HLS. El caller llena los campos caller-side
-// de req; los campos transcoder-side (OutputDir, HWAccel, HWDevice,
-// Encoder, Libx264Preset) se sobrescriben con el estado interno del
-// Transcoder.
-//
-// El Transcoder no controla unicidad por sessionID — el caller (Manager)
-// garantiza vía singleflight que no haya dos spawns concurrentes para la
-// misma key.
-func (t *Transcoder) Start(sessionID, itemID string, req TranscodeRequest) (*Session, error) {
-	outputDir := filepath.Join(t.baseDir, sessionDirName(sessionID))
-	if err := os.MkdirAll(outputDir, 0755); err != nil {
-		return nil, fmt.Errorf("creating output dir: %w", err)
+// isSessionDir: el nombre de newOutputDir (o el viejo, con ':').
+func isSessionDir(name string) bool {
+	parts := strings.FieldsFunc(name, func(r rune) bool { return r == '_' || r == ':' })
+	// Lo que ve un amigo (peer_<uuid>) o un canal (shared_<uuid del item>).
+	if len(parts) > 0 && (parts[0] == "peer" || parts[0] == SharedOwner) {
+		parts = parts[1:]
 	}
+	if len(parts) < 3 {
+		return false
+	}
+	_, err := uuid.Parse(parts[0])
+	return err == nil
+}
 
-	ctx, cancel := context.WithTimeout(context.Background(), t.transcodeTimeout)
+// newOutputDir crea la carpeta de una sesión: la clave sin ':' (Windows no
+// lo admite en nombres de fichero) más un sufijo único. Sin el sufijo, al
+// cerrar y reabrir el mismo título la sesión vieja, que tarda en parar,
+// borraba la carpeta donde ya escribía la nueva.
+func (t *Transcoder) newOutputDir(sessionID string) (string, error) {
+	if err := os.MkdirAll(t.baseDir, 0o755); err != nil {
+		return "", fmt.Errorf("creating cache dir: %w", err)
+	}
+	dir, err := os.MkdirTemp(t.baseDir, strings.ReplaceAll(sessionID, ":", "_")+"_*")
+	if err != nil {
+		return "", fmt.Errorf("creating output dir: %w", err)
+	}
+	return dir, nil
+}
 
-	req.OutputDir = outputDir
-	req.HWAccel = t.hwAccel
-	req.HWDevice = t.hwDevice
-	req.Encoder = t.encoder
-	req.Libx264Preset = t.libx264Preset
-
-	args := BuildFFmpegArgs(req)
-	cmd := exec.CommandContext(ctx, t.ffmpeg, args...)
-	cmd.Dir = outputDir
-	// Run ffmpeg in its own process group and kill the whole group on
-	// ctx-cancel (Stop / timeout), so VAAPI/NVENC or protocol helper
-	// subprocesses can't outlive the session as orphans holding a slot
-	// or a GPU context. WaitDelay bounds cmd.Wait() in case a grandchild
-	// keeps an output pipe open after the group SIGKILL.
-	procutil.SetProcessGroup(cmd)
-	cmd.Cancel = func() error { return procutil.KillProcessGroup(cmd) }
-	cmd.WaitDelay = 10 * time.Second
-
-	tail := &stderrTail{}
-	cmd.Stderr = tail
-
-	session := &Session{
+// Start arranca una sesión HLS en una carpeta nueva. Los campos propios del
+// Transcoder en req (OutputDir, aceleración, encoder) los rellena él.
+func (t *Transcoder) Start(sessionID, itemID string, req TranscodeRequest) (*Session, error) {
+	outputDir, err := t.newOutputDir(sessionID)
+	if err != nil {
+		return nil, err
+	}
+	s := &Session{
 		ID:        sessionID,
 		ItemID:    itemID,
 		Profile:   req.Profile,
 		OutputDir: outputDir,
 		StartedAt: time.Now(),
-		cmd:       cmd,
-		cancel:    cancel,
-		done:      make(chan struct{}),
-		stderr:    tail,
 	}
-
-	if err := cmd.Start(); err != nil {
-		cancel()
+	p, err := t.run(s, req)
+	if err != nil {
 		_ = os.RemoveAll(outputDir)
 		return nil, fmt.Errorf("starting ffmpeg: %w", err)
 	}
+	s.proc = p
+	return s, nil
+}
 
+// RestartAt cambia el ffmpeg de la sesión por otro que empieza en
+// req.StartTime. Los segmentos ya hechos se quedan: sirven para volver
+// atrás. ErrSessionNotFound si la sesión se paró mientras arrancaba.
+func (t *Transcoder) RestartAt(s *Session, req TranscodeRequest) error {
+	if p := s.process(); p != nil {
+		p.kill(2 * time.Second)
+	}
+	p, err := t.run(s, req)
+	if err != nil {
+		return fmt.Errorf("restarting ffmpeg: %w", err)
+	}
+	if !s.setProcess(p) {
+		p.kill(5 * time.Second)
+		_ = os.RemoveAll(s.OutputDir)
+		return ErrSessionNotFound
+	}
+	return nil
+}
+
+// run lanza ffmpeg para la sesión y vigila su final.
+func (t *Transcoder) run(s *Session, req TranscodeRequest) (*ffmpegProcess, error) {
+	if err := os.MkdirAll(s.OutputDir, 0o755); err != nil {
+		return nil, fmt.Errorf("ensuring output dir: %w", err)
+	}
+	req.OutputDir = s.OutputDir
+	req.HWAccel = t.hwAccel
+	req.HWDevice = t.hwDevice
+	req.Encoder = t.encoder
+	req.Libx264Preset = t.libx264Preset
+
+	ctx, cancel := context.WithTimeout(context.Background(), t.transcodeTimeout)
+	cmd := exec.CommandContext(ctx, t.ffmpeg, BuildFFmpegArgs(req)...)
+	cmd.Dir = s.OutputDir
+	// Grupo de procesos propio: al parar caen también los ayudantes de
+	// VAAPI/NVENC, que si no se quedan con un contexto de GPU. WaitDelay por
+	// si alguno mantiene abierta la salida.
+	procutil.SetProcessGroup(cmd)
+	cmd.Cancel = func() error { return procutil.KillProcessGroup(cmd) }
+	cmd.WaitDelay = 10 * time.Second
+	tail := &stderrTail{}
+	cmd.Stderr = tail
+
+	if err := cmd.Start(); err != nil {
+		cancel()
+		return nil, err
+	}
+	p := &ffmpegProcess{cancel: cancel, done: make(chan struct{})}
+	s.Requested(req.StartSegmentNumber)
+	go s.pace(p, cmd.Process.Pid, req.StartSegmentNumber, paceEvery)
 	go func() {
-		defer close(session.done)
+		defer close(p.done)
 		err := cmd.Wait()
 		switch {
 		case err == nil:
 		case ctx.Err() != nil:
-			// Cancelación nuestra (Stop / timeout) — esperada.
-			t.logger.Debug("ffmpeg process ended", "session", sessionID, "error", err)
+			// Lo paramos nosotros (Stop, salto o tiempo máximo).
+			t.logger.Debug("ffmpeg process ended", "session", s.ID, "error", err)
 		default:
-			// Muerte no pedida: el tail de stderr es lo único que
-			// distingue "fichero corrupto" de "encoder mal configurado".
+			// El final de stderr es lo único que distingue un fichero
+			// corrupto de un encoder mal configurado.
 			t.logger.Warn("ffmpeg exited unexpectedly",
-				"session", sessionID,
+				"session", s.ID,
 				"error", err,
 				"stderr_tail", tail.String(),
 			)
@@ -244,103 +342,28 @@ func (t *Transcoder) Start(sessionID, itemID string, req TranscodeRequest) (*Ses
 	}()
 
 	t.logger.Info("transcoding started",
-		"session", sessionID,
-		"item", itemID,
+		"session", s.ID,
+		"item", s.ItemID,
 		"profile", req.Profile.Name,
-		"start_time", req.StartTime,
-	)
-
-	return session, nil
-}
-
-// RestartAt arranca un nuevo proceso ffmpeg en el offset dado SIN borrar
-// los segmentos previos (útil para seeks hacia atrás dentro del rango
-// ya codificado). A diferencia de Start no toca el outputDir.
-//
-// El caller es responsable de detener la sesión anterior (cancel + drain
-// del done) antes de llamar a RestartAt — el Transcoder no lo hace por
-// él.
-func (t *Transcoder) RestartAt(sessionID, itemID string, req TranscodeRequest) (*Session, error) {
-	outputDir := filepath.Join(t.baseDir, sessionDirName(sessionID))
-	if err := os.MkdirAll(outputDir, 0755); err != nil {
-		return nil, fmt.Errorf("ensuring output dir: %w", err)
-	}
-
-	ctx, cancel := context.WithTimeout(context.Background(), t.transcodeTimeout)
-
-	req.OutputDir = outputDir
-	req.HWAccel = t.hwAccel
-	req.HWDevice = t.hwDevice
-	req.Encoder = t.encoder
-	req.Libx264Preset = t.libx264Preset
-
-	args := BuildFFmpegArgs(req)
-	cmd := exec.CommandContext(ctx, t.ffmpeg, args...)
-	cmd.Dir = outputDir
-	// Same process-group teardown as Start (see rationale there).
-	procutil.SetProcessGroup(cmd)
-	cmd.Cancel = func() error { return procutil.KillProcessGroup(cmd) }
-	cmd.WaitDelay = 10 * time.Second
-
-	tail := &stderrTail{}
-	cmd.Stderr = tail
-
-	session := &Session{
-		ID:        sessionID,
-		ItemID:    itemID,
-		Profile:   req.Profile,
-		OutputDir: outputDir,
-		StartedAt: time.Now(),
-		cmd:       cmd,
-		cancel:    cancel,
-		done:      make(chan struct{}),
-		stderr:    tail,
-	}
-
-	if err := cmd.Start(); err != nil {
-		cancel()
-		return nil, fmt.Errorf("restarting ffmpeg: %w", err)
-	}
-
-	go func() {
-		defer close(session.done)
-		err := cmd.Wait()
-		switch {
-		case err == nil:
-		case ctx.Err() != nil:
-			t.logger.Debug("ffmpeg restart process ended", "session", sessionID, "error", err)
-		default:
-			t.logger.Warn("ffmpeg restart exited unexpectedly",
-				"session", sessionID,
-				"error", err,
-				"stderr_tail", tail.String(),
-			)
-		}
-	}()
-
-	t.logger.Info("transcoding restarted",
-		"session", sessionID,
-		"item", itemID,
 		"start_time", req.StartTime,
 		"start_segment", req.StartSegmentNumber,
 	)
-	return session, nil
+	return p, nil
 }
 
-// Stop cancela el proceso ffmpeg (o las generaciones del remux por
-// segmentos) y borra los ficheros de salida.
+// Stop para el ffmpeg (o las generaciones del remux por segmentos) y borra
+// los ficheros de salida.
 func (s *Session) Stop() {
+	s.mu.Lock()
+	s.stopped = true
+	p := s.proc
+	s.mu.Unlock()
+
 	if s.remux != nil {
 		s.remux.Stop()
 	}
-	if s.cancel != nil {
-		s.cancel()
-	}
-	if s.done != nil {
-		select {
-		case <-s.done:
-		case <-time.After(5 * time.Second):
-		}
+	if p != nil {
+		p.kill(5 * time.Second)
 	}
 	_ = os.RemoveAll(s.OutputDir)
 }

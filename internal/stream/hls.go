@@ -18,30 +18,40 @@ import (
 // filtro dejara la lista vacía (fuente más pequeña que el perfil
 // mínimo), se conserva el perfil más bajo. 0 = sin datos, no filtra.
 // PB-10 (audit 2026-06-10).
-func GenerateMasterPlaylist(itemID, baseURL string, profiles []string, audioStreamIndex, burnSubIndex, sourceHeight int) string {
-	var b strings.Builder
-	b.WriteString("#EXTM3U\n")
-
+func GenerateMasterPlaylist(itemID, baseURL string, profiles []string, audioStreamIndex, burnSubIndex, sourceHeight int, shared bool) string {
 	// Construye el sufijo query una vez. Orden estable para cache keys.
-	params := make([]string, 0, 2)
+	params := make([]string, 0, 3)
 	if audioStreamIndex >= 0 {
 		params = append(params, fmt.Sprintf("audio=%d", audioStreamIndex))
 	}
 	if burnSubIndex >= 0 {
 		params = append(params, fmt.Sprintf("subtitle=%d", burnSubIndex))
 	}
+	if shared {
+		params = append(params, "shared=1")
+	}
 	suffix := ""
 	if len(params) > 0 {
 		suffix = "?" + strings.Join(params, "&")
 	}
 
+	return MasterPlaylist(profiles, sourceHeight, func(name string) string {
+		return fmt.Sprintf("%s/api/v1/stream/%s/%s/index.m3u8%s", baseURL, itemID, name, suffix)
+	})
+}
+
+// MasterPlaylist lista las calidades disponibles de una fuente de
+// `sourceHeight` líneas; variantURL dice dónde está la playlist de cada una.
+func MasterPlaylist(profiles []string, sourceHeight int, variantURL func(name string) string) string {
+	var b strings.Builder
+	b.WriteString("#EXTM3U\n")
 	for _, name := range eligibleProfiles(profiles, sourceHeight) {
 		p := Profiles[name]
 		bandwidth := parseBitrate(p.VideoBitrate) + parseBitrate(p.AudioBitrate)
 
 		fmt.Fprintf(&b, "#EXT-X-STREAM-INF:BANDWIDTH=%d,RESOLUTION=%dx%d,FRAME-RATE=%d,NAME=\"%s\"\n",
 			bandwidth, p.Width, p.Height, p.MaxFrameRate, p.Name)
-		fmt.Fprintf(&b, "%s/api/v1/stream/%s/%s/index.m3u8%s\n", baseURL, itemID, name, suffix)
+		b.WriteString(variantURL(name) + "\n")
 	}
 
 	return b.String()
@@ -121,11 +131,6 @@ func SynthesizeVODManifest(durationSeconds, segmentDuration float64, segmentURLT
 	b.WriteString("#EXT-X-ENDLIST\n")
 	return b.String()
 }
-
-// ParseBitrate convierte un string como "4000k" o "2M" a bits por segundo.
-// Exportado porque el handler de streaming federado lo necesita para
-// calcular BANDWIDTH= en su master playlist.
-func ParseBitrate(s string) int { return parseBitrate(s) }
 
 // parseBitrate convierte un string como "4000k" a bits por segundo.
 func parseBitrate(s string) int {

@@ -37,7 +37,7 @@ func (m *Manager) RestartSessionAt(key string, segmentIndex int, segmentDuration
 	}
 	// Remux por segmentos: no hay proceso que reiniciar, cada segmento
 	// se genera bajo demanda.
-	if ms.Session != nil && ms.remux != nil {
+	if ms.remux != nil {
 		return nil
 	}
 
@@ -76,25 +76,16 @@ func (m *Manager) RestartSessionAt(key string, segmentIndex int, segmentDuration
 		return ErrRestartRateLimited
 	}
 
-	// Cancelar ffmpeg actual sin borrar segmentos previos (útil para
-	// seeks hacia atrás dentro del rango ya codificado).
-	if ms.Session != nil && ms.cancel != nil {
-		ms.cancel()
-		select {
-		case <-ms.done:
-		case <-time.After(2 * time.Second):
-		}
-	}
-
 	startTime := float64(segmentIndex) * segmentDuration
-	newSession, err := m.transcoder.RestartAt(key, ms.ItemID, ms.transcodeRequest(startTime, segmentIndex))
-	if err != nil {
+	if err := m.transcoder.RestartAt(ms.Session, ms.transcodeRequest(startTime, segmentIndex)); err != nil {
 		return fmt.Errorf("restart transcode at segment %d: %w", segmentIndex, err)
 	}
 
-	if !m.reattachRestartedSession(key, ms, newSession, segmentIndex) {
-		return ErrSessionNotFound
-	}
+	m.mu.Lock()
+	ms.LastAccessed = m.now()
+	ms.LastRestartSegment = segmentIndex
+	ms.LastRestartTime = m.now()
+	m.mu.Unlock()
 
 	m.logger.Info("session restarted at segment",
 		"key", key,
@@ -118,23 +109,24 @@ const segmentLookahead = 3
 func (m *Manager) SegmentPending(key string, segmentIndex int) bool {
 	m.mu.Lock()
 	ms, ok := m.sessions[key]
-	var (
-		s     *Session
-		start int
-	)
+	start := 0
 	if ok {
-		s, start = ms.Session, ms.LastRestartSegment
+		start = ms.LastRestartSegment
 	}
 	m.mu.Unlock()
-	if s == nil || s.remux != nil || s.done == nil || segmentIndex < start {
+	if !ok || segmentIndex < start {
+		return false
+	}
+	p := ms.process()
+	if p == nil {
 		return false
 	}
 	select {
-	case <-s.done:
+	case <-p.done:
 		return false
 	default:
 	}
-	return segmentIndex <= lastSegmentOnDisk(s.OutputDir, start)+segmentLookahead
+	return segmentIndex <= lastSegmentOnDisk(ms.OutputDir, start)+segmentLookahead
 }
 
 // lastSegmentOnDisk devuelve el mayor índice de segmento completo (.ts,
@@ -155,28 +147,4 @@ func lastSegmentOnDisk(dir string, from int) int {
 		}
 	}
 	return last
-}
-
-// reattachRestartedSession coloca el ffmpeg nuevo en la sesión si sigue
-// registrada. StopSession y cleanupIdle no toman restartMu y pueden
-// retirarla mientras arrancaba: entonces se mata el proceso nuevo, que si
-// no quedaría huérfano hasta el timeout de 4 h (PB-9).
-func (m *Manager) reattachRestartedSession(key string, ms *ManagedSession, newSession *Session, segmentIndex int) bool {
-	m.mu.Lock()
-	cur, ok := m.sessions[key]
-	if !ok || cur != ms {
-		m.mu.Unlock()
-		newSession.Stop()
-		m.logger.Warn("session stopped during seek-restart; killed orphaned ffmpeg",
-			"key", key,
-			"segment", segmentIndex,
-		)
-		return false
-	}
-	ms.Session = newSession
-	ms.LastAccessed = m.now()
-	ms.LastRestartSegment = segmentIndex
-	ms.LastRestartTime = m.now()
-	m.mu.Unlock()
-	return true
 }

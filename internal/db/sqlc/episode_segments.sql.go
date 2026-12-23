@@ -9,15 +9,6 @@ import (
 	"context"
 )
 
-const deleteEpisodeSegmentsByItem = `-- name: DeleteEpisodeSegmentsByItem :exec
-DELETE FROM episode_segments WHERE item_id = ?
-`
-
-func (q *Queries) DeleteEpisodeSegmentsByItem(ctx context.Context, itemID string) error {
-	_, err := q.db.ExecContext(ctx, deleteEpisodeSegmentsByItem, itemID)
-	return err
-}
-
 const deleteEpisodeSegmentsByItemAndSource = `-- name: DeleteEpisodeSegmentsByItemAndSource :exec
 DELETE FROM episode_segments WHERE item_id = ? AND source = ?
 `

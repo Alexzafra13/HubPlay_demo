@@ -429,6 +429,36 @@ func TestLibraryHandler_List_User_UsesListForUser(t *testing.T) {
 	}
 }
 
+// Las URLs de las listas llevan el usuario y la clave: solo para admin. La
+// contraseña de Xtream, para nadie.
+func TestLibraryHandler_FuenteIPTV_SoloAdmin(t *testing.T) {
+	t.Parallel()
+	env := newLibTestEnv(t)
+	lib := &librarymodel.Library{
+		ID: "lib-1", ContentType: "livetv", SourceType: librarymodel.SourceXtream,
+		SourceURL: "http://tv.example", SourceUsername: "pepe", SourcePassword: "s3creta",
+		EPGURL: "http://guia.example/epg.xml",
+	}
+	env.svc.listFn = func(context.Context) ([]*librarymodel.Library, error) { return []*librarymodel.Library{lib}, nil }
+	env.svc.listForUserFn = func(context.Context, string) ([]*librarymodel.Library, error) {
+		return []*librarymodel.Library{lib}, nil
+	}
+
+	admin := env.do(http.MethodGet, "/api/v1/libraries", "", adminClaims()).Body.String()
+	user := env.do(http.MethodGet, "/api/v1/libraries", "", userClaims()).Body.String()
+	if !strings.Contains(admin, `"username":"pepe"`) || !strings.Contains(admin, `"base_url":"http://tv.example"`) {
+		t.Errorf("admin sin los datos de la fuente: %s", admin)
+	}
+	if strings.Contains(admin, "s3creta") {
+		t.Error("la contraseña no debe salir en la API")
+	}
+	for _, secret := range []string{"pepe", "tv.example", "guia.example", "s3creta"} {
+		if strings.Contains(user, secret) {
+			t.Errorf("un usuario normal ve %q: %s", secret, user)
+		}
+	}
+}
+
 // ─── Get ────────────────────────────────────────────────────────────────────
 
 func TestLibraryHandler_Get_HappyPath(t *testing.T) {

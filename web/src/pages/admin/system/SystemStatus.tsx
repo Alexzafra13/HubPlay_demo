@@ -12,52 +12,21 @@ import {
 } from "@/components/admin/dashboard/HealthPill";
 import { KpiTile } from "@/components/admin/dashboard/KpiTile";
 import { useTranslation } from "react-i18next";
+import { useCan } from "@/hooks/useCan";
 import { formatBytes } from "@/utils/formatBytes";
+import { formatUptime } from "@/utils/formatUptime";
 import { type MetricsSample, useMetricsHistory } from "./useMetricsHistory";
 import { HostChartsRow, InfraRow, RuntimeRow } from "./SystemStatusRows";
 
-// SystemStatus — admin "Sistema" page, rediseño bento.
-//
-// Layout top-to-bottom:
-//
-//   1. IdentityStrip      — quien soy + version + uptime + hardware
-//   2. HealthStrip        — pills horizontales: DB · FFmpeg · Federation · URL
-//   3. KpiRow             — 5 tiles uniformes: CPU · RAM · GPU · Sessions · Bibliotecas
-//   4. HostChartsRow      — 2 area charts (CPU 1h + RAM 1h) lado a lado
-//   5. ActiveSessionsList — tabla full-width (queda como estaba)
-//   6. ActivityRow        — bar chart de minutos vistos 14d + lista top items 7d
-//   7. InfraRow           — 3 cards: Storage, Database, Connection
-//   8. RuntimeSection     — 3 tiles del proceso Go (compacto)
-//   9. SettingsSection    — editor runtime
-//  10. AdvancedSection    — collapsibles: logs, backup, db, auth keys
-//
-// El refetch de stats es 30 s; el ring buffer cliente captura un
-// sample por refetch -> ~120 samples en 1 h. Para historicos largos
-// (24h/7d) el operador puede activar /metrics + Grafana externo
-// (hubplay.yaml -> observability.metrics_enabled, default true).
+// Estado — cómo está el servidor ahora: identidad, avisos, uso y discos. El
+// histórico (1 h) lo guarda el navegador; para más, /metrics + Grafana.
 
 const REFETCH_MS = 30_000;
-
-// ─── Helpers ────────────────────────────────────────────────────────
-
-function formatUptime(seconds: number): string {
-  if (!seconds || seconds < 0) return "—";
-  const days = Math.floor(seconds / 86_400);
-  const hours = Math.floor((seconds % 86_400) / 3600);
-  const minutes = Math.floor((seconds % 3600) / 60);
-  const parts: string[] = [];
-  if (days > 0) parts.push(`${days}d`);
-  if (hours > 0 || days > 0) parts.push(`${hours}h`);
-  parts.push(`${minutes}m`);
-  return parts.join(" ");
-}
 
 function formatServerTime(iso: string): string {
   if (!iso) return "—";
   return new Date(iso).toLocaleTimeString();
 }
-
-// ─── Metrics ring buffer ────────────────────────────────────────────
 
 export default function SystemStatus() {
   const { t } = useTranslation();
@@ -253,18 +222,7 @@ function IdentityStrip({
 
 function HealthStrip({ stats }: { stats: SystemStats }) {
   const { t } = useTranslation();
-  const peers = usePeers();
-  const pairedCount = (peers.data ?? []).filter(
-    (p) => p.status === "paired",
-  ).length;
-  const peersTone: HealthTone = peers.isLoading
-    ? "neutral"
-    : peers.error
-      ? "warning"
-      : pairedCount > 0
-        ? "success"
-        : "neutral";
-
+  const isOwner = useCan("is_owner"); // los servidores amigos son solo suyos
   return (
     <section
       className="flex flex-wrap items-center gap-2"
@@ -288,31 +246,38 @@ function HealthStrip({ stats }: { stats: SystemStats }) {
             : t("admin.system.ffmpegMissing")
         }
       />
-      <HealthPill
-        label={t("admin.federation.title", { defaultValue: "Federation" })}
-        tone={peersTone}
-        detail={
-          peers.isLoading
-            ? "…"
-            : peers.error
-              ? String(peers.error)
-              : pairedCount === 0
-                ? t("admin.systemHealth.federationNoPeers", {
-                    defaultValue: "Sin peers emparejados",
-                  })
-                : t("admin.systemHealth.federationPaired", {
-                    defaultValue: "{{n}} peers emparejados",
-                    n: pairedCount,
-                  })
-        }
-        trailing={pairedCount > 0 ? String(pairedCount) : undefined}
-      />
+      {isOwner && <FederationPill />}
       <HealthPill
         label={t("admin.system.baseURL", { defaultValue: "URL pública" })}
         tone={stats.server.base_url ? "success" : "warning"}
         detail={stats.server.base_url || t("admin.system.baseURLUnset")}
       />
     </section>
+  );
+}
+
+function FederationPill() {
+  const { t } = useTranslation();
+  const peers = usePeers();
+  const paired = (peers.data ?? []).filter((p) => p.status === "paired").length;
+  let tone: HealthTone = paired > 0 ? "success" : "neutral";
+  let detail =
+    paired === 0
+      ? t("admin.systemHealth.federationNoPeers", { defaultValue: "Sin peers emparejados" })
+      : t("admin.systemHealth.federationPaired", { defaultValue: "{{n}} peers emparejados", n: paired });
+  if (peers.isLoading) {
+    detail = "…";
+  } else if (peers.error) {
+    tone = "warning";
+    detail = peers.error.message;
+  }
+  return (
+    <HealthPill
+      label={t("admin.federation.title", { defaultValue: "Federation" })}
+      tone={tone}
+      detail={detail}
+      trailing={paired > 0 ? String(paired) : undefined}
+    />
   );
 }
 
@@ -415,9 +380,3 @@ function KpiRow({
     </section>
   );
 }
-
-// ─── Host charts row (CPU + RAM) ────────────────────────────────────
-//
-// Dos area charts grandes lado a lado para que el operador vea
-// tendencia de la ultima hora de un vistazo. Empty state hasta
-// que el ring buffer junta 2+ samples.

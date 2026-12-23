@@ -371,10 +371,24 @@ export function useNextUp(options?: Partial<UseQueryOptions<MediaItem[]>>) {
 
 // ─── Library mutations ─────────────────────────────────────────────────────
 
+/** Sube el archivo M3U de una biblioteca recién creada. Si falla se borra la
+ *  biblioteca: si no, al reintentar quedarían dos. */
+export async function withPlaylist(lib: Library, playlist?: File): Promise<Library> {
+  if (!playlist) return lib;
+  try {
+    await api.uploadPlaylist(lib.id, playlist);
+    return lib;
+  } catch (err) {
+    await api.deleteLibrary(lib.id);
+    throw err;
+  }
+}
+
 export function useCreateLibrary() {
   const queryClient = useQueryClient();
-  return useMutation<Library, Error, CreateLibraryRequest>({
-    mutationFn: (data) => api.createLibrary(data),
+  return useMutation<Library, Error, { data: CreateLibraryRequest; playlist?: File }>({
+    mutationFn: async ({ data, playlist }) =>
+      withPlaylist(await api.createLibrary(data), playlist),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: queryKeys.libraries });
     },
@@ -383,8 +397,12 @@ export function useCreateLibrary() {
 
 export function useUpdateLibrary() {
   const queryClient = useQueryClient();
-  return useMutation<Library, Error, { id: string; data: UpdateLibraryRequest }>({
-    mutationFn: ({ id, data }) => api.updateLibrary(id, data),
+  return useMutation<Library, Error, { id: string; data: UpdateLibraryRequest; playlist?: File }>({
+    mutationFn: async ({ id, data, playlist }) => {
+      const lib = await api.updateLibrary(id, data);
+      if (playlist) await api.uploadPlaylist(id, playlist);
+      return lib;
+    },
     onSuccess: (_data, { id }) => {
       queryClient.invalidateQueries({ queryKey: queryKeys.library(id) });
       queryClient.invalidateQueries({ queryKey: queryKeys.libraries });

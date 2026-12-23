@@ -80,10 +80,11 @@ jobs:
           - { goos: linux,   goarch: amd64, runner: ubuntu-latest,  ext: "",     archive: "tar.gz" }
           - { goos: linux,   goarch: arm64, runner: ubuntu-latest,  ext: "",     archive: "tar.gz" }
           - { goos: windows, goarch: amd64, runner: ubuntu-latest,  ext: ".exe", archive: "zip"    }
-          # darwin-amd64 se compila en Linux: el Mac del runner es arm64 y no
-          # podía probarlo, y a veces GitHub no tiene Macs libres.
+          # Los dos de macOS se compilan en Linux (Go sin cgo; el ffmpeg de
+          # evermeet es universal): GitHub a menudo no daba un Mac a tiempo
+          # y cancelaba darwin-arm64, y con él la release entera.
           - { goos: darwin,  goarch: amd64, runner: ubuntu-latest,  ext: "",     archive: "tar.gz" }
-          - { goos: darwin,  goarch: arm64, runner: macos-latest,   ext: "",     archive: "tar.gz" }
+          - { goos: darwin,  goarch: arm64, runner: ubuntu-latest,  ext: "",     archive: "tar.gz" }
     steps:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
 

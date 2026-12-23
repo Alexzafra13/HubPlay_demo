@@ -18,14 +18,16 @@ import (
 )
 
 type fakeDisc struct {
-	rails []addons.Rail
-	found []addons.MetaPreview
-	avail map[string]bool
-	meta  addons.Meta
-	lists []addons.List
-	page  []addons.MetaPreview
-	paged bool
-	asked *[]string // lo pedido a ListPage
+	rails  []addons.Rail
+	found  []addons.MetaPreview
+	avail  map[string]bool
+	meta   addons.Meta
+	lists  []addons.List
+	page   []addons.MetaPreview
+	paged  bool
+	asked  *[]string       // lo pedido a ListPage
+	metaID *string         // lo pedido a Meta
+	other  map[string]bool // "tipo|id" que solo está en otro idioma
 }
 
 // avail: "id" → tiene fuente; lo que no está, no se sabe aún.
@@ -39,10 +41,14 @@ func (f fakeDisc) ListPage(_ context.Context, addon, typ, id string, skip int, g
 	*f.asked = append(*f.asked, fmt.Sprintf("%s/%s/%s skip=%d genre=%s", addon, typ, id, skip, genre))
 	return f.page, f.paged, nil
 }
-func (f fakeDisc) Search(context.Context, string) ([]addons.MetaPreview, error) {
-	return f.found, nil
+func (f fakeDisc) SearchCached(context.Context, string) ([]addons.MetaPreview, bool, error) {
+	return f.found, false, nil
 }
-func (f fakeDisc) Meta(context.Context, string, string) (addons.Meta, error) {
+func (f fakeDisc) OtherLanguageOnly(typ, id string) bool { return f.other[typ+"|"+id] }
+func (f fakeDisc) Meta(_ context.Context, _, id string) (addons.Meta, error) {
+	if f.metaID != nil {
+		*f.metaID = id
+	}
 	return f.meta, nil
 }
 func (f fakeDisc) ImageKey(u string) string {
@@ -269,5 +275,37 @@ func TestList_PaginaFiltradaYSiguiente(t *testing.T) {
 	h = NewHandler(disc, nil, fakeExt{}, fakeItems{}, fakeLibs{}, fakeUsers{}, slog.New(slog.NewTextHandler(io.Discard, nil)))
 	if _, _, next := call("addon=a1&type=movie&id=nfx"); next != nil {
 		t.Fatalf("lista sin páginas: next=%v, la web pediría lo mismo sin fin", *next)
+	}
+}
+
+// Buscar es saber qué existe (como Stremio: solo los catálogos): sale lo
+// que tiene fuente y lo que no se sabe; solo se quita lo que se sabe que
+// no tiene. Comprobarlo en el momento gastaba el cupo de Torrentio.
+func TestSearch_LoQueExisteMenosLoSinFuente(t *testing.T) {
+	disc := fakeDisc{
+		found: []addons.MetaPreview{
+			{ID: "tt1", Type: "movie", Name: "Con fuente"},
+			{ID: "tt2", Type: "movie", Name: "Sin fuente"},
+			{ID: "tt3", Type: "movie", Name: "Sin comprobar"},
+		},
+		avail: map[string]bool{"tt1": true, "tt2": false},
+	}
+	h := NewHandler(disc, nil, fakeExt{}, fakeItems{}, fakeLibs{}, fakeUsers{}, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	got := search(t, h)
+	if len(got) != 2 || got[0].ID != "tt1" || got[1].ID != "tt3" {
+		t.Fatalf("resultados: %+v", got)
+	}
+}
+
+// Sin nada que enseñar la lista va vacía, no null (la web espera []).
+func TestSearch_VaciaEsLista(t *testing.T) {
+	disc := fakeDisc{found: []addons.MetaPreview{{ID: "tt2", Type: "movie", Name: "Sin fuente"}}, avail: map[string]bool{"tt2": false}}
+	h := NewHandler(disc, nil, fakeExt{}, fakeItems{}, fakeLibs{}, fakeUsers{}, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	req := httptest.NewRequest(http.MethodGet, "/addons/search?q=x", nil)
+	req = req.WithContext(auth.WithClaims(req.Context(), &auth.Claims{UserID: "u1"}))
+	rec := httptest.NewRecorder()
+	h.Search(rec, req)
+	if strings.TrimSpace(rec.Body.String()) != `{"data":[]}` {
+		t.Fatalf("%s", rec.Body)
 	}
 }

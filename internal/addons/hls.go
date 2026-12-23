@@ -69,7 +69,7 @@ func (s *Service) unref(key, ref string) (string, bool) {
 // lo usa con EXT-X-BYTERANGE.
 func (s *Service) HLS(ctx context.Context, key, ref, rng string) (*HLSResponse, error) {
 	s.mu.Lock()
-	st, ok := s.streams[key]
+	st, ok := s.stream(key)
 	s.mu.Unlock()
 	if !ok {
 		return nil, ErrNoStream

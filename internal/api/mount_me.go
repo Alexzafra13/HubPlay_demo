@@ -1,10 +1,14 @@
 package api
 
 import (
+	"context"
+
+	"hubplay/internal/addons"
 	authhandler "hubplay/internal/api/handlers/auth"
 	"hubplay/internal/api/handlers/me"
 	"hubplay/internal/api/handlers/online"
 	"hubplay/internal/api/handlers/users"
+	"hubplay/internal/torrentstream"
 
 	"github.com/go-chi/chi/v5"
 )
@@ -123,7 +127,6 @@ func mountHome(r chi.Router, deps Dependencies) {
 		deps.Catalog.Items,
 		deps.Catalog.Images,
 		deps.Catalog.Metadata,
-		deps.Auth.Users,
 		deps.Infra.Logger,
 	)
 	r.Get("/me/home/layout", homeHandler.GetLayout)
@@ -152,16 +155,57 @@ func mountOnline(r chi.Router, deps Dependencies) {
 	r.Get("/addons/list", h.List)
 	r.Get("/addons/meta/{type}/{id}", h.Meta)
 	r.Get("/addons/image/{key}", h.Image)
-
 	var vod online.VOD
 	if deps.Catalog.AddonsVOD != nil {
 		vod = deps.Catalog.AddonsVOD
 	}
 	p := online.NewPlayer(deps.Catalog.Addons, vod, deps.Auth.Users, deps.Infra.Logger)
+	if deps.Catalog.AddonsTorrents != nil {
+		p.SetTorrents(online.Engine(deps.Catalog.AddonsTorrents))
+	}
+	// Descargar a la biblioteca: con el motor de los add-ons y bibliotecas.
+	if sw := deps.Catalog.AddonsTorrents; sw != nil && deps.Catalog.Libraries != nil {
+		h.SetDownloads(online.DownloadDeps{
+			Torrents: deps.Catalog.Addons,
+			Engine: func() online.FileDownloader {
+				if m := sw.Manager(); m != nil {
+					return m
+				}
+				return nil
+			},
+			Library:  torrentLibraryTarget{svc: deps.Catalog.Libraries},
+			Children: deps.Catalog.Items,
+			Spare:    torrentstream.SpareDir,
+			Inspect:  inspector(deps.Catalog.AddonsVOD, p),
+		})
+		r.Post("/addons/download", h.Download)
+		r.Post("/addons/download/check", h.CheckDownload)
+		r.Get("/addons/downloads", h.Downloads)
+		r.Delete("/addons/downloads/{id}", h.CancelDownload)
+		r.Post("/addons/downloads/{id}/retry", h.RetryDownload)
+	}
+
 	r.Get("/addons/streams/{type}/{id}", p.Streams)
 	r.Get("/addons/play/{key}", p.Play)
 	r.Get("/addons/stream/{key}", p.Stream)
+	r.Delete("/addons/hls/{key}", p.StopHLS)
 	r.Get("/addons/hls/{key}/index.m3u8", p.HLSPlaylist)
 	r.Get("/addons/hls/{key}/{segment}", p.HLSSegment)
 	r.Get("/addons/m3u8/{key}/{ref}", p.HLSProxy)
+
+	if deps.Catalog.OnlineProgress != nil {
+		prog := online.NewProgressHandler(deps.Catalog.OnlineProgress, deps.Infra.Logger)
+		r.Get("/me/online/continue", prog.Continue)
+		r.Get("/me/online/progress/{type}/{id}", prog.Get)
+		r.Put("/me/online/progress", prog.Put)
+		r.Delete("/me/online/progress/{type}/{id}", prog.Delete)
+	}
+}
+
+// inspector: comprobar el fichero antes de descargarlo; sin ffmpeg, nil.
+func inspector(vod *torrentstream.VODTransmux, p *online.Player) func(context.Context, addons.TorrentRef) (torrentstream.MediaInfo, error) {
+	if vod == nil {
+		return nil
+	}
+	return p.Inspector(vod)
 }

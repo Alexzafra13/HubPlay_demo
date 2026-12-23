@@ -1,4 +1,5 @@
 import { memo, useState } from "react";
+import { useTranslation } from "react-i18next";
 import { Link } from "react-router";
 import type { OnlineTitle } from "@/api/types";
 import { SourceBadge } from "./SourceBadge";
@@ -8,6 +9,7 @@ export const OnlineCard = memo(function OnlineCard({ title }: { title: OnlineTit
   // Hay add-ons que anuncian pósters que ya no existen: mejor la inicial
   // que el icono de imagen rota del navegador.
   const [broken, setBroken] = useState(false);
+  const { t } = useTranslation();
   return (
     <Link
       to={onlineHref(title)}
@@ -30,6 +32,13 @@ export const OnlineCard = memo(function OnlineCard({ title }: { title: OnlineTit
           </div>
         )}
         <SourceBadge source={title.source} className="absolute left-2 top-2" />
+        {title.other_lang && (
+          // De Tendencias salen títulos sin audio en tu idioma: se dice
+          // antes de abrirlos (solo cuando ya se sabe).
+          <span className="absolute right-2 bottom-2 rounded-full bg-black/70 px-1.5 py-0.5 text-[11px] font-medium text-white backdrop-blur-sm">
+            {t("online.otherLangBadge")}
+          </span>
+        )}
       </div>
       <p className="mt-2 truncate text-sm font-medium text-text-primary">{title.title}</p>
       {title.year != null && <p className="text-xs text-text-muted">{title.year}</p>}

@@ -35,7 +35,9 @@ func (m *memStore) Delete(_ context.Context, u string) error {
 const streamManifest = `{"id":"org.fuente","name":"Fuente","resources":["stream"],"types":["movie"]}`
 
 func newTestService(builtin []string, store Store) *Service {
-	return NewService(builtin, store, plainFetcher, "", slog.New(slog.NewTextHandler(io.Discard, nil)))
+	s := NewService(builtin, store, plainFetcher, "", slog.New(slog.NewTextHandler(io.Discard, nil)))
+	s.checkGap = 0
+	return s
 }
 
 func TestService_AddValidaGuardaYOrdena(t *testing.T) {
@@ -124,5 +126,27 @@ func TestService_RemoveYCaido(t *testing.T) {
 	}
 	if err := s.Remove(ctx, fuente.URL+"/caido/manifest.json"); err != nil || len(store.rows) != 1 {
 		t.Fatalf("remove: %v %+v", err, store.rows)
+	}
+}
+
+// Una petición cancelada (recargar la web) no deja el add-on como caído:
+// se recordaba un minuto y todo daba "addon sin responder".
+func TestManifest_CancelarNoSeRecuerda(t *testing.T) {
+	srv, hits := fakeAddon(t, map[string]string{"/manifest.json": streamManifest})
+	u := srv.URL + "/manifest.json"
+	s := newTestService([]string{u}, &memStore{})
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	if _, err := s.Addons(ctx); !errors.Is(err, context.Canceled) {
+		t.Fatalf("cancelado: %v", err)
+	}
+	got, err := s.Addons(context.Background())
+	if err != nil || len(got) != 1 {
+		t.Fatalf("tras cancelar, el add-on sigue caído: %+v %v", got, err)
+	}
+	n := len(*hits)
+	_, _ = s.Addons(context.Background())
+	if len(*hits) != n {
+		t.Error("el manifest bueno no quedó en caché")
 	}
 }

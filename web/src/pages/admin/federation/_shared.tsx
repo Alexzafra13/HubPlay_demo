@@ -16,7 +16,7 @@ export function ErrorBanner({
   className?: string;
 }) {
   return (
-    <p className={`rounded border border-danger/40 bg-danger/5 p-3 text-sm text-danger ${className}`}>
+    <p className={`rounded border border-error/40 bg-error/5 p-3 text-sm text-error ${className}`}>
       {message}
     </p>
   );

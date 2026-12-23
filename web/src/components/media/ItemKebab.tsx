@@ -32,7 +32,7 @@ import {
   Info,
 } from "lucide-react";
 import { useItemActions } from "@/store/itemActions";
-import { useAuthStore } from "@/store/auth";
+import { useCan } from "@/hooks/useCan";
 import { useRefreshItemMetadata } from "@/api/hooks";
 
 interface Props {
@@ -47,7 +47,8 @@ interface Props {
 export function ItemKebab({ itemID, itemType, detailHref }: Props) {
   const { t } = useTranslation();
   const navigate = useNavigate();
-  const isAdmin = useAuthStore((s) => s.user?.role === "admin");
+  const canEditMetadata = useCan("can_edit_metadata");
+  const canEditImages = useCan("can_change_artwork"); // también temporadas y episodios
   const openIdentify = useItemActions((s) => s.openIdentify);
   const openEditor = useItemActions((s) => s.openEditor);
   const openImages = useItemActions((s) => s.openImages);
@@ -81,13 +82,11 @@ export function ItemKebab({ itemID, itemType, detailHref }: Props) {
 
   // Determina qué acciones aplican. Si no hay ninguna, devolvemos null
   // — el botón del kebab desaparece y la card queda limpia.
-  const canIdentify = isAdmin && (itemType === "movie" || itemType === "series");
-  const canEditImages = isAdmin; // todos los tipos incluyen seasons + episodes
-  const canRefresh = isAdmin;
+  const canIdentify = canEditMetadata && (itemType === "movie" || itemType === "series");
   const canShowFileInfo =
     !!detailHref && (itemType === "movie" || itemType === "episode");
 
-  if (!canIdentify && !canEditImages && !canRefresh && !canShowFileInfo) {
+  if (!canIdentify && !canEditImages && !canEditMetadata && !canShowFileInfo) {
     return null;
   }
 
@@ -156,7 +155,7 @@ export function ItemKebab({ itemID, itemType, detailHref }: Props) {
               }}
             />
           )}
-          {canRefresh && (
+          {canEditMetadata && (
             <MenuButton
               icon={<RefreshCw className={`size-3.5 ${refresh.isPending ? "animate-spin" : ""}`} />}
               label={t("itemDetail.refreshMetadata", {
@@ -205,7 +204,7 @@ function MenuButton({ icon, label, onClick }: MenuButtonProps) {
       type="button"
       role="menuitem"
       onClick={onClick}
-      className="flex w-full items-center gap-2 px-3 py-2 text-left text-sm text-text hover:bg-bg-elevated"
+      className="flex w-full items-center gap-2 px-3 py-2 text-left text-sm text-text-primary hover:bg-bg-elevated"
     >
       {icon}
       {label}

@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	librarymodel "hubplay/internal/library/model"
 	"hubplay/internal/logging"
 )
 
@@ -95,12 +96,13 @@ func (t *TMDbProvider) Search(ctx context.Context, query SearchQuery) ([]SearchR
 		}
 
 		results = append(results, SearchResult{
-			ExternalID: strconv.Itoa(r.ID),
-			Title:      title,
-			Year:       year,
-			Overview:   r.Overview,
-			Score:      r.Popularity / 100, // normalize
-			PosterURL:  posterURL,
+			ExternalID:    strconv.Itoa(r.ID),
+			Title:         title,
+			OriginalTitle: coalesce(r.OriginalTitle, r.OriginalName),
+			Year:          year,
+			Overview:      r.Overview,
+			Score:         r.Popularity / 100, // normalize
+			PosterURL:     posterURL,
 		})
 	}
 
@@ -108,19 +110,25 @@ func (t *TMDbProvider) Search(ctx context.Context, query SearchQuery) ([]SearchR
 }
 
 func (t *TMDbProvider) GetMetadata(ctx context.Context, externalID string, itemType ItemType) (*MetadataResult, error) {
-	mediaType := "movie"
+	mediaType, ratings := "movie", "release_dates"
 	if itemType == ItemSeries {
-		mediaType = "tv"
+		mediaType, ratings = "tv", "content_ratings"
 	}
 
 	params := url.Values{
 		"language":           {t.lang},
-		"append_to_response": {"credits,external_ids,videos"},
+		"append_to_response": {"credits,external_ids,videos," + ratings},
+		// Sin esto TMDb da solo los vídeos en `language`: una película sin
+		// tráiler en castellano se quedaba sin ninguno.
+		"include_video_language": {videoLanguages(t.lang)},
 	}
 
 	var detail tmdbDetail
 	if err := t.get(ctx, fmt.Sprintf("/%s/%s", mediaType, externalID), params, &detail); err != nil {
 		return nil, err
+	}
+	if detail.ID == 0 {
+		return nil, nil // 404: ese id no existe (o TMDb lo borró)
 	}
 
 	result := &MetadataResult{
@@ -153,7 +161,7 @@ func (t *TMDbProvider) GetMetadata(ctx context.Context, externalID string, itemT
 	}
 
 	// Content rating
-	result.ContentRating = detail.ContentRating
+	result.ContentRating = pickContentRating(detail, t.lang)
 
 	// Studio + headline logo. The first production company is the
 	// canonical "studio" we already display as text; the same record
@@ -246,7 +254,7 @@ func (t *TMDbProvider) GetMetadata(ctx context.Context, externalID string, itemT
 	// nothing. Same heuristic Plex / Jellyfin apply on their hero
 	// pre-play pickers — callers can store the (key, site) tuple and
 	// embed without a second TMDb hop.
-	if best := pickTrailer(detail.Videos.Results); best != nil {
+	if best := pickTrailer(detail.Videos.Results, t.lang); best != nil {
 		result.TrailerKey = best.Key
 		result.TrailerSite = best.Site
 	}
@@ -443,17 +451,19 @@ func (t *TMDbProvider) GetSeasonMetadata(ctx context.Context, showExternalID str
 //	+50  type=Trailer  vs. Teaser/Clip/Featurette
 //	+20  type=Teaser
 //	+10  type=Clip
-//	matches the language preference: small bonus so a Spanish
-//	trailer wins over a generic English one when both are available.
-func pickTrailer(vids []tmdbVideo) *tmdbVideo {
-	if len(vids) == 0 {
-		return nil
+//
+// Solo en el idioma de la instalación: un tráiler en otro idioma en la
+// cabecera molesta más que no tenerlo (sin idioma configurado, inglés).
+func pickTrailer(vids []tmdbVideo, lang string) *tmdbVideo {
+	want := langHead(lang)
+	if want == "" {
+		want = "en"
 	}
 	bestScore := -1
 	var best *tmdbVideo
 	for i := range vids {
 		v := &vids[i]
-		if v.Site != "YouTube" && v.Site != "Vimeo" {
+		if (v.Site != "YouTube" && v.Site != "Vimeo") || v.Lang != want {
 			continue
 		}
 		score := 0
@@ -474,6 +484,46 @@ func pickTrailer(vids []tmdbVideo) *tmdbVideo {
 		}
 	}
 	return best
+}
+
+// pickContentRating: la clasificación del país del idioma configurado y, si
+// no la tiene o no se entiende, la de EE. UU., que es la que casi nunca falta.
+func pickContentRating(d tmdbDetail, lang string) string {
+	byCountry := make(map[string]string)
+	for _, r := range d.ContentRatings.Results {
+		byCountry[r.Country] = r.Rating
+	}
+	for _, r := range d.ReleaseDates.Results {
+		for _, rel := range r.Releases {
+			if rel.Certification != "" {
+				byCountry[r.Country] = rel.Certification
+				break
+			}
+		}
+	}
+	head, region, _ := strings.Cut(lang, "-")
+	if region == "" {
+		region = head
+	}
+	own, us := byCountry[strings.ToUpper(region)], byCountry["US"]
+	if librarymodel.KnownRating(own) || us == "" {
+		return own
+	}
+	return us
+}
+
+// langHead: "es-ES" → "es" (el idioma de los vídeos de TMDb).
+func langHead(lang string) string {
+	head, _, _ := strings.Cut(strings.ToLower(lang), "-")
+	return head
+}
+
+// videoLanguages: los vídeos que se piden a TMDb: solo los del idioma.
+func videoLanguages(lang string) string {
+	if h := langHead(lang); h != "" {
+		return h
+	}
+	return "en"
 }
 
 // ──────────────────── HTTP helpers ────────────────────

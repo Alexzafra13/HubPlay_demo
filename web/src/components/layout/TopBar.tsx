@@ -15,6 +15,7 @@ import { useMe, useProfiles } from "@/api/hooks";
 import { useAuthStore } from "@/store/auth";
 import { UserAvatar } from "@/components/common";
 import { GlassMenu } from "@/components/common/GlassMenu";
+import { DownloadsIndicator } from "@/components/online/DownloadsIndicator";
 import { NotificationsBell } from "@/components/notifications/NotificationsBell";
 import { BrandWordmark } from "./BrandWordmark";
 import { SearchBar } from "./SearchBar";
@@ -140,6 +141,9 @@ export function TopBar() {
           deliberada justo a la izquierda del avatar para que se lea
           como parte del cluster de "tu perfil" en la derecha. */}
       <NotificationsBell />
+
+      {/* Descargas a la biblioteca: el progreso siempre a mano (admin). */}
+      {user?.role === "admin" && <DownloadsIndicator />}
 
       {/* User avatar dropdown — single home for all personal/admin actions */}
       <UserAvatarMenu

@@ -58,59 +58,6 @@ func (q *Queries) GetStudioByTMDBID(ctx context.Context, tmdbID sql.NullInt32) (
 	return i, err
 }
 
-const listStudios = `-- name: ListStudios :many
-SELECT
-    s.id,
-    s.name,
-    s.slug,
-    s.logo_url,
-    (SELECT COUNT(*) FROM metadata m WHERE m.studio_id = s.id) AS item_count
-FROM studios s
-WHERE EXISTS (SELECT 1 FROM metadata m WHERE m.studio_id = s.id)
-ORDER BY item_count DESC, s.name ASC
-`
-
-type ListStudiosRow struct {
-	ID        string `json:"id"`
-	Name      string `json:"name"`
-	Slug      string `json:"slug"`
-	LogoUrl   string `json:"logo_url"`
-	ItemCount int64  `json:"item_count"`
-}
-
-// Browse-page listing: every studio that has at least one item linked
-// to it, ordered by item count desc. The COUNT subquery is fine
-// (one studio thousand-items at most) and keeps the index touched
-// to (studio_id) which we already created in 032_studios.sql.
-func (q *Queries) ListStudios(ctx context.Context) ([]ListStudiosRow, error) {
-	rows, err := q.db.QueryContext(ctx, listStudios)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []ListStudiosRow{}
-	for rows.Next() {
-		var i ListStudiosRow
-		if err := rows.Scan(
-			&i.ID,
-			&i.Name,
-			&i.Slug,
-			&i.LogoUrl,
-			&i.ItemCount,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Close(); err != nil {
-		return nil, err
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
 const upsertStudio = `-- name: UpsertStudio :exec
 INSERT INTO studios (id, tmdb_id, name, slug, logo_url)
 VALUES ($1, $2, $3, $4, $5)

@@ -51,19 +51,6 @@ var (
 	ErrInviteInvalidFormat   = errors.New("invite invalid format")
 	ErrServerIdentityMissing = errors.New("server identity not initialised")
 
-	// ErrPairingRequestsDisabled: el admin local ha apagado el toggle
-	// federation.accept_pairing_requests. Los endpoints publicos
-	// devuelven 403 + mensaje generico ("not accepting"); el sender
-	// ve un error claro para que sepa que tiene que probar otro
-	// canal (codigo invite legacy, llamar al admin, etc.).
-	ErrPairingRequestsDisabled = errors.New("pairing requests are disabled")
-
-	// ErrPairingRequestQuotaExceeded: cap defensivo sobre el numero
-	// de incoming pending. Defense-in-depth contra un atacante que
-	// burla el rate-limit (e.g. usando muchos servidores remotos
-	// distintos) y llena la tabla.
-	ErrPairingRequestQuotaExceeded = errors.New("pairing request quota exceeded")
-
 	// Plugin
 	ErrPluginCrashed = errors.New("plugin crashed")
 	ErrPluginTimeout = errors.New("plugin timeout")
@@ -281,25 +268,6 @@ func NewUnsupportedCodec(codec string) *AppError {
 		Message:    "codec not supported for playback",
 		Details:    map[string]any{"codec": codec},
 		kind:       ErrUnsupportedCodec,
-	}
-}
-
-// NewUploadQuotaExceeded se devuelve cuando el reserve atómico no toca
-// fila — sea porque can_upload está apagado, sea porque (used+delta)
-// excede quota. El detalle entra en Details para que el frontend pueda
-// pintar un mensaje útil ("ocupado 9/10 GB, este archivo son 2 GB").
-func NewUploadQuotaExceeded(requested, used, quota int64) *AppError {
-	return &AppError{
-		Code:       "UPLOAD_QUOTA_EXCEEDED",
-		HTTPStatus: http.StatusForbidden,
-		Message:    "upload would exceed quota or permission is revoked",
-		Hint:       "ask an administrator to increase your upload quota",
-		Details: map[string]any{
-			"requested_bytes": requested,
-			"used_bytes":      used,
-			"quota_bytes":     quota,
-		},
-		kind: ErrUploadQuotaExceeded,
 	}
 }
 

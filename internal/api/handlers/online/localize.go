@@ -70,9 +70,19 @@ func (h *Handler) localize(ctx context.Context, lang string, titles []Title) {
 	wg.Wait()
 }
 
-// details: la ficha en ese idioma, con géneros; nil si no se puede.
+// tmdb: el proveedor para lo que no es traducir (reparto, relacionadas,
+// tráiler): también en inglés.
+func (h *Handler) tmdb() provider.IMDbFinder {
+	if h.tr == nil {
+		return nil
+	}
+	return h.tr.Localizer()
+}
+
+// details: la ficha en ese idioma (en inglés también: trae el reparto, las
+// relacionadas y el tráiler), con géneros; nil si no se puede.
 func (h *Handler) details(ctx context.Context, lang string, t Title) *provider.Localized {
-	f := h.localizer(lang)
+	f := h.tmdb()
 	if f == nil || t.imdb == "" {
 		return nil
 	}

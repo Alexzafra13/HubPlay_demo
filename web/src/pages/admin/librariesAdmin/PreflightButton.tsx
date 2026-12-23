@@ -1,13 +1,14 @@
 import { useTranslation } from "react-i18next";
 import { usePreflightM3U } from "@/api/hooks";
-import type { PreflightResult, PreflightStatus } from "@/api/types";
+import type { IPTVSource, PreflightResult, PreflightStatus } from "@/api/types";
 import { formatBytes } from "@/utils/formatBytes";
 
 interface Props {
-  m3uURL: string;
+  /** null mientras falte algún dato: el botón queda desactivado. */
+  source: IPTVSource | null;
   tlsInsecure: boolean;
-  /** Disable the button while the URL is empty / clearly invalid. */
-  disabled?: boolean;
+  /** Al editar: prueba con la contraseña guardada si no hay otra. */
+  libraryId?: string;
 }
 
 /**
@@ -19,7 +20,7 @@ interface Props {
  * The verdict is owned by the mutation state so a re-test (e.g.
  * after toggling tls_insecure) replaces it cleanly.
  */
-export function PreflightButton({ m3uURL, tlsInsecure, disabled }: Props) {
+export function PreflightButton({ source, tlsInsecure, libraryId }: Props) {
   const { t } = useTranslation();
   const preflight = usePreflightM3U();
 
@@ -30,11 +31,12 @@ export function PreflightButton({ m3uURL, tlsInsecure, disabled }: Props) {
     <div className="space-y-2">
       <button
         type="button"
-        disabled={disabled || !m3uURL.trim() || preflight.isPending}
+        disabled={!source || preflight.isPending}
         onClick={() =>
-          preflight.mutate({ m3u_url: m3uURL.trim(), tls_insecure: tlsInsecure })
+          source &&
+          preflight.mutate({ ...source, tls_insecure: tlsInsecure, library_id: libraryId })
         }
-        className="px-3 py-1.5 text-xs rounded border border-border bg-bg-1 hover:border-text-muted disabled:opacity-50 disabled:cursor-not-allowed"
+        className="px-3 py-1.5 text-xs rounded border border-border bg-bg-base hover:border-text-muted disabled:opacity-50 disabled:cursor-not-allowed"
       >
         {preflight.isPending
           ? t("admin.libraries.preflightTesting", {
@@ -91,10 +93,10 @@ function PreflightVerdict({
 }) {
   const colour =
     tone === "ok"
-      ? "border-success/40 bg-success/5 text-text"
+      ? "border-success/40 bg-success/5 text-text-primary"
       : tone === "warn"
-        ? "border-warning/40 bg-warning/5 text-text"
-        : "border-error/40 bg-error/5 text-text";
+        ? "border-warning/40 bg-warning/5 text-text-primary"
+        : "border-error/40 bg-error/5 text-text-primary";
   const icon = tone === "ok" ? "✓" : tone === "warn" ? "⚠" : "✕";
 
   return (
@@ -111,7 +113,7 @@ function PreflightVerdict({
             {result.elapsed_ms} ms
           </p>
           {result.body_hint && (
-            <pre className="overflow-x-auto whitespace-pre-wrap break-all text-[10px] text-text-muted bg-bg-1 rounded p-1.5">
+            <pre className="overflow-x-auto whitespace-pre-wrap break-all text-[10px] text-text-muted bg-bg-base rounded p-1.5">
               {result.body_hint}
             </pre>
           )}

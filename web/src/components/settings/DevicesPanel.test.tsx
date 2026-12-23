@@ -7,7 +7,7 @@
 // flavoured "live update" hook isn't relevant here (revoke just
 // invalidates the query and waits for the refetch).
 
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, beforeAll } from "vitest";
 import {
   render,
   screen,
@@ -15,7 +15,7 @@ import {
   fireEvent,
 } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import "@/i18n";
+import i18n from "@/i18n";
 
 const apiMock = vi.hoisted(() => ({
   listMySessions: vi.fn(),
@@ -59,6 +59,8 @@ const fixture: MySession[] = [
     auth_method: "password",
   },
 ];
+
+beforeAll(() => i18n.changeLanguage("es"));
 
 beforeEach(() => {
   apiMock.listMySessions.mockReset();

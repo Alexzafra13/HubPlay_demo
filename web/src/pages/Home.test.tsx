@@ -225,7 +225,19 @@ describe("Home page", () => {
     expect(container.querySelector('[data-testid^="rail-library-"]')).toBeNull();
   });
 
-  it("siempre monta los rails federados y because-you-watched (fuera del layout)", () => {
+  it("los rails de recomendaciones, colecciones y amigos van por el layout: se pueden ocultar", () => {
+    setQuery(mocks.useHomeLayout, {
+      data: {
+        sections: [
+          { id: "peer_recent", type: "peer_recent", visible: true },
+          { id: "peer_continue_watching", type: "peer_continue_watching", visible: true },
+          { id: "because_you_watched", type: "because_you_watched", visible: true },
+          { id: "collections", type: "collections", visible: false },
+          // Sin TV en directo: no se monta aunque esté encendida.
+          { id: "favorite_channels", type: "favorite_channels", visible: true, unavailable: true },
+        ],
+      },
+    });
     render(
       <Wrapper>
         <Home />
@@ -234,6 +246,8 @@ describe("Home page", () => {
     expect(screen.getByTestId("rail-peer-recent")).toBeInTheDocument();
     expect(screen.getByTestId("rail-peer-continue")).toBeInTheDocument();
     expect(screen.getByTestId("rail-because")).toBeInTheDocument();
+    expect(screen.queryByTestId("rail-collections")).toBeNull();
+    expect(screen.queryByTestId("rail-favorite-channels")).toBeNull();
   });
 
   it("muestra retry UI cuando los 4 hooks erraron y el hero está vacío", () => {

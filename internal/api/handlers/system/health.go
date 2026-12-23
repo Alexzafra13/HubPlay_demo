@@ -3,12 +3,14 @@ package system
 import (
 	"net/http"
 	"os/exec"
+	"path/filepath"
 	"runtime"
 	"sync/atomic"
 	"time"
 
 	"hubplay/internal/api/handlers"
 	"hubplay/internal/db"
+	"hubplay/internal/diskutil"
 )
 
 // memStatsTTL throttles runtime.ReadMemStats. /health is polled
@@ -142,7 +144,7 @@ func (h *HealthHandler) Ready(w http.ResponseWriter, r *http.Request) {
 
 	diskStatus := "ok"
 	diskOK := true
-	freeBytes, derr := freeDiskBytes(h.dbPath)
+	freeBytes, derr := diskutil.FreeBytes(filepath.Dir(h.dbPath))
 	if derr != nil {
 		diskStatus = "unknown: " + derr.Error()
 		// Stat failure is non-fatal — we'd rather report "unknown" than
@@ -220,14 +222,3 @@ func (h *HealthHandler) Health(w http.ResponseWriter, r *http.Request) {
 	}
 	handlers.RespondJSON(w, status, body)
 }
-
-// freeDiskBytes reports the bytes available to a non-root caller on
-// the filesystem hosting `path`'s containing directory.
-//
-// La implementación es per-platform (build tags):
-//   - health_unix.go    Linux / Darwin / FreeBSD via syscall.Statfs
-//   - health_windows.go Windows via GetDiskFreeSpaceExW
-//
-// El interfaz es el mismo: input ruta absoluta o relativa, output bytes
-// libres. Los callers (Stats, Ready) usan el mismo path code y no
-// saben en qué plataforma corren.

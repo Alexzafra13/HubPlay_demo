@@ -8,7 +8,7 @@ import {
   useReorderEPGSources,
 } from "@/api/hooks";
 import type { LibraryEPGSource } from "@/api/types";
-import { Button, Spinner } from "@/components/common";
+import { Button, MutationError, Spinner } from "@/components/common";
 import { GlassSelect } from "@/components/common/GlassSelect";
 
 /**
@@ -149,6 +149,7 @@ export function EPGSourcesPanel({ libraryId }: { libraryId: string }) {
           ))}
         </ol>
       )}
+      <MutationError of={[removeSource, reorderSources]} />
 
       <div className="border-t border-border pt-3 space-y-2">
         <div className="flex gap-2 text-xs">

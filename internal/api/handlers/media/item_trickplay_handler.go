@@ -81,8 +81,7 @@ func (h *TrickplayHandler) authorizeTrickplayItem(w http.ResponseWriter, r *http
 		handlers.HandleServiceError(w, r, err)
 		return nil, false
 	}
-	if h.access != nil && !handlers.CanAccessLibrary(r, h.access, h.logger, item.LibraryID) {
-		handlers.RespondError(w, r, http.StatusNotFound, "NOT_FOUND", "item not found")
+	if !authorizeItem(w, r, h.access, h.logger, itemID) {
 		return nil, false
 	}
 	return item, true

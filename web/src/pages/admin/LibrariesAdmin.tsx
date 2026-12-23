@@ -5,6 +5,7 @@ import {
   useAdminStorageDisks,
   useDeleteLibrary,
   useLibraries,
+  useScanProgress,
 } from "@/api/hooks";
 import { ScanProgressBanner } from "@/components/admin/ScanProgressBanner";
 import { Button, EmptyState, Modal, Skeleton } from "@/components/common";
@@ -17,6 +18,7 @@ import {
   type RefreshMessage,
 } from "./librariesAdmin/LibraryCard";
 import { LibraryEditModal } from "./librariesAdmin/LibraryEditModal";
+import { useCan } from "@/hooks/useCan";
 import { AdminPageHeader } from "./AdminPageHeader";
 import { GlassPanel } from "@/components/common/GlassPanel";
 
@@ -25,6 +27,8 @@ export default function LibrariesAdmin() {
   const navigate = useNavigate();
   const { data: libraries, isLoading, error } = useLibraries();
   const deleteLibrary = useDeleteLibrary();
+  const scans = useScanProgress();
+  const canManage = useCan("can_manage_libraries");
   // Storage breakdown: per-library size (SUM(items.size) en SQL) +
   // mount point del disco fisico (gopsutil). Cadencia lenta (60s);
   // refetch automatico cuando el admin vuelve al panel tras un scan.
@@ -131,14 +135,17 @@ export default function LibrariesAdmin() {
         flush
         section="libraries"
         actions={
-          <Button onClick={() => navigate("/admin/libraries/new")}>
-            {t("admin.libraries.addLibrary")}
-          </Button>
+          canManage && (
+            <Button onClick={() => navigate("/admin/libraries/new")}>
+              {t("admin.libraries.addLibrary")}
+            </Button>
+          )
         }
       />
 
       {refreshMessage && (
         <div
+          role="status"
           className={[
             "rounded-(--radius-md) border px-3 py-2 text-[13px]",
             refreshMessage.type === "success"
@@ -150,7 +157,7 @@ export default function LibrariesAdmin() {
         </div>
       )}
 
-      <ScanProgressBanner />
+      <ScanProgressBanner scans={scans} />
 
       {libraries && libraries.length > 0 ? (
         <div className="flex flex-col gap-5">
@@ -192,6 +199,7 @@ export default function LibrariesAdmin() {
                         key={lib.id}
                         library={lib}
                         diskInfo={diskByLibrary.get(lib.id)}
+                        scanning={scans.has(lib.id)}
                         onEdit={setEditTarget}
                         onDelete={setDeleteTarget}
                         onShowMessage={setRefreshMessage}
@@ -208,9 +216,11 @@ export default function LibrariesAdmin() {
           title={t("admin.libraries.noLibraries")}
           description={t("admin.libraries.noLibrariesHint")}
           action={
-            <Button onClick={() => navigate("/admin/libraries/new")}>
-              {t("admin.libraries.addLibrary")}
-            </Button>
+            canManage && (
+              <Button onClick={() => navigate("/admin/libraries/new")}>
+                {t("admin.libraries.addLibrary")}
+              </Button>
+            )
           }
         />
       )}

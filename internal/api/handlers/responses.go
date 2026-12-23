@@ -157,8 +157,22 @@ func RespondError(w http.ResponseWriter, r *http.Request, status int, code, mess
 //  2. *ValidationError → 400 con detalles por campo.
 //  3. Errores sentinel (errors.Is) → mapeados al AppError correspondiente.
 //  4. Cualquier otra cosa → 500 con INTERNAL_ERROR, causa logueada para operadores.
+//
+// StatusClientClosedRequest: el 499 de nginx, para que el log de
+// peticiones no cuente como 200 (ni 500) lo que el cliente canceló.
+const StatusClientClosedRequest = 499
+
 func HandleServiceError(w http.ResponseWriter, r *http.Request, err error) {
 	ctx := r.Context()
+
+	// El cliente se fue a mitad (recargar, cerrar la página mientras
+	// carga): no es un fallo del servidor y nadie leerá la respuesta. Va
+	// antes que AppError: un NewInternal(ctx.Err()) también lo es.
+	if errors.Is(err, context.Canceled) {
+		slog.Debug("request cancelled by client", "path", r.URL.Path)
+		w.WriteHeader(StatusClientClosedRequest)
+		return
+	}
 
 	var appErr *domain.AppError
 	if errors.As(err, &appErr) {

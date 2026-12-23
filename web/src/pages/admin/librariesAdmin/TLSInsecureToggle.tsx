@@ -23,7 +23,7 @@ export function TLSInsecureToggle({ value, onChange }: Props) {
   return (
     <div
       className={`rounded border p-2.5 transition-colors ${
-        value ? "border-warning/40 bg-warning/5" : "border-border bg-bg-1"
+        value ? "border-warning/40 bg-warning/5" : "border-border bg-bg-base"
       }`}
     >
       <label className="flex items-start gap-2 cursor-pointer text-xs">
@@ -33,7 +33,7 @@ export function TLSInsecureToggle({ value, onChange }: Props) {
           className="mt-0.5"
         />
         <span className="flex-1">
-          <span className="font-medium text-text">
+          <span className="font-medium text-text-primary">
             {t("admin.libraries.tlsInsecureLabel", {
               defaultValue: "Saltar verificación TLS (cert. inválido)",
             })}

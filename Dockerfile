@@ -29,6 +29,10 @@ FROM --platform=$BUILDPLATFORM golang:1.27.5-alpine@sha256:373193bcdbf03ded14f4f
 ENV GOTOOLCHAIN=auto
 
 ARG VERSION=dev
+# COMMIT y BUILD_DATE los pasa el workflow; el log de arranque y
+# `hubplay --version` decían "commit none".
+ARG COMMIT=none
+ARG BUILD_DATE=unknown
 
 WORKDIR /src
 
@@ -84,7 +88,7 @@ RUN --mount=type=cache,target=/go/pkg/mod \
     TMDB_KEY="$(cat /run/secrets/tmdb_api_key 2>/dev/null || true)" && \
     FANART_KEY="$(cat /run/secrets/fanart_api_key 2>/dev/null || true)" && \
     CGO_ENABLED=0 GOOS=${TARGETOS} GOARCH=${TARGETARCH} go build -trimpath \
-      -ldflags "-s -w -X main.version=${VERSION} \
+      -ldflags "-s -w -X main.version=${VERSION} -X main.commit=${COMMIT} -X main.buildDate=${BUILD_DATE} \
         -X hubplay/internal/provider.BuiltinTMDbKey=${TMDB_KEY} \
         -X hubplay/internal/provider.BuiltinFanartKey=${FANART_KEY}" \
       -o /hubplay ./cmd/hubplay

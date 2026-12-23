@@ -31,9 +31,8 @@ import (
 
 // CachedItemPage agrupa el resultado paginado de ListCachedItems.
 type CachedItemPage struct {
-	Items    []*SharedItem
-	Total    int
-	CachedAt time.Time
+	Items []*SharedItem
+	Total int
 }
 
 // Repo is the database surface the Manager needs. Declaring it here
@@ -49,7 +48,9 @@ type Repo interface {
 
 	InsertPeer(ctx context.Context, peer *Peer) error
 	DeletePeer(ctx context.Context, peerID string) error
-	UpdatePeerPaired(ctx context.Context, peerID string, at time.Time) error
+	// ReactivatePeer vuelve a emparejar una fila revocada con los datos
+	// de p, sin lo que se compartía antes ni su catálogo guardado.
+	ReactivatePeer(ctx context.Context, p *Peer) error
 	UpdatePeerRevoked(ctx context.Context, peerID string, at time.Time) error
 	UpdatePeerLastSeen(ctx context.Context, peerID string, at time.Time, statusCode int) error
 	UpdatePeerBranding(ctx context.Context, peerID, name, avatarColor, avatarImageURL string) error
@@ -64,12 +65,14 @@ type Repo interface {
 	ListSharesByPeer(ctx context.Context, peerID string) ([]*LibraryShare, error)
 	ListSharedLibrariesForPeer(ctx context.Context, peerID string) ([]*SharedLibrary, error)
 	ListSharedItems(ctx context.Context, peerID, libraryID string, offset, limit int) ([]*SharedItem, int, error)
+	GetSharedItem(ctx context.Context, peerID, itemID string) (*SharedItem, error)
 	SearchSharedItems(ctx context.Context, peerID, query string, limit int) ([]*SharedItem, error)
 	ListRecentSharedItems(ctx context.Context, peerID string, limit int) ([]*SharedItem, error)
 
 	// Catalog cache (Phase 4+).
-	UpsertCachedItems(ctx context.Context, peerID, libraryID string, items []*SharedItem, at time.Time) error
+	SaveCachedItems(ctx context.Context, peerID, libraryID string, items []*SharedItem, at time.Time, complete bool) error
 	ListCachedItems(ctx context.Context, peerID, libraryID string, offset, limit int) (CachedItemPage, error)
+	GetCachedItem(ctx context.Context, peerID, itemID string) (*SharedItem, error)
 	PurgeCachedItemsForLibrary(ctx context.Context, peerID, libraryID string) error
 
 	// Cross-peer playback state (Phase 5 follow-up, migration 028).
@@ -77,24 +80,6 @@ type Repo interface {
 	GetProgress(ctx context.Context, userID, peerID, remoteItemID string) (*Progress, error)
 	DeleteProgress(ctx context.Context, userID, peerID, remoteItemID string) error
 	ListContinueWatching(ctx context.Context, userID string, limit int) ([]*PeerContinueWatchingItem, error)
-
-	// Pairing requests (migration 048) - flow Steam-style sin codigo.
-	InsertPendingRequest(ctx context.Context, p *PendingRequest) error
-	GetPendingRequestByID(ctx context.Context, id string) (*PendingRequest, error)
-	GetActivePendingRequestByPeer(ctx context.Context, direction PendingRequestDirection, serverUUID string) (*PendingRequest, bool, error)
-	ListPendingRequests(ctx context.Context, limit int) ([]*PendingRequest, error)
-	MarkPendingRequestResponded(ctx context.Context, id string, status PendingRequestStatus, by string, at time.Time) error
-	ExpirePendingRequests(ctx context.Context, before time.Time) (int, error)
-	CountUnreadIncomingPendingRequests(ctx context.Context) (int, error)
-}
-
-// SettingsReader es el slice del settings repo que la Manager
-// necesita para leer toggles persistentes (e.g. "aceptar peticiones
-// entrantes"). Interface estrecha local para no atar federation a
-// internal/db.
-type SettingsReader interface {
-	Get(ctx context.Context, key string) (string, error)
-	Set(ctx context.Context, key, value string) error
 }
 
 // EventBus is the slice of internal/event the Manager publishes to.
@@ -148,13 +133,6 @@ type Config struct {
 	// no colisionar con los UUIDs de usuario. Vacío = uploads
 	// del servidor deshabilitados (handler 503).
 	AvatarsDir string
-	// MaxIncomingPendingRequests es el cap defensivo de filas
-	// pending en federation_pending_requests con direction=incoming.
-	// Si se alcanza, nuevas peticiones se rechazan con 429. Default
-	// 100 (suficiente para uso legitimo - el admin no va a tener
-	// 100 amigos pidiendo emparejarse a la vez - pero corta de raiz
-	// un flood). 0 = sin cap (NO recomendado en prod abierto).
-	MaxIncomingPendingRequests int
 	// MaxConcurrentStreamsPerPeer acota cuántos items distintos puede
 	// estar reproduciendo a la vez un mismo peer remoto. Cada stream
 	// federado spawnea (o comparte) un transcode en NUESTRO
@@ -177,7 +155,6 @@ func DefaultConfig() Config {
 		HTTPTimeout:                 15 * time.Second,
 		PeerRequestsPerMinute:       60,
 		PeerBurst:                   30,
-		MaxIncomingPendingRequests:  100,
 		MaxConcurrentStreamsPerPeer: 5,
 	}
 }
@@ -186,13 +163,17 @@ func DefaultConfig() Config {
 // identity, persistent state, and outbound HTTP behaviour; HTTP
 // handlers and the JWT validator both go through it.
 type Manager struct {
-	cfg       Config
-	repo      Repo
-	identity  *IdentityStore
-	clock     clock.Clock
-	logger    *slog.Logger
-	bus       EventBus
-	httpClt   *http.Client
+	cfg      Config
+	repo     Repo
+	identity *IdentityStore
+	clock    clock.Clock
+	logger   *slog.Logger
+	bus      EventBus
+	httpClt  *http.Client
+	// streamClt es para reproducir: sin límite total (un segmento por una
+	// subida doméstica tarda lo que tarde), solo hasta que el amigo
+	// empieza a contestar.
+	streamClt *http.Client
 	auditor   *Auditor
 	ratelimit *RateLimiter
 	nonces    *nonceCache
@@ -211,19 +192,15 @@ type Manager struct {
 	streamMu       sync.Mutex
 	streamSessions map[string]*PeerStreamSession
 
-	// sweeper goroutine state. cancel stops the ticker; done is closed
-	// when the goroutine has returned, so Close can wait on it.
-	sweepCancel context.CancelFunc
-	sweepDone   chan struct{}
+	// Trabajo en segundo plano (barrido de sesiones, avisos a otros
+	// servidores): Close cancela bgCtx y espera a bgWork.
+	bgCtx    context.Context
+	bgCancel context.CancelFunc
+	bgWork   sync.WaitGroup
 
 	// avatarsDir donde se guarda la foto del servidor. Vacío =
 	// uploads deshabilitados; el handler responde 503.
 	avatarsDir string
-
-	// settings es el slice del SettingsRepository inyectado en
-	// composition root. Nil-safe: si no lo wireamos, los toggles
-	// usan su default.
-	settings SettingsReader
 }
 
 // streamSweepInterval is how often we scan streamSessions for entries
@@ -250,6 +227,7 @@ func NewManager(ctx context.Context, cfg Config, repo Repo, clk clock.Clock, log
 		logger:         logger.With("module", "federation"),
 		bus:            bus,
 		httpClt:        &http.Client{Timeout: cfg.HTTPTimeout, CheckRedirect: federationCheckRedirect},
+		streamClt:      newStreamClient(),
 		auditor:        NewAuditor(repo, logger),
 		ratelimit:      NewRateLimiter(clk, cfg.PeerRequestsPerMinute, cfg.PeerBurst),
 		nonces:         newNonceCache(clk),
@@ -257,9 +235,11 @@ func NewManager(ctx context.Context, cfg Config, repo Repo, clk clock.Clock, log
 		streamSessions: make(map[string]*PeerStreamSession),
 		avatarsDir:     cfg.AvatarsDir,
 	}
+	m.bgCtx, m.bgCancel = context.WithCancel(context.Background())
 	if err := m.refreshPeerCache(ctx); err != nil {
 		// Tear down the auditor we just spawned so we don't leak the
 		// background goroutine when the constructor fails.
+		m.bgCancel()
 		m.auditor.Close()
 		return nil, err
 	}
@@ -273,22 +253,18 @@ func NewManager(ctx context.Context, cfg Config, repo Repo, clk clock.Clock, log
 // any peer that opened a session and never came back to play it (the
 // JWT expires upstream, but the in-memory mapping does not).
 func (m *Manager) startStreamSweeper() {
-	ctx, cancel := context.WithCancel(context.Background())
-	m.sweepCancel = cancel
-	m.sweepDone = make(chan struct{})
-	go func() {
-		defer close(m.sweepDone)
+	m.bgWork.Go(func() {
 		t := time.NewTicker(streamSweepInterval)
 		defer t.Stop()
 		for {
 			select {
-			case <-ctx.Done():
+			case <-m.bgCtx.Done():
 				return
 			case <-t.C:
 				m.SweepStreamSessions()
 			}
 		}
-	}()
+	})
 }
 
 // Close releases background resources (audit queue, stream sweeper,
@@ -299,17 +275,15 @@ func (m *Manager) Close() {
 	if m == nil {
 		return
 	}
-	if m.sweepCancel != nil {
-		m.sweepCancel()
-		<-m.sweepDone
-		m.sweepCancel = nil
-	}
+	m.bgCancel()
+	m.bgWork.Wait()
 	if m.httpClt != nil {
 		// CloseIdleConnections is best-effort: in-flight requests are
 		// not interrupted (they finish on their own context), but TCP
 		// keepalives held in the transport's idle pool are released
 		// immediately so SIGTERM doesn't wait HTTPTimeout for them.
 		m.httpClt.CloseIdleConnections()
+		m.streamClt.CloseIdleConnections()
 	}
 	m.auditor.Close()
 }
@@ -326,49 +300,6 @@ func (m *Manager) recordAudit(entry AuditEntry) {
 // having to pass clock around separately.
 func (m *Manager) NowUTC() time.Time {
 	return m.clock.Now().UTC()
-}
-
-// SetSettings inyecta el reader de settings persistentes para que
-// el manager pueda leer toggles admin (e.g. accept_pairing_requests).
-// Llamada en composition root tras construir el manager (la API
-// principal no la usa - mantenemos NewManager sin nuevas deps).
-func (m *Manager) SetSettings(s SettingsReader) {
-	m.settings = s
-}
-
-// SettingAcceptPairingRequests es la key del toggle admin
-// "aceptar peticiones de emparejamiento entrantes". Valor: "true"
-// o "false". Default ausente = true (puerta abierta).
-const SettingAcceptPairingRequests = "federation.accept_pairing_requests"
-
-// AcceptingPairingRequests reporta si el endpoint publico debe
-// admitir nuevas peticiones entrantes. Default true cuando no hay
-// settings configurado o el toggle no esta puesto. Lo consulta el
-// manager.HandleIncomingPairingRequest antes de persistir.
-func (m *Manager) AcceptingPairingRequests(ctx context.Context) bool {
-	if m.settings == nil {
-		return true
-	}
-	v, err := m.settings.Get(ctx, SettingAcceptPairingRequests)
-	if err != nil {
-		// ErrNotFound = key sin setear, asumimos default "true".
-		return true
-	}
-	return v != "false"
-}
-
-// SetAcceptingPairingRequests persiste el toggle. El admin lo
-// alterna desde el panel cuando quiere bloquear nuevas peticiones
-// (anti-harassment / migracion / mantenimiento).
-func (m *Manager) SetAcceptingPairingRequests(ctx context.Context, enabled bool) error {
-	if m.settings == nil {
-		return fmt.Errorf("federation: settings not configured")
-	}
-	value := "true"
-	if !enabled {
-		value = "false"
-	}
-	return m.settings.Set(ctx, SettingAcceptPairingRequests, value)
 }
 
 // SetAdvertisedURL updates the URL this server advertises in its

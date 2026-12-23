@@ -39,7 +39,7 @@ func TestFederationStream_SegmentedRemux_ManifestAndSegments(t *testing.T) {
 	}
 	env.streams.startSessionFn = func(_ context.Context, req stream.StartSessionRequest) (*stream.ManagedSession, error) {
 		env.streams.mu.Lock()
-		env.streams.sessions[stream.SessionKey(req.UserID, req.ItemID, req.ProfileName, -1, -1)] = ms
+		env.streams.sessions[req.SessionKey()] = ms
 		env.streams.mu.Unlock()
 		return ms, nil
 	}

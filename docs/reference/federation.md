@@ -24,8 +24,9 @@ If the link is tapped instead of pasted it opens `/join` on A, a public page
 that explains where to paste it. The `#fragment` (code + key hash) never
 reaches a web server, so it doesn't end up in access logs.
 
-The older flows (URL + code + manual fingerprint, and "pairing requests" by
-URL) remain in the API for compatibility; the admin UI only offers the link.
+Whoever sent the link gets a notification when the friend connects. The older
+flow (URL + code + manual fingerprint) remains in the API; the admin UI only
+offers the link. "Pairing requests" by URL were removed (migration 069).
 
 ### Browsing remote content
 1. User on Server A sees a "Federated Servers" section in the sidebar
@@ -453,16 +454,18 @@ type DownloadTask struct {
 
 ## 7. Catalog Caching
 
-To avoid hitting remote servers on every browse:
+The catalog is always asked live; the local copy is only a fallback.
 
-- When a user opens a federated server's library, items are cached locally
-- Cache refreshes every **6 hours** in the background
+- Every page a user opens is saved in `federation_item_cache` (rows not
+  seen for 7 days expire; a full first page replaces the library)
+- The copy is served only when the peer does not answer, never when it
+  answers that access is gone (401/403/404)
 - Remote posters/images are proxied through the local server (user never contacts remote directly).
   `GET /me/peers/{peer}/items/{item}/poster?w=N` forwards `w` to the peer,
   which serves a cached thumbnail (the TV app asks for 400 px cards)
 - If the remote server is offline, cached content is still browsable (with an "offline" badge)
-- Cache stores: title, year, type, overview, genres, rating, poster URL — enough for browsing
-- Full metadata is fetched on-demand when the user opens an item detail
+- One item is read with `GET /peer/items/{id}` (`/me/peers/{peer}/items/{id}`), so a link from search works whatever page it is on
+- Revoked peers can pair again: same row, nothing shared, copy emptied
 
 ---
 

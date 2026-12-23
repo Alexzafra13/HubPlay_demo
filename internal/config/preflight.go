@@ -70,6 +70,18 @@ func (s StreamingConfig) EffectiveCacheDir() string {
 	return filepath.Join(home, ".hubplay", "cache", "transcode")
 }
 
+// CacheSubdir: una caché más (keyframes, subtítulos) dentro de la de
+// transcode. Dentro y no al lado: en Docker la caché es /cache y "al
+// lado" era la raíz, donde el contenedor no puede escribir. "" si no hay
+// caché.
+func (s StreamingConfig) CacheSubdir(name string) string {
+	base := s.EffectiveCacheDir()
+	if base == "" {
+		return ""
+	}
+	return filepath.Join(base, name)
+}
+
 // checkWritableDir: asegura que existe (lo crea si falta) y que podemos
 // escribir. Un write probe real es la única señal portable — los mode bits
 // no cubren ACLs, flags immutable, bind mounts, sesiones SMB stale, etc.

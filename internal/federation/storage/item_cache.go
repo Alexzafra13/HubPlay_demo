@@ -3,82 +3,66 @@ package storage
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
 	"time"
 
 	"hubplay/internal/db/sqlc"
 	"hubplay/internal/db/sqlc_pg"
+	"hubplay/internal/domain"
 	"hubplay/internal/federation"
 )
 
-// UpsertCachedItems replaces all rows for (peer, library) with the
-// provided batch in a single transaction. Concurrent readers see
-// either the old set or the new set, never half-merged.
-//
-// Year is dialect-divergent (NullInt64 in SQLite, NullInt32 in
-// Postgres) — branching at the bind site keeps the domain field a
-// plain `int`.
-func (r *Repository) UpsertCachedItems(ctx context.Context, peerID, libraryID string, items []*federation.SharedItem, at time.Time) error {
+// cachedItemMaxAge: una página que nadie vuelve a visitar en este tiempo
+// sale de la copia, para no enseñar títulos que el amigo borró hace mucho.
+const cachedItemMaxAge = 7 * 24 * time.Hour
+
+// SaveCachedItems guarda una página del catálogo de un amigo. complete
+// indica que `items` es la biblioteca entera: entonces sustituye a lo que
+// hubiera; si no, se añade o actualiza sin tocar las demás páginas.
+func (r *Repository) SaveCachedItems(ctx context.Context, peerID, libraryID string, items []*federation.SharedItem, at time.Time, complete bool) error {
 	tx, err := r.db.BeginTx(ctx, nil)
 	if err != nil {
-		return fmt.Errorf("begin cache upsert tx: %w", err)
+		return fmt.Errorf("begin cache tx: %w", err)
 	}
-	// Rollback after a successful Commit returns sql.ErrTxDone, which
-	// is harmless; ignore it deliberately rather than wrap with
-	// extra plumbing.
 	defer func() { _ = tx.Rollback() }()
 
-	if r.useSQLite() {
-		qtx := r.sq.WithTx(tx)
-		if err := qtx.DeleteCachedItemsForLibrary(ctx, sqlc.DeleteCachedItemsForLibraryParams{
-			PeerID:    peerID,
-			LibraryID: libraryID,
-		}); err != nil {
-			return fmt.Errorf("clear cache: %w", err)
-		}
-	} else {
-		qtx := r.pq.WithTx(tx)
-		if err := qtx.DeleteCachedItemsForLibrary(ctx, sqlc_pg.DeleteCachedItemsForLibraryParams{
-			PeerID:    peerID,
-			LibraryID: libraryID,
-		}); err != nil {
-			return fmt.Errorf("clear cache: %w", err)
-		}
+	if err := r.trimCachedItems(ctx, tx, peerID, libraryID, at, complete); err != nil {
+		return fmt.Errorf("trim cache: %w", err)
 	}
 
 	for _, it := range items {
-		// sqlc 1.31.1 truncates the InsertCachedItem statement when
-		// the 10+ placeholders combine with adjacent ORDER BY ...
-		// COLLATE NOCASE queries in the same file (see
-		// architecture-decisions.md). Raw SQL holdout keeps the
-		// colour columns flowing without poking the parser bug.
-		var yearArg any
-		if it.Year != 0 {
-			if r.useSQLite() {
-				yearArg = sql.NullInt64{Int64: int64(it.Year), Valid: true}
-			} else {
-				yearArg = sql.NullInt32{Int32: int32(it.Year), Valid: true}
-			}
-		} else {
-			if r.useSQLite() {
-				yearArg = sql.NullInt64{}
-			} else {
-				yearArg = sql.NullInt32{}
-			}
-		}
-		_, err := tx.ExecContext(ctx, r.insertCachedItemSQL,
+		_, err := tx.ExecContext(ctx, r.saveCachedItemSQL,
 			peerID, libraryID, it.ID, it.Type, it.Title,
-			yearArg,
+			sql.NullInt64{Int64: int64(it.Year), Valid: it.Year != 0},
 			nullableString(it.Overview),
 			it.HasPoster,
 			it.PosterColor, it.PosterColorMuted,
 			at,
 		)
 		if err != nil {
-			return fmt.Errorf("insert cached item %s: %w", it.ID, err)
+			return fmt.Errorf("save cached item %s: %w", it.ID, err)
 		}
 	}
 	return tx.Commit()
+}
+
+// trimCachedItems quita lo que sobra antes de guardar: toda la biblioteca
+// si llega completa, o solo las páginas viejas.
+func (r *Repository) trimCachedItems(ctx context.Context, tx *sql.Tx, peerID, libraryID string, at time.Time, complete bool) error {
+	cutoff := at.Add(-cachedItemMaxAge)
+	if r.useSQLite() {
+		q := r.sq.WithTx(tx)
+		if complete {
+			return q.DeleteCachedItemsForLibrary(ctx, sqlc.DeleteCachedItemsForLibraryParams{PeerID: peerID, LibraryID: libraryID})
+		}
+		return q.DeleteOldCachedItems(ctx, sqlc.DeleteOldCachedItemsParams{PeerID: peerID, LibraryID: libraryID, CachedAt: cutoff})
+	}
+	q := r.pq.WithTx(tx)
+	if complete {
+		return q.DeleteCachedItemsForLibrary(ctx, sqlc_pg.DeleteCachedItemsForLibraryParams{PeerID: peerID, LibraryID: libraryID})
+	}
+	return q.DeleteOldCachedItems(ctx, sqlc_pg.DeleteOldCachedItemsParams{PeerID: peerID, LibraryID: libraryID, CachedAt: cutoff})
 }
 
 // ListCachedItems lee la cache para (peer, library), paginado.
@@ -92,28 +76,16 @@ func (r *Repository) ListCachedItems(ctx context.Context, peerID, libraryID stri
 	}
 
 	var (
-		total    int64
-		newestCa any
-		err      error
+		total int64
+		err   error
 	)
 	if r.useSQLite() {
-		header, herr := r.sq.CountAndNewestCachedItems(ctx, sqlc.CountAndNewestCachedItemsParams{
-			PeerID:    peerID,
-			LibraryID: libraryID,
-		})
-		if herr != nil {
-			return federation.CachedItemPage{}, fmt.Errorf("count cached items: %w", herr)
-		}
-		total, newestCa = header.Total, header.NewestCachedAt
+		total, err = r.sq.CountCachedItems(ctx, sqlc.CountCachedItemsParams{PeerID: peerID, LibraryID: libraryID})
 	} else {
-		header, herr := r.pq.CountAndNewestCachedItems(ctx, sqlc_pg.CountAndNewestCachedItemsParams{
-			PeerID:    peerID,
-			LibraryID: libraryID,
-		})
-		if herr != nil {
-			return federation.CachedItemPage{}, fmt.Errorf("count cached items: %w", herr)
-		}
-		total, newestCa = header.Total, header.NewestCachedAt
+		total, err = r.pq.CountCachedItems(ctx, sqlc_pg.CountCachedItemsParams{PeerID: peerID, LibraryID: libraryID})
+	}
+	if err != nil {
+		return federation.CachedItemPage{}, fmt.Errorf("count cached items: %w", err)
 	}
 	if total == 0 {
 		return federation.CachedItemPage{Items: []*federation.SharedItem{}}, nil
@@ -140,12 +112,36 @@ func (r *Repository) ListCachedItems(ctx context.Context, peerID, libraryID stri
 	if err := rows.Err(); err != nil {
 		return federation.CachedItemPage{}, err
 	}
-	// MAX(cached_at) puede ser NULL — coerce defensivamente.
-	cachedAt := time.Time{}
-	if t, ok := newestCa.(time.Time); ok {
-		cachedAt = t
+	return federation.CachedItemPage{Items: out, Total: int(total)}, nil
+}
+
+// GetCachedItem busca en la copia un elemento suelto de un amigo.
+// domain.ErrNotFound si no se guardó.
+func (r *Repository) GetCachedItem(ctx context.Context, peerID, itemID string) (*federation.SharedItem, error) {
+	var (
+		it  *federation.SharedItem
+		err error
+	)
+	if r.useSQLite() {
+		var row sqlc.GetCachedItemRow
+		row, err = r.sq.GetCachedItem(ctx, sqlc.GetCachedItemParams{PeerID: peerID, RemoteID: itemID})
+		it = &federation.SharedItem{ID: row.RemoteID, LibraryID: row.LibraryID, Type: row.Type, Title: row.Title,
+			Year: int(row.Year), Overview: row.Overview, HasPoster: row.HasPoster,
+			PosterColor: row.PosterColor, PosterColorMuted: row.PosterColorMuted}
+	} else {
+		var row sqlc_pg.GetCachedItemRow
+		row, err = r.pq.GetCachedItem(ctx, sqlc_pg.GetCachedItemParams{PeerID: peerID, RemoteID: itemID})
+		it = &federation.SharedItem{ID: row.RemoteID, LibraryID: row.LibraryID, Type: row.Type, Title: row.Title,
+			Year: int(row.Year), Overview: row.Overview, HasPoster: row.HasPoster,
+			PosterColor: row.PosterColor, PosterColorMuted: row.PosterColorMuted}
 	}
-	return federation.CachedItemPage{Items: out, Total: int(total), CachedAt: cachedAt}, nil
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, domain.ErrNotFound
+	}
+	if err != nil {
+		return nil, fmt.Errorf("get cached item: %w", err)
+	}
+	return it, nil
 }
 
 func (r *Repository) PurgeCachedItemsForLibrary(ctx context.Context, peerID, libraryID string) error {

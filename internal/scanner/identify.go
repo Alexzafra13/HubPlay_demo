@@ -56,9 +56,7 @@ func (s *Scanner) SearchCandidates(ctx context.Context, itemID, query string, ye
 
 // IdentifyAndApply forza el emparejamiento del item con un externalID
 // concreto elegido por el operador (TMDb id que se ha visto en el diálogo
-// de "Identify"). Borra las imágenes y metadatos previos antes de aplicar
-// los nuevos — un rematch manual implica que los datos viejos eran
-// incorrectos y queremos un estado limpio, no una fusión silenciosa.
+// de "Identify"). Lo de la identificación anterior se quita (forgetMatch).
 //
 // Sólo películas y series. Episodios y temporadas no se reidentifican por
 // id propio: heredan el match de la serie padre vía season/episode number,
@@ -86,26 +84,6 @@ func (s *Scanner) IdentifyAndApply(ctx context.Context, itemID, externalID strin
 	}
 	if meta == nil {
 		return fmt.Errorf("scanner: provider returned no metadata for %s", externalID)
-	}
-
-	// Limpia el estado previo antes de aplicar: imágenes locales pueden
-	// estar apuntando al match equivocado y la metadata textual (overview,
-	// género, reparto) la regenera applyMetadata completa. Si el borrado
-	// falla no es bloqueante — el upsert posterior sobrescribe la fila.
-	// Debug por si en producción aparece corrupción inexplicable: poder
-	// rastrear si el delete fallaba silenciosamente.
-	if err := s.images.DeleteByItem(ctx, item.ID); err != nil {
-		s.logger.Debug("identify: delete previous images failed", "item_id", item.ID, "error", err)
-	}
-	if err := s.metadata.Delete(ctx, item.ID); err != nil {
-		s.logger.Debug("identify: delete previous metadata failed", "item_id", item.ID, "error", err)
-	}
-
-	// Aplica el título del nuevo match como Title también — sin esto el
-	// item conserva el nombre crudo del fichero ("Pelicula.2024.BRRip")
-	// que es justo lo que el operador estaba intentando arreglar.
-	if meta.Title != "" {
-		item.Title = meta.Title
 	}
 
 	s.applyMetadata(ctx, item, meta, itemType, externalID)
@@ -157,6 +135,7 @@ func (s *Scanner) UpdateItemMetadata(ctx context.Context, itemID string, patch I
 	touchedItems := false
 	if patch.Title != nil {
 		item.Title = *patch.Title
+		item.SortTitle = sortTitle(item.Title)
 		touchedItems = true
 	}
 	if patch.OriginalTitle != nil {
@@ -225,35 +204,10 @@ func (s *Scanner) RefreshItemMetadata(ctx context.Context, itemID string) error 
 	if err != nil {
 		return fmt.Errorf("scanner: load item %s: %w", itemID, err)
 	}
-	if s.metaLocks != nil {
-		if locked, lErr := s.metaLocks.IsLocked(ctx, itemID); lErr == nil && locked {
-			// Locked: no-op silencioso. El kebab tiene un toggle de
-			// lock distinto si el operador quiere soltarlo.
-			return nil
-		}
+	if s.isLocked(ctx, itemID) {
+		return nil // para volver a automático hay que desbloquearlo
 	}
-	// Limpia el estado previo (igual que RefreshMetadata global) — un
-	// "Actualizar metadatos" implica que lo que había podía estar
-	// estale; mejor partir limpio que mergear incoherencias.
-	if err := s.images.DeleteByItem(ctx, item.ID); err != nil {
-		s.logger.Debug("refresh-metadata: delete previous images failed", "item_id", item.ID, "error", err)
-	}
-	if err := s.metadata.Delete(ctx, item.ID); err != nil {
-		s.logger.Debug("refresh-metadata: delete previous metadata failed", "item_id", item.ID, "error", err)
-	}
-
-	switch item.Type {
-	case "episode":
-		if item.SeasonNumber != nil && item.EpisodeNumber != nil && item.ParentID != "" {
-			s.enrichEpisode(ctx, item, item.ParentID, *item.SeasonNumber, *item.EpisodeNumber)
-		}
-	case "season":
-		if item.SeasonNumber != nil && item.ParentID != "" {
-			s.enrichSeason(ctx, item, item.ParentID, *item.SeasonNumber)
-		}
-	default:
-		s.enrichMetadata(ctx, item)
-	}
+	s.enrich(provider.WithFresh(ctx), item)
 	return nil
 }
 

@@ -62,6 +62,8 @@ func (r *ChannelRepository) ReplaceForLibrary(ctx context.Context, libraryID str
 					TvgID:     nullableString(ch.TvgID),
 					Language:  nullableString(ch.Language),
 					Country:   nullableString(ch.Country),
+					UserAgent: ch.UserAgent,
+					Referrer:  ch.Referrer,
 					ID:        ch.ID,
 				})
 			},
@@ -95,6 +97,8 @@ func (r *ChannelRepository) ReplaceForLibrary(ctx context.Context, libraryID str
 					TvgID:     nullableString(ch.TvgID),
 					Language:  nullableString(ch.Language),
 					Country:   nullableString(ch.Country),
+					UserAgent: ch.UserAgent,
+					Referrer:  ch.Referrer,
 					ID:        ch.ID,
 				})
 			},

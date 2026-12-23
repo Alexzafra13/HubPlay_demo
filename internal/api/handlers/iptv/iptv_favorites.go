@@ -50,7 +50,8 @@ type iptvFavoritesHandler struct {
 	logger    *slog.Logger
 }
 
-// ListFavorites returns the caller's favorite channels as full channel DTOs.
+// ListFavorites returns the caller's favorite channels as full channel DTOs,
+// sin los de bibliotecas a las que ya no tiene acceso.
 func (h *iptvFavoritesHandler) ListFavorites(w http.ResponseWriter, r *http.Request) {
 	claims := auth.GetClaims(r.Context())
 	if claims == nil {
@@ -63,7 +64,11 @@ func (h *iptvFavoritesHandler) ListFavorites(w http.ResponseWriter, r *http.Requ
 		return
 	}
 	result := make([]channelDTO, 0, len(channels))
+	allowed := libraryAccess(r, h.access, h.logger)
 	for _, ch := range channels {
+		if !allowed(ch.LibraryID) {
+			continue
+		}
 		result = append(result, toChannelDTO(ch, "/api/v1/channels/"+ch.ID+"/stream"))
 	}
 	handlers.RespondData(w, http.StatusOK, result)

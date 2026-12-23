@@ -77,9 +77,7 @@ type ItemHandlerDeps struct {
 	Identifier   MetadataIdentifier
 	TrickplayDir string
 	Audit        handlers.AuditEmitter
-	// Access enforces the per-library ACL on the item-detail, children,
-	// recommendations and search surfaces. nil (minimal test builds)
-	// disables the gate. Production wires deps.Catalog.Libraries.
+	// Access decide qué items ve cada usuario. nil (tests) no filtra.
 	Access LibraryACL
 	Logger *slog.Logger
 }
@@ -87,7 +85,7 @@ type ItemHandlerDeps struct {
 // NewItemHandler construye el facade + cada uno de los 5 sub-handlers.
 func NewItemHandler(deps ItemHandlerDeps) *ItemHandler {
 	return &ItemHandler{
-		ItemDetailHandler:      newItemDetailHandler(deps.Lib, deps.Images, deps.Metadata, deps.UserData, deps.Users, deps.Chapters, deps.Segments, deps.ExternalIDs, deps.People, deps.Collections, deps.Identifier, deps.Access, deps.Logger).withStudios(deps.Studios),
+		ItemDetailHandler:      newItemDetailHandler(deps.Lib, deps.Images, deps.Metadata, deps.UserData, deps.Chapters, deps.Segments, deps.ExternalIDs, deps.People, deps.Collections, deps.Identifier, deps.Access, deps.Logger).withStudios(deps.Studios),
 		TrickplayHandler:       newTrickplayHandler(deps.Lib, deps.Access, deps.TrickplayDir, deps.Logger),
 		SearchHandler:          newSearchHandler(deps.Lib, deps.Images, deps.UserData, deps.Users, deps.Access, deps.Logger),
 		RecommendationsHandler: newRecommendationsHandler(deps.Lib, deps.ExternalIDs, deps.Providers, deps.Access, deps.Logger),

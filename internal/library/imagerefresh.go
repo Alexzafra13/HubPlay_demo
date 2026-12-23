@@ -195,28 +195,29 @@ func NewImageRefresher(
 	}
 }
 
-// RefreshForLibrary enumerates root items (max 50 per call) and for each one
-// fetches every image kind that isn't already stored. Downloads go through
-// imaging.SafeGet (SSRF-protected) and are rejected if dimensions exceed
-// imaging.MaxPixels. Returns the count of newly persisted images.
-//
-// The method is best-effort per item: a download, save, or DB failure for one
-// item is logged and skipped, not propagated. Only a failure to enumerate the
-// library's items surfaces as an error.
+// RefreshForLibrary baja las imágenes que falten de cada película y serie
+// de la biblioteca. Un fallo en una se loguea y se sigue con la siguiente.
+// Devuelve cuántas se han añadido.
 func (r *ImageRefresher) RefreshForLibrary(ctx context.Context, libraryID string) (int, error) {
-	items, _, err := r.items.List(ctx, librarymodel.ItemFilter{
-		LibraryID: libraryID,
-		Limit:     50,
-	})
-	if err != nil {
-		return 0, fmt.Errorf("list items: %w", err)
-	}
-
+	const page = 100
 	updated := 0
-	for _, item := range items {
-		updated += r.refreshForItem(ctx, item)
+	for offset := 0; ; offset += page {
+		items, _, err := r.items.List(ctx, librarymodel.ItemFilter{
+			LibraryID: libraryID, OnlyAvailable: true, Limit: page, Offset: offset,
+		})
+		if err != nil {
+			return updated, fmt.Errorf("list items: %w", err)
+		}
+		for _, item := range items {
+			if err := ctx.Err(); err != nil {
+				return updated, err
+			}
+			updated += r.refreshForItem(ctx, item)
+		}
+		if len(items) < page {
+			return updated, nil
+		}
 	}
-	return updated, nil
 }
 
 // refreshForItem is the per-item loop extracted for readability. Errors are

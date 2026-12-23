@@ -20,9 +20,11 @@ import {
   useHomeRecommended,
   useHomeTrending,
   useLatestItems,
+  useOnlineHome,
 } from "@/api/hooks";
 import type { HomeSection } from "@/api/types";
-import { OnlineRails } from "@/components/online";
+import { OnlineListSection, OnlineRailSection } from "@/components/online";
+import { mergeHomeSections } from "@/components/home/homeSections";
 import {
   ContinueWatchingRail,
   HeroBanner,
@@ -41,8 +43,24 @@ import {
 // ─── Layout-driven section dispatch ───────────────────────────────────────
 
 function renderSection(s: HomeSection) {
-  if (!s.visible) return null;
+  if (!s.visible || s.unavailable) return null;
   switch (s.type) {
+    case "because_you_watched":
+      return <BecauseYouWatchedRail />;
+    case "recommended":
+      return <RecommendedRail />;
+    case "collections":
+      return <CollectionsRail />;
+    case "favorite_channels":
+      return <FavoriteChannelsRail />;
+    case "peer_continue_watching":
+      return <PeerContinueWatchingRail />;
+    case "peer_recent":
+      return <PeerRecentRail />;
+    case "online_rail":
+      return s.key ? <OnlineRailSection id={s.key} /> : null;
+    case "online_list":
+      return s.key ? <OnlineListSection listKey={s.key} /> : null;
     case "continue_watching":
       return <ContinueWatchingRail />;
     case "next_up":
@@ -79,6 +97,7 @@ export default function Home() {
   const recommended = useHomeRecommended();
 
   const layout = useHomeLayout();
+  const onlineHome = useOnlineHome();
 
   // Hero builds reason copy via i18n at render time. Keeping the
   // formatters here (vs inside HeroBanner) leaves the component
@@ -146,7 +165,8 @@ export default function Home() {
     );
   }
 
-  const sections = layout.data?.sections ?? [];
+  // Lo guardado más las filas online que hay ahora (add-ons, TMDb).
+  const sections = mergeHomeSections(layout.data?.sections ?? [], onlineHome.data);
 
   return (
     <div className="flex flex-col gap-10 bg-bg-base min-h-viewport -mx-4 -mb-4 md:-mx-6 md:-mb-6">
@@ -167,52 +187,13 @@ export default function Home() {
         )}
       </div>
 
-      <div className="flex flex-col gap-10 px-4 pb-12 md:px-12">
+      {/* Una fila sin nada se pinta vacía: sin hueco del gap. */}
+      <div className="flex flex-col gap-10 px-4 pb-12 md:px-12 [&>*:empty]:hidden">
         {sections.map((s) => {
           const node = renderSection(s);
           if (!node) return null;
           return <div key={s.id}>{node}</div>;
         })}
-        {/* Tendencias / Nuevos / Lo más visto desde los add-ons. */}
-        <OnlineRails />
-        {/* "Porque viste X" rail. Same out-of-layout placement as
-            the federated rails for the same reason: not yet a
-            registered HomeSection type, self-hides when the user
-            has no completed watches yet. Sits between the layout
-            sections and the federated ones because it's still
-            local-catalogue content (what's on this server) rather
-            than peer content. */}
-        <BecauseYouWatchedRail />
-
-        {/* "Recomendados para ti" — afinidad de género agregada. Mismo
-            pool que la tier "Recomendado" del hero, aquí como rail
-            dedicado. Va tras "Porque viste X" (que parte de un título
-            concreto) porque ambos son descubrimiento local; se auto-
-            oculta en cold-start. Aún no es un HomeSection registrado. */}
-        <RecommendedRail />
-
-        {/* "Colecciones" — sagas TMDb matcheadas en las bibliotecas de
-            pelis (Star Wars, MCU…). Rail de descubrimiento de catálogo
-            con "Ver todo" → /collections. Se auto-oculta si no hay
-            sagas. No es un HomeSection registrado todavía. */}
-        <CollectionsRail />
-
-        {/* "Canales favoritos" — los canales que el usuario marcó con la
-            estrella, como rail propio (antes sólo asomaban dentro de "En
-            directo ahora", capado a 5). Se auto-oculta sin favoritos / sin
-            IPTV. "Ver todo" → filtro de favoritos en /live-tv. */}
-        <FavoriteChannelsRail />
-
-        {/* Federated rails. Live outside the layout-driven dispatch
-            for v1 because `peer_recent` / `peer_continue_watching`
-            aren't registered HomeSection types yet — both self-hide
-            when there's nothing to show, so a solo deployment
-            renders home identically to pre-federation. Promoting
-            them to configurable sections is a follow-up that needs
-            the backend `validSectionType` whitelist + the
-            home-layout settings UI to grow toggles for them. */}
-        <PeerContinueWatchingRail />
-        <PeerRecentRail />
       </div>
     </div>
   );

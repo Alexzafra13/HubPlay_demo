@@ -8,6 +8,7 @@ package federation
 
 import (
 	"context"
+	"sync"
 	"time"
 )
 
@@ -35,113 +36,78 @@ func (m *Manager) ListLocalRecentSharedItems(ctx context.Context, peerID string,
 	return m.repo.ListRecentSharedItems(ctx, peerID, limit)
 }
 
-// SearchAllPeers fans out the user's query to every paired peer in
-// parallel and aggregates the results with origin metadata. A peer
-// that times out, errors, or is offline is logged and skipped — the
-// rest still surface, so a single misbehaving peer cannot blank a
-// federated search.
-//
-// perPeerTimeout caps the wait per outbound call so a slow peer
-// cannot drag the user-visible response past the (separate) request
-// deadline. Sized for a fast LAN/Tailscale topology; admins running
-// over a slow WAN can extend via config in a future revision.
-func (m *Manager) SearchAllPeers(ctx context.Context, query string, perPeerLimit int, perPeerTimeout time.Duration) ([]*SharedItemFromPeer, error) {
-	if query == "" {
-		return []*SharedItemFromPeer{}, nil
-	}
+// peerFanOutTimeout es lo que se espera a cada amigo en una vista que los
+// junta a todos: uno lento no debe frenar la página.
+const peerFanOutTimeout = 2 * time.Second
+
+// peerResult es lo que contestó un amigo en fanOutPeers.
+type peerResult[T any] struct {
+	peer  *Peer
+	value T
+}
+
+// fanOutPeers pregunta a la vez a todos los amigos emparejados, con un
+// límite por amigo. El que falla o no llega a tiempo se anota y se
+// omite. Los resultados salen en el orden de la lista de amigos, no en el
+// de llegada, para que la página no baile entre visitas.
+func fanOutPeers[T any](ctx context.Context, m *Manager, what string, timeout time.Duration,
+	ask func(ctx context.Context, peerID string) (T, error)) ([]peerResult[T], error) {
 	peers, err := m.repo.ListPeers(ctx)
 	if err != nil {
 		return nil, err
 	}
-	if perPeerLimit <= 0 {
-		perPeerLimit = 25
-	}
-	if perPeerTimeout <= 0 {
-		perPeerTimeout = 2 * time.Second
-	}
-
-	type result struct {
-		peer  *Peer
-		items []*SharedItem
-		err   error
-	}
-	results := make(chan result, len(peers))
-	dispatched := 0
-	for _, p := range peers {
+	answers := make([]*peerResult[T], len(peers))
+	var wg sync.WaitGroup
+	for i, p := range peers {
 		if p.Status != PeerPaired {
 			continue
 		}
-		dispatched++
-		go func(peer *Peer) {
-			callCtx, cancel := context.WithTimeout(ctx, perPeerTimeout)
+		wg.Go(func() {
+			callCtx, cancel := context.WithTimeout(ctx, timeout)
 			defer cancel()
-			items, err := m.FetchPeerSearch(callCtx, peer.ID, query, perPeerLimit)
-			results <- result{peer: peer, items: items, err: err}
-		}(p)
+			v, err := ask(callCtx, p.ID)
+			if err != nil {
+				m.logger.Info("federation: peer skipped", "what", what, "peer_id", p.ID, "err", err)
+				return
+			}
+			answers[i] = &peerResult[T]{peer: p, value: v}
+		})
 	}
+	wg.Wait()
 
-	out := []*SharedItemFromPeer{}
-	for i := 0; i < dispatched; i++ {
-		r := <-results
-		if r.err != nil {
-			m.logger.Info("federation: peer search failed",
-				"peer_id", r.peer.ID, "err", r.err)
-			continue
-		}
-		for _, it := range r.items {
-			out = append(out, &SharedItemFromPeer{Peer: r.peer, Item: it})
+	out := make([]peerResult[T], 0, len(peers))
+	for _, a := range answers {
+		if a != nil {
+			out = append(out, *a)
 		}
 	}
 	return out, nil
 }
 
-// RecentFromAllPeers fans out a "what's new?" request to every paired
-// peer in parallel and aggregates with origin attribution. Mirrors
-// SearchAllPeers in shape (per-peer timeout, errors-don't-blank,
-// per-peer limit for fairness) — the only differences are no query
-// string and the per-peer endpoint hit by the client. Powers the
-// home page's "Recently added on peers" rail.
-func (m *Manager) RecentFromAllPeers(ctx context.Context, perPeerLimit int, perPeerTimeout time.Duration) ([]*SharedItemFromPeer, error) {
-	peers, err := m.repo.ListPeers(ctx)
+// SearchAllPeers busca en todos los amigos a la vez. perPeerLimit acota lo
+// que aporta cada uno, para que uno grande no tape a los demás.
+func (m *Manager) SearchAllPeers(ctx context.Context, query string, perPeerLimit int) ([]*SharedItemFromPeer, error) {
+	return m.itemsFromAllPeers(ctx, "search", func(ctx context.Context, peerID string) ([]*SharedItem, error) {
+		return m.FetchPeerSearch(ctx, peerID, query, perPeerLimit)
+	})
+}
+
+// RecentFromAllPeers junta lo último añadido en todos los amigos.
+func (m *Manager) RecentFromAllPeers(ctx context.Context, perPeerLimit int) ([]*SharedItemFromPeer, error) {
+	return m.itemsFromAllPeers(ctx, "recent", func(ctx context.Context, peerID string) ([]*SharedItem, error) {
+		return m.FetchPeerRecent(ctx, peerID, perPeerLimit)
+	})
+}
+
+func (m *Manager) itemsFromAllPeers(ctx context.Context, what string,
+	ask func(ctx context.Context, peerID string) ([]*SharedItem, error)) ([]*SharedItemFromPeer, error) {
+	results, err := fanOutPeers(ctx, m, what, peerFanOutTimeout, ask)
 	if err != nil {
 		return nil, err
 	}
-	if perPeerLimit <= 0 {
-		perPeerLimit = 12
-	}
-	if perPeerTimeout <= 0 {
-		perPeerTimeout = 2 * time.Second
-	}
-
-	type result struct {
-		peer  *Peer
-		items []*SharedItem
-		err   error
-	}
-	results := make(chan result, len(peers))
-	dispatched := 0
-	for _, p := range peers {
-		if p.Status != PeerPaired {
-			continue
-		}
-		dispatched++
-		go func(peer *Peer) {
-			callCtx, cancel := context.WithTimeout(ctx, perPeerTimeout)
-			defer cancel()
-			items, err := m.FetchPeerRecent(callCtx, peer.ID, perPeerLimit)
-			results <- result{peer: peer, items: items, err: err}
-		}(p)
-	}
-
 	out := []*SharedItemFromPeer{}
-	for i := 0; i < dispatched; i++ {
-		r := <-results
-		if r.err != nil {
-			m.logger.Info("federation: peer recent failed",
-				"peer_id", r.peer.ID, "err", r.err)
-			continue
-		}
-		for _, it := range r.items {
+	for _, r := range results {
+		for _, it := range r.value {
 			out = append(out, &SharedItemFromPeer{Peer: r.peer, Item: it})
 		}
 	}

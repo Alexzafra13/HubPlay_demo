@@ -39,6 +39,7 @@ type Dependencies struct {
 	Catalog    CatalogDeps
 	Streaming  StreamingDeps
 	IPTV       IPTVDeps
+	HubTV      HubTVDeps
 	Torrent    TorrentDeps
 	Federation FederationDeps
 	Providers  ProvidersDeps
@@ -165,6 +166,7 @@ func NewRouter(deps Dependencies) http.Handler {
 			mountWatchProgress(r, deps)
 			mountHome(r, deps)
 			mountOnline(r, deps)
+			mountHubTV(r, deps)
 			mountStreaming(r, deps)
 			mountLibrariesItemsAndIPTV(r, deps, fedImageDir)
 			mountTorrent(r, deps)

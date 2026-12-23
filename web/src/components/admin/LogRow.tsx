@@ -77,13 +77,7 @@ export function LevelToggle({
 
 // ─── LogRow ─────────────────────────────────────────────────────────
 
-export function LogRow({
-  entry,
-  onModuleClick,
-}: {
-  entry: LogEntry;
-  onModuleClick: (mod: string) => void;
-}) {
+export function LogRow({ entry }: { entry: LogEntry }) {
   const { t } = useTranslation();
   const [expanded, setExpanded] = useState(false);
   const [copied, setCopied] = useState(false);
@@ -131,8 +125,7 @@ export function LogRow({
     }
   })();
 
-  const handleCopy = (e: React.MouseEvent) => {
-    e.stopPropagation();
+  const handleCopy = () => {
     // Si no se pudo copiar, no se marca.
     void copyText(JSON.stringify(entry, null, 2)).then((ok) => {
       if (!ok) return;
@@ -143,14 +136,15 @@ export function LogRow({
 
   return (
     <li
-      className="group relative"
+      className="relative"
       style={{ borderLeft: `2px solid ${borderColour}` }}
     >
       <button
         type="button"
         onClick={() => hasDetail && setExpanded((e) => !e)}
+        aria-expanded={hasDetail ? expanded : undefined}
         className={[
-          "w-full px-3 py-2 text-left font-mono text-[11px] leading-relaxed",
+          "w-full py-2 pl-3 pr-14 text-left font-mono text-[11px] leading-relaxed",
           "hover:bg-bg-elevated/40 transition-colors",
           hasDetail ? "cursor-pointer" : "cursor-default",
         ].join(" ")}
@@ -167,45 +161,15 @@ export function LogRow({
             {entry.level}
           </span>
           {mod && (
-            <button
-              type="button"
-              onClick={(e) => {
-                e.stopPropagation();
-                onModuleClick(mod);
-              }}
-              className="flex-none rounded bg-bg-elevated px-1.5 py-0.5 text-[9px] font-mono text-text-secondary hover:bg-accent/10 hover:text-accent transition-colors"
-            >
+            <span className="flex-none rounded bg-bg-elevated px-1.5 py-0.5 text-[9px] font-mono text-text-secondary">
               {mod}
-            </button>
+            </span>
           )}
           {/* Phones: the message takes its own full-width line. */}
           <span className="order-last min-w-0 basis-full break-words text-text-primary sm:order-none sm:flex-1 sm:basis-auto">
             {entry.msg}
           </span>
-          {/* Acciones por entrada — solo visibles en hover para no
-              competir con el contenido principal. */}
-          <span className="flex-none flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
-            <span
-              role="button"
-              tabIndex={0}
-              onClick={handleCopy}
-              onKeyDown={(e) => {
-                if (e.key === "Enter" || e.key === " ") {
-                  e.stopPropagation();
-                  handleCopy(e as unknown as React.MouseEvent);
-                }
-              }}
-              title={t("admin.logs.copy", {
-                defaultValue: "Copiar JSON",
-              })}
-              className="rounded p-1 text-text-muted hover:bg-bg-hover hover:text-text-primary cursor-pointer"
-            >
-              {copied ? (
-                <Check className="size-3 text-success" />
-              ) : (
-                <Copy className="size-3" />
-              )}
-            </span>
+          <span className="flex-none self-center">
             {hasDetail &&
               (expanded ? (
                 <ChevronDown className="size-3 text-text-muted" />
@@ -224,6 +188,17 @@ export function LogRow({
               .join(" · ")}
           </div>
         )}
+      </button>
+      {/* Fuera del botón de la fila: un botón dentro de otro no lo ve el
+          teclado ni un lector de pantalla. En táctil no hay hover. */}
+      <button
+        type="button"
+        onClick={handleCopy}
+        aria-label={t("admin.logs.copy", { defaultValue: "Copiar JSON" })}
+        title={t("admin.logs.copy", { defaultValue: "Copiar JSON" })}
+        className="absolute right-7 top-1.5 rounded bg-bg-elevated p-1 text-text-muted opacity-50 transition-opacity hover:text-text-primary hover:opacity-100 focus-visible:opacity-100"
+      >
+        {copied ? <Check className="size-3 text-success" /> : <Copy className="size-3" />}
       </button>
       {/* Detalle expandido: tabla key/value de TODOS los attrs en
           formato legible. Cubre el caso en el que el preview de arriba
@@ -247,4 +222,3 @@ export function LogRow({
   );
 }
 
-// ─── Helpers ────────────────────────────────────────────────────────

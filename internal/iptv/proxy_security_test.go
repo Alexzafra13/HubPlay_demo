@@ -99,8 +99,9 @@ func TestIsSafeUpstream_AcceptsPublicIPs(t *testing.T) {
 	if err := isSafeUpstream("http://1.1.1.1/", false); err != nil {
 		t.Errorf("1.1.1.1 should be allowed, got %v", err)
 	}
-	if err := isSafeUpstream("https://example.com/", false); err != nil {
-		t.Errorf("example.com should be allowed, got %v", err)
+	// Un nombre que resuelve sin Internet (blockedIP está anulado).
+	if err := isSafeUpstream("https://localhost/", false); err != nil {
+		t.Errorf("localhost should be allowed, got %v", err)
 	}
 }
 

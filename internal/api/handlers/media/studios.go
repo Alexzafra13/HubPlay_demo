@@ -14,8 +14,8 @@ import (
 // fakeable in tests.
 type StudioRepository interface {
 	GetBySlug(ctx context.Context, slug string) (*librarymodel.Studio, error)
-	List(ctx context.Context) ([]*librarymodel.StudioListEntry, error)
-	ListItemsForStudio(ctx context.Context, studioID string) ([]*librarymodel.StudioItem, error)
+	List(ctx context.Context, userID string) ([]*librarymodel.StudioListEntry, error)
+	ListItemsForStudio(ctx context.Context, studioID, userID string) ([]*librarymodel.StudioItem, error)
 }
 
 // StudioHandler serves the /studios browse + /studios/{slug} detail
@@ -39,7 +39,7 @@ func NewStudioHandler(studios StudioRepository, logger *slog.Logger) *StudioHand
 // Sorted by item_count desc on the way out (handled SQL-side) so the
 // browse grid renders with the headline studios on top.
 func (h *StudioHandler) List(w http.ResponseWriter, r *http.Request) {
-	rows, err := h.studios.List(r.Context())
+	rows, err := h.studios.List(r.Context(), viewerID(r))
 	if err != nil {
 		h.logger.Error("list studios", "error", err)
 		handlers.RespondError(w, r, http.StatusInternalServerError, "INTERNAL_ERROR", "list studios failed")
@@ -92,7 +92,7 @@ func (h *StudioHandler) Get(w http.ResponseWriter, r *http.Request) {
 		handlers.RespondError(w, r, http.StatusNotFound, "NOT_FOUND", "studio not found")
 		return
 	}
-	items, err := h.studios.ListItemsForStudio(r.Context(), studio.ID)
+	items, err := h.studios.ListItemsForStudio(r.Context(), studio.ID, viewerID(r))
 	if err != nil {
 		h.logger.Error("list studio items", "slug", slug, "error", err)
 		handlers.RespondError(w, r, http.StatusInternalServerError, "INTERNAL_ERROR", "list items failed")

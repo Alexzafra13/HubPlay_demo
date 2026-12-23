@@ -5,6 +5,7 @@ import { FolderBrowser } from "./FolderBrowser";
 import { api } from "@/api/client";
 import type { Library } from "@/api/types";
 import { Button, EmptyState } from "@/components/common";
+import { useCan } from "@/hooks/useCan";
 import { formatBytes } from "@/utils/formatBytes";
 import { ACCEPTED_EXTENSIONS, ACCEPTED_EXTENSIONS_SET } from "./acceptedExtensions";
 import { type CollisionItem, CollisionModal } from "./CollisionModal";
@@ -12,6 +13,7 @@ import { type CollisionItem, CollisionModal } from "./CollisionModal";
 interface DropzoneProps {
   libraries: Library[];
   quotaUsed?: number;
+  /** Sin él no hay tope (propietario). */
   quotaTotal?: number;
   onUpload: (file: File, libraryID: string, subpath: string, overwrite?: boolean) => void;
 }
@@ -23,6 +25,7 @@ export function UploadDropzone({
   onUpload,
 }: DropzoneProps) {
   const { t } = useTranslation();
+  const canManageFiles = useCan("can_manage_libraries");
   const [dragging, setDragging] = useState(false);
   const [files, setFiles] = useState<File[]>([]);
   const [libraryID, setLibraryID] = useState<string>(
@@ -94,7 +97,7 @@ export function UploadDropzone({
         );
         continue;
       }
-      if (quotaTotal && quotaTotal > 0) {
+      if (quotaTotal !== undefined) {
         const headroom = quotaTotal - (quotaUsed ?? 0);
         if (f.size > headroom) {
           setRejectReason(t("uploads.rejectQuota", { name: f.name }));
@@ -258,6 +261,7 @@ export function UploadDropzone({
           setSubpath(p);
         }}
         onDropFiles={handleDropOnFolder}
+        canManageFiles={canManageFiles}
       />
 
       {files.length > 0 && (
@@ -314,12 +318,13 @@ export function UploadDropzone({
       {collisions && (
         <CollisionModal
           items={collisions}
+          canOverwrite={canManageFiles}
           onCancel={() => setCollisions(null)}
           onConfirm={resolveCollisions}
         />
       )}
 
-      {quotaTotal !== undefined && quotaTotal > 0 && (
+      {quotaTotal !== undefined && (
         <p className="text-xs text-text-muted">
           {t("uploads.quotaLine", {
             used: formatBytes(quotaUsed ?? 0),

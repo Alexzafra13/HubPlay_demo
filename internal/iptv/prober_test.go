@@ -144,24 +144,6 @@ func TestProber_TimeoutCountsAsFailure(t *testing.T) {
 	}
 }
 
-func TestProber_NonHTTPSchemeIsSkippedAndCountsOk(t *testing.T) {
-	t.Parallel()
-	rep := newFakeReporter()
-	p := NewProber(nil, rep)
-	channels := []*iptvmodel.Channel{
-		{ID: "c1", StreamURL: "rtmp://server/live"},
-		{ID: "c2", StreamURL: "udp://239.0.0.1:1234"},
-	}
-	summary := p.ProbeChannels(context.Background(), channels)
-	if summary.Skipped != 2 {
-		t.Fatalf("want skipped=2 got %+v", summary)
-	}
-	ok, fails := rep.snapshot()
-	if ok["c1"] != 1 || ok["c2"] != 1 || len(fails) != 0 {
-		t.Fatalf("non-HTTP must be reported as success: ok=%v fails=%v", ok, fails)
-	}
-}
-
 func TestProber_EmptyURLFails(t *testing.T) {
 	t.Parallel()
 	rep := newFakeReporter()
@@ -319,5 +301,24 @@ func TestProber_FailureForwardsError(t *testing.T) {
 	_, fails := rep.snapshot()
 	if fails["c1"] == nil || !errors.Is(fails["c1"], fails["c1"]) {
 		t.Fatal("expected non-nil error forwarded to reporter")
+	}
+}
+
+// Una radio (128 kbit/s) tarda 4 s en mandar los 64 KB que se esperaban:
+// se daba por caída y desaparecía de la lista.
+func TestProber_DirectoLentoFunciona(t *testing.T) {
+	t.Parallel()
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "audio/mpeg")
+		_, _ = w.Write([]byte("ID3"))
+		w.(http.Flusher).Flush()
+		<-r.Context().Done()
+	}))
+	defer srv.Close()
+	p := NewProber(nil, newFakeReporter())
+	p.SetTimeout(500 * time.Millisecond)
+	summary := p.ProbeChannels(context.Background(), []*iptvmodel.Channel{{ID: "radio", StreamURL: srv.URL + "/radio"}})
+	if summary.OK != 1 {
+		t.Errorf("summary = %+v, want 1 ok", summary)
 	}
 }

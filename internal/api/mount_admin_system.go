@@ -75,13 +75,9 @@ func mountAdminSystem(r chi.Router, deps Dependencies) {
 	r.Route("/admin/system", func(r chi.Router) {
 		// /admin/system es mixed bag (migración 055): la mayoría
 		// son reads del dashboard (stats, stream-activity,
-		// top-items, storage) — fine para
-		// cualquier admin. Las destructivas (DELETE /sessions/{id},
-		// settings writes) cruzan múltiples capabilities y no
-		// encajan bien con un flag único. Refinar cada endpoint
-		// de aquí queda para una iteración futura; backup/db/
-		// restart YA están en un sub-Group con RequireOwner más
-		// abajo.
+		// top-items, storage) — fine para cualquier admin. Lo que
+		// cambia el servidor (ajustes, fuentes, copias, base de
+		// datos, reinicio) pide además RequireOwner.
 		r.Use(auth.RequireAdmin)
 		r.Get("/stats", sysHandler.Stats)
 		r.Get("/stream-activity", sysHandler.StreamActivity)
@@ -149,17 +145,31 @@ func mountAdminSystem(r chi.Router, deps Dependencies) {
 				StreamingDefaults: streamingDefaults,
 				Logger:            deps.Infra.Logger,
 			})
-			r.Get("/settings", settingsHandler.List)
-			r.Put("/settings", settingsHandler.Update)
-			r.Delete("/settings/{key}", settingsHandler.Reset)
+			r.Group(func(r chi.Router) {
+				r.Use(deps.Auth.Permissions.RequireOwner)
+				r.Get("/settings", settingsHandler.List)
+				r.Put("/settings", settingsHandler.Update)
+				r.Delete("/settings/{key}", settingsHandler.Reset)
+			})
 		}
 
-		// Fuentes de streaming (add-ons Stremio) desde Ajustes.
+		// Fuentes de streaming (add-ons Stremio): solo el propietario.
 		if deps.Catalog.Addons != nil {
-			addonsHandler := system.NewAddonsHandler(deps.Catalog.Addons)
-			r.Get("/addons", addonsHandler.List)
-			r.Post("/addons", addonsHandler.Add)
-			r.Delete("/addons", addonsHandler.Delete)
+			var sw system.TorrentSwitch
+			if deps.Catalog.AddonsTorrents != nil {
+				sw = deps.Catalog.AddonsTorrents
+			}
+			addonsHandler := system.NewAddonsHandler(deps.Catalog.Addons, sw)
+			r.Group(func(r chi.Router) {
+				r.Use(deps.Auth.Permissions.RequireOwner)
+				r.Get("/addons", addonsHandler.List)
+				r.Post("/addons", addonsHandler.Add)
+				r.Delete("/addons", addonsHandler.Delete)
+				r.Get("/addons/torrents", addonsHandler.Torrents)
+				r.Put("/addons/torrents", addonsHandler.SetTorrents)
+				r.Get("/addons/languages", addonsHandler.Languages)
+				r.Put("/addons/languages", addonsHandler.SetLanguages)
+			})
 		}
 
 		// DB backup / restore + DB driver swap + restart.
@@ -172,9 +182,7 @@ func mountAdminSystem(r chi.Router, deps Dependencies) {
 		// Las metemos en un sub-Group con permCheck.RequireOwner
 		// encima del RequireAdmin del padre.
 		r.Group(func(r chi.Router) {
-			if deps.Auth.Permissions != nil {
-				r.Use(deps.Auth.Permissions.RequireOwner)
-			}
+			r.Use(deps.Auth.Permissions.RequireOwner)
 			if deps.Admin.DB != nil {
 				backupHandler := admin.NewAdminBackupHandler(
 					deps.Server.DatabaseDriver, deps.Admin.DB, deps.Server.DatabasePath, deps.Infra.Audit, deps.Infra.Logger,
@@ -235,9 +243,7 @@ func mountAdminSystem(r chi.Router, deps Dependencies) {
 		if deps.Infra.AuditLog != nil {
 			auditHandler := admin.NewAuditLogHandler(deps.Infra.AuditLog, deps.Infra.Logger)
 			r.Group(func(r chi.Router) {
-				if deps.Auth.Permissions != nil {
-					r.Use(deps.Auth.Permissions.Require(authmodel.PermViewAudit))
-				}
+				r.Use(deps.Auth.Permissions.Require(authmodel.PermViewAudit))
 				r.Get("/audit-log", auditHandler.Query)
 				r.Get("/audit-log/types", auditHandler.EventTypes)
 			})

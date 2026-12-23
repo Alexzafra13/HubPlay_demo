@@ -106,6 +106,9 @@ export function codecLabel(codec: string): string {
 // the player.
 const LANGUAGE_NAMES: Record<string, { es: string; en: string }> = {
   spa: { es: "Español", en: "Spanish" },
+  // No es ISO 639-2: así llama el servidor al español latino de las
+  // fuentes online, que se elige aparte del castellano.
+  lat: { es: "Español latino", en: "Latin American Spanish" },
   eng: { es: "Inglés", en: "English" },
   fre: { es: "Francés", en: "French" },
   ger: { es: "Alemán", en: "German" },

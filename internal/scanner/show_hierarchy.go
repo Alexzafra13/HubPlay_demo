@@ -4,7 +4,6 @@ import (
 	"context"
 	"fmt"
 	"strconv"
-	"strings"
 	"sync"
 
 	"github.com/google/uuid"
@@ -80,7 +79,7 @@ func (s *Scanner) ensureSeriesRow(ctx context.Context, lib *librarymodel.Library
 		LibraryID:   lib.ID,
 		Type:        "series",
 		Title:       seriesName,
-		SortTitle:   strings.ToLower(seriesName),
+		SortTitle:   sortTitle(seriesName),
 		AddedAt:     now,
 		UpdatedAt:   now,
 		IsAvailable: true,
@@ -137,7 +136,7 @@ func (s *Scanner) ensureSeasonRow(ctx context.Context, lib *librarymodel.Library
 		ParentID:     seriesID,
 		Type:         "season",
 		Title:        title,
-		SortTitle:    strings.ToLower(title),
+		SortTitle:    sortTitle(title),
 		SeasonNumber: &sn,
 		AddedAt:      now,
 		UpdatedAt:    now,

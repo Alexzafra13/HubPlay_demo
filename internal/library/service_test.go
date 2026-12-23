@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -18,9 +20,19 @@ import (
 	"hubplay/internal/testutil"
 )
 
-type mockProber struct{}
+type mockProber struct {
+	// gate: si no es nil, analizar un fichero espera a que se cierre.
+	gate chan struct{}
+}
 
 func (m *mockProber) Probe(ctx context.Context, path string) (*probe.Result, error) {
+	if m.gate != nil {
+		select {
+		case <-m.gate:
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		}
+	}
 	return &probe.Result{
 		Format: probe.Format{Size: 1000, FormatName: "matroska,webm"},
 	}, nil
@@ -28,10 +40,14 @@ func (m *mockProber) Probe(ctx context.Context, path string) (*probe.Result, err
 
 func newTestLibraryService(t *testing.T) *library.Service {
 	t.Helper()
+	return newLibraryServiceWith(t, &mockProber{})
+}
+
+func newLibraryServiceWith(t *testing.T, prober *mockProber) *library.Service {
+	t.Helper()
 	database := testutil.NewTestDB(t)
 	repos := db.NewRepositories(testutil.Driver(), database)
 	bus := event.NewBus(slog.Default())
-	prober := &mockProber{}
 	scnr := scanner.New(scanner.Config{
 		Items: repos.Items, Streams: repos.MediaStreams, Metadata: repos.Metadata,
 		ExternalIDs: repos.ExternalIDs, Images: repos.Images, Chapters: repos.Chapters,
@@ -73,6 +89,26 @@ func TestService_Create(t *testing.T) {
 	if len(lib.Paths) != 1 {
 		t.Errorf("expected 1 path, got %d", len(lib.Paths))
 	}
+}
+
+// El primer escaneo no quedaba marcado: el watcher lanzaba otro a la vez y
+// cada fichero entraba dos veces.
+func TestService_Create_FirstScanIsTracked(t *testing.T) {
+	gate := make(chan struct{})
+	svc := newLibraryServiceWith(t, &mockProber{gate: gate})
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "Dune (2021).mkv"), []byte("x"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	ctx := context.Background()
+	lib, err := svc.Create(ctx, library.CreateRequest{Name: "Movies", ContentType: "movies", Paths: []string{dir}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := svc.Scan(ctx, lib.ID); !errors.Is(err, domain.ErrConflict) {
+		t.Errorf("segundo escaneo a la vez: err = %v, want ErrConflict", err)
+	}
+	close(gate)
 }
 
 func TestService_Create_Validation(t *testing.T) {

@@ -288,3 +288,19 @@ func TestParseOutput_DurationFallsBackToStreams(t *testing.T) {
 		t.Errorf("duration = %v, want %v", result.Format.Duration, want)
 	}
 }
+
+// Algunos MKV traen las etiquetas en mayúsculas ("LANGUAGE"): se leía solo
+// "language" y las pistas salían sin idioma, así que pedir castellano
+// acababa en la pista 0 (hindi) en vez de caer al inglés.
+func TestParseOutput_EtiquetasEnMayusculas(t *testing.T) {
+	data := []byte(`{"format":{"duration":"10"},"streams":[
+		{"index":0,"codec_type":"audio","codec_name":"aac","tags":{"LANGUAGE":"hin","TITLE":"Hindi"}},
+		{"index":1,"codec_type":"audio","codec_name":"aac","tags":{"Language":"eng"}}]}`)
+	res, err := parseOutput(data)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.Streams[0].Language != "hin" || res.Streams[0].Title != "Hindi" || res.Streams[1].Language != "eng" {
+		t.Fatalf("%+v", res.Streams)
+	}
+}

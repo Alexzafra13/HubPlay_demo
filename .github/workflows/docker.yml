@@ -49,11 +49,39 @@ jobs:
     steps:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
 
+      # Las imágenes de Docker Hub salen del espejo de Google: Docker Hub
+      # limita a los runners de GitHub (429) y el 2026-12-16 tumbó la
+      # imagen dos veces seguidas. El espejo también tiene cuota por minuto
+      # (falló ese mismo día): si falla, se repite contra Docker Hub. Las
+      # imágenes base del Dockerfile ya caen solas a Docker Hub.
       - name: Set up QEMU
+        id: qemu
+        continue-on-error: true
+        uses: docker/setup-qemu-action@06116385d9baf250c9f4dcb4858b16962ea869c3 # v4.1.0
+        with:
+          image: mirror.gcr.io/tonistiigi/binfmt:latest
+
+      - name: Set up QEMU (Docker Hub)
+        if: steps.qemu.outcome == 'failure'
         uses: docker/setup-qemu-action@06116385d9baf250c9f4dcb4858b16962ea869c3 # v4.1.0
 
       - name: Set up Docker Buildx
+        id: buildx
+        continue-on-error: true
         uses: docker/setup-buildx-action@d7f5e7f509e45cec5c76c4d5afdd7de93d0b3df5 # v4.1.0
+        with:
+          driver-opts: image=mirror.gcr.io/moby/buildkit:buildx-stable-1
+          buildkitd-config-inline: |
+            [registry."docker.io"]
+              mirrors = ["mirror.gcr.io"]
+
+      - name: Set up Docker Buildx (Docker Hub)
+        if: steps.buildx.outcome == 'failure'
+        uses: docker/setup-buildx-action@d7f5e7f509e45cec5c76c4d5afdd7de93d0b3df5 # v4.1.0
+        with:
+          buildkitd-config-inline: |
+            [registry."docker.io"]
+              mirrors = ["mirror.gcr.io"]
 
       - name: Log in to GHCR
         if: github.event_name != 'pull_request'
@@ -110,6 +138,8 @@ jobs:
           labels: ${{ steps.meta.outputs.labels }}
           build-args: |
             VERSION=${{ steps.version.outputs.version }}
+            COMMIT=${{ github.sha }}
+            BUILD_DATE=${{ fromJSON(steps.meta.outputs.json).labels['org.opencontainers.image.created'] }}
           # Claves de proyecto incluidas (ver Dockerfile). Sin el secreto
           # no se pasa nada y la imagen pide clave al admin.
           secrets: |

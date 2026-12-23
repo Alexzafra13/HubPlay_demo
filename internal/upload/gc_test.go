@@ -31,12 +31,12 @@ func makeStagedFile(t *testing.T, root, user, uploadID, name string, mtime time.
 
 func newGC(t *testing.T, staleAfter time.Duration) (*upload.GC, *upload.StagingDir) {
 	t.Helper()
-	staging, err := upload.NewStagingDir(filepath.Join(t.TempDir(), "staging"))
+	svc, _, _, _, stagingRoot, _ := newServiceFixture(t)
+	staging, err := upload.NewStagingDir(stagingRoot)
 	if err != nil {
 		t.Fatal(err)
 	}
-	gc := upload.NewGC(staging, time.Hour, staleAfter, nil, slog.Default())
-	return gc, staging
+	return upload.NewGC(svc, time.Hour, staleAfter, slog.Default()), staging
 }
 
 // TestGC_RemovesOldUploadDir es el happy path: un dir con todos sus
@@ -134,5 +134,31 @@ func TestGC_DoesNotDescendThirdLevel(t *testing.T) {
 	// de upload, no ficheros en el primer nivel).
 	if _, err := os.Stat(loose); err != nil {
 		t.Errorf("loose file unexpectedly removed: %v", err)
+	}
+}
+
+// Una subida que se quedó a medias por un reinicio devuelve su cuota.
+func TestGC_DevuelveLaCuota(t *testing.T) {
+	svc, users, audit, _, stagingRoot, _ := newServiceFixture(t)
+	loc := tusCreate(t, tusServer(t, svc, 0), "Peli.mkv", 4096)
+	if users.used != 4096 {
+		t.Fatalf("not reserved: used=%d", users.used)
+	}
+	old := time.Now().Add(-48 * time.Hour)
+	blob := filepath.Join(stagingRoot, "u-alex", filepath.Base(loc), "Peli.mkv")
+	if err := os.Chtimes(blob, old, old); err != nil {
+		t.Fatal(err)
+	}
+
+	upload.RunSweepForTests(upload.NewGC(svc, time.Hour, 24*time.Hour, slog.Default()), context.Background())
+
+	if users.used != 0 {
+		t.Errorf("quota not released: used=%d", users.used)
+	}
+	if audit.lastOutcome() != "aborted" {
+		t.Errorf("audit outcome = %q", audit.lastOutcome())
+	}
+	if left, _ := os.ReadDir(stagingRoot); len(left) != 0 {
+		t.Errorf("staging not clean: %v", left)
 	}
 }

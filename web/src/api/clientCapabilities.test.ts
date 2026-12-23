@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import {
   getClientCapabilitiesHeader,
+  getHlsCapabilitiesHeader,
   resetClientCapabilitiesCacheForTests,
 } from "./clientCapabilities";
 
@@ -115,6 +116,15 @@ describe("getClientCapabilitiesHeader", () => {
     const header = getClientCapabilitiesHeader();
     expect(header).toContain("hevc");
     expect(header).toContain("h265");
+  });
+
+  it("en HLS no declara E-AC3: hls.js no lo lee dentro de MPEG-TS", () => {
+    (window as Window).MediaSource = { isTypeSupported: () => true };
+    expect(getClientCapabilitiesHeader()).toContain("eac3");
+    const hls = getHlsCapabilitiesHeader()!;
+    expect(hls).not.toContain("eac3");
+    expect(hls).toMatch(/audio=aac,.*ac3;/);
+    expect(hls).toContain("video=h264,hevc");
   });
 
   it("does not crash when MediaSource.isTypeSupported is missing", () => {

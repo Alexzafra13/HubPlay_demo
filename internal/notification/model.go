@@ -22,20 +22,8 @@ import "time"
 type Kind string
 
 const (
-	// KindPairingRequestReceived: un servidor remoto nos ha enviado una
-	// peticion de emparejamiento. Solo se emite a admins. Click lleva
-	// a /admin/peers (tab "Peticiones recibidas").
-	KindPairingRequestReceived Kind = "federation.pairing_request_received"
-
-	// KindPairingRequestAccepted: el remoto al que enviamos una peticion
-	// la acepto. Solo se emite al admin que la inicio. Click lleva a
-	// /admin/peers (tab "Servidores emparejados").
-	KindPairingRequestAccepted Kind = "federation.pairing_request_accepted"
-
-	// KindPairingRequestDeclined: el remoto la rechazo. Click lleva a
-	// /admin/peers (tab "Peticiones enviadas") para que el admin sepa
-	// la causa o reintente.
-	KindPairingRequestDeclined Kind = "federation.pairing_request_declined"
+	// KindInviteUsed: un amigo se conecto con el enlace que mandaste.
+	KindInviteUsed Kind = "federation.invite_used"
 )
 
 // Notification es una entrada del inbox del usuario.
@@ -54,9 +42,4 @@ type Notification struct {
 	Payload   string
 	CreatedAt time.Time
 	ReadAt    *time.Time
-}
-
-// IsRead devuelve si el usuario ya marco la notificacion como leida.
-func (n *Notification) IsRead() bool {
-	return n.ReadAt != nil
 }

@@ -90,6 +90,7 @@ func newTestScanner(t *testing.T) (*Scanner, *db.ItemRepository, *db.MediaStream
 		ItemValues:  db.NewItemValueRepository(testutil.Driver(), database),
 		Studios:     db.NewStudioRepository(testutil.Driver(), database),
 		Collections: db.NewCollectionRepository(testutil.Driver(), database),
+		MetaLocks:   db.NewItemMetadataLockRepository(testutil.Driver(), database),
 		Prober:      prober, Bus: bus, Logger: slog.Default(),
 	})
 	return s, itemRepo, streamRepo
@@ -1169,5 +1170,28 @@ func TestNew_UsesInjectedClock(t *testing.T) {
 	s := New(Config{Logger: slog.Default(), Clock: mock})
 	if !s.clock.Now().Equal(fixed) {
 		t.Errorf("injected clock not used: got %v, want %v", s.clock.Now(), fixed)
+	}
+}
+
+// Las carpetas ocultas no se indexan: ahí bajan los torrents a medias
+// (.hubplay-torrent) y un .mkv a medio bajar salía como película.
+func TestScanLibrary_SaltaCarpetasOcultas(t *testing.T) {
+	s, _, _ := newTestScanner(t)
+	dir := t.TempDir()
+	for _, d := range []string{"Peli (2026)", ".hubplay-torrent/Spider.Man.2026", ".@__thumb"} {
+		if err := os.MkdirAll(filepath.Join(dir, d), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	createFile(t, filepath.Join(dir, "Peli (2026)", "Peli (2026).mkv"), "fake video data")
+	createFile(t, filepath.Join(dir, ".hubplay-torrent", "Spider.Man.2026", "Spider.Man.2026.mkv"), "a medias")
+	createFile(t, filepath.Join(dir, ".@__thumb", "x.mp4"), "miniatura del NAS")
+	lib := &librarymodel.Library{ID: "lib-test", Name: "Test", ContentType: "movies", Paths: []string{dir}}
+	result, err := s.ScanLibrary(context.Background(), lib)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if result.Added != 1 {
+		t.Errorf("añadidos %d, quería solo la película visible", result.Added)
 	}
 }

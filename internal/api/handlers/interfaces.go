@@ -51,6 +51,7 @@ type UserService interface {
 	SetRole(ctx context.Context, id, role string) error
 	SetActive(ctx context.Context, id string, active bool) error
 	SetAccessExpiresAt(ctx context.Context, id string, expiresAt *time.Time) error
+	SetUpload(ctx context.Context, id string, canUpload bool, quotaBytes int64) error
 	PrimaryAdminID(ctx context.Context) (string, error)
 	UploadAvatar(ctx context.Context, userID string, data []byte, contentType string) (string, error)
 	DeleteAvatar(ctx context.Context, userID string) error
@@ -71,12 +72,20 @@ type LibraryAccessService interface {
 	UserHasAccess(ctx context.Context, userID, libraryID string) (bool, error)
 }
 
+// ItemVisibility dice qué items puede ver un usuario: los de sus bibliotecas
+// que no pasen de su edad máxima.
+type ItemVisibility interface {
+	VisibleItems(ctx context.Context, userID string, itemIDs []string) (map[string]bool, error)
+}
+
 // ─── Stream manager ─────────────────────────────────────────────────────────
 
 // StreamManagerService define las operaciones de streaming que necesitan los handlers.
 type StreamManagerService interface {
 	StartSession(ctx context.Context, req stream.StartSessionRequest) (*stream.ManagedSession, error)
 	GetSession(key string) (*stream.ManagedSession, bool)
+	// Watching: ese aparato ha abierto esa sesión.
+	Watching(key, userID, viewer string) bool
 	// RestartSessionAt re-lanza el ffmpeg detrás de una sesión activa
 	// para que empiece a codificar en `segmentIndex * segmentDuration`.
 	// Lo usa el handler de segmentos cuando el player pide un segmento
@@ -90,7 +99,8 @@ type StreamManagerService interface {
 	// través de calidades y configs de audio. Lo usa el DELETE de
 	// teardown del player para que una sola llamada libere todo el
 	// conjunto que el player acumuló durante los cambios de ABR + pista de audio.
-	StopSessionsByItem(userID, itemID string) int
+	// viewer es el aparato que se va: lo que ve otro sigue.
+	StopSessionsByItem(userID, itemID, viewer string) int
 	ActiveSessions() int
 }
 
@@ -208,14 +218,14 @@ type EpisodeSegmentRepository interface {
 type UserDataRepository interface {
 	Get(ctx context.Context, userID, itemID string) (*librarymodel.UserData, error)
 	GetBatch(ctx context.Context, userID string, itemIDs []string) (map[string]*librarymodel.UserData, error)
-	UpdateProgress(ctx context.Context, userID, itemID string, positionTicks int64, completed bool) error
+	UpdateProgress(ctx context.Context, userID, itemID string, positionTicks int64, completed bool) (bool, error)
 	MarkPlayed(ctx context.Context, userID, itemID string) error
 	SetFavorite(ctx context.Context, userID, itemID string, favorite bool) error
 	ContinueWatching(ctx context.Context, userID string, limit int) ([]*librarymodel.ContinueWatchingItem, error)
 	Favorites(ctx context.Context, userID string, limit, offset int) ([]*librarymodel.FavoriteItem, error)
 	NextUp(ctx context.Context, userID string, limit int) ([]*librarymodel.NextUpItem, error)
 	SeriesEpisodeProgress(ctx context.Context, userID, seriesID string) (total, watched int, err error)
-	Delete(ctx context.Context, userID, itemID string) error
+	MarkUnplayed(ctx context.Context, userID, itemID string) error
 	ClearProgress(ctx context.Context, userID, itemID string) error
 }
 

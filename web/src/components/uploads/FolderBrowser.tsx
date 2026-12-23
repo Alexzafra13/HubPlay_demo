@@ -35,6 +35,8 @@ interface FolderBrowserProps {
   onChange: (libraryID: string, path: string) => void;
   /** Ficheros soltados sobre una carpeta (o las migas). Sin él, se ignoran. */
   onDropFiles?: (files: File[], subpath: string) => void;
+  /** Renombrar y borrar lo que hay: pide can_manage_libraries. */
+  canManageFiles: boolean;
 }
 
 export function FolderBrowser({
@@ -43,6 +45,7 @@ export function FolderBrowser({
   path,
   onChange,
   onDropFiles,
+  canManageFiles,
 }: FolderBrowserProps) {
   const { t } = useTranslation();
   const { data, isLoading, error } = useUploadBrowse(
@@ -413,7 +416,7 @@ export function FolderBrowser({
                           </span>
                         )}
                       </button>
-                      {!isDropOver && (
+                      {!isDropOver && canManageFiles && (
                         <RowActions
                           onRename={() => beginRename(d.path, d.name, true)}
                           onDelete={() => handleDelete(d.path, d.name, true)}
@@ -476,16 +479,18 @@ export function FolderBrowser({
                       <span className="text-xs shrink-0 opacity-70">
                         {formatBytes(f.size, "—")}
                       </span>
-                      <RowActions
-                        onRename={() => beginRename(fullPath, f.name, false)}
-                        onDelete={() => handleDelete(fullPath, f.name, false)}
-                        renameLabel={t("uploads.folder.renameAction", {
-                          defaultValue: "Renombrar",
-                        })}
-                        deleteLabel={t("uploads.folder.deleteAction", {
-                          defaultValue: "Eliminar",
-                        })}
-                      />
+                      {canManageFiles && (
+                        <RowActions
+                          onRename={() => beginRename(fullPath, f.name, false)}
+                          onDelete={() => handleDelete(fullPath, f.name, false)}
+                          renameLabel={t("uploads.folder.renameAction", {
+                            defaultValue: "Renombrar",
+                          })}
+                          deleteLabel={t("uploads.folder.deleteAction", {
+                            defaultValue: "Eliminar",
+                          })}
+                        />
+                      )}
                     </>
                   )}
                 </li>
