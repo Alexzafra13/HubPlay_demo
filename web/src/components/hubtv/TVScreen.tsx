@@ -1,4 +1,4 @@
-import { useEffect, useEffectEvent, useRef } from "react";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Maximize, Minimize, Volume2, VolumeX } from "lucide-react";
 import { api } from "@/api/client";
@@ -8,7 +8,7 @@ import { useStartPositionSeek } from "@/hooks/useStartPositionSeek";
 import { useStreamSessionCleanup } from "@/hooks/useStreamSessionCleanup";
 import { useNowTick } from "@/hooks/useNowTick";
 import type { PlayerSourceInfo } from "@/pages/itemDetail/usePlayback";
-import { clockLabel, progressOf } from "./broadcast";
+import { clockLabel, cutFade, progressOf } from "./broadcast";
 
 // La pantalla de un canal de HubPlay TV, como la tele: el vídeo y nada
 // más (no se adelanta ni se vuelve atrás). Al tocar salen unos mandos
@@ -36,6 +36,7 @@ export function TVScreen({
   startPosition: number;
   /** Lo que adelanta este reloj al del canal (ms). */
   skew: number;
+  /** Acabó el fichero o su franja (una película, al empezar los créditos). */
   onEnded: () => void;
   /** El vídeo ya se ve (se quita la cortinilla). */
   onPlaying: () => void;
@@ -70,6 +71,18 @@ export function TVScreen({
     if (error) fail();
   }, [error]);
 
+  // El corte: la imagen se va a negro y el sonido con ella.
+  const [fading, setFading] = useState(false);
+  const onTime = (video: HTMLVideoElement) => {
+    const fade = cutFade(slot, video.currentTime);
+    if (fade <= 0) return;
+    setFading(true);
+    video.volume = 1 - fade;
+    if (fade < 1 || video.paused) return;
+    video.pause();
+    onEnded();
+  };
+
   return (
     <div className="absolute inset-0 bg-black">
       <video
@@ -79,8 +92,9 @@ export function TVScreen({
         muted={muted}
         onEnded={onEnded}
         onPlaying={onPlaying}
+        onTimeUpdate={(e) => onTime(e.currentTarget)}
         onCanPlay={(e) => void e.currentTarget.play().catch(() => {})}
-        className="absolute inset-0 size-full object-contain"
+        className={`absolute inset-0 size-full object-contain transition-opacity duration-[1400ms] ${fading ? "opacity-0" : ""}`}
       />
       <div
         inert={!chrome}

@@ -57,7 +57,11 @@ func TestLibraryCatalog(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	src := LibraryCatalog{Items: items, Collections: db.NewCollectionRepository(testutil.Driver(), database)}
+	credits := db.NewMovieCreditsRepository(testutil.Driver(), database)
+	if err := credits.Put(ctx, "m1", 1, 110*60*ticksPerSecond); err != nil {
+		t.Fatal(err)
+	}
+	src := LibraryCatalog{Items: items, Collections: db.NewCollectionRepository(testutil.Driver(), database), Credits: credits}
 	all, err := src.Catalog(ctx, Content{ExcludeIDs: []string{"m3"}})
 	if err != nil {
 		t.Fatal(err)
@@ -71,8 +75,11 @@ func TestLibraryCatalog(t *testing.T) {
 	if got := ids(all.Movies); len(got) != 2 || got[0] != "m4" && got[1] != "m4" {
 		t.Errorf("películas: %v (ni la borrada ni la excluida)", got)
 	}
-	if len(all.Movies) > 0 && all.Movies[0].Duration != 2*time.Hour && all.Movies[1].Duration != 2*time.Hour {
-		t.Errorf("duración: %v", all.Movies[0].Duration)
+	for _, m := range all.Movies {
+		// m1 acaba al poco de empezar sus créditos; de m4 no se conocen.
+		if want := map[string]time.Duration{"m1": 110*time.Minute + creditsShown, "m4": 2 * time.Hour}[m.ID]; m.Duration != want {
+			t.Errorf("%s dura %v, quería %v", m.ID, m.Duration, want)
+		}
 	}
 	if len(all.Series) != 1 {
 		t.Fatalf("series: %+v", all.Series)
@@ -104,5 +111,21 @@ func TestLibraryCatalog(t *testing.T) {
 	// m2 ya no tiene fichero; "nada", ni ficha.
 	if got, err := src.Available(ctx, []string{"m1", "m2", "nada"}); err != nil || len(got) != 1 || got["m1"] != "lib" {
 		t.Errorf("disponibles: %v %v", got, err)
+	}
+}
+
+func TestAirTime(t *testing.T) {
+	const min = 60 * ticksPerSecond
+	for name, c := range map[string]struct {
+		credits int64
+		want    time.Duration
+	}{
+		"sin créditos conocidos": {0, 100 * time.Minute},
+		"corta al empezar":       {93 * min, 93*time.Minute + creditsShown},
+		"por nada no se corta":   {99*min + min/2, 100 * time.Minute},
+	} {
+		if got := airTime(100*min, c.credits); got != c.want {
+			t.Errorf("%s: %v, quería %v", name, got, c.want)
+		}
 	}
 }

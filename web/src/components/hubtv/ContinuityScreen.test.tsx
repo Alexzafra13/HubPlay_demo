@@ -31,6 +31,15 @@ function youtube(msg: object, origin = "https://www.youtube-nocookie.com") {
     window.dispatchEvent(new MessageEvent("message", { data: JSON.stringify(msg), origin, source: frame()!.contentWindow }));
   });
 }
+/** El tráiler en marcha: `seconds` de los `duration` que dura. */
+function plays(seconds: number, duration = 120) {
+  youtube({ event: "onStateChange", info: 1 });
+  for (let t = 0; t <= seconds; t++) {
+    youtube({ event: "infoDelivery", info: { currentTime: t + 0.2, progressState: { duration } } });
+    if (!frame()) return;
+    act(() => void vi.advanceTimersByTime(1_000));
+  }
+}
 
 beforeEach(async () => {
   await i18n.changeLanguage("es");
@@ -60,11 +69,11 @@ describe("ContinuityScreen", () => {
     show([promo("Origen", 15, "yt1"), promo("Dune", 18)]);
     expect(frame()!.src).toContain("/embed/yt1");
     expect(screen.queryByRole("button")).toBeNull();
-    youtube({ event: "onStateChange", info: 1 });
+    plays(1);
     fireEvent.click(screen.getByRole("button", { name: "Activar sonido" }));
     expect(screen.getByRole("button", { name: "Silenciar" })).toBeInTheDocument();
     // No se corta a los 12 s como una promo sin tráiler.
-    act(() => void vi.advanceTimersByTime(60_000));
+    plays(60);
     expect(screen.getByText("Origen")).toBeInTheDocument();
     youtube({ event: "infoDelivery", info: { playerState: 0 } });
     expect(screen.getByText("Dune")).toBeInTheDocument();
@@ -92,14 +101,43 @@ describe("ContinuityScreen", () => {
     expect(screen.getByText("Origen")).toBeInTheDocument();
   });
 
-  it("quedando menos de 90 s no empieza un tráiler, y uno empezado no se corta", () => {
-    const { unmount } = show([promo("Origen", 15, "yt1")], 1.4);
+  it("quedando menos de 90 s no empieza un tráiler", () => {
+    show([promo("Origen", 15, "yt1")], 1.4);
     expect(frame()).toBeNull();
+  });
+
+  it("solo se ve un tráiler que cabe entero: si no, la imagen", () => {
+    const { unmount } = show([promo("Origen", 15, "yt1")], 2);
+    plays(1, 150);
+    expect(frame()).toBeNull();
+    expect(screen.getByText("15:00")).toBeInTheDocument();
     unmount();
-    show([promo("Origen", 15, "yt1")], 2);
-    youtube({ event: "onStateChange", info: 1 });
-    act(() => void vi.advanceTimersByTime(100_000));
+    show([promo("Origen", 15, "yt1"), promo("Dune", 18)], 2);
+    plays(100, 110);
     expect(frame()).not.toBeNull();
+  });
+
+  it("antes de una cita, el tráiler acaba antes de su presentación", () => {
+    show([{ ...promo("Origen", 15, "yt1"), session: "afternoon" }], 2);
+    plays(1, 115);
+    expect(frame()).toBeNull();
+  });
+
+  it("se quita justo antes de la pantalla final de YouTube", () => {
+    show([promo("Origen", 15, "yt1"), promo("Dune", 18)]);
+    plays(118, 120);
+    expect(frame()).not.toBeNull();
+    youtube({ event: "infoDelivery", info: { currentTime: 119.1 } });
+    expect(frame()).toBeNull();
+    expect(screen.getByText("Dune")).toBeInTheDocument();
+  });
+
+  it("un tráiler que se queda colgado no deja la pantalla parada", () => {
+    show([promo("Origen", 15, "yt1"), promo("Dune", 18)]);
+    plays(20);
+    act(() => void vi.advanceTimersByTime(6_000));
+    expect(frame()).toBeNull();
+    expect(screen.getByText("Dune")).toBeInTheDocument();
   });
 
   it("como en el cine: lo que viene y, entre medias, tráileres de estrenos", () => {
@@ -112,7 +150,7 @@ describe("ContinuityScreen", () => {
     const titles = ["Estreno", "Cartelera"];
     const first = titles.find((x) => screen.queryByText(x))!;
     expect(frame()!.src).toContain(`/embed/yt-${first}`);
-    youtube({ event: "onStateChange", info: 1 });
+    plays(1);
     expect(screen.getByText(first === "Estreno" ? "2 de abril" : "En cines")).toBeInTheDocument();
     youtube({ event: "onStateChange", info: 0 });
     // El cartel (tercero) y luego la siguiente promo.

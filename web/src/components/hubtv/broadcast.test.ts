@@ -1,14 +1,25 @@
 import { describe, expect, it } from "vitest";
 import type { HubTVSlot } from "@/api/types";
-import { announcesNext, progressOf, secondsLeft, shortName } from "./broadcast";
+import { announcesNext, cutFade, progressOf, secondsLeft, shortName } from "./broadcast";
 
 const slot = (start: string, end: string, extra: Partial<HubTVSlot> = {}): HubTVSlot => ({ start, end, kind: "movie", ...extra });
 
 describe("announcesNext", () => {
-  it("solo al acercarse el final, y no recién entrado", () => {
-    expect(announcesNext(600, 120)).toBe(true);
-    expect(announcesNext(600, 3000)).toBe(false);
+  it("la última media hora, y no recién entrado", () => {
+    expect(announcesNext(600, 29 * 60)).toBe(true);
+    expect(announcesNext(600, 31 * 60)).toBe(false);
     expect(announcesNext(3, 120)).toBe(false);
+  });
+});
+
+describe("cutFade", () => {
+  it("a negro justo antes de acabar la franja, aunque el fichero siga", () => {
+    const s = slot("2027-03-10T21:00:00Z", "2027-03-10T22:00:00Z");
+    expect(cutFade(s, 0)).toBe(0);
+    expect(cutFade(s, 3598.5)).toBe(0);
+    expect(cutFade(s, 3599.25)).toBe(0.5);
+    expect(cutFade(s, 3600)).toBe(1);
+    expect(cutFade(s, 3700)).toBe(1);
   });
 });
 

@@ -15,6 +15,7 @@ import (
 type LibraryCatalog struct {
 	Items       *db.ItemRepository
 	Collections *db.CollectionRepository
+	Credits     *db.MovieCreditsRepository
 }
 
 // Available: de esos programas, los que se pueden emitir, y su biblioteca.
@@ -23,6 +24,22 @@ func (c LibraryCatalog) Available(ctx context.Context, itemIDs []string) (map[st
 }
 
 const ticksPerSecond = 10_000_000
+
+// creditsShown: de los créditos se ve el principio, y a lo siguiente.
+const creditsShown = 10 * time.Second
+
+// minCut: por menos que esto no merece la pena cortar.
+const minCut = 30 * time.Second
+
+// airTime: lo que ocupa una película en la parrilla, sin sus créditos si se
+// sabe dónde empiezan (0 = no). El cliente corta al acabar la franja.
+func airTime(durationTicks, creditsTicks int64) time.Duration {
+	full := ticks(durationTicks)
+	if cut := ticks(creditsTicks) + creditsShown; creditsTicks > 0 && full-cut >= minCut {
+		return cut
+	}
+	return full
+}
 
 func (c LibraryCatalog) Catalog(ctx context.Context, content Content) (Catalog, error) {
 	allowed := librarymodel.AllowedRatingsAtMost(content.MaxContentRating)
@@ -41,6 +58,11 @@ func (c LibraryCatalog) Catalog(ctx context.Context, content Content) (Catalog, 
 	// Sin nada elegido entra toda la biblioteca.
 	all := len(content.Genres)+len(content.CollectionIDs)+len(content.SeriesIDs)+len(content.ItemIDs) == 0
 
+	credits, err := c.Credits.Starts(ctx)
+	if err != nil {
+		return Catalog{}, err
+	}
+
 	var cat Catalog
 	seenMovie := map[string]bool{}
 	addMovie := func(it *librarymodel.Item, check func(*librarymodel.Item) bool) {
@@ -52,7 +74,7 @@ func (c LibraryCatalog) Catalog(ctx context.Context, content Content) (Catalog, 
 		if it.CommunityRating != nil {
 			rating = *it.CommunityRating
 		}
-		cat.Movies = append(cat.Movies, Movie{ID: it.ID, Duration: ticks(it.DurationTicks), Rating: rating, AddedAt: it.AddedAt})
+		cat.Movies = append(cat.Movies, Movie{ID: it.ID, Duration: airTime(it.DurationTicks, credits[it.ID]), Rating: rating, AddedAt: it.AddedAt})
 	}
 	seriesIDs := map[string]bool{}
 	var seriesOrder []string

@@ -14,6 +14,7 @@ import (
 	"hubplay/internal/clock"
 	"hubplay/internal/db"
 	"hubplay/internal/domain"
+	"hubplay/internal/event"
 )
 
 // Content: qué entra en un canal. Vacío = toda la biblioteca. Los
@@ -151,6 +152,29 @@ func (s *Service) Update(ctx context.Context, c Channel) (Channel, error) {
 		return Channel{}, err
 	}
 	return c, nil
+}
+
+// Listen: al saberse dónde empiezan los créditos de más películas, los días
+// que no han empezado se rehacen con lo que duran ahora. Devuelve la baja.
+func (s *Service) Listen(ctx context.Context, bus *event.Bus) func() {
+	return bus.Subscribe(event.MovieCreditsFound, func(event.Event) {
+		if err := s.rebuildUpcoming(ctx); err != nil {
+			s.logger.Warn("rebuild upcoming days", "error", err)
+		}
+	})
+}
+
+func (s *Service) rebuildUpcoming(ctx context.Context) error {
+	rows, err := s.repo.ListChannels(ctx)
+	if err != nil {
+		return err
+	}
+	for _, r := range rows {
+		if err := s.repo.DeleteDaysAfter(ctx, r.ID, s.today().Format(time.DateOnly)); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func (s *Service) Delete(ctx context.Context, id string) error {

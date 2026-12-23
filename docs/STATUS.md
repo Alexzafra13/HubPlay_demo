@@ -3,7 +3,7 @@
 > Leer al empezar; actualizar al cerrar. Solo lo vivo (lo hecho está en
 > el git log). Una línea por punto, máximo ~150 líneas.
 
-Última actualización: **2026-12-22**.
+Última actualización: **2026-12-23**.
 
 ## Cómo retomar
 
@@ -35,6 +35,21 @@ federación), 5 (web de admin) y 6 (app de TV, repo `Hubplay_Demo_Android`).
 pasos (servidor, app por adb, lista de pruebas y qué guardar si falla)
 están en el §0 de `docs/memory/project-status.md` del repo de la app; lo
 del servidor y la web, en la lista de abajo y el punto 1.
+
+Primera prueba en la tele (2026-12-23), arreglado en la rama
+`claude/intelligent-lovelace-z802hn` de los dos repos, **sin probar**
+(actualizar servidor y app a la vez):
+- "A continuación" sale la última media hora (salía 3 min).
+- Las películas de los canales se cortan 10 s después de empezar los
+  créditos. El servidor los busca tras el primer escaneo, en segundo plano
+  (la primera vez, horas con una biblioteca grande): log "credits detection
+  done" (`looked`, `found`). La parrilla de hoy no cambia; se nota desde el
+  día siguiente. Mirar que ninguna corte antes del final: si pasa, apuntar
+  el título. Créditos sobre imagen o de colores no se detectan y salen
+  enteros. Los episodios siguen enteros (sus créditos ya se conocen,
+  `episode_segments`: decidir si también se cortan).
+- Un tráiler solo se ve si cabe entero, y uno colgado se quita a los 6 s
+  (se quedaba la pantalla gris). La pausa entre películas baja a 3 min.
 
 **Después**, por orden: lo que falle al probar; las tres decisiones ya
 tomadas (buscar "Decidido el 2026-12-22"); encadenar temporadas; el menú de
