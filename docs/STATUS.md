@@ -160,6 +160,11 @@ Camino a 1.0: `docs/ROADMAP.md` → "Versión 1.0".
    (Senado 1–8) y otros espejos (Alcarria TV 1–2), y TDTChannels no los
    distingue. Con TDTChannels e iptv-org a la vez, cada canal sale dos
    veces. EnerGeek Retro/Fan: no se sabe si el doblaje es latino.
+   Pluto TV (152 canales) y Samsung TV Plus (149) se eligen al agregar
+   España, cada una como biblioteca aparte, con guía en todos: **falta ver
+   que el vídeo va** (pasan por `jmp2.uk`, ajeno). Un canal nuevo en otro idioma se cuela
+   hasta apuntarlo en `public.go`. Repetidos entre las dos: unos 25.
+   La lista de Plex no se ofrece (lleva el token de otra persona).
 
 7. **Listas IPTV propias (2026-12-22):** M3U (por URL o subiendo el
    archivo), Xtream Codes y HDHomeRun en "Agregar biblioteca", en la lista

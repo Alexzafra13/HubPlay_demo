@@ -1510,8 +1510,8 @@ func TestIPTVHandler_PublicCountries_ListsSources(t *testing.T) {
 			continue
 		}
 		sources, _ := c["sources"].([]any)
-		if len(sources) != 2 {
-			t.Fatalf("España: %d listas, quería 2", len(sources))
+		if len(sources) != 4 {
+			t.Fatalf("España: %d listas, quería 4", len(sources))
 		}
 		first, _ := sources[0].(map[string]any)
 		if first["id"] != "tdtchannels" {
