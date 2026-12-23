@@ -8,6 +8,7 @@ import (
 	"strconv"
 	"sync"
 	"testing"
+	"time"
 
 	"hubplay/internal/domain"
 	librarymodel "hubplay/internal/library/model"
@@ -158,5 +159,24 @@ func TestDecidePlayback_QuemarSobreHDRAdaptaElColor(t *testing.T) {
 	d := m.decidePlayback(context.Background(), item, streams, req, &BurnSubtitleSpec{Codec: "ass"})
 	if d.Method != MethodTranscode || d.CopyVideo || !d.ToneMap {
 		t.Errorf("quemando = %+v, quiero transcode con tonemap", d)
+	}
+}
+
+// Entrar a mitad de una película: el salto llega antes de que el primer
+// ffmpeg haga nada, y pararlo no es una avería que cierre la sesión.
+func TestReapDeadStart_UnSaltoNoEsUnaMuerte(t *testing.T) {
+	f := newStartFixture(t)
+	f.add(t, "peli", "matroska,webm", "hevc")
+	if err := os.WriteFile(f.m.transcoder.ffmpeg, []byte("#!/bin/sh\nexec sleep 60\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	ms := mustStart(t, f.m, startReq("peli", nil))
+	p := ms.process()
+	p.kill(5 * time.Second)
+
+	f.m.reapDeadStart(startReq("peli", nil).SessionKey(), ms, p)
+
+	if n := f.m.ActiveSessions(); n != 1 {
+		t.Errorf("sesiones = %d: se dio por muerta", n)
 	}
 }

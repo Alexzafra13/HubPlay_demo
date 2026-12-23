@@ -46,10 +46,12 @@ type Session struct {
 type ffmpegProcess struct {
 	cancel context.CancelFunc
 	done   chan struct{}
+	killed atomic.Bool // lo paramos nosotros: no es una avería
 }
 
 // kill lo para y espera a que salga, como mucho maxWait.
 func (p *ffmpegProcess) kill(maxWait time.Duration) {
+	p.killed.Store(true)
 	p.cancel()
 	select {
 	case <-p.done:
@@ -222,7 +224,8 @@ func (t *Transcoder) PurgeStale() int {
 // isSessionDir: el nombre de newOutputDir (o el viejo, con ':').
 func isSessionDir(name string) bool {
 	parts := strings.FieldsFunc(name, func(r rune) bool { return r == '_' || r == ':' })
-	if len(parts) > 0 && parts[0] == "peer" { // lo que ve un amigo: peer_<uuid>
+	// Lo que ve un amigo (peer_<uuid>) o un canal (shared_<uuid del item>).
+	if len(parts) > 0 && (parts[0] == "peer" || parts[0] == SharedOwner) {
 		parts = parts[1:]
 	}
 	if len(parts) < 3 {
@@ -318,7 +321,7 @@ func (t *Transcoder) run(s *Session, req TranscodeRequest) (*ffmpegProcess, erro
 	}
 	p := &ffmpegProcess{cancel: cancel, done: make(chan struct{})}
 	s.Requested(req.StartSegmentNumber)
-	go s.pace(p, cmd.Process.Pid, paceEvery)
+	go s.pace(p, cmd.Process.Pid, req.StartSegmentNumber, paceEvery)
 	go func() {
 		defer close(p.done)
 		err := cmd.Wait()

@@ -47,12 +47,13 @@ export interface PlayerSourceInfo {
 // The query string carries:
 //   - ?audio=N for the user's preferred-language pick (-1 = file default)
 //   - ?subtitle=N for an active PGS / DVDSUB / ASS burn-in (-1 = off)
+//   - ?shared=1 en un canal de HubPlay TV: la misma conversión para todos
 //
 // Both go through the master playlist so the manager session key
 // and the per-variant URLs hls.js fetches all agree on the same
 // session — without this, an ABR switch would lose the burn-in (or
 // the dub) silently.
-export async function resolvePlayerSource(itemId: string, audioStreamIndex: number, burnSubtitleIndex: number): Promise<PlayerSourceInfo> {
+export async function resolvePlayerSource(itemId: string, audioStreamIndex: number, burnSubtitleIndex: number, shared = false): Promise<PlayerSourceInfo> {
   const info = await api.getStreamInfo(itemId);
   let method: PlaybackMethod = PLAYBACK_METHOD_MAP[info.method] ?? "transcode";
   // El fichero tal cual suena con su pista por defecto y el navegador no sabe
@@ -71,6 +72,7 @@ export async function resolvePlayerSource(itemId: string, audioStreamIndex: numb
   const params: string[] = [];
   if (audioStreamIndex >= 0) params.push(`audio=${audioStreamIndex}`);
   if (burnSubtitleIndex >= 0) params.push(`subtitle=${burnSubtitleIndex}`);
+  if (shared) params.push("shared=1");
   const query = params.length > 0 ? `?${params.join("&")}` : "";
   return {
     playbackMethod: method,

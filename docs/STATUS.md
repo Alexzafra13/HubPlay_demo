@@ -36,9 +36,8 @@ pasos (servidor, app por adb, lista de pruebas y qué guardar si falla)
 están en el §0 de `docs/memory/project-status.md` del repo de la app; lo
 del servidor y la web, en la lista de abajo y el punto 1.
 
-Primera prueba en la tele (2026-12-23), arreglado en la rama
-`claude/intelligent-lovelace-z802hn` de los dos repos, **sin probar**
-(actualizar servidor y app a la vez):
+Primera prueba en la tele (2026-12-23), arreglado y en `main` de los dos
+repos, **sin probar** (actualizar servidor y app a la vez):
 - "A continuación" sale la última media hora (salía 3 min).
 - Las películas de los canales se cortan 10 s después de empezar los
   créditos. El servidor los busca tras el primer escaneo, en segundo plano
@@ -49,7 +48,20 @@ Primera prueba en la tele (2026-12-23), arreglado en la rama
   enteros. Los episodios siguen enteros (sus créditos ya se conocen,
   `episode_segments`: decidir si también se cortan).
 - Un tráiler solo se ve si cabe entero, y uno colgado se quita a los 6 s
-  (se quedaba la pantalla gris). La pausa entre películas baja a 3 min.
+  (se quedaba la pantalla gris).
+
+En la rama `claude/intelligent-lovelace-z802hn` de los dos repos (sin PR
+todavía), **sin probar en la tele ni con YouTube**:
+- Pausa entre películas elegible en cada canal (Admin → HubPlay TV →
+  Ajustes): sin pausa, corta (3 min, el tráiler de la siguiente) o como en
+  el cine (8 min: estrenos de TMDb y al final el de la siguiente). HubPlay
+  Cine y los canales de cine ya creados la llevan de cine sin tocar nada; se
+  nota desde el día siguiente. Mirar que los tráileres no salgan cortados.
+- La conversión se detiene con 5 min de adelanto, y quienes ven el mismo
+  canal comparten una. Probado con el servidor real y dos usuarios; falta
+  con dos aparatos de verdad (tele y móvil) y con conversión por gráfica.
+- Entrar a un canal a mitad de película podía dar error al convertir (el
+  salto se tomaba por una avería de ffmpeg). Arreglado.
 
 **Después**, por orden: lo que falle al probar; las tres decisiones ya
 tomadas (buscar "Decidido el 2026-12-22"); encadenar temporadas; el menú de

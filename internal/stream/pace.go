@@ -25,7 +25,9 @@ func (s *Session) Requested(segment int) { s.requested.Store(int64(segment)) }
 
 // pace para y reanuda el proceso según lo que lleve de adelanto, hasta que
 // termina. En Windows no hay forma de pararlo y sigue como siempre.
-func (s *Session) pace(p *ffmpegProcess, pid int, every time.Duration) {
+func (s *Session) pace(p *ffmpegProcess, pid, start int, every time.Duration) {
+	since := time.Now()
+	next := start // el siguiente que tiene que hacer este ffmpeg
 	tick := time.NewTicker(every)
 	defer tick.Stop()
 	paused := false
@@ -35,7 +37,12 @@ func (s *Session) pace(p *ffmpegProcess, pid int, every time.Duration) {
 			return
 		case <-tick.C:
 		}
-		ahead := s.readyAhead(paceAhead)
+		// Solo los suyos: tras un salto atrás puede haber otros de antes, y
+		// si contaran se pararía sin haber llegado a donde acababan.
+		for s.madeSince(next, since) {
+			next++
+		}
+		ahead := next - int(s.requested.Load())
 		switch {
 		case !paused && ahead >= paceAhead:
 			paused = procutil.Suspend(pid) == nil
@@ -45,14 +52,7 @@ func (s *Session) pace(p *ffmpegProcess, pid int, every time.Duration) {
 	}
 }
 
-// readyAhead: segmentos seguidos ya hechos desde el último pedido, como
-// mucho limit. Seguidos: puede haber otros más adelante, de antes de un salto.
-func (s *Session) readyAhead(limit int) int {
-	from := int(s.requested.Load())
-	for n := range limit {
-		if _, err := os.Stat(s.SegmentPath(from + n)); err != nil {
-			return n
-		}
-	}
-	return limit
+func (s *Session) madeSince(segment int, t time.Time) bool {
+	st, err := os.Stat(s.SegmentPath(segment))
+	return err == nil && !st.ModTime().Before(t)
 }

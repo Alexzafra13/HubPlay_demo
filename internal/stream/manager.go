@@ -91,10 +91,12 @@ type ManagedSession struct {
 	BurnSubtitle *BurnSubtitleSpec
 	Decision     PlaybackDecision
 	LastAccessed time.Time
-	// viewers: los inicios de sesión que la están viendo (con Manager.mu).
-	// La misma cuenta en dos aparatos comparte la conversión, y al cerrar
-	// uno se cortaba el otro.
-	viewers map[string]bool
+	// Shared: la ven a la vez varios usuarios (un canal de HubPlay TV).
+	Shared bool
+	// viewers: los inicios de sesión que la están viendo (con Manager.mu) y
+	// de quién son. La misma cuenta en dos aparatos comparte la conversión,
+	// y al cerrar uno se cortaba el otro.
+	viewers map[string]string
 
 	// restartMu serializa RestartSessionAt POR sesión. El outer m.mu
 	// solo protege el map; el trabajo ffmpeg cancel+spawn es per-sesión
@@ -267,6 +269,9 @@ func SessionKey(userID, itemID, profile string, audioStreamIndex, burnSubIndex i
 		":" + capsKey
 }
 
+// SharedOwner hace de usuario en la clave de una sesión compartida.
+const SharedOwner = "shared"
+
 func itemPrefix(userID, itemID string) string {
 	return userID + ":" + itemID + ":"
 }
@@ -303,11 +308,21 @@ type StartSessionRequest struct {
 	BurnSubIndex     int
 	// Viewer: el inicio de sesión (aparato) que la pide.
 	Viewer string
+	// Shared: la misma conversión para todos los que la pidan igual, sea
+	// quien sea. Quien llama comprueba antes que puede ver el item.
+	Shared bool
+}
+
+func (r StartSessionRequest) owner() string {
+	if r.Shared {
+		return SharedOwner
+	}
+	return r.UserID
 }
 
 // SessionKey es la clave de la sesión que abre esta petición.
 func (r StartSessionRequest) SessionKey() string {
-	return SessionKey(r.UserID, r.ItemID, r.ProfileName, r.AudioStreamIndex, r.BurnSubIndex, r.Caps.Key())
+	return SessionKey(r.owner(), r.ItemID, r.ProfileName, r.AudioStreamIndex, r.BurnSubIndex, r.Caps.Key())
 }
 
 // StartSession crea o devuelve una sesión existente para el item dado.
@@ -317,7 +332,7 @@ func (m *Manager) StartSession(ctx context.Context, req StartSessionRequest) (*M
 	key := req.SessionKey()
 
 	if ms := m.existingSession(key); ms != nil {
-		m.addViewer(ms, req.Viewer)
+		m.addViewer(ms, req)
 		return ms, nil
 	}
 
@@ -331,17 +346,17 @@ func (m *Manager) StartSession(ctx context.Context, req StartSessionRequest) (*M
 		return nil, err
 	}
 	ms := v.(*ManagedSession)
-	m.addViewer(ms, req.Viewer)
+	m.addViewer(ms, req)
 	return ms, nil
 }
 
-func (m *Manager) addViewer(ms *ManagedSession, viewer string) {
+func (m *Manager) addViewer(ms *ManagedSession, req StartSessionRequest) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if ms.viewers == nil {
-		ms.viewers = map[string]bool{}
+		ms.viewers = map[string]string{}
 	}
-	ms.viewers[viewer] = true
+	ms.viewers[viewerKey(req.UserID, req.Viewer)] = req.UserID
 }
 
 // startSessionSlow busca el item, decide cómo servirlo y arranca ffmpeg.
@@ -378,7 +393,7 @@ func (m *Manager) startSessionSlow(ctx context.Context, key string, req StartSes
 
 	// Al cambiar de calidad o de pista las variantes anteriores seguían vivas
 	// 5 min ocupando huecos, y dos cambios agotaban el límite (PB-10).
-	m.leaveItem(req.UserID, req.ItemID, key, req.Viewer)
+	m.leaveItem(req.owner(), req.ItemID, key, viewerKey(req.UserID, req.Viewer))
 
 	// Comprobar el límite y registrar van juntos: dos arranques a la vez
 	// veían los dos el mismo hueco libre.
@@ -392,6 +407,7 @@ func (m *Manager) startSessionSlow(ctx context.Context, key string, req StartSes
 
 	ms := &ManagedSession{
 		UserID:           req.UserID,
+		Shared:           req.Shared,
 		InputPath:        item.Path,
 		AudioStreamIndex: req.AudioStreamIndex,
 		BurnSubtitle:     burnSub,
@@ -405,10 +421,13 @@ func (m *Manager) startSessionSlow(ctx context.Context, key string, req StartSes
 	return m.spawnTranscodeSession(key, req.ItemID, req.StartTime, ms)
 }
 
-// leaveItem: viewer deja las sesiones de un usuario para un item, salvo
+// viewerKey: un inicio de sesión de un usuario.
+func viewerKey(userID, viewer string) string { return userID + ":" + viewer }
+
+// leaveItem: viewer deja las sesiones de owner para un item, salvo
 // `except`, y se paran las que ya no ve nadie. Devuelve cuántas.
-func (m *Manager) leaveItem(userID, itemID, except, viewer string) int {
-	prefix := itemPrefix(userID, itemID)
+func (m *Manager) leaveItem(owner, itemID, except, viewer string) int {
+	prefix := itemPrefix(owner, itemID)
 	left := map[string]*ManagedSession{}
 	m.mu.Lock()
 	for k, ms := range m.sessions {

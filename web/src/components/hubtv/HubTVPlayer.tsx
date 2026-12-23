@@ -198,7 +198,7 @@ function ChannelScreen({
       } else if (strikes.current.start !== start || strikes.current.count < BROKEN_AFTER) {
         try {
           const audio = await resolveAudioStreamIndex(item_id, preferredAudio);
-          source = await resolvePlayerSource(item_id, audio, -1);
+          source = await resolvePlayerSource(item_id, audio, -1, true);
         } catch (e) {
           if (!strike(start)) throw e;
         }

@@ -8,9 +8,32 @@ import (
 
 // StopSessionsByItem detiene todas las sesiones de (userID, itemID)
 // independientemente de profile o audio index, salvo las que sigue viendo
-// otro aparato. Devuelve el count de sesiones detenidas.
+// otro aparato u otro usuario. Devuelve el count de sesiones detenidas.
 func (m *Manager) StopSessionsByItem(userID, itemID, viewer string) int {
-	return m.leaveItem(userID, itemID, "", viewer)
+	who := viewerKey(userID, viewer)
+	return m.leaveItem(userID, itemID, "", who) + m.leaveItem(SharedOwner, itemID, "", who)
+}
+
+// Watching: ¿ha abierto este aparato esa sesión? Con una compartida, tenerla
+// abierta otro no da acceso.
+func (m *Manager) Watching(key, userID, viewer string) bool {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	ms, ok := m.sessions[key]
+	return ok && ms.viewers[viewerKey(userID, viewer)] != ""
+}
+
+// watchedBy: ¿la ve este usuario? (con Manager.mu)
+func (ms *ManagedSession) watchedBy(userID string) bool {
+	if !ms.Shared {
+		return ms.UserID == userID
+	}
+	for _, u := range ms.viewers {
+		if u == userID {
+			return true
+		}
+	}
+	return false
 }
 
 // StopSession detiene una sesión específica.
@@ -78,7 +101,7 @@ func (m *Manager) ListAllSessions() []SessionSnapshot {
 	for key, ms := range m.sessions {
 		snap := SessionSnapshot{
 			ID:           key,
-			UserID:       ms.UserID,
+			UserID:       ms.viewerID(),
 			Method:       ms.Decision.Method,
 			LastAccessed: ms.LastAccessed,
 		}
@@ -90,6 +113,17 @@ func (m *Manager) ListAllSessions() []SessionSnapshot {
 		out = append(out, snap)
 	}
 	return out
+}
+
+// viewerID: de quién es la sesión en el panel. En una compartida, uno de
+// los que quedan: quien la abrió puede haberse ido.
+func (ms *ManagedSession) viewerID() string {
+	if ms.Shared && !ms.watchedBy(ms.UserID) {
+		for _, u := range ms.viewers {
+			return u
+		}
+	}
+	return ms.UserID
 }
 
 // MaxTranscodeSessions devuelve el cap concurrente efectivo post auto-tune.

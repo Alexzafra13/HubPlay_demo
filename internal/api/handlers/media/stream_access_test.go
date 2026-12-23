@@ -4,6 +4,9 @@ import (
 	"context"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/go-chi/chi/v5"
@@ -82,6 +85,7 @@ func newACLTestEnv(t *testing.T, access *fakeLibraryAccess) *aclTestEnv {
 		r.Get("/info", h.Info)
 		r.Get("/master.m3u8", h.MasterPlaylist)
 		r.Get("/{quality}/index.m3u8", h.QualityPlaylist)
+		r.Get("/{quality}/{segment}", h.Segment)
 		r.Get("/direct", h.DirectPlay)
 		r.Get("/subtitles", h.Subtitles)
 		r.Get("/subtitles/{trackIndex}", h.SubtitleTrack)
@@ -175,5 +179,27 @@ func TestStreamACL_ErrorFailsClosed(t *testing.T) {
 	rr := env.get("/api/v1/stream/item-1/direct", &auth.Claims{UserID: "alice", Role: "user"})
 	if rr.Code != http.StatusNotFound {
 		t.Errorf("ACL error: got %d, want 404 (fail closed)", rr.Code)
+	}
+}
+
+// En una conversión compartida, que la tenga abierta otro no da acceso.
+func TestStreamACL_SegmentoCompartido(t *testing.T) {
+	env := newACLTestEnv(t, &fakeLibraryAccess{allow: map[string]map[string]bool{"ana": {"lib-restricted": true}}})
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "segment00000.ts"), []byte("TS"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	env.manager.sharedWith = "ana"
+	env.manager.sessions[stream.SessionKey(stream.SharedOwner, "item-1", "720p", -1, -1, webCaps)] =
+		&stream.ManagedSession{Session: &stream.Session{OutputDir: dir}}
+	const path = "/api/v1/stream/item-1/720p/segment00000.ts?shared=1"
+	if rr := env.get(path, &auth.Claims{UserID: "ana"}); rr.Code != http.StatusOK {
+		t.Errorf("ana la abrió: %d", rr.Code)
+	}
+	if rr := env.get(path, &auth.Claims{UserID: "bob"}); rr.Code != http.StatusNotFound {
+		t.Errorf("bob no puede verla: %d", rr.Code)
+	}
+	if rr := env.get("/api/v1/stream/item-1/master.m3u8?shared=1", &auth.Claims{UserID: "ana"}); !strings.Contains(rr.Body.String(), "index.m3u8?shared=1") {
+		t.Errorf("las variantes tienen que llevar shared: %s", rr.Body)
 	}
 }

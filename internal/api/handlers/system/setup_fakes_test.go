@@ -124,6 +124,7 @@ func (f *fakeStreamManager) StartSession(_ context.Context, _ stream.StartSessio
 }
 func (f *fakeStreamManager) GetSession(string) (*stream.ManagedSession, bool) { return nil, false }
 func (f *fakeStreamManager) RestartSessionAt(string, int, float64) error      { return nil }
+func (f *fakeStreamManager) Watching(string, string, string) bool             { return false }
 func (f *fakeStreamManager) SegmentPending(string, int) bool                  { return false }
 func (f *fakeStreamManager) StopSession(string)                               {}
 func (f *fakeStreamManager) StopSessionsByItem(string, string, string) int    { return 0 }
