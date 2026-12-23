@@ -27,6 +27,13 @@ func SetProcessGroup(cmd *exec.Cmd) {
 	cmd.SysProcAttr.Setpgid = true
 }
 
+// Suspend deja en pausa el grupo de procesos que lidera pid; Resume lo
+// reanuda. Un grupo en pausa se puede matar igual.
+func Suspend(pid int) error { return syscall.Kill(-pid, syscall.SIGSTOP) }
+
+// Resume: ver Suspend.
+func Resume(pid int) error { return syscall.Kill(-pid, syscall.SIGCONT) }
+
 // KillProcessGroup sends SIGKILL to the process group led by cmd's
 // process. Because SetProcessGroup made the child a group leader
 // (PGID == PID), signalling -PID reaches the child and every descendant,

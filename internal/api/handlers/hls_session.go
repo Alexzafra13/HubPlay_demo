@@ -96,6 +96,10 @@ func ServeSegment(w http.ResponseWriter, r *http.Request, streams StreamManagerS
 		return
 	}
 
+	segIdx, numbered := SegmentNumber(segmentFile)
+	if numbered {
+		ms.Requested(segIdx)
+	}
 	segmentPath := filepath.Join(ms.OutputDir, segmentFile)
 	if filepath.Dir(segmentPath) != ms.OutputDir {
 		RespondError(w, r, http.StatusBadRequest, "INVALID_SEGMENT", "invalid segment path")
@@ -106,8 +110,7 @@ func ServeSegment(w http.ResponseWriter, r *http.Request, streams StreamManagerS
 		return
 	}
 
-	segIdx, ok := SegmentNumber(segmentFile)
-	if !ok {
+	if !numbered {
 		// stream.m3u8: el manifest de ffmpeg, solo sin duración conocida.
 		waitAndServeSegment(w, r, segmentPath, 30*time.Second, "segment not available")
 		return

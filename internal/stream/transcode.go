@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/google/uuid"
@@ -31,6 +32,8 @@ type Session struct {
 	mu      sync.Mutex
 	proc    *ffmpegProcess
 	stopped bool
+	// requested: el último segmento pedido (pace.go).
+	requested atomic.Int64
 
 	// Remux por segmentos (DirectStream con índice de keyframes): sin
 	// ffmpeg largo; cada segmento lo genera remux bajo demanda según
@@ -314,6 +317,8 @@ func (t *Transcoder) run(s *Session, req TranscodeRequest) (*ffmpegProcess, erro
 		return nil, err
 	}
 	p := &ffmpegProcess{cancel: cancel, done: make(chan struct{})}
+	s.Requested(req.StartSegmentNumber)
+	go s.pace(p, cmd.Process.Pid, paceEvery)
 	go func() {
 		defer close(p.done)
 		err := cmd.Wait()
