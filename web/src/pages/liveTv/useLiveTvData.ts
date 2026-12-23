@@ -4,7 +4,7 @@
 // fetch fan-out, URL-backed filter state, overlay player, favourites,
 // hero spotlight). The fetch fan-out across N libraries is the most
 // substantial slice — it owns four parallel queries (libraries,
-// channels, unhealthy per library, bulk schedule) and the
+// channels, unhealthy per library, channels on air) and the
 // associated flatten + filter logic. Lifting it into its own hook
 // gives the page a much smaller "data orchestration" surface and
 // opens the door to a per-page test harness without booting the
@@ -20,15 +20,15 @@ import { useQueries } from "@tanstack/react-query";
 import {
   queryKeys,
   useAllChannels,
-  useBulkSchedule,
+  useChannelsOnAir,
   useContinueWatchingChannels,
   useLibraries,
 } from "@/api/hooks";
 import { api } from "@/api/client";
 import type {
   Channel,
+  ChannelsOnAir,
   ContinueWatchingChannel,
-  EPGProgram,
   Library,
   UnhealthyChannel,
 } from "@/api/types";
@@ -43,8 +43,8 @@ export interface LiveTvData {
   librariesLoading: boolean;
   /** Unhealthy channels surfaced separately for the "Apagados" rail. */
   unhealthyChannels: UnhealthyChannel[];
-  /** Map of channelID → EPG schedule rows for the bulk-schedule call. */
-  scheduleByChannel: Record<string, EPGProgram[]>;
+  /** Cuántos canales tienen programa ahora; la guía la pide cada vista. */
+  onAir: ChannelsOnAir | undefined;
   /** Per-user "continue watching" rail entries (livetv channels). */
   continueWatching: ContinueWatchingChannel[];
 }
@@ -74,9 +74,7 @@ export function useLiveTvData(): LiveTvData {
     [rawChannels],
   );
 
-  const channelIds = useMemo(() => channels.map((c) => c.id), [channels]);
-  const { data: scheduleData } = useBulkSchedule(channelIds);
-  const scheduleByChannel = useMemo(() => scheduleData ?? {}, [scheduleData]);
+  const { data: onAir } = useChannelsOnAir(liveTvLibraries.length > 0);
 
   // Unhealthy channels per library. The backend filters these out of
   // the main channel list (ListHealthyByLibrary) so Discover stays
@@ -106,7 +104,7 @@ export function useLiveTvData(): LiveTvData {
     channelsLoading,
     librariesLoading,
     unhealthyChannels,
-    scheduleByChannel,
+    onAir,
     continueWatching,
   };
 }

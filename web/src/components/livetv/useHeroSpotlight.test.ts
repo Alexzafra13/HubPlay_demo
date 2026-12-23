@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { renderHook } from "@testing-library/react";
-import type { Channel, EPGProgram } from "@/api/types";
+import type { Channel } from "@/api/types";
 
 // Mock useUserPreference so we can drive the hook without mounting a
 // QueryClientProvider + mocking the /api/me/preferences endpoints.
@@ -44,19 +44,6 @@ function channel(
   };
 }
 
-function liveProgram(channelId: string): EPGProgram {
-  return {
-    id: `prog-${channelId}`,
-    channel_id: channelId,
-    title: `Live on ${channelId}`,
-    description: "",
-    category: "",
-    icon_url: "",
-    start_time: new Date(NOW - 15 * 60_000).toISOString(),
-    end_time: new Date(NOW + 45 * 60_000).toISOString(),
-  };
-}
-
 describe("useHeroSpotlight", () => {
   beforeEach(() => {
     vi.useFakeTimers();
@@ -74,14 +61,14 @@ describe("useHeroSpotlight", () => {
     const { result } = renderHook(() =>
       useHeroSpotlight({
         channels,
-        scheduleByChannel: {},
+        onAirIds: [],
         favoriteSet: favorites,
       }),
     );
 
     expect(result.current.mode).toBe("favorites");
-    expect(result.current.items).toHaveLength(1);
-    expect(result.current.items[0].channel.id).toBe("b");
+    expect(result.current.channels).toHaveLength(1);
+    expect(result.current.channels[0].id).toBe("b");
     expect(result.current.label).toBe("Tu favorito");
   });
 
@@ -91,9 +78,7 @@ describe("useHeroSpotlight", () => {
     const { result } = renderHook(() =>
       useHeroSpotlight({
         channels,
-        scheduleByChannel: {
-          b: [liveProgram("b")],
-        },
+        onAirIds: ["b"],
         favoriteSet: new Set(), // no favorites at all
       }),
     );
@@ -103,8 +88,8 @@ describe("useHeroSpotlight", () => {
     // chain. The label reflects what the viewer is really seeing.
     expect(result.current.mode).toBe("favorites");
     expect(result.current.label).toBe("En directo ahora");
-    expect(result.current.items).toHaveLength(1);
-    expect(result.current.items[0].channel.id).toBe("b");
+    expect(result.current.channels).toHaveLength(1);
+    expect(result.current.channels[0].id).toBe("b");
   });
 
   it("falls all the way through to newest when everything else is empty", () => {
@@ -118,13 +103,13 @@ describe("useHeroSpotlight", () => {
     const { result } = renderHook(() =>
       useHeroSpotlight({
         channels: [older, newer],
-        scheduleByChannel: {}, // no live-now candidates
+        onAirIds: [], // no live-now candidates
         favoriteSet: new Set(),
       }),
     );
 
     expect(result.current.label).toBe("Recién añadidos");
-    expect(result.current.items[0].channel.id).toBe("new");
+    expect(result.current.channels[0].id).toBe("new");
   });
 
   it("honours the 'off' preference with no fallback", () => {
@@ -133,17 +118,17 @@ describe("useHeroSpotlight", () => {
     const { result } = renderHook(() =>
       useHeroSpotlight({
         channels,
-        scheduleByChannel: {},
+        onAirIds: [],
         favoriteSet: new Set(["a"]),
       }),
     );
 
-    expect(result.current.items).toEqual([]);
+    expect(result.current.channels).toEqual([]);
     expect(result.current.label).toBe("");
     expect(result.current.mode).toBe("off");
   });
 
-  it("caps items to 6 regardless of pool size", () => {
+  it("caps channels to 6 regardless of pool size", () => {
     currentMode = "newest";
     const channels = Array.from({ length: 20 }, (_, i) =>
       channel(`c${i}`, {
@@ -153,14 +138,14 @@ describe("useHeroSpotlight", () => {
     const { result } = renderHook(() =>
       useHeroSpotlight({
         channels,
-        scheduleByChannel: {},
+        onAirIds: [],
         favoriteSet: new Set(),
       }),
     );
-    expect(result.current.items).toHaveLength(6);
+    expect(result.current.channels).toHaveLength(6);
   });
 
-  it("sorts live-now items by channel number ascending", () => {
+  it("sorts live-now channels by channel number ascending", () => {
     currentMode = "live-now";
     const channels = [
       channel("a", { number: 30 }),
@@ -170,36 +155,19 @@ describe("useHeroSpotlight", () => {
     const { result } = renderHook(() =>
       useHeroSpotlight({
         channels,
-        scheduleByChannel: {
-          a: [liveProgram("a")],
-          b: [liveProgram("b")],
-          c: [liveProgram("c")],
-        },
+        onAirIds: ["a", "b", "c"],
         favoriteSet: new Set(),
       }),
     );
-    const order = result.current.items.map((it) => it.channel.id);
+    const order = result.current.channels.map((c) => c.id);
     expect(order).toEqual(["b", "c", "a"]);
-  });
-
-  it("attaches nowPlaying on items whose channel has EPG", () => {
-    currentMode = "favorites";
-    const channels = [channel("a")];
-    const { result } = renderHook(() =>
-      useHeroSpotlight({
-        channels,
-        scheduleByChannel: { a: [liveProgram("a")] },
-        favoriteSet: new Set(["a"]),
-      }),
-    );
-    expect(result.current.items[0].nowPlaying?.title).toBe("Live on a");
   });
 
   it("exposes the 4 standard mode options with translatable labels", () => {
     const { result } = renderHook(() =>
       useHeroSpotlight({
         channels: [channel("a")],
-        scheduleByChannel: {},
+        onAirIds: [],
         favoriteSet: new Set(),
       }),
     );
@@ -216,7 +184,7 @@ describe("useHeroSpotlight", () => {
     const { result } = renderHook(() =>
       useHeroSpotlight({
         channels: [channel("a")],
-        scheduleByChannel: {},
+        onAirIds: [],
         favoriteSet: new Set(),
       }),
     );

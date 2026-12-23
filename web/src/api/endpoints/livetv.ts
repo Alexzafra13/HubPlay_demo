@@ -4,6 +4,7 @@ import type {
   ChannelHealthSummary,
   ChannelOrderRequest,
   ChannelPresetResult,
+  ChannelsOnAir,
   ChannelWithoutEPG,
   ContinueWatchingChannel,
   EPGProgram,
@@ -165,7 +166,10 @@ export function livetvApi(h: Http) {
     getChannelSchedule: (id: string, from?: string, to?: string) =>
       h.get<EPGProgram[]>(`/channels/${id}/schedule`, { from, to }),
 
-    getBulkSchedule: async (channelIds: string[], from?: string, to?: string) => {
+    /** Cuántos canales tienen programa ahora, y los primeros. */
+    getChannelsOnAir: () => h.get<ChannelsOnAir>("/me/iptv/channels/on-air"),
+
+    getBulkSchedule: async (channelIds: string[], from: string, to: string) => {
       const batches: string[][] = [];
       for (let i = 0; i < channelIds.length; i += SCHEDULE_BATCH) {
         batches.push(channelIds.slice(i, i + SCHEDULE_BATCH));

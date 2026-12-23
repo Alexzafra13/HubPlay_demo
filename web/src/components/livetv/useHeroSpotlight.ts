@@ -1,25 +1,25 @@
 import { useMemo } from "react";
 import { useTranslation } from "react-i18next";
-import type { Channel, EPGProgram } from "@/api/types";
+import type { Channel } from "@/api/types";
 import { useUserPreference } from "@/api/hooks";
 import {
   type HeroMode,
   type HeroModeOption,
 } from "./HeroSettings";
-import type { HeroSpotlightItem } from "./HeroSpotlight";
-import { getNowPlaying } from "./epgHelpers";
 
 const HERO_MODE_PREF_KEY = "livetv.hero_mode";
 const HERO_ITEM_LIMIT = 6;
 
 interface UseHeroSpotlightArgs {
   channels: Channel[];
-  scheduleByChannel: Record<string, EPGProgram[]>;
+  /** Canales con programa ahora (los primeros bastan para los destacados). */
+  onAirIds: string[];
   favoriteSet: Set<string>;
 }
 
 interface UseHeroSpotlightResult {
-  items: HeroSpotlightItem[];
+  /** Los elegidos; su programa lo pone la página, que pide solo su guía. */
+  channels: Channel[];
   label: string;
   /** What the user picked. Persisted across devices. */
   mode: HeroMode;
@@ -45,7 +45,7 @@ interface UseHeroSpotlightResult {
  */
 export function useHeroSpotlight({
   channels,
-  scheduleByChannel,
+  onAirIds,
   favoriteSet,
 }: UseHeroSpotlightArgs): UseHeroSpotlightResult {
   const { t } = useTranslation();
@@ -58,15 +58,15 @@ export function useHeroSpotlight({
   // pick whichever one has content without recomputing.
   const pools = useMemo(() => {
     const favorites = channels.filter((c) => favoriteSet.has(c.id));
+    const onAir = new Set(onAirIds);
     const liveNow = channels
-      .filter((c) => getNowPlaying(scheduleByChannel[c.id]))
-      .slice()
+      .filter((c) => onAir.has(c.id))
       .sort((a, b) => a.number - b.number);
     const newest = channels
       .slice()
       .sort((a, b) => (b.added_at ?? "").localeCompare(a.added_at ?? ""));
     return { favorites, liveNow, newest };
-  }, [channels, favoriteSet, scheduleByChannel]);
+  }, [channels, favoriteSet, onAirIds]);
 
   // Resolve the mode actually rendered. "off" is honoured as-is. Any
   // other mode falls through favorites → live-now → newest until a
@@ -92,7 +92,7 @@ export function useHeroSpotlight({
     return mode;
   }, [mode, pools]);
 
-  const items = useMemo<HeroSpotlightItem[]>(() => {
+  const picked = useMemo<Channel[]>(() => {
     if (effectiveMode === "off") return [];
     const pool =
       effectiveMode === "favorites"
@@ -100,11 +100,8 @@ export function useHeroSpotlight({
         : effectiveMode === "live-now"
           ? pools.liveNow
           : pools.newest;
-    return pool.slice(0, HERO_ITEM_LIMIT).map((c) => ({
-      channel: c,
-      nowPlaying: getNowPlaying(scheduleByChannel[c.id]),
-    }));
-  }, [effectiveMode, pools, scheduleByChannel]);
+    return pool.slice(0, HERO_ITEM_LIMIT);
+  }, [effectiveMode, pools]);
 
   const label = useMemo(() => {
     switch (effectiveMode) {
@@ -165,5 +162,5 @@ export function useHeroSpotlight({
     [t],
   );
 
-  return { items, label, mode, setMode, modeOptions };
+  return { channels: picked, label, mode, setMode, modeOptions };
 }

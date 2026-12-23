@@ -1,13 +1,15 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ChevronDown, Info } from "lucide-react";
 import type { Channel, EPGProgram } from "@/api/types";
 import { useNowTick } from "@/hooks/useNowTick";
+import { usePagedItems } from "@/hooks/usePagedItems";
 import { ChannelLogo } from "./ChannelLogo";
 import { cachedLogoInfo } from "./logoInfo";
 import { fmtTime, getNowPlaying, getUpNext } from "./epgHelpers";
 import { categoryLabel } from "./categoryLabels";
 import { channelNumber } from "./channelNumber";
+import { useGuideNow, type Guide } from "./useGuide";
 
 // "Canales" del móvil y la tablet: una tarjeta por canal, sin scroll
 // lateral (como YouTube TV o Movistar+). Con guía, lo que echa, lo que
@@ -17,19 +19,22 @@ import { channelNumber } from "./channelNumber";
 
 export function NowList({
   channels,
-  scheduleByChannel,
-  activeChannelId,
-  onPlay,
-  onInfo,
+  ...cards
 }: {
   channels: Channel[];
-  scheduleByChannel: Record<string, EPGProgram[]>;
+  /** La guía que ya se tiene (HubPlay TV); la demás se pide según se baja. */
+  scheduleByChannel: Guide;
   activeChannelId?: string | null;
   onPlay: (channel: Channel) => void;
   onInfo: (channel: Channel, program: EPGProgram) => void;
 }) {
   const { t } = useTranslation();
-  const now = useNowTick(30_000);
+  const [showDead, setShowDead] = useState(false);
+  // "dead": varias pruebas seguidas sin respuesta. Sin probar cuenta como bien.
+  const [working, dead] = useMemo(
+    () => [channels.filter((ch) => ch.health_status !== "dead"), channels.filter((ch) => ch.health_status === "dead")],
+    [channels],
+  );
 
   if (channels.length === 0) {
     return (
@@ -39,35 +44,60 @@ export function NowList({
     );
   }
 
-  // "dead": varias pruebas seguidas sin respuesta. Sin probar cuenta como bien.
-  const working = channels.filter((ch) => ch.health_status !== "dead");
-  const dead = channels.filter((ch) => ch.health_status === "dead");
-  const card = (ch: Channel) => (
-    <ChannelCard
-      key={ch.id}
-      channel={ch}
-      schedule={scheduleByChannel[ch.id]}
-      now={now}
-      active={ch.id === activeChannelId}
-      onPlay={onPlay}
-      onInfo={onInfo}
-    />
-  );
-
   return (
     <div className="flex flex-col gap-4">
-      {/* grid-cols-1 (minmax(0,1fr)): sin ella la columna toma el ancho del
-          título más largo, la página se sale de la pantalla y Safari la reduce. */}
-      <ul className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">{working.map(card)}</ul>
+      <Cards channels={working} {...cards} />
       {dead.length > 0 && (
-        <details className="group">
+        <details className="group" onToggle={(e) => setShowDead(e.currentTarget.open)}>
           <summary className="flex cursor-pointer list-none items-center gap-2 rounded-full px-2 py-2 text-[13px] font-semibold text-white/55 select-none [&::-webkit-details-marker]:hidden">
             <ChevronDown aria-hidden className="size-4 transition-transform group-open:rotate-180" />
             {t("liveTV.noSignalGroup", { defaultValue: "Sin señal · {{count}}", count: dead.length })}
           </summary>
-          <ul className="mt-2 grid grid-cols-1 gap-2.5 opacity-60 sm:grid-cols-2">{dead.map(card)}</ul>
+          <div className="mt-2 opacity-60">{showDead && <Cards channels={dead} {...cards} />}</div>
         </details>
       )}
+    </div>
+  );
+}
+
+/** Las tarjetas, de 60 en 60 según se baja, y con ellas su guía. */
+function Cards({
+  channels,
+  scheduleByChannel,
+  activeChannelId,
+  onPlay,
+  onInfo,
+}: {
+  channels: Channel[];
+  scheduleByChannel: Guide;
+  activeChannelId?: string | null;
+  onPlay: (channel: Channel) => void;
+  onInfo: (channel: Channel, program: EPGProgram) => void;
+}) {
+  const now = useNowTick(30_000);
+  const { visible, hasMore, sentinelRef } = usePagedItems(channels, 60);
+  const guide = useGuideNow(
+    visible.map((ch) => ch.id),
+    { known: scheduleByChannel },
+  );
+  return (
+    <div>
+      {/* grid-cols-1 (minmax(0,1fr)): sin ella la columna toma el ancho del
+          título más largo, la página se sale de la pantalla y Safari la reduce. */}
+      <ul className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+        {visible.map((ch) => (
+          <ChannelCard
+            key={ch.id}
+            channel={ch}
+            schedule={guide[ch.id]}
+            now={now}
+            active={ch.id === activeChannelId}
+            onPlay={onPlay}
+            onInfo={onInfo}
+          />
+        ))}
+      </ul>
+      {hasMore && <div ref={sentinelRef} aria-hidden className="h-px" />}
     </div>
   );
 }
@@ -164,7 +194,8 @@ function ChannelCard({
               {unstable && <UnstableTag />}
             </span>
             <span className="text-[11.5px] text-white/35">
-              {t("liveTV.noGuideShort", { defaultValue: "Sin guía de programación" })}
+              {/* Sin entrada, la guía aún está llegando: se guarda el hueco. */}
+              {schedule ? t("liveTV.noGuideShort", { defaultValue: "Sin guía de programación" }) : "\u00a0"}
             </span>
           </span>
         )}

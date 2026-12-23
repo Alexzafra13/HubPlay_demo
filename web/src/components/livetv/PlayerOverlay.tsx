@@ -13,7 +13,7 @@ interface PlayerOverlayProps {
   channel: Channel;
   /** All channels in the library — used to populate "Canales similares". */
   allChannels: Channel[];
-  /** Full EPG map. Used to derive current + upcoming programs for the channel. */
+  /** Con la guía del canal que suena: de ahí salen lo de ahora y lo siguiente. */
   scheduleByChannel: Record<string, EPGProgram[]>;
   /** Favorite state + toggle. Both optional — the button only renders when both are provided. */
   isFavorite?: boolean;

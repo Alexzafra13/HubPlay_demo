@@ -144,6 +144,12 @@ export interface PatchChannelRequest {
   tvg_id?: string;
 }
 
+/** Cuántos canales tienen programa ahora, y los primeros de la lista. */
+export interface ChannelsOnAir {
+  count: number;
+  channel_ids: string[];
+}
+
 export type ContinueWatchingChannel = Channel & {
   last_watched_at: string;
 };

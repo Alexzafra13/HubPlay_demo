@@ -39,6 +39,7 @@ export function LiveTvHome({
   header,
 }: {
   channels: Channel[];
+  /** La guía de HubPlay TV; la de los demás canales la pide cada vista. */
   scheduleByChannel: Record<string, EPGProgram[]>;
   /** El que suena o, si no hay, la primera fila visible con el filtro puesto. */
   activeChannel: Channel | null;
@@ -73,14 +74,8 @@ export function LiveTvHome({
     <div className="flex flex-col gap-4">
       {wideGuide && (
         <GuidePreview
-          fallback={
-            activeChannel
-              ? {
-                  channel: activeChannel,
-                  program: getNowPlaying(scheduleByChannel[activeChannel.id]),
-                }
-              : null
-          }
+          fallback={activeChannel && { channel: activeChannel, program: null }}
+          scheduleByChannel={scheduleByChannel}
           // Si el canal ya suena en el mini reproductor no se decodifica dos veces.
           allowVideo={!playingChannel}
           onPlay={onPlay}
@@ -126,11 +121,7 @@ export function LiveTvHome({
           counts={wideGuide ? counts : undefined}
           onCategoryChange={wideGuide ? onCategoryChange : undefined}
           customizeHref="/live-tv/customize"
-          onSelectChannel={(ch) =>
-            wideGuide
-              ? pinGuide({ channel: ch, program: getNowPlaying(scheduleByChannel[ch.id]) })
-              : onPlay(ch)
-          }
+          onSelectChannel={(ch, live) => (wideGuide ? pinGuide({ channel: ch, program: live }) : onPlay(ch))}
           onSelectProgram={(ch, p) => {
             if (!wideGuide) return onProgramDetail(ch, p);
             const current = useGuideFocus.getState().pinned;

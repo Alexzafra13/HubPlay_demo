@@ -11,6 +11,7 @@ import (
 	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -37,7 +38,8 @@ type iptvFakeService struct {
 
 	channels     map[string][]*iptvmodel.Channel // by libraryID
 	channelByID  map[string]*iptvmodel.Channel   // by channelID
-	groups       map[string][]string             // by libraryID
+	onAir        []*iptvmodel.Channel
+	groups       map[string][]string // by libraryID
 	nowPlayingFn func(ctx context.Context, channelID string) (*iptvmodel.EPGProgram, error)
 	scheduleFn   func(ctx context.Context, channelID string, from, to time.Time) ([]*iptvmodel.EPGProgram, error)
 	bulkFn       func(ctx context.Context, ids []string, from, to time.Time) (map[string][]*iptvmodel.EPGProgram, error)
@@ -532,6 +534,10 @@ func (s *iptvFakeService) GetAllChannelsForUser(context.Context, string, func(st
 	return nil, nil
 }
 
+func (s *iptvFakeService) ChannelsOnAir(_ context.Context, _ string, canSee func(string) bool) ([]*iptvmodel.Channel, error) {
+	return slices.DeleteFunc(slices.Clone(s.onAir), func(ch *iptvmodel.Channel) bool { return !canSee(ch.LibraryID) }), nil
+}
+
 func (s *iptvFakeService) GetAllChannelsForAdmin(context.Context) ([]*iptvmodel.Channel, map[string]bool, error) {
 	return nil, nil, nil
 }
@@ -798,6 +804,7 @@ func newIPTVTestEnvLogger(t *testing.T, logger *slog.Logger) *iptvTestEnv {
 		r.Get("/channels/{channelId}/logo", env.handler.ChannelLogo)
 		r.Get("/channels/{channelId}/proxy", env.handler.ProxyURL)
 		r.Get("/channels/{channelId}/schedule", env.handler.Schedule)
+		r.Get("/me/iptv/channels/on-air", env.handler.OnAir)
 		r.Get("/iptv/schedule", env.handler.BulkSchedule)
 		r.Post("/iptv/schedule", env.handler.BulkSchedule)
 		r.Get("/iptv/public/countries", env.handler.PublicCountries)

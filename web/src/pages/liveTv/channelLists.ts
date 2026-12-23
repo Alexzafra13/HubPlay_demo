@@ -1,5 +1,5 @@
-import type { Channel, ChannelCategory, EPGProgram } from "@/api/types";
-import { getNowPlaying, type CategoryFilter } from "@/components/livetv";
+import type { Channel, ChannelCategory } from "@/api/types";
+import type { CategoryFilter } from "@/components/livetv";
 
 const isFailing = (c: Channel) => c.health_status === "degraded" || c.health_status === "dead";
 
@@ -47,13 +47,4 @@ export function groupByCategory(channels: Channel[]): Map<ChannelCategory, Chann
     else byCat.set(ch.category, [ch]);
   }
   return byCat;
-}
-
-/**
- * Canales con programa en antena. Sin guía (o aún cargando), todos: un canal
- * activo emite siempre y el contador no se queda en 0.
- */
-export function countLiveNow(channels: Channel[], scheduleByChannel: Record<string, EPGProgram[]>): number {
-  const live = channels.filter((ch) => getNowPlaying(scheduleByChannel[ch.id])).length;
-  return live || channels.length;
 }

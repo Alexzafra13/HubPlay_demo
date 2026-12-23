@@ -11,7 +11,7 @@
  * arriba. Flechas: entre programas como con un mando; Intro elige.
  *
  * Con muchos canales (VIRTUALIZE_THRESHOLD) solo se montan las filas a la
- * vista.
+ * vista. La guía también se pide solo de esas filas y de las horas que se ven.
  */
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -29,12 +29,16 @@ import { useGuideFocus } from "./guideFocus";
 import type { CategoryFilter } from "./CategoryChips";
 import { CategorySelect } from "./CategorySelect";
 import { channelByDigits } from "./channelNumber";
+import type { Guide } from "./useGuide";
+import { useVisibleGuide } from "./useVisibleGuide";
 
 interface EPGGridProps {
   channels: Channel[];
-  scheduleByChannel: Record<string, EPGProgram[]>;
+  /** La guía que ya se tiene (HubPlay TV); la demás la pide la rejilla. */
+  scheduleByChannel: Guide;
   activeChannelId?: string;
-  onSelectChannel: (ch: Channel) => void;
+  /** Con lo que echa ahora, si se sabe. */
+  onSelectChannel: (ch: Channel, live: EPGProgram | null) => void;
   /** Clic en un programa; sin él, el clic va al canal. */
   onSelectProgram?: (channel: Channel, program: EPGProgram) => void;
   /** Centrar en "ahora" al montar. */
@@ -51,7 +55,7 @@ interface EPGGridProps {
 
 export function EPGGrid({
   channels,
-  scheduleByChannel,
+  scheduleByChannel: known,
   activeChannelId,
   onSelectChannel,
   onSelectProgram,
@@ -92,6 +96,9 @@ export function EPGGrid({
     el.scrollTo({ left: Math.max(0, nowOffset - leadIn), behavior: "auto" });
     hasScrolledRef.current = true;
   }, [autoScrollToNow, nowOffset, leadIn]);
+
+  // Después de centrar en "ahora": lo primero que se pide son esas horas.
+  const guide = useVisibleGuide(scrollRef, { channels, windowStart, layout, known });
 
   // Marca la celda que cruza el borde izquierdo visible en las filas a la
   // vista: solo su título va sticky (ver ProgramCell). Al hacer scroll y al
@@ -148,11 +155,11 @@ export function EPGGrid({
       const channel = channels[Number(row.dataset.row)];
       if (!channel) return null;
       const cell = el?.closest<HTMLElement>("[data-cell]");
-      const programs = scheduleByChannel[channel.id] ?? [];
+      const programs = guide[channel.id] ?? [];
       const program = cell ? (programs[Number(cell.dataset.p)] ?? null) : getNowPlaying(programs);
       return { channel, program, cell };
     },
-    [channels, scheduleByChannel],
+    [channels, guide],
   );
 
   const hover = useGuideFocus((s) => s.hover);
@@ -171,7 +178,7 @@ export function EPGGrid({
     const hit = resolve(e.target as Element);
     if (!hit) return;
     if (hit.cell && hit.program && onSelectProgram) onSelectProgram(hit.channel, hit.program);
-    else onSelectChannel(hit.channel);
+    else onSelectChannel(hit.channel, hit.program);
   };
 
   // El programa elegido se marca en el DOM y no en el estado de las filas:
@@ -186,7 +193,7 @@ export function EPGGrid({
     root
       .querySelector(`[data-row="${i}"] [data-cell][data-s="${start}"]`)
       ?.setAttribute("data-pinned", "");
-  }, [pinned, channels, windowStart]);
+  }, [pinned, channels, windowStart, guide]);
 
   // ── Teclado: flechas como en un mando ───────────────────────────────
   const focusCell = (el: HTMLElement | null | undefined) => {
@@ -247,10 +254,10 @@ export function EPGGrid({
   // ── Zapping por número ───────────────────────────────────────────────
   const [zapBuffer, setZapBuffer] = useState("");
   const channelsRef = useRef(channels);
-  const onSelectRef = useRef(onSelectChannel);
+  const selectRef = useRef<(ch: Channel) => void>(() => {});
   useEffect(() => {
     channelsRef.current = channels;
-    onSelectRef.current = onSelectChannel;
+    selectRef.current = (ch) => onSelectChannel(ch, getNowPlaying(guide[ch.id]));
   });
   const zapMatch = useMemo(
     () => (zapBuffer ? channelByDigits(channels, zapBuffer) : undefined),
@@ -268,7 +275,7 @@ export function EPGGrid({
         setZapBuffer((b) => {
           if (b) {
             const ch = channelByDigits(channelsRef.current, b);
-            if (ch) onSelectRef.current(ch);
+            if (ch) selectRef.current(ch);
           }
           return "";
         });
@@ -280,7 +287,7 @@ export function EPGGrid({
     if (!zapBuffer) return;
     const id = window.setTimeout(() => {
       const ch = channelByDigits(channelsRef.current, zapBuffer);
-      if (ch) onSelectRef.current(ch);
+      if (ch) selectRef.current(ch);
       setZapBuffer("");
     }, 1200);
     return () => window.clearTimeout(id);
@@ -477,7 +484,7 @@ export function EPGGrid({
             <VirtualizedRows
               {...rowProps}
               channels={channels}
-              scheduleByChannel={scheduleByChannel}
+              scheduleByChannel={guide}
               activeChannelId={activeChannelId}
               scrollRef={scrollRef}
             >
@@ -492,7 +499,7 @@ export function EPGGrid({
                   {...rowProps}
                   channel={channel}
                   index={i}
-                  programs={scheduleByChannel[channel.id] ?? []}
+                  programs={guide[channel.id]}
                   isActive={channel.id === activeChannelId}
                 />
               ))}

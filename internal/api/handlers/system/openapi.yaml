@@ -3521,6 +3521,31 @@ paths:
                     type: array
                     items: { $ref: "#/components/schemas/Channel" }
 
+  /me/iptv/channels/on-air:
+    get:
+      tags: [livetv, user-data]
+      summary: How many of the caller's channels have a program on air now
+      description: |
+        Same channels as `/me/iptv/channels`. Lets a client show the total
+        without downloading everyone's guide.
+      responses:
+        "200":
+          description: Total and the first few channels, in the caller's order
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+                    required: [count, channel_ids]
+                    properties:
+                      count: { type: integer }
+                      channel_ids:
+                        type: array
+                        maxItems: 6
+                        items: { type: string }
+
   /me/iptv/channels/order:
     put:
       tags: [livetv, user-data]

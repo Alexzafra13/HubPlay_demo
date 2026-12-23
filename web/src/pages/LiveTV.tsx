@@ -13,7 +13,8 @@ import {
   useHeroSpotlight,
 } from "@/components/livetv";
 import { useGuideFocus } from "@/components/livetv/guideFocus";
-import { countByCategory, countLiveNow, filterChannels, groupByCategory } from "./liveTv/channelLists";
+import { useGuide, useGuideNow } from "@/components/livetv/useGuide";
+import { countByCategory, filterChannels, groupByCategory } from "./liveTv/channelLists";
 import { useHubTVLive } from "./liveTv/hubtvChannels";
 import { LiveTvHome } from "./liveTv/LiveTvHome";
 import { useLiveTvData } from "./liveTv/useLiveTvData";
@@ -38,13 +39,12 @@ export default function LiveTV() {
     channelsLoading,
     librariesLoading,
     unhealthyChannels,
-    scheduleByChannel: iptvSchedule,
+    onAir,
     continueWatching,
   } = useLiveTvData();
   // HubPlay TV va como un canal más: delante, en la misma lista y guía.
   const hub = useHubTVLive(t("admin.hubtv.continuity"));
   const channels = useMemo(() => [...hub.channels, ...iptvChannels], [hub.channels, iptvChannels]);
-  const scheduleByChannel = useMemo(() => ({ ...iptvSchedule, ...hub.schedule }), [iptvSchedule, hub.schedule]);
 
   const { tab, category, search, favoritesOnly, setCategory } = useLiveTvFilters();
 
@@ -72,6 +72,14 @@ export default function LiveTV() {
     [],
   );
   const closeProgramDetail = useCallback(() => setDetail(null), []);
+  // Lo que va después del programa de la ficha.
+  const detailStart = detail ? new Date(detail.program.start_time).getTime() : 0;
+  const detailEnd = detail ? new Date(detail.program.end_time).getTime() : 0;
+  const detailGuide = useGuide(
+    detail ? [detail.channel.id] : [],
+    { from: detailStart, to: detailEnd + 6 * 3_600_000 },
+    { known: hub.schedule },
+  );
 
   // Al salir de la página se suelta lo fijado en la guía.
   const pinGuide = useGuideFocus((s) => s.pin);
@@ -115,12 +123,25 @@ export default function LiveTV() {
 
   // Hero spotlight — preference, silent fallback and mode options live
   // in the dedicated hook so this page stays focused on layout.
+  const onAirIds = useMemo(
+    () => [...hub.channels.map((c) => c.id), ...(onAir?.channel_ids ?? [])],
+    [hub.channels, onAir],
+  );
   const {
-    items: heroAutoItems,
+    channels: heroChannels,
     label: heroAutoLabel,
     mode: heroMode,
     setMode: setHeroMode,
-  } = useHeroSpotlight({ channels, scheduleByChannel, favoriteSet });
+  } = useHeroSpotlight({ channels, onAirIds, favoriteSet });
+  const heroGuide = useGuideNow(tab === "explorar" && !playingChannel ? heroChannels.map((c) => c.id) : [], {
+    known: hub.schedule,
+  });
+  // La del canal que suena: su ficha enseña también lo que viene después.
+  const playingGuide = useGuideNow(playingChannel ? [playingChannel.id] : [], {
+    known: hub.schedule,
+    whileWatching: true,
+    hours: 12,
+  });
 
   // Effective hero feed: when the user has clicked a channel (Plex
   // pattern → preview without fullscreen), the hero shows that
@@ -132,17 +153,19 @@ export default function LiveTV() {
       return [
         {
           channel: playingChannel,
-          nowPlaying: getNowPlaying(scheduleByChannel[playingChannel.id]) ?? null,
+          nowPlaying: getNowPlaying(playingGuide[playingChannel.id]),
         },
       ];
     }
-    return heroAutoItems;
-  }, [playingChannel, scheduleByChannel, heroAutoItems]);
+    return heroChannels.map((c) => ({ channel: c, nowPlaying: getNowPlaying(heroGuide[c.id]) }));
+  }, [playingChannel, playingGuide, heroChannels, heroGuide]);
   const heroLabel = playingChannel
     ? t("liveTV.heroLabelSelected", { defaultValue: "Canal seleccionado" })
     : heroAutoLabel;
 
-  const liveNowCount = useMemo(() => countLiveNow(channels, scheduleByChannel), [channels, scheduleByChannel]);
+  // Sin guía (o aún cargando), todos: un canal activo emite siempre y el
+  // contador no se queda en 0.
+  const liveNowCount = onAir?.count ? onAir.count + hub.channels.length : channels.length;
 
   // ── Loading + empty states ───────────────────────────────────────
   // Skeleton (vs. centred Spinner) so the user gets a silhouette of
@@ -206,7 +229,7 @@ export default function LiveTV() {
       {tab === "inicio" && (
         <LiveTvHome
           channels={filteredChannels}
-          scheduleByChannel={scheduleByChannel}
+          scheduleByChannel={hub.schedule}
           activeChannel={playingChannel ?? filteredChannels[0] ?? channels[0] ?? null}
           playingChannel={playingChannel}
           category={category}
@@ -228,7 +251,7 @@ export default function LiveTV() {
           category={category}
           onCategoryChange={setCategory}
           channelsByCategory={channelsByCategory}
-          scheduleByChannel={scheduleByChannel}
+          scheduleByChannel={hub.schedule}
           // Same Plex pattern as the EPG: card click previews on
           // the hero, the hero's play button is the fullscreen action.
           onOpen={selectPreview}
@@ -255,7 +278,7 @@ export default function LiveTV() {
         <PlayerOverlay
           channel={playingChannel}
           allChannels={iptvChannels}
-          scheduleByChannel={scheduleByChannel}
+          scheduleByChannel={playingGuide}
           isFavorite={favoriteSet.has(playingChannel.id)}
           onToggleFavorite={() => toggleFavorite(playingChannel.id)}
           onClose={closePlayer}
@@ -274,7 +297,7 @@ export default function LiveTV() {
         // (`ORDER BY start_time ASC`), so we don't re-sort here.
         upNext={
           detail
-            ? (scheduleByChannel[detail.channel.id] ?? [])
+            ? (detailGuide[detail.channel.id] ?? [])
                 .filter(
                   (p) =>
                     new Date(p.start_time).getTime() >=

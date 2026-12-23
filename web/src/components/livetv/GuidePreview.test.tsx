@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, screen } from "@testing-library/react";
+import { mockGuide, renderWithQueries as render } from "@/test/guide";
 import type { Channel, EPGProgram } from "@/api/types";
 import { GuidePreview } from "./GuidePreview";
 import { useGuideFocus } from "./guideFocus";
@@ -51,5 +52,20 @@ describe("GuidePreview", () => {
     const { onPlay, a } = setup();
     fireEvent.click(screen.getByRole("button", { name: /ver ahora|watch now/i }));
     expect(onPlay).toHaveBeenCalledWith(a);
+  });
+
+  it("de un canal sin programa a mano busca lo que echa ahora", async () => {
+    const requests = mockGuide();
+    render(
+      <GuidePreview
+        fallback={{ channel: ch("a", "Uno"), program: null }}
+        allowVideo={false}
+        onPlay={vi.fn()}
+        isFavorite={() => false}
+        onToggleFavorite={vi.fn()}
+      />,
+    );
+    expect(await screen.findByRole("heading", { name: /^a a las/ })).toBeInTheDocument();
+    requests.mockRestore();
   });
 });

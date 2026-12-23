@@ -5,7 +5,6 @@ import type {
   Channel,
   ChannelCategory,
   ContinueWatchingChannel,
-  EPGProgram,
   UnhealthyChannel,
 } from "@/api/types";
 import { CategoryChips, type CategoryFilter } from "./CategoryChips";
@@ -17,6 +16,7 @@ import { HeroSpotlight, type HeroSpotlightItem } from "./HeroSpotlight";
 import type { HeroMode } from "./HeroSettings";
 import { CHANNEL_CATEGORY_ORDER } from "./categoryOrder";
 import { capitalize, getNowPlaying, getUpNext } from "./epgHelpers";
+import { useGuideNow, type Guide } from "./useGuide";
 
 interface DiscoverViewProps {
   heroItems: HeroSpotlightItem[];
@@ -25,7 +25,8 @@ interface DiscoverViewProps {
   category: CategoryFilter;
   onCategoryChange: (c: CategoryFilter) => void;
   channelsByCategory: Map<ChannelCategory, Channel[]>;
-  scheduleByChannel: Record<string, EPGProgram[]>;
+  /** La guía que ya se tiene (HubPlay TV); la de lo que se enseña se pide aquí. */
+  scheduleByChannel: Guide;
   onOpen: (ch: Channel) => void;
   favoriteSet: Set<string>;
   onToggleFavorite: (channelId: string) => void;
@@ -63,7 +64,7 @@ export function DiscoverView({
   category,
   onCategoryChange,
   channelsByCategory,
-  scheduleByChannel,
+  scheduleByChannel: known,
   onOpen,
   favoriteSet,
   onToggleFavorite,
@@ -143,6 +144,17 @@ export function DiscoverView({
     return out;
   }, [isAggregate, channelsByCategory, favoriteSet]);
   const showFavorites = category === "all" && favoriteChannels.length > 0;
+
+  const shown = [
+    ...(showFavorites ? favoriteChannels : []),
+    ...(showContinueWatching ? continueWatching : []),
+    ...visibleRails.flatMap(([, list]) => list.slice(0, RAIL_PREVIEW_SIZE)),
+    ...concreteVisible,
+  ];
+  const scheduleByChannel = useGuideNow(
+    shown.map((ch) => ch.id),
+    { known },
+  );
 
   // Visible "hero is hidden" hint. The HeroSettings dropdown lets the
   // user pick "Ocultar destacado", which sets `heroMode` to "off" and

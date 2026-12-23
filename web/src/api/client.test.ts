@@ -308,15 +308,15 @@ describe("ApiClient", () => {
     const fetch = mockFetch({ data: { "c-1": [], "c-2": [] } });
     vi.stubGlobal("fetch", fetch);
 
-    await client.getBulkSchedule(["c-1", "c-2"]);
+    await client.getBulkSchedule(["c-1", "c-2"], "desde", "hasta");
 
     const [url, init] = fetch.mock.calls[0];
     expect(url).toBe("http://test/api/v1/channels/schedule");
     expect(init.method).toBe("POST");
     expect(JSON.parse(init.body as string)).toEqual({
       channels: ["c-1", "c-2"],
-      from: undefined,
-      to: undefined,
+      from: "desde",
+      to: "hasta",
     });
   });
 
@@ -324,7 +324,7 @@ describe("ApiClient", () => {
     const fetch = mockFetch({});
     vi.stubGlobal("fetch", fetch);
 
-    const result = await client.getBulkSchedule([]);
+    const result = await client.getBulkSchedule([], "desde", "hasta");
     expect(result).toEqual({});
     expect(fetch).not.toHaveBeenCalled();
   });
@@ -353,7 +353,7 @@ describe("ApiClient", () => {
     });
     vi.stubGlobal("fetch", fetch);
 
-    const result = await client.getBulkSchedule(ids);
+    const result = await client.getBulkSchedule(ids, "desde", "hasta");
 
     // 2500 ids → 3 batches (1000, 1000, 500). All channels present.
     expect(fetch).toHaveBeenCalledTimes(3);

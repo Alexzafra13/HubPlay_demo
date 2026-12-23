@@ -28,3 +28,11 @@ ORDER BY start_time;
 
 -- name: CleanupOldPrograms :execrows
 DELETE FROM epg_programs WHERE end_time < ?;
+
+-- name: ListChannelIDsOnAir :many
+-- One index probe per channel: scanning every programme takes far longer.
+SELECT id FROM channels
+WHERE EXISTS (
+    SELECT 1 FROM epg_programs p
+    WHERE p.channel_id = channels.id AND p.start_time <= ? AND p.end_time > ?
+);

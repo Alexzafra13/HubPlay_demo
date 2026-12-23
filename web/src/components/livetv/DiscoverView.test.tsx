@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, screen } from "@testing-library/react";
+import { mockGuide, renderWithQueries as render } from "@/test/guide";
 import { DiscoverView } from "./DiscoverView";
 import type {
   Channel,
@@ -158,8 +159,11 @@ describe("DiscoverView", () => {
   beforeEach(() => {
     vi.useFakeTimers();
     vi.setSystemTime(NOW);
+    mockGuide();
   });
   afterEach(() => {
+    vi.runOnlyPendingTimers();
+    vi.restoreAllMocks();
     vi.useRealTimers();
   });
 
@@ -461,5 +465,28 @@ describe("DiscoverView", () => {
     );
     // "Continuar viendo" text must not appear as a rail heading.
     expect(screen.queryByText(/continuar viendo/i)).toBeNull();
+  });
+
+  it("pide la guía solo de lo que enseña: seis por fila", async () => {
+    const requests = mockGuide();
+    const news = Array.from({ length: 800 }, (_, i) => channel(`n${i}`, "news"));
+    render(
+      <DiscoverView
+        heroItems={[]}
+        heroLabel="Hero"
+        counts={makeCounts()}
+        category="all"
+        onCategoryChange={vi.fn()}
+        channelsByCategory={new Map([["news", news]])}
+        scheduleByChannel={{}}
+        onOpen={vi.fn()}
+        favoriteSet={new Set()}
+        onToggleFavorite={vi.fn()}
+        unhealthyChannels={[]}
+        continueWatching={[]}
+      />,
+    );
+    await act(() => vi.advanceTimersByTimeAsync(10));
+    expect(requests.mock.calls.map(([ids]) => ids)).toEqual([["n0", "n1", "n2", "n3", "n4", "n5"]]);
   });
 });
