@@ -1,9 +1,9 @@
+import { getHlsCapabilitiesHeader } from "../clientCapabilities";
 import type {
   FederationConnectedPeer,
   FederationInvite,
   FederationLibraryShare,
   FederationPeer,
-  FederationPendingRequest,
   FederationRemoteItem,
   FederationRemoteItemsResponse,
   FederationRemoteLibrary,
@@ -40,12 +40,6 @@ export function federationApi(h: Http) {
     revokePeer: (id: string) => h.del(`/admin/peers/${id}`),
     refreshPeer: (id: string) => h.post<FederationPeer>(`/admin/peers/${id}/refresh`),
 
-    listPairingRequests: () => h.get<FederationPendingRequest[]>("/admin/peers/pairing-requests"),
-    acceptPairingRequest: (id: string) =>
-      h.post<FederationPeer>(`/admin/peers/pairing-requests/${id}/accept`),
-    declinePairingRequest: (id: string) => h.post(`/admin/peers/pairing-requests/${id}/decline`),
-    cancelPairingRequest: (id: string) => h.del(`/admin/peers/pairing-requests/${id}`),
-
     /** Quién envía la invitación; el servidor comprueba su clave. */
     inspectInviteLink: (link: string) =>
       h.post<FederationServerInfo>("/admin/peers/invite-link/inspect", { link }),
@@ -70,6 +64,9 @@ export function federationApi(h: Http) {
         offset: opts.offset,
         limit: opts.limit,
       }),
+    /** Un solo elemento, esté en la página del catálogo que esté. */
+    getPeerItem: (peerID: string, itemID: string) =>
+      h.get<FederationRemoteItem>(`/me/peers/${encodeURIComponent(peerID)}/items/${encodeURIComponent(itemID)}`),
     /** Temporadas de una serie o episodios de una temporada (sin caché). */
     browsePeerItemChildren: (peerID: string, itemID: string) =>
       h.get<{ items: FederationRemoteItem[]; total: number }>(
@@ -88,7 +85,9 @@ export function federationApi(h: Http) {
 
     /** Devuelve la playlist en nuestro origen: el navegador nunca ve la URL del amigo. */
     startPeerStreamSession: (peerID: string, itemID: string) =>
-      h.post<PeerStreamSessionResponse>(`/me/peers/${peerID}/stream/${itemID}/session`, {}),
+      h.post<PeerStreamSessionResponse>(`/me/peers/${peerID}/stream/${itemID}/session`, {}, {
+        capabilities: getHlsCapabilitiesHeader(), // un amigo solo sirve HLS
+      }),
 
     listFederatedSubtitles: (peerId: string, sessionId: string) =>
       h.get<

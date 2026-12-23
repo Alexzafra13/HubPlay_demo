@@ -41,6 +41,11 @@ func (a *AccessControl) UserHasAccess(ctx context.Context, userID, libraryID str
 	return a.libraries.UserHasAccess(ctx, userID, libraryID)
 }
 
+// VisibleItems devuelve cuáles de esos items puede ver el usuario.
+func (a *AccessControl) VisibleItems(ctx context.Context, userID string, itemIDs []string) (map[string]bool, error) {
+	return a.libraries.VisibleItems(ctx, userID, itemIDs)
+}
+
 // GrantAccess añade una fila library_access para (userID, libraryID).
 // userID DEBE ser un top-level user (ADR-014); resolución del profile
 // es trabajo del caller. Idempotente: re-grantear una fila existente

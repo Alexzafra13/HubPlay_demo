@@ -39,6 +39,8 @@ type Channel struct {
 	GroupName           string
 	LogoURL             string
 	StreamURL           string
+	UserAgent           string // cabeceras que pide la lista; vacias = las de siempre
+	Referrer            string
 	TvgID               string
 	Language            string
 	Country             string

@@ -24,10 +24,13 @@ export interface CollisionItem {
 
 export function CollisionModal({
   items,
+  canOverwrite,
   onCancel,
   onConfirm,
 }: {
   items: CollisionItem[];
+  /** Pisar un fichero pide can_manage_libraries. */
+  canOverwrite: boolean;
   onCancel: () => void;
   onConfirm: (items: CollisionItem[]) => void;
 }) {
@@ -90,13 +93,15 @@ export function CollisionModal({
               defaultValue: "Aplicar a todos:",
             })}
           </span>
-          <button
-            type="button"
-            onClick={() => applyAll("overwrite")}
-            className="rounded-md border border-red-700/50 bg-red-900/20 px-2 py-1 text-red-200 hover:bg-red-900/40"
-          >
-            {t("uploads.collision.overwrite", { defaultValue: "Sobrescribir" })}
-          </button>
+          {canOverwrite && (
+            <button
+              type="button"
+              onClick={() => applyAll("overwrite")}
+              className="rounded-md border border-red-700/50 bg-red-900/20 px-2 py-1 text-red-200 hover:bg-red-900/40"
+            >
+              {t("uploads.collision.overwrite", { defaultValue: "Sobrescribir" })}
+            </button>
+          )}
           <button
             type="button"
             onClick={() => applyAll("rename")}
@@ -136,14 +141,16 @@ export function CollisionModal({
                 )}
               </span>
               <div className="flex gap-1 shrink-0">
-                <CollisionDecisionPill
-                  active={it.decision === "overwrite"}
-                  tone="danger"
-                  label={t("uploads.collision.overwrite", {
-                    defaultValue: "Sobrescribir",
-                  })}
-                  onClick={() => setDecision(i, "overwrite")}
-                />
+                {canOverwrite && (
+                  <CollisionDecisionPill
+                    active={it.decision === "overwrite"}
+                    tone="danger"
+                    label={t("uploads.collision.overwrite", {
+                      defaultValue: "Sobrescribir",
+                    })}
+                    onClick={() => setDecision(i, "overwrite")}
+                  />
+                )}
                 <CollisionDecisionPill
                   active={it.decision === "rename"}
                   tone="default"

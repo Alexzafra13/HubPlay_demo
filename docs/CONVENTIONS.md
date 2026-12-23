@@ -64,13 +64,18 @@ qué.
   struct propio + conversión en el repo. Features con persistencia propia
   (`federation/storage`, `notification`) tienen su repo dentro del paquete
   y no exponen tipos sqlc.
-- **Acceso a contenido:** toda query que filtre por usuario usa el
-  predicado `EXISTS (… library_access … COALESCE(u.parent_user_id, u.id))`.
-  Los grants se guardan contra el titular, nunca contra un perfil.
+- **Acceso a contenido:** toda query que junte items de varias bibliotecas
+  incluye `visibleTo` (`internal/db/visibility.go`: biblioteca y edad); para
+  un item suelto, `CanSeeItem`. Los grants se guardan contra el titular,
+  nunca contra un perfil.
 - Escrituras concurrentes en SQLite: DSN con `_txlock=immediate` (si no,
   dos transacciones de escritura chocan con `SQLITE_BUSY` sin esperar).
 - Texto de usuario **nunca** crudo en un lenguaje de consulta (FTS5
   `MATCH`, `to_tsquery`): sanear en la frontera, en todos los dialectos.
+- Un listado que ve el usuario filtra `is_available`: lo que ya no está en
+  disco se conserva (historial) pero no se enseña ni se cuenta.
+- Datos de fuera (TMDb, imágenes): primero pedir, después sustituir. Nunca
+  borrar antes: si el proveedor falla se queda lo que había.
 
 ## Seguridad
 
@@ -87,9 +92,16 @@ qué.
 - **Claves en URLs:** el error de una petición cuya URL lleva una clave
   (`?apikey=`, `?api_key=`) se envuelve con `logging.RedactURLError`
   antes de loguearlo o devolverlo: `*url.Error` incluye la URL entera.
-- **Auth:** el rol y el estado de la cuenta se leen de BD en cada request;
-  cambiar la clave cierra las demás sesiones; login no revela si la
-  cuenta existe o está desactivada.
+- **Auth:** el rol, la sesión y el estado de la cuenta (`checkAccount`, que
+  mira también al titular de un perfil) se leen de BD en cada request;
+  cambiar la clave cierra las demás sesiones; login no revela si la cuenta
+  existe o está desactivada.
+- **Permisos:** las rutas usan `Permissions.Require(…)`, no el rol; tocar la
+  cuenta de alguien, `RequireManageAccount` (las de otros admins, solo el
+  propietario). Lo que cambia el servidor entero (ajustes, fuentes, canales
+  de HubPlay TV, copias, amigos), `RequireOwner`. En la web, `useCan`.
+- **Subidas:** `can_upload` es para añadir; lo que ya hay en la biblioteca
+  (borrar, renombrar, pisar) pide `can_manage_libraries`.
 - **Ajustes que se escriben desde la API:** lista blanca explícita
   (`switch`), nunca un registro dinámico de claves.
 - gosec en CI a severidad alta; exclusiones (G104, G304, G703) en
@@ -123,8 +135,13 @@ qué.
   deduplica ahí.
 - React Compiler activo: sin `useMemo`/`useCallback` manuales; estados
   derivados en render, no en `useEffect`.
-- i18n: claves en `es` **y** `en` siempre (si solo existe en `en`, la UI
-  en español la muestra en inglés). `t("clave", { defaultValue })`.
+- i18n: claves en `es` **y** `en` siempre, cada una en su idioma
+  (`i18n/keys.test.ts` lo vigila). `defaultValue` no la sustituye: sale en
+  español también con la web en inglés.
+- Acción sin formulario (interruptor, borrar, reordenar): `mutate` y
+  `<MutationError of={[…]} />`; con `mutateAsync` suelto el fallo no se ve.
+- Secciones de admin: el permiso va en `needs` de `adminNav.ts`, el mismo
+  que pide el servidor.
 - Tests con Vitest + Testing Library: con temporizadores falsos usar
   `fireEvent`, no `user-event` (se cuelga). Fixtures con la forma del
   **wire**, no del tipo TS.

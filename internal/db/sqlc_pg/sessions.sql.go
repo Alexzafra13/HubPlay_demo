@@ -61,18 +61,6 @@ func (q *Queries) CreateSession(ctx context.Context, arg CreateSessionParams) er
 	return err
 }
 
-const deleteAllSessionsByUser = `-- name: DeleteAllSessionsByUser :execrows
-DELETE FROM sessions WHERE user_id = $1
-`
-
-func (q *Queries) DeleteAllSessionsByUser(ctx context.Context, userID string) (int64, error) {
-	result, err := q.db.ExecContext(ctx, deleteAllSessionsByUser, userID)
-	if err != nil {
-		return 0, err
-	}
-	return result.RowsAffected()
-}
-
 const deleteExpiredSessions = `-- name: DeleteExpiredSessions :execrows
 DELETE FROM sessions WHERE expires_at < CURRENT_TIMESTAMP
 `
@@ -116,6 +104,24 @@ DELETE FROM sessions WHERE refresh_token_hash = $1
 
 func (q *Queries) DeleteSessionByRefreshTokenHash(ctx context.Context, refreshTokenHash string) error {
 	_, err := q.db.ExecContext(ctx, deleteSessionByRefreshTokenHash, refreshTokenHash)
+	return err
+}
+
+const deleteSessionsByAccount = `-- name: DeleteSessionsByAccount :exec
+DELETE FROM sessions
+WHERE sessions.id <> $1
+  AND (sessions.user_id = $2
+       OR sessions.user_id IN (SELECT u.id FROM users u WHERE u.parent_user_id = $3))
+`
+
+type DeleteSessionsByAccountParams struct {
+	ID           string         `json:"id"`
+	UserID       string         `json:"user_id"`
+	ParentUserID sql.NullString `json:"parent_user_id"`
+}
+
+func (q *Queries) DeleteSessionsByAccount(ctx context.Context, arg DeleteSessionsByAccountParams) error {
+	_, err := q.db.ExecContext(ctx, deleteSessionsByAccount, arg.ID, arg.UserID, arg.ParentUserID)
 	return err
 }
 

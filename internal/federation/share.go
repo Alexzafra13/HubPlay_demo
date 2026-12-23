@@ -93,13 +93,3 @@ type SharedItem struct {
 	EpisodeNumber *int  `json:"episode_number,omitempty"`
 	DurationTicks int64 `json:"duration_ticks,omitempty"`
 }
-
-// CachedItem extends SharedItem with the peer + library it belongs
-// to and a cached_at timestamp. Stored in federation_item_cache for
-// offline-friendly browsing.
-type CachedItem struct {
-	PeerID    string
-	LibraryID string
-	Item      SharedItem
-	CachedAt  time.Time
-}

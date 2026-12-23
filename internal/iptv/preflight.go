@@ -92,7 +92,8 @@ func (s *Service) PreflightCheck(ctx context.Context, m3uURL string, tlsInsecure
 			ElapsedMS: elapsed(),
 		}
 	}
-	req.Header.Set("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36")
+	req.Header.Set("User-Agent", browserUserAgent)
+	streamHeaders(ctx).apply(req)
 	req.Header.Set("Accept", "*/*")
 
 	client := s.httpClient
@@ -248,7 +249,7 @@ func classifyPreflightError(err error, elapsed time.Duration) PreflightResult {
 	default:
 		return PreflightResult{
 			Status:    PreflightUnknown,
-			Message:   fmt.Sprintf("Error inesperado: %v", err),
+			Message:   fmt.Sprintf("Error inesperado: %v", redactNetErr(err)),
 			ElapsedMS: elapsedMS,
 		}
 	}

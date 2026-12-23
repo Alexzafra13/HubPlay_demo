@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"io"
 	"log/slog"
 	"net/http"
 	"time"
@@ -13,17 +14,19 @@ import (
 	"hubplay/internal/api/handlers"
 	"hubplay/internal/iptv"
 	iptvmodel "hubplay/internal/iptv/model"
+	"hubplay/internal/library"
 	librarymodel "hubplay/internal/library/model"
 )
 
 // iptvAdminOps es el contrato mínimo para los endpoints admin IPTV
 // (refresh M3U/EPG, preflight, import público). 7 de ~50 métodos.
 type iptvAdminOps interface {
-	PreflightCheck(ctx context.Context, m3uURL string, tlsInsecure bool) iptv.PreflightResult
+	PreflightSource(ctx context.Context, lib *librarymodel.Library) iptv.PreflightResult
 	TryAcquireRefresh(libraryID string) (func(), error)
 	RunRefreshM3U(ctx context.Context, libraryID string) (int, error)
 	PublishRefreshFailed(libraryID string, err error)
 	SpawnBackground(fn func(ctx context.Context))
+	SavePlaylistFile(ctx context.Context, libraryID string, r io.Reader) (int, error)
 	RefreshEPG(ctx context.Context, libraryID string) (int, error)
 	RefreshM3U(ctx context.Context, libraryID string) (int, error)
 	AddEPGSource(ctx context.Context, libraryID, catalogID, customURL string) (*iptvmodel.LibraryEPGSource, error)
@@ -47,27 +50,69 @@ func (h *iptvAdminHandler) auditEmit() handlers.AuditEmitter {
 // PreflightM3U probes an M3U URL on the operator's behalf so the
 // admin UI can show "this is fine" / "provider is hung" / "got HTML
 // instead of a playlist" before they commit a save. Bounded to ~12s
-// — see iptv.PreflightCheck for the verdict taxonomy.
+// — see iptv.PreflightSource for the verdict taxonomy.
 //
 // Admin-only because the request body comes verbatim from the
 // caller and a public endpoint would let any unauthenticated user
 // turn the server into a generic HTTP probe (SSRF-adjacent).
 func (h *iptvAdminHandler) PreflightM3U(w http.ResponseWriter, r *http.Request) {
 	var req struct {
+		// Al editar: con ella, una contraseña vacía es la ya guardada.
+		LibraryID   string `json:"library_id"`
 		M3UURL      string `json:"m3u_url"`
 		TLSInsecure bool   `json:"tls_insecure"`
+		library.SourceFields
 	}
 	if err := handlers.DecodeJSON(w, r, &req); err != nil {
 		handlers.RespondError(w, r, http.StatusBadRequest, "INVALID_BODY", "invalid JSON body")
 		return
 	}
-	if req.M3UURL == "" {
-		handlers.RespondError(w, r, http.StatusBadRequest, "MISSING_URL", "m3u_url is required")
+	lib := &librarymodel.Library{ID: req.LibraryID, M3UURL: req.M3UURL, TLSInsecure: req.TLSInsecure}
+	req.ApplyTo(lib)
+	if lib.M3UURL == "" && lib.SourceURL == "" {
+		handlers.RespondError(w, r, http.StatusBadRequest, "MISSING_URL", "the source URL is required")
 		return
 	}
 
-	result := h.svc.PreflightCheck(r.Context(), req.M3UURL, req.TLSInsecure)
+	result := h.svc.PreflightSource(r.Context(), lib)
 	handlers.RespondJSON(w, http.StatusOK, result)
+}
+
+// maxPlaylistUpload: una lista grande con películas ronda los 30 MB.
+const maxPlaylistUpload = 100 << 20
+
+// UploadPlaylist guarda el archivo M3U de la biblioteca (campo "file"). No
+// importa: el cliente pide después refresh-m3u, como con una URL.
+func (h *iptvAdminHandler) UploadPlaylist(w http.ResponseWriter, r *http.Request) {
+	libraryID := handlers.RequireParam(w, r, "id")
+	if libraryID == "" {
+		return
+	}
+	if !canAccessLibrary(r, h.access, h.logger, libraryID) {
+		iptvDenyForbidden(w, r)
+		return
+	}
+	r.Body = http.MaxBytesReader(w, r.Body, maxPlaylistUpload)
+	file, _, err := r.FormFile("file")
+	if err != nil {
+		var tooBig *http.MaxBytesError
+		if errors.As(err, &tooBig) {
+			handlers.RespondError(w, r, http.StatusRequestEntityTooLarge, "REQUEST_TOO_LARGE", "file too large (max 100MB)")
+			return
+		}
+		handlers.RespondError(w, r, http.StatusBadRequest, "VALIDATION_ERROR", "file field is required")
+		return
+	}
+	defer file.Close() //nolint:errcheck
+
+	channels, err := h.svc.SavePlaylistFile(r.Context(), libraryID, file)
+	if err != nil {
+		handlers.HandleServiceError(w, r, err)
+		return
+	}
+	handlers.RespondJSON(w, http.StatusOK, map[string]any{
+		"data": map[string]any{"library_id": libraryID, "channels": channels},
+	})
 }
 
 // refreshM3UAsyncTimeout caps the detached import context. Picked
@@ -151,7 +196,9 @@ func (h *iptvAdminHandler) RefreshM3U(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-// RefreshEPG triggers an EPG refresh for a library.
+// RefreshEPG descarga la guía y responde al terminar. Puede tardar minutos:
+// sin el límite de 30 s del servidor, y sin cancelarse si el navegador se
+// va, que dejaba la guía a medias de bajar.
 func (h *iptvAdminHandler) RefreshEPG(w http.ResponseWriter, r *http.Request) {
 	libraryID := handlers.RequireParam(w, r, "id")
 	if libraryID == "" {
@@ -162,7 +209,14 @@ func (h *iptvAdminHandler) RefreshEPG(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	count, err := h.svc.RefreshEPG(r.Context(), libraryID)
+	_ = handlers.DisableWriteDeadline(w)
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), refreshM3UAsyncTimeout)
+	defer cancel()
+	count, err := h.svc.RefreshEPG(ctx, libraryID)
+	if errors.Is(err, iptv.ErrRefreshInProgress) {
+		handlers.RespondError(w, r, http.StatusConflict, "REFRESH_IN_PROGRESS", "this library is already being refreshed; try again when it finishes")
+		return
+	}
 	if err != nil {
 		h.logger.Error("EPG refresh failed", "library", libraryID, "error", err)
 		handlers.HandleServiceError(w, r, err)
@@ -270,24 +324,19 @@ func (h *iptvAdminHandler) ImportPublicIPTV(w http.ResponseWriter, r *http.Reque
 	// Refresh M3U en background via el lifecycle del service
 	// (audit olor GGGG): shutdown drena en vez de cortar el write.
 	libID := lib.ID
-	// Captura el actor + meta del request HTTP ANTES de spawn — la
-	// goroutine NO debe usar el r.Context() del request (se cancela
-	// al cerrar la respuesta). El audit emit acepta nil request, así
-	// que IP/UA quedarán vacíos; el actor_user_id se preserva via
-	// claims que pasamos en un ctx propio.
-	actorCtx := r.Context()
+	// Las claims del que importa, sin la cancelación de la petición: al
+	// responder se cancelaba y el apunte de auditoría no se guardaba.
+	actorCtx := context.WithoutCancel(r.Context())
 	h.svc.SpawnBackground(func(bgCtx context.Context) {
-		ctx, cancel := context.WithTimeout(bgCtx, 2*time.Minute)
+		ctx, cancel := context.WithTimeout(bgCtx, refreshM3UAsyncTimeout)
 		defer cancel()
 		count, err := h.svc.RefreshM3U(ctx, libID)
 		if err != nil {
 			h.logger.Error("public IPTV M3U refresh failed", "library", libID, "error", err)
+			h.svc.PublishRefreshFailed(libID, err)
 			return
 		}
 		h.logger.Info("public IPTV imported", "library", libID, "country", req.Country, "source", source.ID, "channels", count)
-		// Audit del M3U import con el count REAL de canales. Usamos
-		// actorCtx (con las claims preservadas) pero pasamos nil
-		// request porque ya no tenemos el HTTP r en este punto.
 		h.auditEmit().LogIPTVImported(actorCtx, nil, libID, count)
 		// La guía la baja RefreshM3U al terminar: la biblioteca ya tiene
 		// sus fuentes enganchadas.

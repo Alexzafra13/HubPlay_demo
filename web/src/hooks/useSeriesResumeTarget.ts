@@ -11,7 +11,8 @@ import type { MediaItem } from "@/api/types";
  *                 Button still says "Reproducir" but jumps to the queued
  *                 episode rather than the very first.
  *  - `start`    — no progress on this series. Falls back to the first
- *                 episode of the lowest-numbered season.
+ *                 episode of the first season (specials only if there
+ *                 is nothing else).
  *  - `none`     — no episodes available at all. Caller should disable
  *                 the Play button.
  */
@@ -43,7 +44,7 @@ const EMPTY: SeriesResumeTarget = {
  * the continue-watching match field and the cold-start fallback path.
  *
  *  - "series": match continue-watching by `series_id`; cold-start
- *              picks the lowest-numbered season (caller routes to it).
+ *              picks the first regular season (caller routes to it).
  *  - "season": match continue-watching by `parent_id`; cold-start
  *              picks the lowest-numbered episode (caller plays it).
  */
@@ -107,17 +108,12 @@ export function useResumeTarget(scope: ResumeScope, id: string | null): SeriesRe
     // the first season (caller decides whether to navigate or auto-
     // resolve E01); for a season we go straight to the first episode.
     if (scope === "series") {
-      // Reduce O(n) en lugar de filter+sort O(n log n): basta con el
-      // mínimo, no necesitamos ordenar toda la lista.
+      // La 0 son los especiales: solo si la serie no tiene otra cosa.
+      const order = (season: MediaItem) => season.season_number || Infinity;
       let firstSeason: MediaItem | undefined;
       for (const c of children ?? []) {
         if (c.type !== "season" || c.season_number == null) continue;
-        if (
-          !firstSeason ||
-          (c.season_number ?? 0) < (firstSeason.season_number ?? 0)
-        ) {
-          firstSeason = c;
-        }
+        if (!firstSeason || order(c) < order(firstSeason)) firstSeason = c;
       }
       if (firstSeason) {
         return {

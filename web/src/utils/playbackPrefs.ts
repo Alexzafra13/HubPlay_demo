@@ -136,6 +136,7 @@ export function pickAudioStreamIndex(
         type?: string | null;
         stream_type?: string | null;
         language?: string | null;
+        title?: string | null;
       }>
     | undefined
     | null,
@@ -144,14 +145,23 @@ export function pickAudioStreamIndex(
   if (!streams || !preferredLang) return -1;
   const want = normaliseLanguage(preferredLang);
   if (!want) return -1;
-  let audioIdx = -1;
-  for (const s of streams) {
-    const kind = s.stream_type ?? s.type;
-    if (kind !== "audio") continue;
-    audioIdx++;
-    if (normaliseLanguage(s.language) === want) {
-      return audioIdx;
-    }
+  // Castellano y latino son los dos "spa" en el fichero: se distinguen por
+  // la región o el título. Se busca el pedido y, si no está, el otro.
+  const order = want === "spa" ? ["spa", "lat"] : want === "lat" ? ["lat", "spa"] : [want];
+  const audio = streams.filter((s) => (s.stream_type ?? s.type) === "audio");
+  for (const key of order) {
+    const i = audio.findIndex((s) => trackLanguage(s.language, s.title) === key);
+    if (i >= 0) return i;
   }
   return -1;
+}
+
+/** El idioma de una pista; "lat" para el español latino (es-419, es-MX o
+ * "Latino" en el título), como el servidor. */
+function trackLanguage(language: string | null | undefined, title?: string | null): string {
+  const base = normaliseLanguage(language);
+  if (base !== "spa") return base;
+  const region = (language ?? "").toLowerCase().split(/[-_]/)[1];
+  if ((region && region !== "es") || /latin|latam/i.test(title ?? "")) return "lat";
+  return "spa";
 }

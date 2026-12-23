@@ -9,10 +9,8 @@ import (
 	"strconv"
 	"strings"
 	"sync"
-	"time"
 
 	"hubplay/internal/api/handlers"
-	"hubplay/internal/domain"
 	librarymodel "hubplay/internal/library/model"
 	"hubplay/internal/stream"
 )
@@ -23,7 +21,7 @@ type StreamHandler struct {
 	manager        handlers.StreamManagerService
 	items          handlers.ItemRepository
 	streams        handlers.MediaStreamRepository
-	access         handlers.LibraryAccessService
+	access         handlers.ItemVisibility
 	settings       settingsReader
 	baseURLDefault string
 	logger         *slog.Logger
@@ -42,7 +40,7 @@ func NewStreamHandler(
 	manager handlers.StreamManagerService,
 	items handlers.ItemRepository,
 	streams handlers.MediaStreamRepository,
-	access handlers.LibraryAccessService,
+	access handlers.ItemVisibility,
 	settings settingsReader,
 	baseURL string,
 	logger *slog.Logger,
@@ -58,10 +56,6 @@ func NewStreamHandler(
 	}
 }
 
-// segmentDurationSeconds es el -hls_time de ffmpeg y la duración que
-// declara el manifest sintético: si cambia uno, cambia el otro.
-const segmentDurationSeconds float64 = 6
-
 // keyframeWarmer lo implementa *stream.Manager (los fakes de test no).
 type keyframeWarmer interface {
 	WarmKeyframes(path string)
@@ -73,8 +67,7 @@ func longResponse(w http.ResponseWriter) {
 	_ = handlers.DisableWriteDeadline(w)
 }
 
-// loadItem lee el item de la ruta y comprueba que el usuario puede ver su
-// biblioteca. Sin acceso responde 404, como si no existiera. nil = respuesta
+// loadItem lee el item de la ruta y comprueba que el usuario puede verlo. Sin acceso responde 404, como si no existiera. nil = respuesta
 // ya escrita.
 func (h *StreamHandler) loadItem(w http.ResponseWriter, r *http.Request) *librarymodel.Item {
 	itemID := handlers.RequireParam(w, r, "itemId")
@@ -86,18 +79,10 @@ func (h *StreamHandler) loadItem(w http.ResponseWriter, r *http.Request) *librar
 		handlers.HandleServiceError(w, r, err)
 		return nil
 	}
-	if !h.authorizeItem(w, r, item) {
+	if !authorizeItem(w, r, h.access, h.logger, item.ID) {
 		return nil
 	}
 	return item
-}
-
-func (h *StreamHandler) authorizeItem(w http.ResponseWriter, r *http.Request, item *librarymodel.Item) bool {
-	if h.access == nil || handlers.CanAccessLibrary(r, h.access, h.logger, item.LibraryID) {
-		return true
-	}
-	handlers.RespondError(w, r, http.StatusNotFound, "NOT_FOUND", "item not found")
-	return false
 }
 
 // trackSelection lee ?audio= y ?subtitle= (índices por tipo). -1 si no
@@ -114,16 +99,27 @@ func queryIndex(r *http.Request, name string) int {
 	return -1
 }
 
-func trackQuery(audio, subtitle int) string {
-	var params []string
+// capsParam lleva en las URLs de los segmentos la parte de la clave de
+// sesión que sale de la cabecera de capacidades: un cliente que solo la
+// mande con la playlist no encontraría su sesión.
+const capsParam = "caps"
+
+// sharedParam: la conversión vale para todos los que la pidan igual (los
+// canales de HubPlay TV: los ven varios a la vez y por el mismo punto).
+const sharedParam = "shared"
+
+func isShared(r *http.Request) bool { return r.URL.Query().Get(sharedParam) == "1" }
+
+func segmentQuery(audio, subtitle int, capsKey string, shared bool) string {
+	params := []string{capsParam + "=" + capsKey}
 	if audio >= 0 {
 		params = append(params, fmt.Sprintf("audio=%d", audio))
 	}
 	if subtitle >= 0 {
 		params = append(params, fmt.Sprintf("subtitle=%d", subtitle))
 	}
-	if len(params) == 0 {
-		return ""
+	if shared {
+		params = append(params, sharedParam+"=1")
 	}
 	return "?" + strings.Join(params, "&")
 }
@@ -180,6 +176,9 @@ func (h *StreamHandler) Info(w http.ResponseWriter, r *http.Request) {
 		"audio_codec": decision.AudioCodec,
 		"container":   decision.Container,
 		"profiles":    stream.ProfileNames(),
+		// La pista que suena en /direct: el navegador no sabe cambiarla, así
+		// que para otra la web pide HLS.
+		"default_audio": stream.DefaultAudioOrdinal(mediaStreams),
 	})
 }
 
@@ -192,20 +191,9 @@ func (h *StreamHandler) MasterPlaylist(w http.ResponseWriter, r *http.Request) {
 	}
 	audio, subtitle := trackSelection(r)
 
-	// No anunciar calidades por encima de la fuente: hls.js gastaría
-	// huecos de transcode en reescalados inútiles (PB-10). 0 = sin filtro.
-	sourceHeight := 0
-	if mediaStreams, err := h.streams.ListByItem(r.Context(), item.ID); err == nil {
-		for _, s := range mediaStreams {
-			if s.StreamType == "video" && s.Height > sourceHeight {
-				sourceHeight = s.Height
-			}
-		}
-	}
-
-	profiles := []string{"1080p", "720p", "480p", "360p"}
-	playlist := stream.GenerateMasterPlaylist(item.ID, h.effectiveBaseURL(r.Context()), profiles, audio, subtitle, sourceHeight)
-	writePlaylist(w)
+	sourceHeight := handlers.SourceHeight(r.Context(), h.streams, item.ID)
+	playlist := stream.GenerateMasterPlaylist(item.ID, h.effectiveBaseURL(r.Context()), handlers.MasterPlaylistProfiles, audio, subtitle, sourceHeight, isShared(r))
+	handlers.WritePlaylistHeaders(w)
 	_, _ = fmt.Fprint(w, playlist)
 }
 
@@ -230,55 +218,25 @@ func (h *StreamHandler) QualityPlaylist(w http.ResponseWriter, r *http.Request) 
 	audio, subtitle := trackSelection(r)
 	startTime, _ := strconv.ParseFloat(r.URL.Query().Get("start"), 64)
 
+	caps := stream.CapabilitiesFromRequest(r)
 	ms, err := h.manager.StartSession(r.Context(), stream.StartSessionRequest{
 		UserID:           claims.UserID,
 		ItemID:           item.ID,
 		ProfileName:      quality,
-		Caps:             stream.CapabilitiesFromRequest(r),
+		Caps:             caps,
 		StartTime:        startTime,
 		AudioStreamIndex: audio,
 		BurnSubIndex:     subtitle,
+		Viewer:           claims.SessionID,
+		Shared:           isShared(r),
 	})
 	if err != nil {
 		h.logger.Error("failed to start session", "error", err)
 		handlers.HandleServiceError(w, r, err)
 		return
 	}
-	if ms.Decision.Method == stream.MethodDirectPlay {
-		http.Redirect(w, r, fmt.Sprintf("%s/api/v1/stream/%s/direct", h.effectiveBaseURL(r.Context()), item.ID), http.StatusTemporaryRedirect)
-		return
-	}
-
-	// Manifest VOD completo desde el principio: así hls.js deja saltar a
-	// cualquier punto y los segmentos que faltan se generan al pedirlos.
-	segmentTpl := fmt.Sprintf("/api/v1/stream/%s/%s/segment%%05d.ts%s", item.ID, quality, trackQuery(audio, subtitle))
-	if plan := ms.SegmentPlan(); plan != nil {
-		// Remux por segmentos: duraciones reales, cortadas en keyframes.
-		writePlaylist(w)
-		_, _ = w.Write([]byte(plan.Manifest(segmentTpl)))
-		return
-	}
-	if item.DurationTicks > 0 {
-		duration := float64(item.DurationTicks) / 10_000_000
-		writePlaylist(w)
-		_, _ = w.Write([]byte(stream.SynthesizeVODManifest(duration, segmentDurationSeconds, segmentTpl)))
-		return
-	}
-
-	// Sin duración conocida (raro) no hay manifest sintético: se sirve el
-	// que va escribiendo ffmpeg y no se puede saltar.
-	manifestPath := ms.ManifestPath()
-	if err := handlers.WaitForFile(r.Context(), manifestPath, 10*time.Second); err != nil {
-		handlers.HandleServiceError(w, r, domain.NewTranscodePending())
-		return
-	}
-	writePlaylist(w)
-	http.ServeFile(w, r, manifestPath)
-}
-
-func writePlaylist(w http.ResponseWriter) {
-	w.Header().Set("Content-Type", "application/vnd.apple.mpegurl")
-	w.Header().Set("Cache-Control", handlers.CacheControlNoCache)
+	segmentTpl := fmt.Sprintf("/api/v1/stream/%s/%s/segment%%05d.ts%s", item.ID, quality, segmentQuery(audio, subtitle, caps.Key(), isShared(r)))
+	handlers.ServeQualityPlaylist(w, r, ms, item.DurationTicks, segmentTpl)
 }
 
 // DirectPlay sirve el fichero original con soporte de rangos.
@@ -313,7 +271,7 @@ func (h *StreamHandler) StopSession(w http.ResponseWriter, r *http.Request) {
 	if claims == nil {
 		return
 	}
-	h.manager.StopSessionsByItem(claims.UserID, itemID)
+	h.manager.StopSessionsByItem(claims.UserID, itemID, claims.SessionID)
 	w.WriteHeader(http.StatusNoContent)
 }
 

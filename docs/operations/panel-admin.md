@@ -9,7 +9,7 @@ secciones y cada sección tiene un enlace para volver a ella.
 | Panel | **Inicio** | Salud del servidor, quién está viendo algo ahora (y cerrar su sesión), minutos vistos y lo más visto de la semana, tamaño del catálogo. |
 | Contenido | **Bibliotecas** | Añadir, escanear y editar bibliotecas. En las de TV en directo, **Gestionar** abre su página: canales, guía EPG, canales sin guía o con fallos y actualizaciones automáticas. |
 | | **Metadatos** | Claves de TMDb y Fanart.tv, e idioma de los metadatos. Si la imagen trae clave incluida, sale "clave incluida" y no hace falta poner otra. |
-| | **Fuentes** | Add-ons de streaming (protocolo Stremio): pega la URL de su `manifest.json`. Los del fichero de configuración (Cinemeta) no se pueden quitar desde aquí. |
+| | **Fuentes** | Add-ons de streaming (protocolo Stremio): pega la URL de su `manifest.json`. Los del fichero de configuración (Cinemeta) no se pueden quitar desde aquí. Cada fuente dice si da enlaces de un debrid o solo torrents ([fuentes-online.md](fuentes-online.md)). |
 | Personas | **Usuarios** | Crear usuarios y perfiles, rol, edad máxima, acceso temporal, bibliotecas visibles, PIN. Si hay más de un administrador, también qué puede hacer cada uno. |
 | | **Servidores amigos** | Conectar con otros HubPlay con un enlace. Ver [`servidores-amigos.md`](servidores-amigos.md). |
 | Servidor | **Estado** | CPU, memoria, GPU, sesiones, gráficas recientes y almacenamiento. Al final, plegado, el diagnóstico del proceso. |
@@ -56,6 +56,27 @@ se puede usar con acceso al servidor; desde la web no hay recuperación.
   | Registro de actividad | 10 por página | 25 por página |
   | Listas de canales | 25 y "Mostrar más" | 60 y "Mostrar más" |
   | Registros en directo | últimas 100 líneas | últimas 300 líneas |
+
+## Añadir una lista IPTV
+
+En **Bibliotecas → Agregar → TV en vivo** se elige la fuente:
+
+| Fuente | Qué pide |
+|---|---|
+| Pública | País, categoría, idioma o región |
+| M3U | La URL de la lista, o el archivo `.m3u` si te lo pasaron suelto |
+| Xtream Codes | Servidor, usuario y contraseña (o pegar la URL completa) |
+| HDHomeRun | La dirección del sintonizador, p. ej. `http://192.168.1.50:9995` |
+
+La guía (EPG) es opcional en todas; con Xtream se usa la de la cuenta.
+**Probar conexión** dice si la cuenta está activa y cuándo caduca, o
+cuántos canales tiene el sintonizador. La contraseña no se vuelve a
+mostrar: al editar, déjala vacía para conservarla.
+
+- **Archivo M3U:** no se actualiza solo. Si tu proveedor te pasa otro,
+  súbelo desde **Editar**; se conservan favoritos y orden.
+- **User-Agent:** rellénalo solo si tu proveedor lo pide. Lo que diga la
+  propia lista (`#EXTVLCOPT`, `http-referrer`…) se respeta sin hacer nada.
 
 ## Orden de canales (TV en directo)
 

@@ -11,7 +11,7 @@ import { UserDialogs, type UserDialog } from "./users/UserDialogs";
 import { UserRow } from "./users/UserRow";
 import { userActions } from "./users/userActions";
 import type { GroupProps } from "./users/userFields";
-import { groupByParent } from "./users/userTree";
+import { canManageAccount, groupByParent } from "./users/userTree";
 
 export default function UsersAdmin() {
   const { t } = useTranslation();
@@ -38,24 +38,32 @@ export default function UsersAdmin() {
   function renderUsers(list: User[]): ReactNode[] {
     const { parents, children } = groupByParent(list);
     const Item = isMobile ? UserCard : UserRow;
-    const item = (user: User, group: GroupProps) => {
+    const item = (user: User, holder: User, group: GroupProps) => {
       const isSelf = me?.id === user.id;
+      const locked = !canManageAccount(me, holder);
       return (
-        <Item key={user.id} user={user} isSelf={isSelf} actions={userActions(user, isSelf, setDialog, t)} {...group} />
+        <Item
+          key={user.id}
+          user={user}
+          isSelf={isSelf}
+          locked={locked}
+          actions={userActions(user, isSelf, locked, setDialog, t)}
+          {...group}
+        />
       );
     };
     return parents.flatMap((parent) => {
       const kids = children.get(parent.id) ?? [];
       const open = expanded.has(parent.id);
       return [
-        item(parent, {
+        item(parent, parent, {
           expandable: kids.length > 0,
           expanded: open,
           memberCount: kids.length,
           onToggle: () => toggle(parent.id),
           isGroupHeader: open && kids.length > 0,
         }),
-        ...(open ? kids.map((kid) => item(kid, { inGroup: true })) : []),
+        ...(open ? kids.map((kid) => item(kid, parent, { inGroup: true })) : []),
       ];
     });
   }

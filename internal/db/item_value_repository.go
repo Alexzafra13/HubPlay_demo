@@ -39,7 +39,7 @@ func NewItemValueRepository(driver string, database *sql.DB) *ItemValueRepositor
 			FROM item_values iv
 			JOIN item_value_map ivm ON ivm.value_id = iv.id
 			JOIN items i ON i.id = ivm.item_id
-			WHERE iv.type = ?
+			WHERE iv.type = ? AND i.is_available
 			  AND (? = '' OR i.type = ?)
 			GROUP BY iv.id, iv.value, iv.clean_value
 			ORDER BY cnt DESC, iv.clean_value ASC`),

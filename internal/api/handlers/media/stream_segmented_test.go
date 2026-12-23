@@ -29,7 +29,7 @@ func segmentedTestPlan() *stream.SegmentPlan {
 func registerSegmentedSession(env *streamTestEnv, dir string) {
 	sess := stream.NewSegmentedSessionForTest("k", "item-1", dir, segmentedTestPlan())
 	env.t.Cleanup(sess.Stop)
-	env.manager.sessions[stream.SessionKey("user-1", "item-1", "720p", -1, -1)] = &stream.ManagedSession{
+	env.manager.sessions[stream.SessionKey("user-1", "item-1", "720p", -1, -1, webCaps)] = &stream.ManagedSession{
 		Session:  sess,
 		Decision: stream.PlaybackDecision{Method: stream.MethodDirectStream, CopyVideo: true},
 	}
@@ -60,7 +60,7 @@ func TestStreamHandler_QualityPlaylist_SegmentedRemuxUsesRealCuts(t *testing.T) 
 	if strings.Contains(body, "#EXTINF:6.000") {
 		t.Errorf("manifest still uses the synthetic 6 s grid:\n%s", body)
 	}
-	if !strings.Contains(body, "/api/v1/stream/item-1/720p/segment00003.ts?audio=1") {
+	if !strings.Contains(body, "/api/v1/stream/item-1/720p/segment00003.ts?caps="+webCaps+"&audio=1") {
 		t.Errorf("segment URLs must carry the audio param:\n%s", body)
 	}
 }

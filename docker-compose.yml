@@ -14,6 +14,11 @@ services:
       # Descubrimiento LAN (app de TV): broadcast UDP; a diferencia de mDNS
       # atraviesa el bridge de Docker. Quítalo si no quieres autodetección.
       - "41860:41860/udp"
+      # BitTorrent (ver torrents y descargar desde los add-ons): con el puerto
+      # abierto (aquí y en el router) llegan muchos más pares y va más rápido.
+      # Admin → Fuentes dice si llegan conexiones de fuera.
+      - "42069:42069/tcp"
+      - "42069:42069/udp"
     volumes:
       - ./config:/config
       - ./cache:/cache

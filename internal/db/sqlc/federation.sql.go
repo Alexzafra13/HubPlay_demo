@@ -11,27 +11,21 @@ import (
 	"time"
 )
 
-const countAndNewestCachedItems = `-- name: CountAndNewestCachedItems :one
-SELECT COUNT(*) AS total, MAX(cached_at) AS newest_cached_at
-FROM federation_item_cache
+const countCachedItems = `-- name: CountCachedItems :one
+SELECT COUNT(*) FROM federation_item_cache
 WHERE peer_id = ? AND library_id = ?
 `
 
-type CountAndNewestCachedItemsParams struct {
+type CountCachedItemsParams struct {
 	PeerID    string `json:"peer_id"`
 	LibraryID string `json:"library_id"`
 }
 
-type CountAndNewestCachedItemsRow struct {
-	Total          int64       `json:"total"`
-	NewestCachedAt interface{} `json:"newest_cached_at"`
-}
-
-func (q *Queries) CountAndNewestCachedItems(ctx context.Context, arg CountAndNewestCachedItemsParams) (CountAndNewestCachedItemsRow, error) {
-	row := q.db.QueryRowContext(ctx, countAndNewestCachedItems, arg.PeerID, arg.LibraryID)
-	var i CountAndNewestCachedItemsRow
-	err := row.Scan(&i.Total, &i.NewestCachedAt)
-	return i, err
+func (q *Queries) CountCachedItems(ctx context.Context, arg CountCachedItemsParams) (int64, error) {
+	row := q.db.QueryRowContext(ctx, countCachedItems, arg.PeerID, arg.LibraryID)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
 }
 
 const countSharedItems = `-- name: CountSharedItems :one
@@ -39,7 +33,7 @@ SELECT COUNT(*)
 FROM items i
 JOIN federation_library_shares s ON s.library_id = i.library_id
 WHERE i.library_id = ? AND s.peer_id = ? AND s.can_browse = 1
-  AND i.parent_id IS NULL
+  AND i.parent_id IS NULL AND i.is_available
 `
 
 type CountSharedItemsParams struct {
@@ -54,19 +48,13 @@ func (q *Queries) CountSharedItems(ctx context.Context, arg CountSharedItemsPara
 	return count, err
 }
 
-const countUnreadIncomingPendingRequests = `-- name: CountUnreadIncomingPendingRequests :one
-SELECT COUNT(*) FROM federation_pending_requests
-WHERE direction = 'incoming' AND status = 'pending'
+const deleteCachedItemsByPeer = `-- name: DeleteCachedItemsByPeer :exec
+DELETE FROM federation_item_cache WHERE peer_id = ?
 `
 
-// El admin badge cuenta esto: cuantas peticiones entrantes hay
-// todavia sin responder. Las salientes propias no cuentan
-// (el admin las inicio, ya las "sabe").
-func (q *Queries) CountUnreadIncomingPendingRequests(ctx context.Context) (int64, error) {
-	row := q.db.QueryRowContext(ctx, countUnreadIncomingPendingRequests)
-	var count int64
-	err := row.Scan(&count)
-	return count, err
+func (q *Queries) DeleteCachedItemsByPeer(ctx context.Context, peerID string) error {
+	_, err := q.db.ExecContext(ctx, deleteCachedItemsByPeer, peerID)
+	return err
 }
 
 const deleteCachedItemsForLibrary = `-- name: DeleteCachedItemsForLibrary :exec
@@ -119,6 +107,22 @@ func (q *Queries) DeleteLibraryShare(ctx context.Context, arg DeleteLibraryShare
 	return err
 }
 
+const deleteOldCachedItems = `-- name: DeleteOldCachedItems :exec
+DELETE FROM federation_item_cache
+WHERE peer_id = ? AND library_id = ? AND cached_at < ?
+`
+
+type DeleteOldCachedItemsParams struct {
+	PeerID    string    `json:"peer_id"`
+	LibraryID string    `json:"library_id"`
+	CachedAt  time.Time `json:"cached_at"`
+}
+
+func (q *Queries) DeleteOldCachedItems(ctx context.Context, arg DeleteOldCachedItemsParams) error {
+	_, err := q.db.ExecContext(ctx, deleteOldCachedItems, arg.PeerID, arg.LibraryID, arg.CachedAt)
+	return err
+}
+
 const deletePeer = `-- name: DeletePeer :exec
 DELETE FROM federation_peers WHERE id = ?
 `
@@ -129,59 +133,54 @@ func (q *Queries) DeletePeer(ctx context.Context, id string) error {
 	return err
 }
 
-const expirePendingRequests = `-- name: ExpirePendingRequests :execrows
-UPDATE federation_pending_requests
-SET status = 'expired'
-WHERE status = 'pending' AND expires_at < ?
+const deleteSharesByPeer = `-- name: DeleteSharesByPeer :exec
+DELETE FROM federation_library_shares WHERE peer_id = ?
 `
 
-// Barrido periodico: marca como 'expired' las pendientes que han
-// pasado su TTL. Lo invoca un job (lo wireamos en Phase 5) o se
-// puede llamar a mano en testing.
-func (q *Queries) ExpirePendingRequests(ctx context.Context, expiresAt time.Time) (int64, error) {
-	result, err := q.db.ExecContext(ctx, expirePendingRequests, expiresAt)
-	if err != nil {
-		return 0, err
-	}
-	return result.RowsAffected()
+func (q *Queries) DeleteSharesByPeer(ctx context.Context, peerID string) error {
+	_, err := q.db.ExecContext(ctx, deleteSharesByPeer, peerID)
+	return err
 }
 
-const getActivePendingRequestByPeer = `-- name: GetActivePendingRequestByPeer :one
-SELECT id, direction, peer_server_uuid, peer_name, peer_base_url,
-       peer_public_key, peer_avatar_color, peer_avatar_image_url,
-       request_token, created_at, expires_at, status,
-       responded_at, responded_by_user_id
-FROM federation_pending_requests
-WHERE direction = ? AND peer_server_uuid = ? AND status = 'pending'
+const getCachedItem = `-- name: GetCachedItem :one
+SELECT remote_id, library_id, type, title,
+       COALESCE(year, 0) AS year,
+       COALESCE(overview, '') AS overview,
+       has_poster, poster_color, poster_color_muted
+FROM federation_item_cache
+WHERE peer_id = ? AND remote_id = ?
 `
 
-type GetActivePendingRequestByPeerParams struct {
-	Direction      string `json:"direction"`
-	PeerServerUuid string `json:"peer_server_uuid"`
+type GetCachedItemParams struct {
+	PeerID   string `json:"peer_id"`
+	RemoteID string `json:"remote_id"`
 }
 
-// Lookup para el lado receptor: si A reenvia la peticion antes
-// de que B la acepte/declino, devolvemos el id existente en vez
-// de duplicar (el indice unico parcial sobre status='pending' lo
-// haria fallar igualmente, esto solo es mas legible).
-func (q *Queries) GetActivePendingRequestByPeer(ctx context.Context, arg GetActivePendingRequestByPeerParams) (FederationPendingRequest, error) {
-	row := q.db.QueryRowContext(ctx, getActivePendingRequestByPeer, arg.Direction, arg.PeerServerUuid)
-	var i FederationPendingRequest
+type GetCachedItemRow struct {
+	RemoteID         string `json:"remote_id"`
+	LibraryID        string `json:"library_id"`
+	Type             string `json:"type"`
+	Title            string `json:"title"`
+	Year             int64  `json:"year"`
+	Overview         string `json:"overview"`
+	HasPoster        bool   `json:"has_poster"`
+	PosterColor      string `json:"poster_color"`
+	PosterColorMuted string `json:"poster_color_muted"`
+}
+
+func (q *Queries) GetCachedItem(ctx context.Context, arg GetCachedItemParams) (GetCachedItemRow, error) {
+	row := q.db.QueryRowContext(ctx, getCachedItem, arg.PeerID, arg.RemoteID)
+	var i GetCachedItemRow
 	err := row.Scan(
-		&i.ID,
-		&i.Direction,
-		&i.PeerServerUuid,
-		&i.PeerName,
-		&i.PeerBaseUrl,
-		&i.PeerPublicKey,
-		&i.PeerAvatarColor,
-		&i.PeerAvatarImageUrl,
-		&i.RequestToken,
-		&i.CreatedAt,
-		&i.ExpiresAt,
-		&i.Status,
-		&i.RespondedAt,
-		&i.RespondedByUserID,
+		&i.RemoteID,
+		&i.LibraryID,
+		&i.Type,
+		&i.Title,
+		&i.Year,
+		&i.Overview,
+		&i.HasPoster,
+		&i.PosterColor,
+		&i.PosterColorMuted,
 	)
 	return i, err
 }
@@ -336,37 +335,6 @@ func (q *Queries) GetPeerByServerUUID(ctx context.Context, serverUuid string) (F
 	return i, err
 }
 
-const getPendingRequestByID = `-- name: GetPendingRequestByID :one
-SELECT id, direction, peer_server_uuid, peer_name, peer_base_url,
-       peer_public_key, peer_avatar_color, peer_avatar_image_url,
-       request_token, created_at, expires_at, status,
-       responded_at, responded_by_user_id
-FROM federation_pending_requests
-WHERE id = ?
-`
-
-func (q *Queries) GetPendingRequestByID(ctx context.Context, id string) (FederationPendingRequest, error) {
-	row := q.db.QueryRowContext(ctx, getPendingRequestByID, id)
-	var i FederationPendingRequest
-	err := row.Scan(
-		&i.ID,
-		&i.Direction,
-		&i.PeerServerUuid,
-		&i.PeerName,
-		&i.PeerBaseUrl,
-		&i.PeerPublicKey,
-		&i.PeerAvatarColor,
-		&i.PeerAvatarImageUrl,
-		&i.RequestToken,
-		&i.CreatedAt,
-		&i.ExpiresAt,
-		&i.Status,
-		&i.RespondedAt,
-		&i.RespondedByUserID,
-	)
-	return i, err
-}
-
 const getServerIdentity = `-- name: GetServerIdentity :one
 
 
@@ -412,37 +380,59 @@ func (q *Queries) GetServerIdentity(ctx context.Context) (GetServerIdentityRow, 
 	return i, err
 }
 
-const insertCachedItem = `-- name: InsertCachedItem :exec
-INSERT INTO federation_item_cache
-    (peer_id, library_id, remote_id, type, title, year, overview, has_poster, cached_at)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+const getSharedItem = `-- name: GetSharedItem :one
+
+SELECT i.id, i.type, i.title,
+       COALESCE(i.year, 0) AS year,
+       COALESCE(m.overview, '') AS overview,
+       EXISTS (
+         SELECT 1 FROM images img
+          WHERE img.item_id = i.id
+            AND img.type = 'primary'
+            AND img.is_primary = 1
+       ) AS has_poster,
+       i.library_id
+FROM items i
+JOIN federation_library_shares s ON s.library_id = i.library_id
+LEFT JOIN metadata m ON m.item_id = i.id
+WHERE i.id = ? AND s.peer_id = ? AND s.can_browse = 1
+  AND i.is_available
 `
 
-type InsertCachedItemParams struct {
-	PeerID    string         `json:"peer_id"`
-	LibraryID string         `json:"library_id"`
-	RemoteID  string         `json:"remote_id"`
-	Type      string         `json:"type"`
-	Title     string         `json:"title"`
-	Year      sql.NullInt64  `json:"year"`
-	Overview  sql.NullString `json:"overview"`
-	HasPoster bool           `json:"has_poster"`
-	CachedAt  time.Time      `json:"cached_at"`
+type GetSharedItemParams struct {
+	ID     string `json:"id"`
+	PeerID string `json:"peer_id"`
 }
 
-func (q *Queries) InsertCachedItem(ctx context.Context, arg InsertCachedItemParams) error {
-	_, err := q.db.ExecContext(ctx, insertCachedItem,
-		arg.PeerID,
-		arg.LibraryID,
-		arg.RemoteID,
-		arg.Type,
-		arg.Title,
-		arg.Year,
-		arg.Overview,
-		arg.HasPoster,
-		arg.CachedAt,
+type GetSharedItemRow struct {
+	ID        string `json:"id"`
+	Type      string `json:"type"`
+	Title     string `json:"title"`
+	Year      int64  `json:"year"`
+	Overview  string `json:"overview"`
+	HasPoster bool   `json:"has_poster"`
+	LibraryID string `json:"library_id"`
+}
+
+// NOTE: SearchSharedItems is implemented as raw SQL in
+// federation_repository.go because sqlc does not parse FTS5 virtual
+// tables (items_fts MATCH ?). Same precedent as item_repository.go's
+// List path.
+// One item, same gate as the listing. Unlike it, seasons and episodes
+// are allowed: their library is shared too.
+func (q *Queries) GetSharedItem(ctx context.Context, arg GetSharedItemParams) (GetSharedItemRow, error) {
+	row := q.db.QueryRowContext(ctx, getSharedItem, arg.ID, arg.PeerID)
+	var i GetSharedItemRow
+	err := row.Scan(
+		&i.ID,
+		&i.Type,
+		&i.Title,
+		&i.Year,
+		&i.Overview,
+		&i.HasPoster,
+		&i.LibraryID,
 	)
-	return err
+	return i, err
 }
 
 const insertFederationAuditEntry = `-- name: InsertFederationAuditEntry :exec
@@ -557,49 +547,6 @@ func (q *Queries) InsertPeer(ctx context.Context, arg InsertPeerParams) error {
 	return err
 }
 
-const insertPendingRequest = `-- name: InsertPendingRequest :exec
-
-INSERT INTO federation_pending_requests
-    (id, direction, peer_server_uuid, peer_name, peer_base_url,
-     peer_public_key, peer_avatar_color, peer_avatar_image_url,
-     request_token, created_at, expires_at, status)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending')
-`
-
-type InsertPendingRequestParams struct {
-	ID                 string    `json:"id"`
-	Direction          string    `json:"direction"`
-	PeerServerUuid     string    `json:"peer_server_uuid"`
-	PeerName           string    `json:"peer_name"`
-	PeerBaseUrl        string    `json:"peer_base_url"`
-	PeerPublicKey      []byte    `json:"peer_public_key"`
-	PeerAvatarColor    string    `json:"peer_avatar_color"`
-	PeerAvatarImageUrl string    `json:"peer_avatar_image_url"`
-	RequestToken       string    `json:"request_token"`
-	CreatedAt          time.Time `json:"created_at"`
-	ExpiresAt          time.Time `json:"expires_at"`
-}
-
-// ============================================================
-// pending requests (pairing-request inbox, migration 048)
-// ============================================================
-func (q *Queries) InsertPendingRequest(ctx context.Context, arg InsertPendingRequestParams) error {
-	_, err := q.db.ExecContext(ctx, insertPendingRequest,
-		arg.ID,
-		arg.Direction,
-		arg.PeerServerUuid,
-		arg.PeerName,
-		arg.PeerBaseUrl,
-		arg.PeerPublicKey,
-		arg.PeerAvatarColor,
-		arg.PeerAvatarImageUrl,
-		arg.RequestToken,
-		arg.CreatedAt,
-		arg.ExpiresAt,
-	)
-	return err
-}
-
 const insertServerIdentity = `-- name: InsertServerIdentity :exec
 INSERT INTO server_identity
     (id, server_uuid, name, private_key, public_key, created_at)
@@ -650,68 +597,6 @@ func (q *Queries) ListActiveInvites(ctx context.Context, expiresAt time.Time) ([
 			&i.ExpiresAt,
 			&i.AcceptedByPeerID,
 			&i.AcceptedAt,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Close(); err != nil {
-		return nil, err
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
-const listCachedItems = `-- name: ListCachedItems :many
-SELECT remote_id, type, title,
-       COALESCE(year, 0) AS year,
-       COALESCE(overview, '') AS overview,
-       has_poster
-FROM federation_item_cache
-WHERE peer_id = ? AND library_id = ?
-ORDER BY title COLLATE NOCASE ASC
-LIMIT ? OFFSET ?
-`
-
-type ListCachedItemsParams struct {
-	PeerID    string `json:"peer_id"`
-	LibraryID string `json:"library_id"`
-	Limit     int64  `json:"limit"`
-	Offset    int64  `json:"offset"`
-}
-
-type ListCachedItemsRow struct {
-	RemoteID  string `json:"remote_id"`
-	Type      string `json:"type"`
-	Title     string `json:"title"`
-	Year      int64  `json:"year"`
-	Overview  string `json:"overview"`
-	HasPoster bool   `json:"has_poster"`
-}
-
-func (q *Queries) ListCachedItems(ctx context.Context, arg ListCachedItemsParams) ([]ListCachedItemsRow, error) {
-	rows, err := q.db.QueryContext(ctx, listCachedItems,
-		arg.PeerID,
-		arg.LibraryID,
-		arg.Limit,
-		arg.Offset,
-	)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []ListCachedItemsRow{}
-	for rows.Next() {
-		var i ListCachedItemsRow
-		if err := rows.Scan(
-			&i.RemoteID,
-			&i.Type,
-			&i.Title,
-			&i.Year,
-			&i.Overview,
-			&i.HasPoster,
 		); err != nil {
 			return nil, err
 		}
@@ -936,60 +821,7 @@ func (q *Queries) ListPeers(ctx context.Context) ([]FederationPeer, error) {
 	return items, nil
 }
 
-const listPendingRequests = `-- name: ListPendingRequests :many
-SELECT id, direction, peer_server_uuid, peer_name, peer_base_url,
-       peer_public_key, peer_avatar_color, peer_avatar_image_url,
-       request_token, created_at, expires_at, status,
-       responded_at, responded_by_user_id
-FROM federation_pending_requests
-ORDER BY created_at DESC
-LIMIT ?
-`
-
-// Listado para el panel admin: ambas direcciones, mas recientes
-// arriba. Devuelve TODOS los estados terminales (accepted/declined/
-// cancelled/expired) tambien porque el admin quiere ver el historial
-// corto - el frontend lo separa en "Activas" vs "Resueltas".
-func (q *Queries) ListPendingRequests(ctx context.Context, limit int64) ([]FederationPendingRequest, error) {
-	rows, err := q.db.QueryContext(ctx, listPendingRequests, limit)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []FederationPendingRequest{}
-	for rows.Next() {
-		var i FederationPendingRequest
-		if err := rows.Scan(
-			&i.ID,
-			&i.Direction,
-			&i.PeerServerUuid,
-			&i.PeerName,
-			&i.PeerBaseUrl,
-			&i.PeerPublicKey,
-			&i.PeerAvatarColor,
-			&i.PeerAvatarImageUrl,
-			&i.RequestToken,
-			&i.CreatedAt,
-			&i.ExpiresAt,
-			&i.Status,
-			&i.RespondedAt,
-			&i.RespondedByUserID,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Close(); err != nil {
-		return nil, err
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
 const listRecentSharedItems = `-- name: ListRecentSharedItems :many
-
 SELECT i.id, i.type, i.title,
        COALESCE(i.year, 0) AS year,
        COALESCE(m.overview, '') AS overview,
@@ -1004,7 +836,7 @@ FROM items i
 JOIN federation_library_shares s ON s.library_id = i.library_id
 LEFT JOIN metadata m ON m.item_id = i.id
 WHERE s.peer_id = ? AND s.can_browse = 1
-  AND i.parent_id IS NULL
+  AND i.parent_id IS NULL AND i.is_available
 ORDER BY i.added_at DESC
 LIMIT ?
 `
@@ -1024,10 +856,6 @@ type ListRecentSharedItemsRow struct {
 	LibraryID string `json:"library_id"`
 }
 
-// NOTE: SearchSharedItems is implemented as raw SQL in
-// federation_repository.go because sqlc does not parse FTS5 virtual
-// tables (items_fts MATCH ?). Same precedent as item_repository.go's
-// List path.
 // Most recently added items across every library shared with `peerID`
 // (CanBrowse gate). Powers the consumer-side "Recently added on
 // peers" rail: each paired peer answers with its top-N freshest
@@ -1080,7 +908,7 @@ FROM items i
 JOIN federation_library_shares s ON s.library_id = i.library_id
 LEFT JOIN metadata m ON m.item_id = i.id
 WHERE i.library_id = ? AND s.peer_id = ? AND s.can_browse = 1
-  AND i.parent_id IS NULL
+  AND i.parent_id IS NULL AND i.is_available
 ORDER BY i.sort_title COLLATE NOCASE ASC
 LIMIT ? OFFSET ?
 `
@@ -1253,35 +1081,6 @@ func (q *Queries) MarkInviteUsed(ctx context.Context, arg MarkInviteUsedParams) 
 	return result.RowsAffected()
 }
 
-const markPendingRequestResponded = `-- name: MarkPendingRequestResponded :execrows
-UPDATE federation_pending_requests
-SET status = ?, responded_at = ?, responded_by_user_id = ?
-WHERE id = ? AND status = 'pending'
-`
-
-type MarkPendingRequestRespondedParams struct {
-	Status            string         `json:"status"`
-	RespondedAt       sql.NullTime   `json:"responded_at"`
-	RespondedByUserID sql.NullString `json:"responded_by_user_id"`
-	ID                string         `json:"id"`
-}
-
-// Transicion de pending al estado terminal. execrows = el manager
-// detecta la condicion "no encontrado o ya respondida" sin tener
-// que hacer un GET previo (race-free).
-func (q *Queries) MarkPendingRequestResponded(ctx context.Context, arg MarkPendingRequestRespondedParams) (int64, error) {
-	result, err := q.db.ExecContext(ctx, markPendingRequestResponded,
-		arg.Status,
-		arg.RespondedAt,
-		arg.RespondedByUserID,
-		arg.ID,
-	)
-	if err != nil {
-		return 0, err
-	}
-	return result.RowsAffected()
-}
-
 const pruneFederationAuditBefore = `-- name: PruneFederationAuditBefore :execrows
 DELETE FROM federation_audit_log
 WHERE occurred_at < ?
@@ -1289,6 +1088,42 @@ WHERE occurred_at < ?
 
 func (q *Queries) PruneFederationAuditBefore(ctx context.Context, occurredAt time.Time) (int64, error) {
 	result, err := q.db.ExecContext(ctx, pruneFederationAuditBefore, occurredAt)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
+const reactivatePeer = `-- name: ReactivatePeer :execrows
+UPDATE federation_peers
+SET name = ?, base_url = ?, public_key = ?, status = 'paired',
+    paired_at = ?, revoked_at = NULL, last_seen_at = NULL,
+    last_seen_status_code = NULL, avatar_color = ?, avatar_image_url = ?
+WHERE id = ? AND status = 'revoked'
+`
+
+type ReactivatePeerParams struct {
+	Name           string       `json:"name"`
+	BaseUrl        string       `json:"base_url"`
+	PublicKey      []byte       `json:"public_key"`
+	PairedAt       sql.NullTime `json:"paired_at"`
+	AvatarColor    string       `json:"avatar_color"`
+	AvatarImageUrl string       `json:"avatar_image_url"`
+	ID             string       `json:"id"`
+}
+
+// Same server paired again after a revoke: server_uuid is UNIQUE, so the
+// old row comes back with whatever the new handshake brought.
+func (q *Queries) ReactivatePeer(ctx context.Context, arg ReactivatePeerParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, reactivatePeer,
+		arg.Name,
+		arg.BaseUrl,
+		arg.PublicKey,
+		arg.PairedAt,
+		arg.AvatarColor,
+		arg.AvatarImageUrl,
+		arg.ID,
+	)
 	if err != nil {
 		return 0, err
 	}
@@ -1346,22 +1181,6 @@ type UpdatePeerLastSeenParams struct {
 
 func (q *Queries) UpdatePeerLastSeen(ctx context.Context, arg UpdatePeerLastSeenParams) error {
 	_, err := q.db.ExecContext(ctx, updatePeerLastSeen, arg.LastSeenAt, arg.LastSeenStatusCode, arg.ID)
-	return err
-}
-
-const updatePeerPaired = `-- name: UpdatePeerPaired :exec
-UPDATE federation_peers
-SET status = 'paired', paired_at = ?
-WHERE id = ?
-`
-
-type UpdatePeerPairedParams struct {
-	PairedAt sql.NullTime `json:"paired_at"`
-	ID       string       `json:"id"`
-}
-
-func (q *Queries) UpdatePeerPaired(ctx context.Context, arg UpdatePeerPairedParams) error {
-	_, err := q.db.ExecContext(ctx, updatePeerPaired, arg.PairedAt, arg.ID)
 	return err
 }
 

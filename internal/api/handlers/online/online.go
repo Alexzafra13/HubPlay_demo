@@ -4,10 +4,15 @@ package online
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"log/slog"
 	"net/http"
 	"strconv"
+	"strings"
+	"sync"
+	"time"
 
 	"hubplay/internal/addons"
 	"hubplay/internal/api/handlers"
@@ -22,12 +27,16 @@ type Discovery interface {
 	Rails(ctx context.Context) ([]addons.Rail, error)
 	Lists(ctx context.Context) ([]addons.List, error)
 	ListPage(ctx context.Context, addon, typ, id string, skip int, genre string) ([]addons.MetaPreview, bool, error)
-	Search(ctx context.Context, query string) ([]addons.MetaPreview, error)
+	// SearchCached: reused dice si salió de lo recordado o de una igual
+	// en marcha (para el log).
+	SearchCached(ctx context.Context, query string) (found []addons.MetaPreview, reused bool, err error)
 	Meta(ctx context.Context, typ, id string) (addons.Meta, error)
 	ImageKey(rawURL string) string
 	ImagePath(ctx context.Context, key string) (string, error)
 	// Availability: ¿tiene fuente? known false si aún no se sabe.
 	Availability(typ, id string) (has, known bool)
+	// OtherLanguageOnly: se sabe que solo la hay en otros idiomas.
+	OtherLanguageOnly(typ, id string) bool
 }
 
 type ExternalIDLookup interface {
@@ -50,6 +59,8 @@ type UserGetter interface {
 // hay proveedor que traduzca.
 type Translations interface {
 	Localizer() provider.IMDbFinder
+	// Catalog: listas de TMDb para Inicio (tendencias, plataformas).
+	Catalog() provider.TMDbCatalog
 }
 
 type Handler struct {
@@ -60,10 +71,44 @@ type Handler struct {
 	libs   LibraryLister
 	users  UserGetter
 	logger *slog.Logger
+
+	// tmdbIMDb: el IMDb de cada "tmdb:N" que se abrió. Lo que se sabe de
+	// sus fuentes va por IMDb; con esto la tarjeta de TMDb también lo dice.
+	mu       sync.Mutex
+	tmdbIMDb map[string]string
+
+	dl DownloadDeps // descargar a la biblioteca (SetDownloads)
+}
+
+// tmdbIMDbMax: a partir de aquí se olvida todo (se vuelve a saber al
+// abrir cada ficha).
+const tmdbIMDbMax = 5000
+
+func (h *Handler) noteIMDb(tmdbID, imdb string) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if len(h.tmdbIMDb) >= tmdbIMDbMax {
+		clear(h.tmdbIMDb)
+	}
+	h.tmdbIMDb[tmdbID] = imdb
+}
+
+// otherLang: se sabe que el título solo tiene fuentes en otro idioma.
+func (h *Handler) otherLang(typ, id string) bool {
+	if tmdbID, ok := strings.CutPrefix(id, "tmdb:"); ok {
+		h.mu.Lock()
+		id = h.tmdbIMDb[tmdbID]
+		h.mu.Unlock()
+		if id == "" {
+			return false
+		}
+	}
+	return h.disc.OtherLanguageOnly(typ, id)
 }
 
 func NewHandler(d Discovery, tr Translations, ext ExternalIDLookup, items ItemGetter, libs LibraryLister, users UserGetter, logger *slog.Logger) *Handler {
-	return &Handler{disc: d, tr: tr, extIDs: ext, items: items, libs: libs, users: users, logger: logger.With("module", "online")}
+	return &Handler{disc: d, tr: tr, extIDs: ext, items: items, libs: libs, users: users, logger: logger.With("module", "online"),
+		tmdbIMDb: map[string]string{}}
 }
 
 // Title: un título de una fila. source lo decide el servidor; el
@@ -79,6 +124,9 @@ type Title struct {
 	BackdropURL string `json:"backdrop_url,omitempty"`
 	Source      string `json:"source"` // "local" | "online"
 	LocalID     string `json:"local_id,omitempty"`
+	// OtherLang: se sabe que solo hay fuentes en otros idiomas que los
+	// elegidos (de su ficha o de la comprobación de fondo).
+	OtherLang bool `json:"other_lang,omitempty"`
 
 	imdb string // para traducirlo
 }
@@ -144,6 +192,8 @@ func (h *Handler) title(m *localMatcher, p addons.MetaPreview) Title {
 	t.imdb = imdb
 	if id := m.find(imdb, string(p.TMDbID)); id != "" {
 		t.Source, t.LocalID = "local", id
+	} else {
+		t.OtherLang = h.otherLang(t.Type, t.ID)
 	}
 	return t
 }
@@ -151,7 +201,9 @@ func (h *Handler) title(m *localMatcher, p addons.MetaPreview) Title {
 // listed: lo online sale si tiene fuente o aún no se sabe (se comprueba
 // en segundo plano); lo que tienes en local sale siempre.
 func (h *Handler) listed(t Title) bool {
-	if t.Source == "local" {
+	// Lo de TMDb son ideas de qué ver: sale aunque no haya fuente (y las
+	// fuentes no entienden su id).
+	if t.Source == "local" || strings.HasPrefix(t.ID, "tmdb:") {
 		return true
 	}
 	has, known := h.disc.Availability(t.Type, t.ID)
@@ -210,6 +262,10 @@ func (h *Handler) Home(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	lang := r.URL.Query().Get("lang")
+	// Las de TMDb primero: tendencias y plataformas de aquí.
+	// []: sin TMDb ni listas, append de dos vacías daba nil y la web
+	// recibía null.
+	lists = append(append([]addons.List{}, h.tmdbLists(r.Context(), lang, r.URL.Query().Get("region"))...), lists...)
 	for _, rl := range rails {
 		items := make([]Title, 0, addons.RailSize)
 		for _, p := range rl.Items {
@@ -225,8 +281,13 @@ func (h *Handler) Home(w http.ResponseWriter, r *http.Request) {
 			out = append(out, rail{ID: rl.ID, Items: items})
 		}
 	}
+	region := ""
+	if c := h.catalog(); c != nil {
+		region = h.region(c, r.URL.Query().Get("region"))
+	}
 	w.Header().Set("Cache-Control", handlers.CacheControlListing)
-	handlers.RespondJSON(w, http.StatusOK, map[string]any{"data": map[string]any{"rails": out, "lists": lists}})
+	// region: el país de las filas de TMDb (el ajuste lo enseña).
+	handlers.RespondJSON(w, http.StatusOK, map[string]any{"data": map[string]any{"rails": out, "lists": lists, "region": region}})
 }
 
 // List: GET /addons/list?addon=&type=&id=&skip=&genre=&limit= — una
@@ -247,7 +308,16 @@ func (h *Handler) List(w http.ResponseWriter, r *http.Request) {
 		handlers.HandleServiceError(w, r, domain.NewForbidden("Contenido online no disponible en este perfil"))
 		return
 	}
-	page, paged, err := h.disc.ListPage(r.Context(), addon, typ, id, max(skip, 0), q.Get("genre"))
+	skip = max(skip, 0)
+	var page []addons.MetaPreview
+	var paged bool
+	var err error
+	tmdb := addon == tmdbAddon
+	if tmdb {
+		page, paged, err = h.tmdbPage(r.Context(), typ, id, skip, q.Get("lang"), q.Get("region"))
+	} else {
+		page, paged, err = h.disc.ListPage(r.Context(), addon, typ, id, skip, q.Get("genre"))
+	}
 	if err != nil {
 		handlers.HandleServiceError(w, r, err)
 		return
@@ -270,6 +340,9 @@ func (h *Handler) List(w http.ResponseWriter, r *http.Request) {
 	var next *int
 	if paged && len(page) > 0 {
 		n := skip + len(page)
+		if tmdb {
+			n = skip + tmdbPageSize // una página de TMDb (las mezcladas traen dos)
+		}
 		next = &n
 	}
 	w.Header().Set("Cache-Control", handlers.CacheControlListing)
@@ -277,7 +350,7 @@ func (h *Handler) List(w http.ResponseWriter, r *http.Request) {
 }
 
 // Search: GET /addons/search?q= — Descubrir: busca en los add-ons, con la
-// misma etiqueta local/online que Inicio.
+// misma etiqueta local/online que Inicio. Solo lo que tiene fuente.
 func (h *Handler) Search(w http.ResponseWriter, r *http.Request) {
 	claims := auth.GetClaims(r.Context())
 	out := []Title{}
@@ -285,7 +358,9 @@ func (h *Handler) Search(w http.ResponseWriter, r *http.Request) {
 		handlers.RespondData(w, http.StatusOK, out)
 		return
 	}
-	found, err := h.disc.Search(r.Context(), r.URL.Query().Get("q"))
+	began := time.Now()
+	q := r.URL.Query().Get("q")
+	found, reused, err := h.disc.SearchCached(r.Context(), q)
 	if err != nil {
 		handlers.HandleServiceError(w, r, err)
 		return
@@ -295,13 +370,41 @@ func (h *Handler) Search(w http.ResponseWriter, r *http.Request) {
 		handlers.HandleServiceError(w, r, err)
 		return
 	}
+	// Buscar es saber qué existe (el catálogo); si tiene fuente se ve al
+	// abrirlo, como en Stremio. Comprobarlo aquí gastaba el cupo de
+	// Torrentio (30 títulos sin fuente cada 10 min) y luego no dejaba
+	// reproducir. Solo se quita lo que ya se sabe que no tiene; lo que no
+	// se sabe sale y se comprueba en segundo plano, con cupo.
+	hidden := 0
 	for _, p := range found {
-		if t := h.title(m, p); h.listed(t) {
-			out = append(out, t)
+		t := h.title(m, p)
+		if !h.listed(t) {
+			hidden++
+			continue
 		}
+		out = append(out, t)
 	}
 	h.localize(r.Context(), r.URL.Query().Get("lang"), out)
+	// Sin el texto (es del usuario): un hash basta para ver repeticiones.
+	sum := sha256.Sum256([]byte(strings.ToLower(strings.TrimSpace(q))))
+	h.logger.Info("búsqueda", "q", hex.EncodeToString(sum[:4]), "reused", reused,
+		"found", len(found), "shown", len(out), "hidden", hidden,
+		"took_ms", time.Since(began).Milliseconds())
 	handlers.RespondData(w, http.StatusOK, out)
+}
+
+// person: alguien del reparto, con foto de TMDb (por el proxy de imágenes).
+type person struct {
+	Name      string `json:"name"`
+	Character string `json:"character,omitempty"`
+	PhotoURL  string `json:"photo_url,omitempty"`
+}
+
+func yearString(y int) string {
+	if y == 0 {
+		return ""
+	}
+	return strconv.Itoa(y)
 }
 
 type episode struct {
@@ -317,17 +420,36 @@ type episode struct {
 // Meta: GET /addons/meta/{type}/{id} — la ficha online.
 func (h *Handler) Meta(w http.ResponseWriter, r *http.Request) {
 	typ := handlers.RequireParam(w, r, "type")
-	id := handlers.RequireParam(w, r, "id")
-	if typ == "" || id == "" {
+	if handlers.RequireParam(w, r, "id") == "" || typ == "" {
 		return
 	}
+	id := pathID(r) // "tmdb%3A456" no se reconocía como de TMDb: 404
 	claims := auth.GetClaims(r.Context())
 	if claims == nil || h.capped(r.Context(), claims.UserID) {
 		handlers.HandleServiceError(w, r, domain.NewForbidden("Contenido online no disponible en este perfil"))
 		return
 	}
+	// Las relacionadas vienen de TMDb ("tmdb:123"): Cinemeta y las fuentes
+	// solo entienden IMDb, así que se traduce aquí.
+	if tmdbID, ok := strings.CutPrefix(id, "tmdb:"); ok {
+		imdb := ""
+		var err error
+		if f := h.tmdb(); f != nil {
+			imdb, err = f.IMDbID(r.Context(), tmdbID, itemType(typ))
+		}
+		if imdb == "" {
+			// Sin esto un 404 no decía si faltaba TMDb, falló o no tiene IMDb.
+			h.logger.Info("ficha tmdb sin id de IMDb", "type", typ, "tmdb", tmdbID,
+				"tmdb_configurado", h.tmdb() != nil, "error", err)
+			handlers.HandleServiceError(w, r, domain.NewNotFound("title"))
+			return
+		}
+		h.noteIMDb(tmdbID, imdb)
+		id = imdb
+	}
 	meta, err := h.disc.Meta(r.Context(), typ, id)
 	if err != nil {
+		h.logger.Info("ficha sin meta", "type", typ, "id", id, "error", err)
 		handlers.HandleServiceError(w, r, err)
 		return
 	}
@@ -348,7 +470,27 @@ func (h *Handler) Meta(w http.ResponseWriter, r *http.Request) {
 		})
 	}
 	title, genres := h.title(m, meta.MetaPreview), meta.Genres
-	if d := h.details(r.Context(), r.URL.Query().Get("lang"), title); d != nil {
+	// Tráiler: el de TMDb en el idioma de la app, como en la ficha local;
+	// el de Cinemeta solo si la app está en inglés (los suyos lo están).
+	var trailer any
+	lang := r.URL.Query().Get("lang")
+	if key := meta.TrailerKey(); key != "" && englishUI(lang) {
+		trailer = map[string]string{"site": "YouTube", "key": key}
+	}
+	people, related := []person{}, []Title{}
+	if d := h.details(r.Context(), lang, title); d != nil {
+		if d.TrailerKey != "" {
+			trailer = map[string]string{"site": d.TrailerSite, "key": d.TrailerKey}
+		}
+		for _, c := range d.Cast {
+			people = append(people, person{Name: c.Name, Character: c.Character, PhotoURL: h.imageURL(c.PhotoURL)})
+		}
+		for _, rt := range d.Related {
+			related = append(related, h.title(m, addons.MetaPreview{
+				ID: "tmdb:" + rt.TMDbID, TMDbID: addons.TMDbID(rt.TMDbID), Type: typ, Name: rt.Title,
+				Poster: rt.PosterURL, Background: rt.BackdropURL, ReleaseInfo: yearString(rt.Year),
+			}))
+		}
 		title.Title, title.Overview = d.Title, coalesce(d.Overview, title.Overview)
 		if d.PosterURL != "" {
 			title.PosterURL = h.imageURL(d.PosterURL)
@@ -358,6 +500,9 @@ func (h *Handler) Meta(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	handlers.RespondJSON(w, http.StatusOK, map[string]any{"data": map[string]any{
+		"trailer":  trailer,
+		"people":   people,
+		"related":  related,
 		"title":    title,
 		"genres":   genres,
 		"runtime":  meta.Runtime,
@@ -387,4 +532,10 @@ func (h *Handler) Image(w http.ResponseWriter, r *http.Request) {
 	}
 	w.Header().Set("Cache-Control", handlers.CacheControlImage)
 	http.ServeFile(w, r, path)
+}
+
+// englishUI: la app pide los textos en inglés.
+func englishUI(lang string) bool {
+	l := strings.ToLower(lang)
+	return l == "en" || strings.HasPrefix(l, "en-")
 }

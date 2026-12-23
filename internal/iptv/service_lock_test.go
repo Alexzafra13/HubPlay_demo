@@ -27,8 +27,13 @@ func TestService_RefreshEPG_SecondCallIsRejectedWhileFirstRuns(t *testing.T) {
 	// The slow server signals when the first request arrives (= the lock
 	// is held) and blocks until we release it, replacing the old
 	// time.Sleep synchronization.
-	firstRequestArrived := make(chan struct{})
+	// Con hueco: si el servidor avisa antes de que el test escuche, el
+	// aviso no se pierde (se perdía, el test se rendía a los 5 s y, con el
+	// servidor bloqueado, slow.Close colgaba la suite 10 min).
+	firstRequestArrived := make(chan struct{}, 1)
 	releaseServer := make(chan struct{})
+	var release sync.Once
+	releaseAll := func() { release.Do(func() { close(releaseServer) }) }
 	slow := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		select {
 		case firstRequestArrived <- struct{}{}:
@@ -39,6 +44,7 @@ func TestService_RefreshEPG_SecondCallIsRejectedWhileFirstRuns(t *testing.T) {
 		_, _ = w.Write([]byte(`<?xml version="1.0"?><tv></tv>`))
 	}))
 	defer slow.Close()
+	defer releaseAll() // antes que Close, también si el test falla
 
 	// Unblock loopback for the duration of this test — the proxy-security
 	// guard is not involved here but the EPG fetcher still hits 127.0.0.1.
@@ -76,7 +82,7 @@ func TestService_RefreshEPG_SecondCallIsRejectedWhileFirstRuns(t *testing.T) {
 	secondCount, secondErr = svc.RefreshEPG(context.Background(), "lib-1")
 
 	// Let the server finish so the first goroutine can complete.
-	close(releaseServer)
+	releaseAll()
 	wg.Wait()
 
 	if secondErr == nil {

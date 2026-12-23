@@ -22,6 +22,7 @@
 
 import { useState } from "react";
 import type { FC } from "react";
+import { useTranslation } from "react-i18next";
 import { useBrowseDirectories, useBrowseLibraryDirectories } from "@/api/hooks";
 import { Modal } from "@/components/common/Modal";
 import { Button } from "@/components/common/Button";
@@ -41,6 +42,7 @@ const FolderBrowserContent: FC<FolderBrowserContentProps> = ({
   onCancel,
   useAdmin,
 }) => {
+  const { t } = useTranslation();
   const [currentPath, setCurrentPath] = useState<string | undefined>(undefined);
 
   const setupBrowse = useBrowseDirectories(currentPath, {
@@ -148,7 +150,7 @@ const FolderBrowserContent: FC<FolderBrowserContentProps> = ({
           <div className="flex flex-col items-center justify-center gap-3 py-16">
             <Spinner size="md" />
             <p className="text-xs text-text-muted">
-              {targetPath !== "/" ? `Cargando ${targetPath}…` : "Cargando…"}
+              {targetPath !== "/" ? t("folderBrowser.loadingPath", { path: targetPath }) : t("common.loading")}
             </p>
           </div>
         )}
@@ -167,7 +169,7 @@ const FolderBrowserContent: FC<FolderBrowserContentProps> = ({
               />
             </svg>
             <p className="text-sm text-error text-center">
-              {error instanceof Error ? error.message : "Failed to browse directories"}
+              {error?.message}
             </p>
           </div>
         )}
@@ -198,7 +200,7 @@ const FolderBrowserContent: FC<FolderBrowserContentProps> = ({
             {/* Directories */}
             {(!data.directories || data.directories.length === 0) && (
               <div className="px-4 py-8 text-center text-sm text-text-muted">
-                No subdirectories found
+                {t("folderBrowser.empty")}
               </div>
             )}
 
@@ -225,7 +227,7 @@ const FolderBrowserContent: FC<FolderBrowserContentProps> = ({
       {/* Current path display + actions */}
       <div className="flex items-center justify-between gap-4">
         <div className="min-w-0 flex-1">
-          <p className="text-xs text-text-muted">Selected path:</p>
+          <p className="text-xs text-text-muted">{t("folderBrowser.selected")}</p>
           <p className="truncate text-sm font-mono text-text-primary">
             {data?.current ?? "..."}
           </p>
@@ -233,11 +235,11 @@ const FolderBrowserContent: FC<FolderBrowserContentProps> = ({
         <div className="flex gap-2">
           {onCancel && (
             <Button variant="secondary" onClick={onCancel}>
-              Cancelar
+              {t("common.cancel")}
             </Button>
           )}
           <Button onClick={handleSelect} disabled={!data?.current}>
-            Select this folder
+            {t("folderBrowser.select")}
           </Button>
         </div>
       </div>
@@ -259,8 +261,9 @@ const FolderBrowser: FC<FolderBrowserProps> = ({
   onSelect,
   useAdmin,
 }) => {
+  const { t } = useTranslation();
   return (
-    <Modal isOpen={isOpen} onClose={onClose} title="Browse Folders" size="lg">
+    <Modal isOpen={isOpen} onClose={onClose} title={t("folderBrowser.title")} size="lg">
       <FolderBrowserContent
         useAdmin={useAdmin}
         onSelect={(path) => {

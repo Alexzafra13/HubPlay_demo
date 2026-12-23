@@ -4,9 +4,34 @@
 // kicks in when that invariant holds.
 
 import type { TFunction } from "i18next";
+import type { IPTVSource, IPTVSourceType, XtreamFormat } from "@/api/types";
 import { IPTV_ORG_PATH_BY_KIND, type LiveKind, type LiveSource } from "./constants";
 
-export type LiveTvFormState = {
+/** Datos de una fuente propia; cada tipo usa los suyos. */
+export type SourceFieldsState = {
+  m3uURL: string;
+  baseURL: string;
+  username: string;
+  password: string;
+  xtreamFormat: XtreamFormat;
+  tunerURL: string;
+  /** Archivo elegido; se sube después de guardar la biblioteca. */
+  m3uFile: File | null;
+  userAgent: string;
+};
+
+export const EMPTY_SOURCE_FIELDS: SourceFieldsState = {
+  m3uURL: "",
+  baseURL: "",
+  username: "",
+  password: "",
+  xtreamFormat: "api",
+  tunerURL: "",
+  m3uFile: null,
+  userAgent: "",
+};
+
+export type LiveTvFormState = SourceFieldsState & {
   liveSource: LiveSource;
   liveKind: LiveKind;
   liveFilter: string;
@@ -17,7 +42,6 @@ export type LiveTvFormState = {
   listM3U: string;
   listEPG: string;
   livePick: string;
-  m3uURL: string;
   epgURL: string;
   languageFilter: string[];
   tlsInsecure: boolean;
@@ -33,7 +57,7 @@ export function makeInitialLiveTvFormState(): LiveTvFormState {
     listM3U: "",
     listEPG: "",
     livePick: "",
-    m3uURL: "",
+    ...EMPTY_SOURCE_FIELDS,
     epgURL: "",
     languageFilter: [],
     tlsInsecure: false,
@@ -41,7 +65,8 @@ export function makeInitialLiveTvFormState(): LiveTvFormState {
 }
 
 type LiveTvFormPayload = {
-  m3u_url: string;
+  source: IPTVSource;
+  playlist?: File;
   epg_url?: string;
   language_filter?: string[];
   tls_insecure?: boolean;
@@ -66,6 +91,85 @@ function isHTTPURL(raw: string): boolean {
   }
 }
 
+/** Quien tiene una cuenta Xtream suele tener la URL entera
+ *  (…/get.php?username=…&password=…): se reparte en sus campos. */
+export function parseXtreamURL(raw: string): Partial<SourceFieldsState> | null {
+  try {
+    const u = new URL(raw.trim());
+    const username = u.searchParams.get("username");
+    const password = u.searchParams.get("password");
+    if (!username || !password) return null;
+    return {
+      baseURL: u.origin + u.pathname.replace(/\/[^/]*\.php$/, "").replace(/\/$/, ""),
+      username,
+      password,
+    };
+  } catch {
+    return null;
+  }
+}
+
+/** Una lista M3U empieza por #EXTM3U, pero hay quien lo omite: lo que no
+ *  puede faltar son las entradas. */
+export async function looksLikeM3U(file: File): Promise<boolean> {
+  return (await file.slice(0, 256 * 1024).text()).includes("#EXTINF");
+}
+
+/** Valida los campos del tipo elegido. `saved` es el tipo de la biblioteca
+ *  que se edita: si no cambia, valen la contraseña y el archivo guardados. */
+export function resolveSource(
+  type: IPTVSourceType,
+  state: SourceFieldsState,
+  t: TFunction,
+  saved?: IPTVSourceType,
+): { ok: true; source: IPTVSource; playlist?: File } | { ok: false; error: string } {
+  const fail = (key: string, defaultValue: string) => ({
+    ok: false as const,
+    error: t(`admin.libraries.errors.${key}`, { defaultValue }),
+  });
+
+  // Al editar va aunque esté vacío, para poder borrarlo.
+  const user_agent = state.userAgent.trim() || (saved ? "" : undefined);
+
+  if (type === "m3u_file") {
+    if (!state.m3uFile && saved !== type) return fail("fileRequired", "Elige el archivo M3U.");
+    return {
+      ok: true,
+      source: { source_type: type, user_agent },
+      playlist: state.m3uFile ?? undefined,
+    };
+  }
+
+  if (type === "m3u") {
+    if (!state.m3uURL.trim()) return fail("m3uRequired", "La URL del M3U es obligatoria.");
+    if (!isHTTPURL(state.m3uURL))
+      return fail("m3uInvalid", "La URL del M3U debe empezar por http:// o https://.");
+    return { ok: true, source: { source_type: type, m3u_url: state.m3uURL.trim(), user_agent } };
+  }
+
+  if (type === "hdhomerun") {
+    if (!isHTTPURL(state.tunerURL))
+      return fail("tunerInvalid", "Escribe la dirección del sintonizador, con http://.");
+    return { ok: true, source: { source_type: type, tuner_url: state.tunerURL.trim() } };
+  }
+
+  if (!isHTTPURL(state.baseURL))
+    return fail("baseInvalid", "Escribe la dirección del servidor, con http:// o https://.");
+  if (!state.username.trim() || (saved !== type && !state.password.trim()))
+    return fail("credentialsRequired", "Escribe el usuario y la contraseña.");
+  return {
+    ok: true,
+    source: {
+      source_type: type,
+      base_url: state.baseURL.trim(),
+      username: state.username.trim(),
+      password: state.password.trim() || undefined,
+      xtream_format: state.xtreamFormat,
+      user_agent,
+    },
+  };
+}
+
 // Resolves the controlled state into the payload the API expects, or
 // returns a localized error message ready to feed into a form-level
 // alert. Pure function so callers can wire it into their own submit
@@ -74,7 +178,8 @@ export function resolveLiveTvForm(
   state: LiveTvFormState,
   t: TFunction,
 ): LiveTvFormResolved {
-  let m3u: string;
+  let source: IPTVSource;
+  let playlist: File | undefined;
   let listEPG = "";
   if (state.liveSource === "public") {
     const pick = state.liveKind === "country" ? state.country : state.livePick;
@@ -88,29 +193,19 @@ export function resolveLiveTvForm(
       };
     }
     if (state.liveKind === "country" && state.listM3U) {
-      m3u = state.listM3U;
+      source = { source_type: "m3u", m3u_url: state.listM3U };
       listEPG = state.listEPG;
     } else {
-      m3u = `https://iptv-org.github.io/iptv/${IPTV_ORG_PATH_BY_KIND[state.liveKind]}/${pick}.m3u`;
+      source = {
+        source_type: "m3u",
+        m3u_url: `https://iptv-org.github.io/iptv/${IPTV_ORG_PATH_BY_KIND[state.liveKind]}/${pick}.m3u`,
+      };
     }
   } else {
-    if (!state.m3uURL.trim()) {
-      return {
-        ok: false,
-        error: t("admin.libraries.errors.m3uRequired", {
-          defaultValue: "La URL del M3U es obligatoria.",
-        }),
-      };
-    }
-    if (!isHTTPURL(state.m3uURL)) {
-      return {
-        ok: false,
-        error: t("admin.libraries.errors.m3uInvalid", {
-          defaultValue: "La URL del M3U debe empezar por http:// o https://.",
-        }),
-      };
-    }
-    m3u = state.m3uURL.trim();
+    const resolved = resolveSource(state.liveSource, state, t);
+    if (!resolved.ok) return resolved;
+    source = resolved.source;
+    playlist = resolved.playlist;
   }
 
   // Una guía escrita a mano manda sobre la de la lista.
@@ -127,7 +222,8 @@ export function resolveLiveTvForm(
   return {
     ok: true,
     payload: {
-      m3u_url: m3u,
+      source,
+      playlist,
       epg_url: epg || undefined,
       language_filter:
         state.languageFilter.length > 0 ? state.languageFilter : undefined,

@@ -7,10 +7,13 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
 	"time"
+
+	"hubplay/internal/imaging"
 )
 
 // plainFetcher llega a httptest (loopback), que SafeFetcher bloquea.
@@ -25,7 +28,9 @@ func plainFetcher(ctx context.Context, rawURL string) ([]byte, error) {
 	}
 	defer resp.Body.Close() //nolint:errcheck
 	if resp.StatusCode != http.StatusOK {
-		return nil, fmt.Errorf("status %d", resp.StatusCode)
+		// Como imaging.SafeGet: el código y su Retry-After.
+		ra, _ := strconv.Atoi(resp.Header.Get("Retry-After"))
+		return nil, &imaging.StatusError{Code: resp.StatusCode, RetryAfter: time.Duration(ra) * time.Second}
 	}
 	return io.ReadAll(resp.Body)
 }

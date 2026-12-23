@@ -97,6 +97,9 @@ type TransmuxManagerConfig struct {
 	// Permite upstreams de la LAN (HDHomeRun, tvheadend). Por defecto se
 	// rechazan loopback, privadas y link-local antes de lanzar ffmpeg (SSRF).
 	AllowPrivateUpstreams bool
+	// TrustedUpstream deja pasar una URL de la LAN sin abrir la opción de
+	// arriba: el sintonizador que el admin dio de alta. nil = ninguna.
+	TrustedUpstream func(ctx context.Context, channelID, upstreamURL string) bool
 
 	Gate     ChannelGate
 	Reporter ChannelHealthReporter
@@ -294,7 +297,11 @@ func (m *TransmuxManager) GetOrStart(ctx context.Context, channelID, upstreamURL
 	if upstreamURL == "" {
 		return nil, fmt.Errorf("iptv-transmux: empty upstream URL")
 	}
-	if err := isSafeUpstream(upstreamURL, m.cfg.AllowPrivateUpstreams); err != nil {
+	err := isSafeUpstream(upstreamURL, m.cfg.AllowPrivateUpstreams)
+	if errors.Is(err, ErrUnsafeUpstream) && m.cfg.TrustedUpstream != nil && m.cfg.TrustedUpstream(ctx, channelID, upstreamURL) {
+		err = nil
+	}
+	if err != nil {
 		m.countStart("unsafe_upstream")
 		return nil, err
 	}
@@ -329,7 +336,7 @@ func (m *TransmuxManager) GetOrStart(ctx context.Context, channelID, upstreamURL
 		return nil, ErrTooManyReencodeSessions
 	}
 
-	s, err := m.startLocked(channelID, upstreamURL, mode)
+	s, err := m.startLocked(channelID, upstreamURL, streamHeaders(ctx), mode)
 	m.mu.Unlock()
 	if err != nil {
 		// Fallo nuestro (mkdir, pipe, fork), distinto de "crash" (ffmpeg

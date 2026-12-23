@@ -1,5 +1,6 @@
 import type {
   CreateUserResponse,
+  IPTVSource,
   Library,
   MySession,
   NotificationsResponse,
@@ -65,6 +66,9 @@ export function usersApi(h: Http) {
     setUserAccess: (userId: string, durationDays: number) =>
       h.put(user(userId, "/access"), { duration_days: durationDays }),
 
+    setUserUpload: (userId: string, canUpload: boolean, quotaBytes: number) =>
+      h.put(user(userId, "/upload"), { can_upload: canUpload, quota_bytes: quotaBytes }),
+
     /** Para un perfil devuelve los del padre con `is_inherited`. */
     getUserLibraryAccess: (userId: string) =>
       h.get<UserLibraryAccess>(user(userId, "/library-access")),
@@ -81,9 +85,8 @@ export function usersApi(h: Http) {
 
     createPersonalIPTVLibrary: (
       userId: string,
-      data: {
+      data: IPTVSource & {
         name: string;
-        m3u_url: string;
         epg_url?: string;
         language_filter?: string[];
         tls_insecure?: boolean;

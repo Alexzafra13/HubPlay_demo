@@ -4,6 +4,8 @@ import (
 	"bytes"
 	"context"
 	"io"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -161,6 +163,34 @@ func TestVODPrepare_ReencodeEnabled(t *testing.T) {
 	}
 }
 
+// forcedPlayable pide recodificar aunque no se haga de oficio.
+type forcedPlayable struct{ fakePlayable }
+
+func (*forcedPlayable) ForceReencode() bool { return true }
+
+// Sin GPU: no se recodifica de oficio, pero sí si la fuente lo pide.
+func TestVODPrepare_ReencodeSoloSiSePide(t *testing.T) {
+	var stopped atomic.Bool
+	m := newTestVOD(t, fakeProber{res: probeResult("matroska,webm", "hevc", "ac3")})
+	m.reencodeOnRequest = true
+	m.start = fakeStarter(&stopped)
+
+	res, err := m.Prepare(context.Background(), &fakePlayable{ih: "aa"})
+	if err != nil || res.HLS || !res.Forceable {
+		t.Fatalf("de oficio no, pero se puede pedir: %+v %v", res, err)
+	}
+	res, err = m.Prepare(context.Background(), &forcedPlayable{fakePlayable{ih: "aa"}})
+	if err != nil || !res.HLS {
+		t.Fatalf("pedida: %+v %v", res, err)
+	}
+
+	// Con disable_reencode ni se ofrece.
+	off := newTestVOD(t, fakeProber{res: probeResult("matroska,webm", "hevc", "ac3")})
+	if res, _ := off.Prepare(context.Background(), &forcedPlayable{fakePlayable{ih: "bb"}}); res.HLS || res.Forceable {
+		t.Fatalf("apagado del todo: %+v", res)
+	}
+}
+
 func TestVODReapIdle(t *testing.T) {
 	var stopped atomic.Bool
 	m := newTestVOD(t, fakeProber{res: probeResult("matroska,webm", "h264", "aac")})
@@ -300,5 +330,221 @@ func TestParseKeyframe(t *testing.T) {
 	}
 	if _, err := parseKeyframe(""); err == nil {
 		t.Error("sin paquetes (salto más allá del final) debe fallar")
+	}
+}
+
+// Las conversiones no sobreviven a un reinicio: lo que quedó en disco (en
+// el servidor, 3,3 GB de segmentos) se borra al arrancar.
+func TestNewVODTransmux_BorraLoQueQuedoDeAntes(t *testing.T) {
+	root := t.TempDir()
+	viejo := filepath.Join(root, "abc123b2216")
+	if err := os.MkdirAll(viejo, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(viejo, "seg-00001.ts"), []byte("x"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	m, err := NewVODTransmux(VODConfig{WorkRoot: root}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(m.Shutdown)
+	if _, err := os.Stat(viejo); !os.IsNotExist(err) {
+		t.Fatalf("la conversión de antes sigue en disco: %v", err)
+	}
+	if _, err := os.Stat(root); err != nil {
+		t.Fatalf("la carpeta raíz debe seguir: %v", err)
+	}
+}
+
+// countingProber cuenta las veces que se analiza la fuente.
+type countingProber struct {
+	res *probe.Result
+	n   *atomic.Int32
+}
+
+func (c countingProber) Probe(context.Context, string) (*probe.Result, error) {
+	c.n.Add(1)
+	return c.res, nil
+}
+
+// samePlayable: otra sesión (salto, otra pista) de la misma fuente.
+type samePlayable struct {
+	fakePlayable
+	source string
+}
+
+func (s *samePlayable) ProbeKey() string { return s.source }
+
+// Cada salto o cambio de audio es una sesión nueva, pero la fuente es la
+// misma: analizarla otra vez con ffprobe por la red costaba segundos en
+// cada salto (17 s en el servidor).
+func TestVODPrepare_NoReanalizaLaMismaFuente(t *testing.T) {
+	var n atomic.Int32
+	var stopped atomic.Bool
+	m := newTestVOD(t, countingProber{res: probeResult("matroska,webm", "h264", "aac"), n: &n})
+	m.start = fakeStarter(&stopped)
+	m.keyframe = func(context.Context, string, float64) (float64, error) { return 100, nil }
+	for _, ih := range []string{"aa", "aab3600", "aaa1b3600"} {
+		if _, err := m.Prepare(context.Background(), &samePlayable{fakePlayable{ih: ih}, "aa"}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if got := n.Load(); got != 1 {
+		t.Fatalf("la misma fuente se analizó %d veces", got)
+	}
+	// Otra fuente sí se analiza.
+	if _, err := m.Prepare(context.Background(), &samePlayable{fakePlayable{ih: "bb"}, "bb"}); err != nil {
+		t.Fatal(err)
+	}
+	if got := n.Load(); got != 2 {
+		t.Fatalf("otra fuente: %d análisis", got)
+	}
+}
+
+// pickAudio elige la pista n (como el idioma de la app en online).
+type pickAudio struct {
+	fakePlayable
+	n int
+}
+
+func (p *pickAudio) ChooseAudio([]AudioTrack) int { return p.n }
+
+// Un MP4 que va directo suena con su primera pista: si se eligió otra (el
+// castellano), servirlo directo la ignoraba y sonaba en inglés. Con otra
+// pista, remux (copiando vídeo y audio); con la primera, directo. Directo
+// también dice las pistas, para poder cambiarlas en la web.
+func TestVODPrepare_DirectoConOtraPistaPasaARemux(t *testing.T) {
+	two := probeResult("mov,mp4,m4a", "h264", "aac")
+	two.Streams = append(two.Streams, probe.Stream{CodecType: "audio", CodecName: "aac", Language: "spa"})
+	var stopped atomic.Bool
+
+	m := newTestVOD(t, fakeProber{res: two})
+	m.start = fakeStarter(&stopped)
+	res, err := m.Prepare(context.Background(), &pickAudio{fakePlayable{ih: "aa"}, 1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.Mode != PlayRemux || !res.HLS || res.AudioIndex != 1 {
+		t.Fatalf("castellano en la pista 2: %+v", res)
+	}
+
+	res, err = m.Prepare(context.Background(), &pickAudio{fakePlayable{ih: "bb"}, 0})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.Mode != PlayDirect || len(res.Audio) != 2 {
+		t.Fatalf("primera pista: directo y con la lista de pistas: %+v", res)
+	}
+}
+
+// seqPlayable: una fuente sin rangos (se lee de corrido).
+type seqPlayable struct {
+	fakePlayable
+	start float64
+}
+
+func (*seqPlayable) Sequential() bool   { return true }
+func (s *seqPlayable) StartAt() float64 { return s.start }
+func (s *seqPlayable) Reader() io.ReadSeekCloser {
+	return struct {
+		io.Reader
+		io.Seeker
+		io.Closer
+	}{strings.NewReader("datos de la peli"), nil, io.NopCloser(nil)}
+}
+
+// Sin rangos: siempre remux (directo exige saltar), sin buscar keyframe
+// (no se puede saltar en la fuente) y el resultado lo dice.
+func TestVODPrepare_FuenteDeCorrido(t *testing.T) {
+	var stopped atomic.Bool
+	m := newTestVOD(t, fakeProber{res: probeResult("mov,mp4,m4a", "h264", "aac")})
+	m.start = fakeStarter(&stopped)
+	m.keyframe = func(context.Context, string, float64) (float64, error) {
+		t.Fatal("una fuente de corrido no busca keyframe")
+		return 0, nil
+	}
+	res, err := m.Prepare(context.Background(), &seqPlayable{fakePlayable{ih: "aa"}, 1800})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.Mode != PlayRemux || !res.HLS || !res.Sequential || res.Start != 0 {
+		t.Fatalf("%+v", res)
+	}
+}
+
+// El loopback la sirve entera desde el principio y sin anunciar rangos:
+// ffmpeg y ffprobe la leen de corrido. Pedir un trozo del medio, no.
+func TestVODLoopback_FuenteDeCorrido(t *testing.T) {
+	m := newTestVOD(t, fakeProber{res: probeResult("matroska,webm", "h264", "aac")})
+	m.mu.Lock()
+	m.readers["aa"] = &seqPlayable{fakePlayable: fakePlayable{ih: "aa"}}
+	m.mu.Unlock()
+
+	rec := httptest.NewRecorder()
+	m.serveReader(rec, httptest.NewRequest(http.MethodGet, "/r/aa", nil))
+	if rec.Code != 200 || rec.Body.String() != "datos de la peli" || rec.Header().Get("Accept-Ranges") != "" {
+		t.Fatalf("%d %q %v", rec.Code, rec.Body, rec.Header())
+	}
+	rec = httptest.NewRecorder()
+	req := httptest.NewRequest(http.MethodGet, "/r/aa", nil)
+	req.Header.Set("Range", "bytes=100-")
+	m.serveReader(rec, req)
+	if rec.Code != http.StatusRequestedRangeNotSatisfiable {
+		t.Fatalf("un trozo del medio: %d", rec.Code)
+	}
+}
+
+// Comprobar antes de descargar: la altura y las pistas reales, sin convertir
+// nada ni dejar la fuente registrada.
+func TestVODInspect(t *testing.T) {
+	res := probeResult("matroska,webm", "hevc", "ac3")
+	res.Streams[0].Height = 1600
+	res.Streams[1].Language = "spa"
+	m := newTestVOD(t, fakeProber{res: res})
+	info, err := m.Inspect(context.Background(), &fakePlayable{ih: "ABC"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if info.Height != 1600 || len(info.Audio) != 1 || info.Audio[0].Language != "spa" {
+		t.Fatalf("%+v", info)
+	}
+	if len(m.readers) != 0 || len(m.sessions) != 0 {
+		t.Errorf("dejó algo: %d lectores, %d sesiones", len(m.readers), len(m.sessions))
+	}
+}
+
+type tvPlayable struct {
+	fakePlayable
+	plan  Plan
+	audio int
+}
+
+func (p *tvPlayable) Plan(MediaInfo) (Plan, bool)  { return p.plan, true }
+func (p *tvPlayable) ChooseAudio([]AudioTrack) int { return p.audio }
+
+// Un aparato que elige pista ve el fichero tal cual aunque no sea la
+// primera; si hay que convertir, el audio sale como él puede oírlo.
+func TestVODPrepare_ConPlanDelAparato(t *testing.T) {
+	res := probeResult("matroska,webm", "hevc", "eac3")
+	res.Streams = append(res.Streams, probe.Stream{CodecType: "audio", CodecName: "dts", Channels: 6})
+	m := newTestVOD(t, fakeProber{res: res})
+	got, err := m.Prepare(context.Background(), &tvPlayable{fakePlayable{ih: "a1"}, Plan{Direct: true, Remux: true}, 1})
+	if err != nil || got.Mode != PlayDirect || got.HLS || got.AudioIndex != 1 {
+		t.Fatalf("directo: %+v %v", got, err)
+	}
+	var args []string
+	var stopped atomic.Bool
+	start := fakeStarter(&stopped)
+	m.start = func(ctx context.Context, a []string, dir string) (func(), func() error, error) {
+		args = a
+		return start(ctx, a, dir)
+	}
+	got, err = m.Prepare(context.Background(), &tvPlayable{fakePlayable{ih: "a2"}, Plan{Remux: true, Audio: AudioOut{Codec: "ac3", Channels: 6}}, 1})
+	if err != nil || got.Mode != PlayRemux {
+		t.Fatalf("remux: %+v %v", got, err)
+	}
+	if s := strings.Join(args, " "); !strings.Contains(s, "-c:v copy -c:a ac3 -ac 6") {
+		t.Errorf("args: %s", s)
 	}
 }

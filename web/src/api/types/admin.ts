@@ -1,3 +1,4 @@
+import type { FailReason } from "./online";
 // /health es el chequeo público y debe seguir siendo mínimo; los datos
 // del panel van en /admin/system/stats.
 export interface HealthResponse {
@@ -251,6 +252,35 @@ export interface AddonSource {
   builtin: boolean;
   /** El manifest no respondió en la última consulta. */
   error?: string;
+  /** debrid: da enlaces de un debrid; torrents: solo torrents. */
+  kind?: "debrid" | "torrents";
+  /** Este servidor ve los torrents (torrent.enabled). */
+  torrent_engine?: boolean;
+  /** Último OK y último error (para ver un bloqueo de la operadora). */
+  health?: {
+    last_ok?: string;
+    last_error?: string;
+    last_error_at?: string;
+    reason?: FailReason;
+    failing: boolean;
+  };
+}
+
+/** Idiomas de audio de las fuentes que se ofrecen (vacío: todos). */
+export interface SourceLanguages {
+  languages: string[];
+  available: string[];
+}
+
+/** El motor para los torrents de los add-ons. */
+export interface TorrentSwitch {
+  enabled: boolean;
+  /** Encendido en el yaml (torrent.enabled): no se cambia desde el panel. */
+  locked: boolean;
+  /** Subida mientras se baja. */
+  upload?: "low" | "medium" | "unlimited";
+  /** Con el motor encendido: el puerto y si llegan conexiones de fuera. */
+  net?: { port: number; incoming_at?: string; peered_at?: string };
 }
 
 export interface CorsOriginsListResponse {

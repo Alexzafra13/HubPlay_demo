@@ -5,19 +5,14 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
-	"fmt"
-	"io"
-	"net"
-	"net/http"
 	"net/url"
 	"path"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
-	"syscall"
 	"time"
-
-	"hubplay/internal/imaging"
+	"unicode/utf8"
 )
 
 // Candidate: una fuente reproducible para la web. La URL real se queda
@@ -30,6 +25,24 @@ type Candidate struct {
 	// Langs: idiomas de audio que dice el texto de la fuente (ISO 639-2,
 	// "mul" = varios); la web pone primero las del idioma elegido.
 	Langs []string `json:"langs"`
+	// Torrent: se ve con el motor BitTorrent del servidor (tarda más en
+	// arrancar que un enlace).
+	Torrent bool `json:"torrent,omitempty"`
+	// BingeGroup: la release (behaviorHints.bingeGroup). En el siguiente
+	// episodio se prueba antes la de la misma: mismo idioma y calidad.
+	BingeGroup string `json:"binge_group,omitempty"`
+	// Quality: lo que dice su nombre (resolución, origen, códec, HDR,
+	// audio, grupo); Release: ese nombre entero; AudioLangs: los idiomas
+	// que confirma (Langs son todos los que cita, también subtítulos).
+	Quality    *Quality `json:"quality,omitempty"`
+	Release    string   `json:"release,omitempty"`
+	AudioLangs []string `json:"audio_langs"`
+	// Size: bytes, si se sabe (para elegir qué descargar).
+	Size int64 `json:"size,omitempty"`
+	// Seeders: pares que comparten el torrent, si se sabe.
+	Seeders int `json:"seeders,omitempty"`
+
+	seeders int // para ordenar los torrents (-1: no se sabe)
 }
 
 var ErrNoStream = errors.New("addon stream unknown")
@@ -37,52 +50,247 @@ var ErrNoStream = errors.New("addon stream unknown")
 // ErrHLS: la fuente es una lista .m3u8; se sirve con Service.HLS.
 var ErrHLS = errors.New("addon stream is hls")
 
-// Streams pide /stream a todos los add-ons que lo sirven, a la vez, y
-// devuelve las fuentes HTTP en orden: primero por add-on (el orden de
-// Ajustes), luego en el orden que da cada uno. Uno caído no tapa al resto.
-func (s *Service) Streams(ctx context.Context, typ, id string) ([]Candidate, error) {
-	addons, err := s.Addons(ctx)
-	if err != nil {
-		return nil, err
-	}
-	got := make([][]Stream, len(addons))
-	var wg sync.WaitGroup
-	for i, a := range addons {
-		if !a.Manifest.Serves("stream", typ, id) {
-			continue
-		}
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
-			st, err := a.Client.Streams(ctx, typ, id)
-			if err != nil {
-				s.logger.Warn("fuentes sin responder", "addon", a.Manifest.Name, "error", err)
-				return
-			}
-			got[i] = st
-		}()
-	}
-	wg.Wait()
+// ErrTorrent: la fuente es un torrent; se ve con el motor (Service.Torrent).
+var ErrTorrent = errors.New("addon stream is a torrent")
 
-	out := []Candidate{}
+// StreamsResult: las fuentes y, si no queda ninguna, por qué.
+type StreamsResult struct {
+	Candidates []Candidate `json:"candidates"`
+	// Found: las que dieron los add-ons, sin repetir; 0 es que no tienen
+	// el título (o no respondieron: Failed).
+	Found int `json:"found"`
+	// Dropped: las que no se ofrecen, por motivo (Drop*).
+	Dropped map[string]int `json:"dropped"`
+	// Failed: add-ons que no respondieron y por qué (los que limitan van
+	// en Limited): no es lo mismo que no tener el título.
+	Failed []FailedAddon `json:"failed"`
+}
+
+// Streams: las fuentes que se ofrecen (ver StreamsReport).
+func (s *Service) Streams(ctx context.Context, typ, id string) ([]Candidate, error) {
+	r, err := s.StreamsReport(ctx, typ, id, false)
+	return r.Candidates, err
+}
+
+// StreamsReport pide /stream a todos los add-ons que lo sirven, a la vez,
+// y devuelve las fuentes en orden: primero los enlaces, por add-on (el
+// orden de Ajustes) y en el orden que da cada uno; luego los torrents,
+// que tardan más en arrancar. Uno caído no tapa al resto. anyLang: sin
+// el filtro de idiomas (la web lo pide a mano y luego /addons/play con
+// any_lang, que no mira las pistas).
+func (s *Service) StreamsReport(ctx context.Context, typ, id string, anyLang bool) (StreamsResult, error) {
+	res := StreamsResult{Candidates: []Candidate{}, Dropped: map[string]int{}, Failed: []FailedAddon{}}
+	addons, down, err := s.addonsReport(ctx)
+	if err != nil {
+		return res, err
+	}
+	res.Failed = append(res.Failed, down...)
+	got, failed := s.askAddons(ctx, addons, typ, id)
+	res.Failed = append(res.Failed, failed...)
+
+	s.mu.Lock()
+	langs := slices.Clone(s.langs)
+	s.mu.Unlock()
+	f := streamFilter{s: s, id: id, anyLang: anyLang, langs: langs,
+		seen: map[string]bool{}, found: map[string]bool{}, dropped: res.Dropped}
 	for i, list := range got {
 		for _, st := range list {
-			s.mu.Lock()
-			real := st.Playable() && s.realStream(st.URL, id)
-			s.mu.Unlock()
-			if !real {
-				continue
-			}
-			out = append(out, Candidate{
-				Key:      s.registerStream(st),
-				Addon:    addons[i].Manifest.Name,
-				Label:    streamLabel(st),
-				WebReady: st.BehaviorHints == nil || !st.BehaviorHints.NotWebReady,
-				Langs:    streamLangs(st),
-			})
+			f.add(addons[i].Manifest.Name, st)
 		}
 	}
-	return out, nil
+	// Los torrents con más gente arrancan antes y no se quedan sin pares
+	// a mitad (5 de 10 caían sin pares). Torrentio los da por calidad.
+	slices.SortStableFunc(f.torrents, func(a, b Candidate) int { return b.seeders - a.seeders })
+	res.Candidates = append(append(res.Candidates, f.links...), f.torrents...)
+	res.Found = len(f.found)
+	// Lo visto al abrir la ficha vale para la tarjeta ("otro idioma"). Un
+	// "no hay nada" no se apunta: ocultar es cosa de la comprobación de
+	// fondo, que lo exige dos veces.
+	if len(langs) > 0 && !anyLang && (len(res.Candidates) > 0 || f.otherOK) {
+		title := id
+		if typ == "series" {
+			title, _, _ = strings.Cut(id, ":") // el episodio vale por la serie
+		}
+		s.mu.Lock()
+		s.noteAvail(typ+"|"+title, true, len(res.Candidates) > 0)
+		s.mu.Unlock()
+	}
+	s.logger.Info("fuentes filtradas", "type", typ, "id", id, "found", res.Found,
+		"offered", len(res.Candidates), "dropped", res.Dropped, "langs", langs,
+		"any_lang", anyLang, "lang_samples", f.langSamples, "match", f.matches)
+	return res, nil
+}
+
+// askAddons: las fuentes de cada add-on, en el orden de addons, y los que
+// no respondieron con su motivo.
+func (s *Service) askAddons(ctx context.Context, addons []Addon, typ, id string) ([][]Stream, []FailedAddon) {
+	got := make([][]Stream, len(addons))
+	why := make([]string, len(addons)) // motivo, si no respondió
+	var wg sync.WaitGroup
+	for i, a := range addons {
+		if a.Manifest.Serves("stream", typ, id) {
+			wg.Go(func() { got[i], why[i] = s.askAddon(ctx, a, typ, id) })
+		}
+	}
+	wg.Wait()
+	var failed []FailedAddon
+	for i, w := range why {
+		if w != "" {
+			failed = append(failed, FailedAddon{Addon: addons[i].Manifest.Name, Reason: w})
+		}
+	}
+	return got, failed
+}
+
+func (s *Service) askAddon(ctx context.Context, a Addon, typ, id string) (list []Stream, failed string) {
+	start := time.Now()
+	log := s.logger.With("addon", a.Manifest.Name, "host", addonHost(a), "type", typ, "id", id)
+	list, err := s.addonStreams(ctx, a, typ, id, false)
+	ms := time.Since(start).Milliseconds()
+	if err != nil {
+		log.Warn("fuentes sin responder", "ms", ms, "motivo", failReason(err), "error", err)
+		// Los que limitan ya los dice Limited (y su propio aviso).
+		if errors.Is(err, ErrRateLimited) || ctx.Err() != nil {
+			return nil, ""
+		}
+		s.mu.Lock()
+		s.noteStreamFail(a.ManifestURL, err)
+		s.mu.Unlock()
+		return nil, failReason(err)
+	}
+	s.mu.Lock()
+	s.noteOK(a.ManifestURL)
+	s.mu.Unlock()
+	s.noteKind(a.ManifestURL, list)
+	log.Info("fuentes del add-on", "streams", len(list), "ms", ms)
+	return list, ""
+}
+
+// streamFilter reparte las fuentes de una consulta: las que se ofrecen y
+// las que no, por motivo.
+type streamFilter struct {
+	s       *Service
+	id      string
+	anyLang bool
+	langs   []string
+
+	links, torrents []Candidate
+	seen, found     map[string]bool // ofrecidas, vistas
+	dropped         map[string]int
+	otherOK         bool // alguna quitada por idioma se podría ver
+	// matches: por qué cuenta cada ofrecida como del idioma; si luego suena
+	// en otro, el log dice qué marca engañó. langSamples: qué decían las
+	// quitadas.
+	matches, langSamples []string
+}
+
+// add: el mismo enlace con otra etiqueta (u otro add-on) es la misma
+// fuente; se probaba varias veces la misma caída.
+func (f *streamFilter) add(addon string, st Stream) {
+	sid := streamID(st)
+	if f.seen[sid] {
+		return
+	}
+	first := !f.found[sid]
+	f.found[sid] = true
+	key, why := f.check(st)
+	if why == "" {
+		f.seen[sid] = true
+		f.offer(newCandidate(key, addon, st), st)
+		return
+	}
+	if !first {
+		return
+	}
+	f.dropped[why]++
+	if why != DropLanguage {
+		return
+	}
+	if !f.otherOK {
+		f.s.mu.Lock()
+		f.otherOK = f.s.dropReason(st, f.id, true) == ""
+		f.s.mu.Unlock()
+	}
+	if len(f.langSamples) < 3 {
+		f.langSamples = append(f.langSamples, truncate(streamLabel(st), 80))
+	}
+}
+
+// check: la clave de la fuente o por qué no se ofrece. Una que ya falló o
+// no traía el idioma tampoco.
+func (f *streamFilter) check(st Stream) (key, why string) {
+	s := f.s
+	s.mu.Lock()
+	why = s.dropReason(st, f.id, f.anyLang)
+	s.mu.Unlock()
+	if why != "" {
+		return "", why
+	}
+	key = s.registerStream(st)
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if bad, ok := s.badSources[key]; ok && s.now().Sub(bad.at) < badSourceTTL {
+		return key, DropDead
+	}
+	if s.wrongLang[key] && !f.anyLang {
+		return key, DropWrongLang
+	}
+	return key, ""
+}
+
+func (f *streamFilter) offer(c Candidate, st Stream) {
+	if len(f.langs) > 0 && !f.anyLang {
+		f.matches = append(f.matches, truncate(c.Label, 50)+" → "+langMatch(st, f.langs))
+	}
+	if c.Torrent {
+		f.torrents = append(f.torrents, c)
+	} else {
+		f.links = append(f.links, c)
+	}
+}
+
+func newCandidate(key, addon string, st Stream) Candidate {
+	c := Candidate{
+		Key: key, Addon: addon, Label: streamLabel(st), WebReady: true,
+		Langs: streamLangs(st), AudioLangs: audioLangs(st),
+		Torrent: st.Torrent(), Size: max(torrentSize(st), 0),
+		Quality: streamQuality(st), Release: streamRelease(st),
+		seeders: seeders(st),
+	}
+	c.Seeders = max(c.seeders, 0)
+	if h := st.BehaviorHints; h != nil {
+		c.WebReady, c.BingeGroup = !h.NotWebReady, h.BingeGroup
+	}
+	return c
+}
+
+// addonHost: solo el host; la ruta de un add-on configurable lleva su
+// configuración (y la clave del debrid).
+func addonHost(a Addon) string {
+	if u, err := url.Parse(a.ManifestURL); err == nil {
+		return u.Host
+	}
+	return ""
+}
+
+func truncate(s string, n int) string {
+	if utf8.RuneCountInString(s) <= n {
+		return s
+	}
+	return string([]rune(s)[:n]) + "…"
+}
+
+// streamID: lo que identifica una fuente. Un torrent es su hash y el
+// fichero (cada episodio de un pack es otra fuente).
+func streamID(st Stream) string {
+	if !st.Torrent() {
+		return st.URL
+	}
+	idx := -1
+	if st.FileIdx != nil {
+		idx = *st.FileIdx
+	}
+	return "bt:" + strings.ToLower(st.InfoHash) + ":" + strconv.Itoa(idx)
 }
 
 // streamLabel: "name" suele ser la calidad ("1080p") y "title" el
@@ -100,13 +308,57 @@ func streamLabel(st Stream) string {
 	return strings.Join(parts, " · ")
 }
 
+// Cada ficha abierta apunta sus fuentes; sin purga, un servidor que no
+// se reinicia acumula todas las vistas. Lo que lleva streamsTTL sin
+// usarse se olvida al llegar a streamsMax (una ficha abierta desde
+// entonces vuelve a pedir la lista).
+const (
+	streamsMax = 5000
+	streamsTTL = 6 * time.Hour
+)
+
+// badSourceTTL: una fuente que falló no se vuelve a probar en este rato
+// (el reproductor la pedía varias veces seguidas, ~1 s cada una).
+const badSourceTTL = 10 * time.Minute
+
+type badSource struct {
+	err error
+	at  time.Time
+}
+
+type knownStream struct {
+	st Stream
+	at time.Time // última vez que se entregó o se usó
+}
+
 func (s *Service) registerStream(st Stream) string {
-	sum := sha256.Sum256([]byte(st.URL))
+	sum := sha256.Sum256([]byte(streamID(st)))
 	key := hex.EncodeToString(sum[:16])
 	s.mu.Lock()
-	s.streams[key] = st
-	s.mu.Unlock()
+	defer s.mu.Unlock()
+	if len(s.streams) >= streamsMax {
+		for k, e := range s.streams {
+			if s.now().Sub(e.at) >= streamsTTL {
+				delete(s.streams, k)
+				delete(s.sources, k)
+				delete(s.hls, k)
+				delete(s.badSources, k)
+				delete(s.wrongLang, k)
+			}
+		}
+	}
+	s.streams[key] = knownStream{st: st, at: s.now()}
 	return key
+}
+
+// stream: la fuente de una clave, marcándola como usada. Con s.mu tomado.
+func (s *Service) stream(key string) (Stream, bool) {
+	e, ok := s.streams[key]
+	if ok {
+		e.at = s.now()
+		s.streams[key] = e
+	}
+	return e.st, ok
 }
 
 // Source abre una fuente ya entregada por Streams para reproducirla.
@@ -115,12 +367,19 @@ func (s *Service) Source(ctx context.Context, key string) (*HTTPSource, error) {
 		return nil, ErrNoStream
 	}
 	s.mu.Lock()
-	st, ok := s.streams[key]
+	st, ok := s.stream(key)
 	open := s.sources[key]
 	hls := s.hls[key]
+	bad, isBad := s.badSources[key]
 	s.mu.Unlock()
 	if !ok {
 		return nil, ErrNoStream
+	}
+	if st.Torrent() {
+		return nil, ErrTorrent
+	}
+	if isBad && s.now().Sub(bad.at) < badSourceTTL {
+		return nil, bad.err
 	}
 	if open != nil {
 		return open, nil // cada salto de la web no repite la petición de prueba
@@ -147,180 +406,15 @@ func (s *Service) Source(ctx context.Context, key string) (*HTTPSource, error) {
 		s.mu.Unlock()
 	}
 	if err != nil {
+		if !errors.Is(err, ErrHLS) && ctx.Err() == nil {
+			s.mu.Lock()
+			s.badSources[key] = badSource{err: err, at: s.now()}
+			s.mu.Unlock()
+		}
 		return nil, err
 	}
 	s.mu.Lock()
 	s.sources[key] = src
 	s.mu.Unlock()
 	return src, nil
-}
-
-// streamClient: sin timeout total (cortaría la película); la IP se
-// valida al conectar, también tras redirecciones (mismo patrón que el
-// proxy de IPTV).
-func streamClient() *http.Client {
-	dialer := &net.Dialer{
-		Timeout:   10 * time.Second,
-		KeepAlive: 30 * time.Second,
-		Control: func(_, address string, _ syscall.RawConn) error {
-			host, _, err := net.SplitHostPort(address)
-			if err != nil {
-				return fmt.Errorf("%w: %s", imaging.ErrUnsafeURL, address)
-			}
-			if ip := net.ParseIP(host); ip == nil || imaging.BlockedIP(ip) {
-				return fmt.Errorf("%w: %s", imaging.ErrUnsafeURL, host)
-			}
-			return nil
-		},
-	}
-	return &http.Client{Transport: &http.Transport{
-		DialContext:           dialer.DialContext,
-		TLSHandshakeTimeout:   10 * time.Second,
-		ResponseHeaderTimeout: 20 * time.Second,
-		IdleConnTimeout:       90 * time.Second,
-		MaxIdleConnsPerHost:   4,
-		ForceAttemptHTTP2:     true,
-	}}
-}
-
-// HTTPSource es una fuente remota vista como fichero: cada Reader lee
-// por rangos HTTP. Cumple torrentstream.Playable para reutilizar su
-// decisión directo/remux/recodificar y el HLS con ffmpeg.
-type HTTPSource struct {
-	key, rawURL, name string
-	length            int64
-	client            *http.Client
-	headers           map[string]string
-}
-
-// setHeaders pone las cabeceras del add-on. Range, Host y la compresión
-// son nuestras: pisarlas rompería los saltos o el cuerpo.
-func setHeaders(req *http.Request, h map[string]string) {
-	for k, v := range h {
-		switch http.CanonicalHeaderKey(k) {
-		case "Range", "Host", "Accept-Encoding", "Connection", "Content-Length":
-			continue
-		}
-		req.Header.Set(k, v)
-	}
-}
-
-// hideURL: los errores de red llevan la URL, que puede llevar claves.
-func hideURL(err error) error {
-	var ue *url.Error
-	if errors.As(err, &ue) {
-		return ue.Err
-	}
-	return err
-}
-
-// isPlaylist: el tipo de una lista HLS (con sus variantes de siempre).
-func isPlaylist(contentType string) bool {
-	ct := strings.ToLower(contentType)
-	return strings.Contains(ct, "mpegurl")
-}
-
-func openHTTPSource(ctx context.Context, client *http.Client, key, rawURL, name string, headers map[string]string) (*HTTPSource, error) {
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, rawURL, nil)
-	if err != nil {
-		return nil, err
-	}
-	setHeaders(req, headers)
-	req.Header.Set("Range", "bytes=0-0")
-	resp, err := client.Do(req)
-	if err != nil {
-		return nil, fmt.Errorf("fuente: %w", hideURL(err))
-	}
-	_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 1))
-	_ = resp.Body.Close()
-	if resp.StatusCode < 400 && isPlaylist(resp.Header.Get("Content-Type")) {
-		return nil, ErrHLS
-	}
-	if resp.StatusCode != http.StatusPartialContent {
-		// Sin rangos no se puede saltar en la película.
-		return nil, fmt.Errorf("fuente: status %d (sin soporte de rangos)", resp.StatusCode)
-	}
-	total := resp.Header.Get("Content-Range") // "bytes 0-0/12345"
-	_, size, _ := strings.Cut(total, "/")
-	n, err := strconv.ParseInt(size, 10, 64)
-	if err != nil || n <= 0 {
-		return nil, fmt.Errorf("fuente: tamaño desconocido (%q)", total)
-	}
-	return &HTTPSource{key: key, rawURL: rawURL, name: name, length: n, client: client, headers: headers}, nil
-}
-
-func (h *HTTPSource) InfoHash() string { return h.key }
-func (h *HTTPSource) FileName() string { return h.name }
-func (h *HTTPSource) Length() int64    { return h.length }
-func (h *HTTPSource) Touch()           {}
-
-func (h *HTTPSource) Reader() io.ReadSeekCloser {
-	return &rangeReader{src: h}
-}
-
-// rangeReader abre una petición desde la posición actual y la reaprovecha
-// mientras se lea seguido; un Seek la cierra.
-type rangeReader struct {
-	src  *HTTPSource
-	pos  int64
-	body io.ReadCloser
-}
-
-func (r *rangeReader) Read(p []byte) (int, error) {
-	if r.pos >= r.src.length {
-		return 0, io.EOF
-	}
-	if r.body == nil {
-		req, err := http.NewRequest(http.MethodGet, r.src.rawURL, nil)
-		if err != nil {
-			return 0, err
-		}
-		setHeaders(req, r.src.headers)
-		req.Header.Set("Range", "bytes="+strconv.FormatInt(r.pos, 10)+"-")
-		resp, err := r.src.client.Do(req)
-		if err != nil {
-			return 0, fmt.Errorf("fuente: %w", hideURL(err))
-		}
-		if resp.StatusCode != http.StatusPartialContent {
-			_ = resp.Body.Close()
-			return 0, fmt.Errorf("fuente: status %d", resp.StatusCode)
-		}
-		r.body = resp.Body
-	}
-	n, err := r.body.Read(p)
-	r.pos += int64(n)
-	if err == io.EOF && r.pos < r.src.length {
-		err = io.ErrUnexpectedEOF
-	}
-	return n, err
-}
-
-func (r *rangeReader) Seek(offset int64, whence int) (int64, error) {
-	var abs int64
-	switch whence {
-	case io.SeekStart:
-		abs = offset
-	case io.SeekCurrent:
-		abs = r.pos + offset
-	case io.SeekEnd:
-		abs = r.src.length + offset
-	default:
-		return 0, errors.New("seek: whence inválido")
-	}
-	if abs < 0 {
-		return 0, errors.New("seek: posición negativa")
-	}
-	if abs != r.pos && r.body != nil {
-		_ = r.body.Close()
-		r.body = nil
-	}
-	r.pos = abs
-	return abs, nil
-}
-
-func (r *rangeReader) Close() error {
-	if r.body != nil {
-		return r.body.Close()
-	}
-	return nil
 }

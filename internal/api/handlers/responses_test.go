@@ -333,3 +333,38 @@ func TestRespondError_WritesAppErrorEnvelope(t *testing.T) {
 		t.Errorf("request_id missing: %v", body["request_id"])
 	}
 }
+
+// El cliente se fue a mitad (cerrar Inicio mientras carga): no es un fallo
+// del servidor y salía como ERROR "unhandled error" en el log.
+func TestHandleServiceError_ClienteDesconectadoNoEsError(t *testing.T) {
+	var logs bytes.Buffer
+	prev := slog.Default()
+	slog.SetDefault(slog.New(slog.NewTextHandler(&logs, &slog.HandlerOptions{Level: slog.LevelDebug})))
+	t.Cleanup(func() { slog.SetDefault(prev) })
+
+	rec := httptest.NewRecorder()
+	HandleServiceError(rec, httptest.NewRequest(http.MethodGet, "/api/v1/home", nil),
+		fmt.Errorf("list stream addons: %w", context.Canceled))
+	if strings.Contains(logs.String(), "level=ERROR") {
+		t.Errorf("corte del cliente como ERROR:\n%s", logs.String())
+	}
+}
+
+// Al recargar, /me/home/recommended y /collections daban 500 y ERROR: el
+// error llega envuelto (NewInternal) y es solo el cliente cancelando.
+func TestHandleServiceError_CancelEnvueltoNoEs500(t *testing.T) {
+	logs := captureSlog(t)
+	for _, err := range []error{
+		domain.NewInternal(fmt.Errorf("recommended seeds: %w", context.Canceled)),
+		fmt.Errorf("list collections: %w", context.Canceled),
+	} {
+		rec := httptest.NewRecorder()
+		HandleServiceError(rec, httptest.NewRequest(http.MethodGet, "/api/v1/me/home/recommended", nil), err)
+		if rec.Code != StatusClientClosedRequest {
+			t.Errorf("%v: status %d", err, rec.Code)
+		}
+	}
+	if strings.Contains(logs.String(), "level=ERROR") {
+		t.Errorf("corte del cliente como ERROR:\n%s", logs.String())
+	}
+}

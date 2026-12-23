@@ -7,7 +7,6 @@ import (
 
 	"hubplay/internal/api/handlers"
 	"hubplay/internal/auth"
-	"hubplay/internal/library"
 	librarymodel "hubplay/internal/library/model"
 )
 
@@ -31,7 +30,6 @@ type ItemDetailHandler struct {
 	images      handlers.ImageRepository
 	metadata    handlers.MetadataRepository
 	userData    handlers.UserDataRepository
-	users       userProfileLookup
 	chapters    handlers.ChapterRepository
 	segments    handlers.EpisodeSegmentRepository
 	externalIDs handlers.ExternalIDsRepository
@@ -43,7 +41,7 @@ type ItemDetailHandler struct {
 	// vive en MetadataHandler. La referencia es el mismo puntero
 	// inyectado en el constructor de ambos handlers.
 	identifier MetadataIdentifier
-	access     handlers.LibraryAccessService
+	access     handlers.ItemVisibility
 	studios    studioSlugLookup
 	logger     *slog.Logger
 }
@@ -64,14 +62,13 @@ func newItemDetailHandler(
 	images handlers.ImageRepository,
 	metadata handlers.MetadataRepository,
 	userData handlers.UserDataRepository,
-	users userProfileLookup,
 	chapters handlers.ChapterRepository,
 	segments handlers.EpisodeSegmentRepository,
 	externalIDs handlers.ExternalIDsRepository,
 	people handlers.PeopleRepoForItems,
 	collections handlers.CollectionRepoForItems,
 	identifier MetadataIdentifier,
-	access handlers.LibraryAccessService,
+	access handlers.ItemVisibility,
 	logger *slog.Logger,
 ) *ItemDetailHandler {
 	return &ItemDetailHandler{
@@ -79,7 +76,6 @@ func newItemDetailHandler(
 		images:      images,
 		metadata:    metadata,
 		userData:    userData,
-		users:       users,
 		chapters:    chapters,
 		segments:    segments,
 		externalIDs: externalIDs,
@@ -89,46 +85,6 @@ func newItemDetailHandler(
 		access:      access,
 		logger:      logger,
 	}
-}
-
-// authorizeItem resolves the item's library and enforces the per-library
-// ACL. On denial it writes a 404 (enumeration-safe) and returns false.
-// nil access (test rigs) passes through; the lookup is skipped entirely
-// in that case so the detail path pays no extra fetch when the ACL isn't
-// wired.
-func (h *ItemDetailHandler) authorizeItem(w http.ResponseWriter, r *http.Request, id string) bool {
-	if h.access == nil {
-		return true
-	}
-	item, err := h.lib.GetItem(r.Context(), id)
-	if err != nil {
-		handlers.HandleServiceError(w, r, err)
-		return false
-	}
-	if itemLibraryAuthorized(r, h.access, h.logger, item.LibraryID) {
-		return true
-	}
-	handlers.RespondError(w, r, http.StatusNotFound, "NOT_FOUND", "item not found")
-	return false
-}
-
-// callerCapRating mirrors the LibraryHandler helper. nil-safe: cuando
-// el handler se cablea sin handlers.UserService (test rigs que no se preocupan
-// del rating gate), el cap colapsa a "" y AllowedRating devuelve true
-// para todo.
-func (h *ItemDetailHandler) callerCapRating(ctx context.Context) string {
-	if h.users == nil {
-		return ""
-	}
-	claims := auth.GetClaims(ctx)
-	if claims == nil {
-		return ""
-	}
-	u, err := h.users.GetByID(ctx, claims.UserID)
-	if err != nil || u == nil {
-		return ""
-	}
-	return u.MaxContentRating
 }
 
 // Get renderea el item detail JSON que consume la página detail de
@@ -142,7 +98,7 @@ func (h *ItemDetailHandler) Get(w http.ResponseWriter, r *http.Request) {
 	if id == "" {
 		return
 	}
-	if !h.authorizeItem(w, r, id) {
+	if !authorizeItem(w, r, h.access, h.logger, id) {
 		return
 	}
 	userID := ""
@@ -153,18 +109,6 @@ func (h *ItemDetailHandler) Get(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		handlers.HandleServiceError(w, r, err)
 		return
-	}
-	// Gate per-profile de content-rating: cuando el caller tiene un
-	// cap set y el item lo excede, devuelve 404 (NO 403) — misma
-	// shape que si el item no existiera. Un 403 leakearía la
-	// existencia de contenido bloqueado a un profile kid y le
-	// dejaría sondear qué tiene su padre en la library.
-	if cap := h.callerCapRating(r.Context()); cap != "" {
-		rating, _ := detail["content_rating"].(string)
-		if !library.AllowedRating(rating, cap) {
-			handlers.RespondError(w, r, http.StatusNotFound, "NOT_FOUND", "item not found")
-			return
-		}
 	}
 	handlers.RespondData(w, http.StatusOK, detail)
 }
@@ -257,7 +201,7 @@ func (h *ItemDetailHandler) Children(w http.ResponseWriter, r *http.Request) {
 	if id == "" {
 		return
 	}
-	if !h.authorizeItem(w, r, id) {
+	if !authorizeItem(w, r, h.access, h.logger, id) {
 		return
 	}
 	children, err := h.lib.GetItemChildren(r.Context(), id)

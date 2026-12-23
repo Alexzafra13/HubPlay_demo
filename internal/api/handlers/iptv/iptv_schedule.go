@@ -252,7 +252,10 @@ func (h *IPTVScheduleHandler) RunNow(w http.ResponseWriter, r *http.Request) {
 		handlers.RespondError(w, r, http.StatusBadRequest, "INVALID_KIND", "unknown job kind")
 		return
 	}
-	if err := h.runner.RunNow(r.Context(), libraryID, kind); err != nil {
+	// Puede tardar minutos y no debe cortarse si el navegador se va; el
+	// programador le pone su propio límite.
+	_ = handlers.DisableWriteDeadline(w)
+	if err := h.runner.RunNow(context.WithoutCancel(r.Context()), libraryID, kind); err != nil {
 		h.logger.Warn("iptv schedule run-now failed",
 			"library", libraryID, "kind", kind, "error", err)
 		handlers.RespondError(w, r, http.StatusBadGateway, "REFRESH_FAILED", err.Error())

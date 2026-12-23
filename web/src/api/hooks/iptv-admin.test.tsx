@@ -3,7 +3,8 @@ import { act, renderHook, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 import { api } from "../client";
-import { useRefreshM3U } from "./iptv-admin";
+import { queryKeys } from "../queryKeys";
+import { useRefreshEPG, useRefreshM3U } from "./iptv-admin";
 
 // Como el navegador: los eventos solo llegan con la conexión ya abierta.
 class FakeEventSource {
@@ -68,5 +69,20 @@ describe("useRefreshM3U", () => {
 
     await waitFor(() => expect(result.current.isError).toBe(true));
     expect(result.current.error?.message).toBe("bad url");
+  });
+});
+
+describe("useRefreshEPG", () => {
+  it("al importar la guía también se piden otra vez los contadores del panel", async () => {
+    vi.spyOn(api, "refreshEPG").mockResolvedValue({ programs_imported: 3 } as never);
+    const client = new QueryClient();
+    const counters = queryKeys.channelHealthSummary("L1");
+    client.setQueryData(counters, { without_epg_count: 9 });
+    const wrapper = ({ children }: { children: ReactNode }) => (
+      <QueryClientProvider client={client}>{children}</QueryClientProvider>
+    );
+    const { result } = renderHook(() => useRefreshEPG(), { wrapper });
+    act(() => result.current.mutate("L1"));
+    await waitFor(() => expect(client.getQueryState(counters)?.isInvalidated).toBe(true));
   });
 });

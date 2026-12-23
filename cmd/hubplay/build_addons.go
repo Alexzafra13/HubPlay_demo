@@ -20,14 +20,19 @@ func buildAddons(cfg *config.Config, repos *db.Repositories, streamManager *stre
 	cache := cfg.Streaming.EffectiveCacheDir()
 	svc := addons.NewService(cfg.Addons.Manifests, repos.StreamAddons, addons.SafeFetcher(15*time.Second),
 		filepath.Join(cache, "addon-images"), logger)
+	go svc.PruneImages()
 
 	hw := streamManager.HWAccelInfo()
+	gpu := hw.Selected != stream.HWAccelNone
 	vod, err := torrentstream.NewVODTransmux(torrentstream.VODConfig{
 		WorkRoot:         filepath.Join(cache, "addon-transcode"),
 		IdleTimeout:      5 * time.Minute,
 		Encoder:          hw.Encoder,
 		HWAccelInputArgs: stream.HWAccelInputArgs(hw.Selected, hw.Device),
-		AllowReencode:    !cfg.Torrent.DisableReencode,
+		// Sin GPU se recodifica por CPU y satura el servidor: solo si el
+		// usuario lo pide para esa fuente.
+		AllowReencode:     gpu && !cfg.Torrent.DisableReencode,
+		ReencodeOnRequest: !gpu && !cfg.Torrent.DisableReencode,
 	}, logger)
 	if err != nil {
 		// Sin transmux se siguen viendo catálogos y fichas; solo no se reproduce.

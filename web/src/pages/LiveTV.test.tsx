@@ -13,6 +13,15 @@ vi.mock("./liveTv/useLiveTvData", () => ({
   useLiveTvData: dataMock.useLiveTvData,
 }));
 
+// Canales de HubPlay TV: por defecto ninguno.
+const hubMock = vi.hoisted(() => ({
+  value: { channels: [] as unknown[], schedule: {}, byId: new Map() },
+}));
+vi.mock("./liveTv/hubtvChannels", async () => {
+  const actual = await vi.importActual<typeof import("./liveTv/hubtvChannels")>("./liveTv/hubtvChannels");
+  return { ...actual, useHubTVLive: () => hubMock.value };
+});
+
 // Store de zustand del Live TV player. Mockeable como un hook que
 // recibe un selector y devuelve la slice pedida.
 const playerStore = vi.hoisted(() => ({
@@ -191,7 +200,7 @@ describe("LiveTV page", () => {
   });
 
   it("muestra CountrySelector cuando NO hay libraries de Live TV", () => {
-    setData({ liveTvLibraries: [] });
+    setData({ liveTvLibraries: [], channels: [] });
     render(
       <Wrapper initialURL="/live-tv">
         <LiveTV />
@@ -199,6 +208,19 @@ describe("LiveTV page", () => {
     );
     const sel = screen.getByTestId("country-selector");
     expect(sel).toHaveTextContent("hasLibrary=false");
+  });
+
+  it("sin listas IPTV pero con canales de HubPlay TV, sale la guía y no el selector", async () => {
+    const { toLiveChannel } = await import("./liveTv/hubtvChannels");
+    hubMock.value = { channels: [toLiveChannel({ id: "c1", name: "HubPlay Cine", number: 1, color: "#e50914" })], schedule: {}, byId: new Map() };
+    setData({ liveTvLibraries: [], channels: [] });
+    render(
+      <Wrapper initialURL="/live-tv">
+        <LiveTV />
+      </Wrapper>,
+    );
+    expect(screen.queryByTestId("country-selector")).toBeNull();
+    hubMock.value = { channels: [], schedule: {}, byId: new Map() };
   });
 
   it("muestra CountrySelector con hasLibrary=true cuando hay libraries pero 0 canales", () => {

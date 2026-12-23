@@ -7,6 +7,7 @@ import { ChannelLogo } from "./ChannelLogo";
 import { cachedLogoInfo } from "./logoInfo";
 import { fmtTime, getNowPlaying, getUpNext } from "./epgHelpers";
 import { categoryLabel } from "./categoryLabels";
+import { channelNumber } from "./channelNumber";
 
 // "Canales" del móvil y la tablet: una tarjeta por canal, sin scroll
 // lateral (como YouTube TV o Movistar+). Con guía, lo que echa, lo que
@@ -110,7 +111,7 @@ function ChannelCard({
         type="button"
         onClick={() => onPlay(ch)}
         aria-current={active || undefined}
-        aria-label={`${ch.number}. ${ch.name}${live ? `, ${live.title}` : ""}`}
+        aria-label={`${channelNumber(ch)}. ${ch.name}${live ? `, ${live.title}` : ""}`}
         className={[
           "flex w-full items-center gap-3.5 rounded-[20px] bg-[#0c1015] py-3 pr-12 pl-3 text-left outline-none ring-1 transition-[background-color,transform] ring-inset active:scale-[0.985] focus-visible:ring-2 focus-visible:ring-accent",
           active ? "ring-accent/70" : "ring-white/[0.07]",
@@ -134,7 +135,7 @@ function ChannelCard({
             <span className="flex min-w-0 items-center gap-1.5 text-[11.5px] text-white/55">
               <span aria-hidden className="size-1.5 shrink-0 rounded-full bg-tv-live shadow-[0_0_6px_var(--tv-live)]" />
               <span className="truncate font-medium">
-                <span className="font-mono tabular-nums text-white/40">{ch.number}</span> {ch.name}
+                <span className="font-mono tabular-nums text-white/40">{channelNumber(ch)}</span> {ch.name}
               </span>
               {unstable && <UnstableTag />}
             </span>
@@ -155,7 +156,7 @@ function ChannelCard({
         ) : (
           <span className="flex min-w-0 flex-1 flex-col gap-1">
             <span className="truncate text-[15.5px] leading-snug font-semibold text-white">
-              <span className="mr-1.5 font-mono text-[12px] font-normal tabular-nums text-white/40">{ch.number}</span>
+              <span className="mr-1.5 font-mono text-[12px] font-normal tabular-nums text-white/40">{channelNumber(ch)}</span>
               {ch.name}
             </span>
             <span className="flex min-w-0 items-center gap-1.5 text-[12px] text-white/50">

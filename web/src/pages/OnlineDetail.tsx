@@ -1,15 +1,38 @@
-import { useMemo, useState } from "react";
-import { Link, useParams } from "react-router";
+import { useEffect, useMemo, useState } from "react";
+import { Link, useParams, useSearchParams } from "react-router";
+import { useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
-import { Folder, Play, Star } from "lucide-react";
-import { useOnlineMeta } from "@/api/hooks";
-import { useOnlineStreams } from "@/api/hooks/online";
-import { EmptyState, Skeleton } from "@/components/common";
+import { Download, Folder, Play } from "lucide-react";
+import { useOnlineMeta, useUserPreference } from "@/api/hooks";
+import { useOnlineProgress, useOnlineStreams } from "@/api/hooks/online";
+import { api } from "@/api/client";
+import { queryKeys } from "@/api/queryKeys";
+import type { ProgressTarget } from "@/components/online/useOnlineProgress";
+import { clock, episodeLabel, firstEpisode, nextEpisode } from "@/components/online/episodes";
+import { EmptyState, HorizontalScroller, Skeleton } from "@/components/common";
+import { CastChip } from "@/components/media/CastChip";
 import { GlassSelect } from "@/components/common/GlassSelect";
-import { OnlinePlayer, SourceBadge, TitleLogo, onlineHref } from "@/components/online";
+import { OnlineCard, OnlinePlayer, SourceBadge, TitleLogo, onlineHref } from "@/components/online";
 import { sourceLanguages, useAudioLang } from "@/components/online/audioLang";
 import { languageLabel } from "@/components/player/audioTracks";
-import { normaliseLanguage } from "@/utils/playbackPrefs";
+import { DetailHero, HeroPlayButton } from "@/components/media/DetailHero";
+import { HeroFacts } from "@/components/media/HeroFacts";
+import { HeroTrailer } from "@/components/media/HeroTrailer";
+import { OverviewWithReadMore } from "@/components/media/heroMeta";
+import { useVibrantColors } from "@/hooks/useVibrantColors";
+import { normaliseLanguage, TRAILERS_ENABLED_PREF_KEY } from "@/utils/playbackPrefs";
+import { buildAuroraStyle } from "./itemDetail/aurora";
+import { DownloadSheet } from "@/components/online/DownloadSheet";
+import { DownloadProgress } from "@/components/online/DownloadProgress";
+import { useAuthStore } from "@/store/auth";
+
+interface Playing {
+  id: string;
+  title: string;
+  episodeId?: string;
+  startAt?: number;
+  preferBinge?: string;
+}
 
 // Ficha de un título que viene de un add-on (/online/:type/:id).
 export default function OnlineDetail() {
@@ -17,18 +40,39 @@ export default function OnlineDetail() {
   const { type = "", id = "" } = useParams();
   const { data, isLoading, error } = useOnlineMeta(type, id);
   const online = data?.title.source === "online";
-  // Las fuentes de la película se piden ya: dicen qué idiomas hay y si
-  // hay algo que ver; el reproductor reutiliza la misma lista.
-  const streams = useOnlineStreams(type, id, online && type === "movie");
+  // Las fuentes se piden ya (de la película o del episodio que toca):
+  // dicen qué idiomas hay y si hay algo que ver; el reproductor reutiliza
+  // la misma lista. Con el id de la ficha: una relacionada llega como
+  // "tmdb:N" y las fuentes solo entienden el de IMDb.
+  const progress = useOnlineProgress(type, data?.title.id ?? "", online);
+  const savedEp = progress.data?.episode_id;
+  const nextEp =
+    type === "series" && data && progress.isFetched
+      ? (savedEp && data.episodes.some((e) => e.id === savedEp) ? savedEp : firstEpisode(data.episodes)?.id)
+      : undefined;
+  const streams = useOnlineStreams(
+    type,
+    type === "movie" ? (data?.title.id ?? id) : (nextEp ?? ""),
+    online && (type === "movie" || !!nextEp),
+  );
   const appLang = normaliseLanguage(useAudioLang());
   const [langSel, setLang] = useState<string | null>(null);
-  const audioLang = langSel ?? appLang;
+  // Solo los idiomas que citan las fuentes: ofrecer "Español" sin ninguna
+  // fuente en castellano hacía creer que sonaría en castellano.
+  const cited = useMemo(() => sourceLanguages(streams.data?.candidates ?? []), [streams.data]);
+  const audioLang =
+    langSel ?? (cited.length === 0 || cited.includes(appLang) ? appLang : cited.includes("eng") ? "eng" : cited[0]);
   const langOptions = useMemo(() => {
     const locale = i18n.language?.startsWith("en") ? "en" : "es";
-    const codes = [...new Set([appLang, "eng", ...sourceLanguages(streams.data ?? [])].filter(Boolean))];
-    return codes.map((c) => ({ value: c, label: languageLabel(c, locale) }));
-  }, [appLang, streams.data, i18n.language]);
-  const noSources = streams.data?.length === 0;
+    return cited.map((c) => ({ value: c, label: languageLabel(c, locale) }));
+  }, [cited, i18n.language]);
+  // "Sin fuentes" solo si el add-on no tiene nada: si limita, no responde
+  // o un filtro las quita todas, el reproductor dice por qué (y ofrece
+  // otros idiomas).
+  const noSources =
+    streams.data?.found === 0 && streams.data.limited.length === 0 && streams.data.failed.length === 0;
+  // Hay fuentes, pero ninguna en los idiomas elegidos en el servidor.
+  const otherLangOnly = streams.data?.candidates.length === 0 && (streams.data.dropped.language ?? 0) > 0;
 
   const seasons = useMemo(() => {
     const set = new Set((data?.episodes ?? []).map((e) => e.season));
@@ -37,8 +81,28 @@ export default function OnlineDetail() {
   }, [data]);
   const [season, setSeason] = useState<number | null>(null);
   const current = season ?? seasons[0] ?? null;
-  // { id, title } de lo que se está reproduciendo (peli o episodio).
-  const [playing, setPlaying] = useState<{ id: string; title: string } | null>(null);
+  // Lo que se está reproduciendo (peli o episodio), desde dónde y con qué
+  // release seguir (siguiente episodio).
+  const [playing, setPlaying] = useState<Playing | null>(null);
+  const qc = useQueryClient();
+  const [params, setParams] = useSearchParams();
+  // Desde "Seguir viendo" (?play=1) arranca solo; luego se quita de la URL
+  // para que "Atrás" no lo vuelva a lanzar.
+  const [autoStarted, setAutoStarted] = useState(false);
+  // Descargar a la biblioteca (admin): qué se elige y lo que va bajando.
+  const isAdmin = useAuthStore((s) => s.user?.role === "admin");
+  const [toDownload, setToDownload] = useState<{ id: string; label: string } | null>(null);
+  const [jobIds, setJobIds] = useState<string[]>([]);
+  useEffect(() => {
+    if (!autoStarted || params.get("play") !== "1") return;
+    const next = new URLSearchParams(params);
+    next.delete("play");
+    setParams(next, { replace: true });
+  }, [autoStarted, params, setParams]);
+  // Como en la ficha local: el tráiler sustituye al fondo al empezar.
+  const [trailerActive, setTrailerActive] = useState(false);
+  const [trailersEnabled] = useUserPreference<boolean>(TRAILERS_ENABLED_PREF_KEY, true);
+  const palette = useVibrantColors(data?.title.backdrop_url ?? data?.title.poster_url ?? null);
 
   if (isLoading) {
     return (
@@ -58,95 +122,226 @@ export default function OnlineDetail() {
   }
 
   const title = data.title;
-  const facts = [title.year, data.runtime, ...(data.genres ?? []).slice(0, 3)].filter(Boolean);
   const episodes = data.episodes.filter((e) => e.season === current);
+  const saved = progress.data ?? null;
+
+  // Película: reanudar si ya se empezó. Serie: el episodio que toca (o el
+  // primero), reanudado si se quedó a medias.
+  const target: Playing | null = (() => {
+    if (!online) return null;
+    if (title.type === "movie") {
+      return { id: title.id, title: title.title, startAt: saved && saved.position >= 60 ? saved.position : undefined };
+    }
+    const ep = (saved?.episode_id && data.episodes.find((e) => e.id === saved.episode_id)) || firstEpisode(data.episodes);
+    if (!ep) return null;
+    const resume = saved?.episode_id === ep.id && saved.position >= 60 ? saved.position : undefined;
+    return { id: ep.id, title: `${title.title} · ${episodeLabel(ep)}`, episodeId: ep.id, startAt: resume, preferBinge: saved?.binge_group };
+  })();
+  const playLabel = (() => {
+    if (!target) return "";
+    if (title.type === "movie") {
+      return target.startAt
+        ? t("online.resumeAt", { time: clock(target.startAt), defaultValue: `Reanudar · ${clock(target.startAt)}` })
+        : t("online.play", { defaultValue: "Reproducir" });
+    }
+    const ep = data.episodes.find((e) => e.id === target.episodeId);
+    const label = ep ? `T${ep.season} · E${ep.episode}` : "";
+    return saved?.episode_id
+      ? t("online.continueEp", { ep: label, defaultValue: `Continuar · ${label}` })
+      : t("online.playEp", { ep: label, defaultValue: `Reproducir · ${label}` });
+  })();
+  if (params.get("play") === "1" && target && progress.isFetched && !playing && !autoStarted) {
+    setAutoStarted(true);
+    setPlaying(target);
+  }
+
+  const progressFor = (p: Playing): ProgressTarget => {
+    const ep = p.episodeId ? data.episodes.find((e) => e.id === p.episodeId) : undefined;
+    return {
+      type: title.type === "series" ? "series" : "movie",
+      title_id: title.id,
+      episode_id: ep?.id,
+      episode_label: ep ? episodeLabel(ep) : undefined,
+      title: title.title,
+      poster_url: title.poster_url,
+      backdrop_url: title.backdrop_url,
+    };
+  };
+  // Al acabar un episodio, el siguiente con la misma release; al acabar la
+  // serie, fuera de "Seguir viendo".
+  const onEnded = (p: Playing) => (binge?: string) => {
+    if (title.type !== "series" || !p.episodeId) return;
+    const nx = nextEpisode(data.episodes, p.episodeId);
+    if (!nx) {
+      void api.deleteOnlineProgress("series", title.id).catch(() => {});
+      return;
+    }
+    const np: Playing = { id: nx.id, title: `${title.title} · ${episodeLabel(nx)}`, episodeId: nx.id, preferBinge: binge };
+    void api.putOnlineProgress({ ...progressFor(np), position: 0, duration: 0, binge_group: binge }).catch(() => {});
+    setPlaying(np);
+  };
+  const closePlayer = () => {
+    setPlaying(null);
+    void qc.invalidateQueries({ queryKey: queryKeys.onlineProgress(type, title.id) });
+    void qc.invalidateQueries({ queryKey: queryKeys.onlineContinue });
+  };
+
+  // Mismo color de fondo que la ficha local, sacado del fondo (que
+  // llega por /addons/image, del mismo origen: se puede leer).
+  const { detailStyle, auroraBackground } = buildAuroraStyle({
+    vibrant: palette.vibrant ?? undefined,
+    muted: palette.muted ?? undefined,
+    darkVibrant: palette.darkVibrant ?? undefined,
+    lightVibrant: palette.lightVibrant ?? undefined,
+    lightMuted: palette.lightMuted ?? undefined,
+  });
+  const rating = title.rating ? Number.parseFloat(title.rating) : null;
 
   return (
-    <div className="-mx-4 -mb-4 flex min-h-viewport flex-col bg-bg-base md:-mx-6 md:-mb-6">
-      <section
-        className="relative isolate flex min-h-[60vh] items-end overflow-hidden px-4 pb-8 md:px-12"
-        style={{ marginTop: "calc(var(--topbar-height) * -1)", paddingTop: "calc(var(--topbar-height) + 1.5rem)" }}
-      >
-        {title.backdrop_url && (
-          <img src={title.backdrop_url} alt="" className="absolute inset-0 -z-10 size-full object-cover" />
-        )}
-        <div className="absolute inset-0 -z-10 bg-gradient-to-t from-bg-base via-bg-base/70 to-transparent" />
-        <div className="flex w-full max-w-5xl items-end gap-6">
-          {title.poster_url && (
-            <img
-              src={title.poster_url}
-              alt=""
-              className="hidden w-44 shrink-0 rounded-(--radius-lg) shadow-2xl ring-1 ring-white/10 md:block"
+    <div
+      className="-mx-4 -mb-4 flex min-h-viewport flex-col md:-mx-6 md:-mb-6"
+      style={auroraBackground ? { ...detailStyle, ...auroraBackground } : detailStyle}
+    >
+      <DetailHero
+        backdropUrl={title.backdrop_url ?? title.poster_url ?? null}
+        posterUrl={title.poster_url ?? null}
+        posterAlt={title.title}
+        backdropHidden={trailerActive}
+        trailer={
+          data.trailer && (
+            <HeroTrailer
+              siteKey={data.trailer.site}
+              videoKey={data.trailer.key}
+              userOptedOut={!trailersEnabled}
+              onReveal={() => setTrailerActive(true)}
+              onDismiss={() => setTrailerActive(false)}
             />
-          )}
-          <div className="flex min-w-0 flex-col gap-3">
-            <SourceBadge source={title.source} className="self-start" />
+          )
+        }
+        title={
+          <>
+            <SourceBadge source={title.source} />
             <TitleLogo key={data.logo_url} logoUrl={data.logo_url} title={title.title} />
-            <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-white/70">
-              {title.rating && (
-                <span className="inline-flex items-center gap-1 text-white">
-                  <Star className="size-3.5 text-warning" fill="currentColor" aria-hidden />
-                  {title.rating}
-                </span>
-              )}
-              {facts.map((f) => (
-                <span key={String(f)}>{f}</span>
-              ))}
-            </p>
-            {title.overview && <p className="max-w-2xl text-sm leading-relaxed text-white/80 md:text-base">{title.overview}</p>}
-            <div className="mt-1 flex flex-wrap gap-3">
-              {/* Local primero: si está en tu biblioteca no se buscan fuentes. */}
-              {online && title.type === "movie" && (
-                <button
-                  type="button"
-                  disabled={noSources}
-                  onClick={() => setPlaying({ id: title.id, title: title.title })}
-                  className="inline-flex items-center gap-2 rounded-full bg-white px-5 py-2.5 text-sm font-semibold text-black transition-colors hover:bg-white/85 disabled:cursor-default disabled:bg-white/30 disabled:text-white/70"
-                >
-                  <Play className="size-4" fill="currentColor" aria-hidden />
-                  {noSources
+          </>
+        }
+        facts={
+          <HeroFacts
+            date={title.year ? String(title.year) : null}
+            duration={data.runtime ?? null}
+            rating={rating != null && Number.isFinite(rating) ? rating : null}
+            genres={(data.genres ?? []).slice(0, 3)}
+          />
+        }
+        actions={
+          <>
+            {/* Local primero: si está en tu biblioteca no se buscan fuentes. */}
+            {target && (
+              <HeroPlayButton
+                disabled={title.type === "movie" && noSources}
+                onClick={() => setPlaying(target)}
+                progress={saved && saved.duration > 0 && target.startAt ? (saved.position / saved.duration) * 100 : null}
+                label={
+                  title.type === "movie" && noSources
                     ? t("online.noSourcesShort", { defaultValue: "Sin fuentes" })
-                    : t("online.play", { defaultValue: "Reproducir" })}
-                </button>
-              )}
-              {online && !noSources && langOptions.length > 1 && (
+                    : playLabel
+                }
+              />
+            )}
+            {target?.startAt && !(title.type === "movie" && noSources) && (
+              <button
+                type="button"
+                onClick={() => setPlaying({ ...target, startAt: undefined })}
+                className="inline-flex h-12 items-center justify-center rounded-full px-5 text-sm font-medium text-white/80 ring-1 ring-white/20 transition-colors hover:bg-white/10 md:h-11"
+              >
+                {t("online.fromStart", { defaultValue: "Desde el principio" })}
+              </button>
+            )}
+            {isAdmin && target && (
+              <button
+                type="button"
+                onClick={() => setToDownload({ id: target.id, label: target.title })}
+                aria-label={t("online.downloadToLibrary")}
+                title={t("online.downloadToLibrary")}
+                className="inline-flex size-12 items-center justify-center rounded-full text-white/80 ring-1 ring-white/20 transition-colors hover:bg-white/10 md:size-11"
+              >
+                <Download className="size-5" aria-hidden />
+              </button>
+            )}
+            {title.source === "local" && (
+              <Link
+                to={onlineHref(title)}
+                className="inline-flex h-12 flex-1 items-center justify-center gap-2 rounded-full bg-white px-7 text-[15px] font-semibold text-black transition-colors hover:bg-white/85 md:h-11 md:flex-none"
+              >
+                <Folder className="size-4" aria-hidden />
+                {t("online.openLocal", { defaultValue: "Ver en tu biblioteca" })}
+              </Link>
+            )}
+          </>
+        }
+        pickers={
+          online && otherLangOnly ? (
+            // De Tendencias y demás filas salen títulos sin fuente en tu
+            // idioma: se avisa antes de darle a reproducir.
+            <p className="text-center text-sm text-white/70 md:text-left">
+              {t("online.onlyOtherLanguages", { count: streams.data?.dropped.language })}
+            </p>
+          ) : (
+            online &&
+            !noSources &&
+            langOptions.length > 0 && (
+              <div className="flex justify-center md:justify-start">
                 <GlassSelect
                   value={audioLang}
                   onChange={setLang}
                   label={t("online.audioLanguage", { defaultValue: "Idioma del audio" })}
                   options={langOptions}
                 />
-              )}
-              {title.source === "local" && (
-                <Link
-                  to={onlineHref(title)}
-                  className="inline-flex items-center gap-2 rounded-full bg-white px-5 py-2.5 text-sm font-semibold text-black transition-colors hover:bg-white/85"
-                >
-                  <Folder className="size-4" aria-hidden />
-                  {t("online.openLocal", { defaultValue: "Ver en tu biblioteca" })}
-                </Link>
-              )}
-            </div>
-          </div>
-        </div>
-      </section>
-
-      <div className="flex max-w-5xl flex-col gap-8 px-4 pb-12 md:px-12">
-        {((data.cast?.length ?? 0) > 0 || (data.director?.length ?? 0) > 0) && (
-          <dl className="grid gap-2 text-sm sm:grid-cols-[auto_1fr] sm:gap-x-6">
+              </div>
+            )
+          )
+        }
+        body={
+          <>
+            <OverviewWithReadMore overview={title.overview} />
             {(data.director?.length ?? 0) > 0 && (
-              <>
-                <dt className="text-text-muted">{t("online.director", { defaultValue: "Dirección" })}</dt>
-                <dd className="text-text-primary">{data.director?.join(", ")}</dd>
-              </>
+              <p className="text-sm text-white/85">
+                {t("itemDetail.directedBy", { name: data.director?.join(", ") })}
+              </p>
             )}
-            {(data.cast?.length ?? 0) > 0 && (
-              <>
-                <dt className="text-text-muted">{t("online.cast", { defaultValue: "Reparto" })}</dt>
-                <dd className="text-text-primary">{data.cast?.slice(0, 8).join(", ")}</dd>
-              </>
+            {(data.people?.length ?? 0) === 0 && (data.cast?.length ?? 0) > 0 && (
+              <p className="text-sm text-white/70">
+                <span className="text-white/50">{t("online.cast", { defaultValue: "Reparto" })}:</span>{" "}
+                {data.cast?.slice(0, 6).join(", ")}
+              </p>
             )}
-          </dl>
+          </>
+        }
+      />
+
+      <div className="flex max-w-5xl flex-col gap-8 px-6 pb-12 sm:px-10 lg:px-16">
+        <DownloadProgress ids={jobIds} />
+        {online && (streams.data?.dropped.no_disk ?? 0) > 0 && (
+          // Se ocultaban sin decirlo (70 de una película).
+          <p className="text-xs text-amber-300">{t("online.hiddenNoDisk", { count: streams.data?.dropped.no_disk })}</p>
+        )}
+        {(data.people?.length ?? 0) > 0 && (
+          <section>
+            <h2 className="mb-3 text-lg font-semibold text-text-primary">{t("itemDetail.cast")}</h2>
+            <HorizontalScroller
+              ariaLabel={t("itemDetail.cast")}
+              className="-mx-6 sm:mx-0"
+              innerClassName="flex w-max gap-3 px-6 sm:px-0"
+              paddingClassName="py-2"
+            >
+              {data.people?.map((p, i) => (
+                <CastChip
+                  key={`${p.name}-${i}`}
+                  linked={false}
+                  person={{ id: p.name, name: p.name, role: "actor", character: p.character, image_url: p.photo_url, sort_order: i }}
+                />
+              ))}
+            </HorizontalScroller>
+          </section>
         )}
 
         {current != null && (
@@ -174,7 +369,15 @@ export default function OnlineDetail() {
                   <button
                     type="button"
                     disabled={title.source === "local"}
-                    onClick={() => setPlaying({ id: e.id, title: `${title.title} · ${e.season}x${e.episode} ${e.title}` })}
+                    onClick={() =>
+                      setPlaying({
+                        id: e.id,
+                        title: `${title.title} · ${episodeLabel(e)}`,
+                        episodeId: e.id,
+                        startAt: saved?.episode_id === e.id && saved.position >= 60 ? saved.position : undefined,
+                        preferBinge: saved?.binge_group,
+                      })
+                    }
                     aria-label={t("online.playEpisode", { n: e.episode, defaultValue: `Reproducir episodio ${e.episode}` })}
                     className="group relative aspect-video w-36 shrink-0 overflow-hidden rounded-(--radius-md) bg-bg-elevated disabled:cursor-default sm:w-48"
                   >
@@ -185,18 +388,55 @@ export default function OnlineDetail() {
                       </span>
                     )}
                   </button>
-                  <div className="min-w-0">
+                  <div className="min-w-0 flex-1">
                     <p className="text-sm font-medium text-text-primary">
                       {e.episode}. {e.title}
                     </p>
                     {e.overview && <p className="mt-1 line-clamp-3 text-xs text-text-muted">{e.overview}</p>}
                   </div>
+                  {isAdmin && title.source === "online" && (
+                    <button
+                      type="button"
+                      onClick={() => setToDownload({ id: e.id, label: `${title.title} · ${episodeLabel(e)}` })}
+                      aria-label={t("online.downloadEpisode", { n: e.episode })}
+                      className="flex size-9 shrink-0 items-center justify-center self-center rounded-full text-text-muted hover:bg-white/10 hover:text-text-primary"
+                    >
+                      <Download className="size-4" aria-hidden />
+                    </button>
+                  )}
                 </li>
               ))}
             </ol>
           </section>
         )}
+        {(data.related?.length ?? 0) > 0 && (
+          <section>
+            <h2 className="mb-3 text-lg font-semibold text-text-primary">{t("itemDetail.recommendations")}</h2>
+            <HorizontalScroller
+              ariaLabel={t("itemDetail.recommendations")}
+              className="-mx-6 sm:mx-0"
+              innerClassName="flex w-max gap-4 px-6 sm:px-0"
+              paddingClassName="py-2"
+            >
+              {data.related?.map((r) => (
+                <div key={`${r.type}:${r.id}`} className="w-[140px] shrink-0">
+                  <OnlineCard title={r} />
+                </div>
+              ))}
+            </HorizontalScroller>
+          </section>
+        )}
       </div>
+      {toDownload && (
+        <DownloadSheet
+          open
+          type={title.type}
+          id={toDownload.id}
+          label={toDownload.label}
+          onClose={() => setToDownload(null)}
+          onStarted={(job) => setJobIds((ids) => (ids.includes(job) ? ids : [...ids, job]))}
+        />
+      )}
       {playing && (
         <OnlinePlayer
           key={playing.id}
@@ -204,7 +444,11 @@ export default function OnlineDetail() {
           id={playing.id}
           title={playing.title}
           lang={audioLang}
-          onClose={() => setPlaying(null)}
+          startAt={playing.startAt}
+          preferBinge={playing.preferBinge}
+          progress={progressFor(playing)}
+          onEnded={onEnded(playing)}
+          onClose={closePlayer}
         />
       )}
     </div>

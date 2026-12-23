@@ -15,7 +15,7 @@ import { Search, Edit3, Lock, Unlock } from "lucide-react";
 //
 // Composition rules:
 //
-//   - Admin-only tools come first (image manager + metadata refresh).
+//   - Editing tools come first, each behind its own permission.
 //   - "Media info" jumps to the section anchor on the same page.
 //
 // External-provider deep links (IMDb / TMDb) used to live here too
@@ -31,7 +31,10 @@ export interface UseDetailMenuArgs {
   // construction.
   item: ItemDetail | undefined;
   itemId: string | undefined;
-  isAdmin: boolean;
+  /** can_change_artwork */
+  canEditImages: boolean;
+  /** can_edit_metadata */
+  canEditMetadata: boolean;
   onOpenImageManager: () => void;
   // Identify (admin rematch). Opcional: si el padre no monta el
   // diálogo, el item del menú no se renderiza — sin diálogo no hay
@@ -49,7 +52,8 @@ export interface UseDetailMenuArgs {
 export function useDetailMenu({
   item,
   itemId,
-  isAdmin,
+  canEditImages,
+  canEditMetadata,
   onOpenImageManager,
   onOpenIdentify,
   onOpenMetadataEditor,
@@ -67,13 +71,15 @@ export function useDetailMenu({
   const canIdentify =
     item?.type === "movie" || item?.type === "series";
 
-  if (isAdmin && itemId) {
+  if (canEditImages && itemId) {
     items.push({
       label: t("imageManager.title"),
       icon: <ImageIcon />,
       onClick: onOpenImageManager,
     });
+  }
 
+  if (canEditMetadata && itemId) {
     if (canIdentify && onOpenIdentify) {
       items.push({
         label: t("identify.menuLabel", { defaultValue: "Identify…" }),

@@ -1,6 +1,8 @@
 package torrentstream
 
 import (
+	"context"
+	"errors"
 	"io"
 	"sync/atomic"
 	"time"
@@ -80,6 +82,37 @@ func (r touchingReader) Read(b []byte) (int, error) {
 	r.s.Touch()
 	return r.ReadSeekCloser.Read(b)
 }
+
+// ErrNoPeers: el fichero no empieza a llegar (nadie lo comparte ya).
+var ErrNoPeers = errors.New("torrentstream: sin pares: no llega nada del fichero")
+
+// Ready espera a que llegue el principio del fichero. Sin esto ffprobe se
+// quedaba un minuto esperando datos de un torrent sin pares; con él las
+// cabeceras ya están cuando se analiza.
+func (s *Session) Ready(ctx context.Context) error {
+	r := s.file.NewReader()
+	defer r.Close() //nolint:errcheck
+	r.SetResponsive()
+	n := min(s.file.Length(), 64<<10)
+	if n <= 0 {
+		return nil
+	}
+	if _, err := io.ReadFull(readerCtx{r, ctx}, make([]byte, n)); err != nil {
+		if ctx.Err() != nil {
+			return ErrNoPeers
+		}
+		return err
+	}
+	s.Touch()
+	return nil
+}
+
+type readerCtx struct {
+	r   torrent.Reader
+	ctx context.Context
+}
+
+func (r readerCtx) Read(b []byte) (int, error) { return r.r.ReadContext(r.ctx, b) }
 
 func (s *Session) touch(now time.Time) {
 	s.lastTouchUnixNano.Store(now.UnixNano())

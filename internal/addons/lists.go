@@ -23,6 +23,9 @@ type List struct {
 	Name      string   `json:"name"`
 	Genres    []string `json:"genres"`
 	Paged     bool     `json:"paged"` // admite "skip": "ver todo" sigue cargando
+	// DefaultHidden: sale apagada en Inicio hasta que se encienda en
+	// "Personalizar inicio" (plataformas menos conocidas del país).
+	DefaultHidden bool `json:"default_hidden,omitempty"`
 }
 
 // listTypes: lo que la ficha y el reproductor saben abrir.

@@ -1,25 +1,18 @@
 package scanner
 
-// Procesamiento por fichero: lo que ocurre cada vez que el walk del
-// scanner llega a un fichero de media — crea o actualiza la fila en
-// `items`, persiste streams y capítulos, y dispara los eventos del bus.
-//
-// Separado del walk principal (`scanner.go`) para que esa capa sólo
-// orquesta y este fichero contenga la traducción `probe.Result →
-// librarymodel.*` + la decisión create/update sobre `items`. Helpers
-// puros (`fingerprint`, `titleFromPath`, `itemTypeFromLibrary`,
-// `probeResultTo*`) viven aquí porque son los que materializan los
-// campos del item desde el fichero.
+// Qué hacer con cada fichero: crearlo, actualizarlo o reconocerlo.
 
 import (
 	"context"
 	"crypto/sha256"
+	"errors"
 	"fmt"
 	"io"
 	"os"
 	"path/filepath"
 	"strings"
 
+	"hubplay/internal/domain"
 	"hubplay/internal/event"
 	librarymodel "hubplay/internal/library/model"
 	"hubplay/internal/probe"
@@ -27,35 +20,56 @@ import (
 	"github.com/google/uuid"
 )
 
-func (s *Scanner) processFile(ctx context.Context, lib *librarymodel.Library, libRoot, path string, cache *showCache, result *ScanResult) error {
+func (s *Scanner) processFile(ctx context.Context, run *scanRun, libRoot, path string) error {
 	existing, err := s.items.GetByPath(ctx, path)
-	if err == nil {
-		fp, fpErr := fingerprint(path)
-		if fpErr != nil {
-			return fpErr
-		}
-		if existing.Fingerprint == fp && existing.IsAvailable {
-			// Fichero sin cambios. Intentamos rellenar metadatos si faltan
-			// (p.ej. porque al escanear no había clave de TMDb).
-			s.enrichIfMissing(ctx, existing)
-			return nil
-		}
-		// Fichero cambiado o que no estaba disponible: lo volvemos a leer.
-		return s.updateItem(ctx, existing, path, fp, result)
+	if err != nil && !errors.Is(err, domain.ErrNotFound) {
+		return err // un fallo de la BD no es un fichero nuevo
 	}
-
-	return s.createItem(ctx, lib, libRoot, path, cache, result)
+	fp, fpErr := fingerprint(path)
+	if fpErr != nil {
+		return fpErr
+	}
+	if existing == nil {
+		if moved := s.findMoved(run, fp); moved != "" {
+			return s.moveItem(ctx, run, moved, libRoot, path)
+		}
+		return s.createItem(ctx, run, libRoot, path, fp)
+	}
+	if existing.Fingerprint == fp && existing.IsAvailable {
+		// Sin cambios: solo se completan los metadatos que falten.
+		s.enrichIfMissing(ctx, existing)
+		return nil
+	}
+	return s.updateItem(ctx, existing, path, fp, run.result)
 }
 
-func (s *Scanner) createItem(ctx context.Context, lib *librarymodel.Library, libRoot, path string, cache *showCache, result *ScanResult) error {
+// placeEpisode busca de qué temporada cuelga un episodio según su ruta,
+// creando la serie y la temporada si hacen falta. Con ok = false no se
+// reconoce la estructura: mejor verlo suelto que perderlo.
+func (s *Scanner) placeEpisode(ctx context.Context, run *scanRun, libRoot, path string) (seasonID string, match EpisodeMatch, ok bool) {
+	match = ParseEpisode(libRoot, path)
+	if !match.OK {
+		return "", match, false
+	}
+	log := s.logger.With("path", path, "series", match.SeriesName)
+	seriesID, err := s.ensureSeriesRow(ctx, run.lib, run.cache, match.SeriesName)
+	if err != nil {
+		log.Warn("failed to ensure series row", "error", err)
+		return "", match, false
+	}
+	seasonID, err = s.ensureSeasonRow(ctx, run.lib, run.cache, seriesID, match.SeasonNumber)
+	if err != nil {
+		log.Warn("failed to ensure season row", "season", match.SeasonNumber, "error", err)
+		return "", match, false
+	}
+	return seasonID, match, true
+}
+
+func (s *Scanner) createItem(ctx context.Context, run *scanRun, libRoot, path, fp string) error {
+	lib := run.lib
 	probeResult, err := s.prober.Probe(ctx, path)
 	if err != nil {
 		return fmt.Errorf("probing %q: %w", path, err)
-	}
-
-	fp, err := fingerprint(path)
-	if err != nil {
-		return err
 	}
 
 	now := s.clock.Now()
@@ -66,44 +80,20 @@ func (s *Scanner) createItem(ctx context.Context, lib *librarymodel.Library, lib
 	if itemType == "movie" {
 		title, year = titleYearFromPath(path)
 	}
-	// Sub-logger con item_id + path desde el entry: los Warns de series/
-	// season ensure de abajo + los de streams/people/chapters más adelante
-	// comparten contexto. Antes los primeros warns no llevaban item_id.
-	log := s.logger.With("item_id", itemID, "path", path)
 
-	// En bibliotecas de series construimos la jerarquía
-	// serie → temporada → episodio. La serie y la temporada se crean la
-	// primera vez que aparecen y se guardan en caché para el resto del scan.
 	var (
 		parentID      string
 		seasonNumber  *int
 		episodeNumber *int
 	)
 	if itemType == "episode" {
-		match := ParseEpisode(libRoot, path)
-		if match.OK {
-			sID, err := s.ensureSeriesRow(ctx, lib, cache, match.SeriesName)
-			if err != nil {
-				log.Warn("failed to ensure series row", "series", match.SeriesName, "error", err)
-			} else {
-				seasonID, err := s.ensureSeasonRow(ctx, lib, cache, sID, match.SeasonNumber)
-				if err != nil {
-					log.Warn("failed to ensure season row", "series", match.SeriesName, "season", match.SeasonNumber, "error", err)
-				} else {
-					parentID = seasonID
-					sn := match.SeasonNumber
-					en := match.EpisodeNumber
-					seasonNumber = &sn
-					episodeNumber = &en
-					if match.EpisodeTitle != "" {
-						title = match.EpisodeTitle
-					}
-				}
+		if seasonID, match, ok := s.placeEpisode(ctx, run, libRoot, path); ok {
+			parentID = seasonID
+			seasonNumber, episodeNumber = &match.SeasonNumber, &match.EpisodeNumber
+			if match.EpisodeTitle != "" {
+				title = match.EpisodeTitle
 			}
 		}
-		// Si no se reconoce la estructura de carpetas, el episodio queda
-		// suelto sin serie padre. A propósito: mejor verlo aunque sea así
-		// que perderlo.
 	}
 
 	item := &librarymodel.Item{
@@ -112,7 +102,7 @@ func (s *Scanner) createItem(ctx context.Context, lib *librarymodel.Library, lib
 		ParentID:      parentID,
 		Type:          itemType,
 		Title:         title,
-		SortTitle:     strings.ToLower(title),
+		SortTitle:     sortTitle(title),
 		Year:          year,
 		SeasonNumber:  seasonNumber,
 		EpisodeNumber: episodeNumber,
@@ -143,23 +133,13 @@ func (s *Scanner) createItem(ctx context.Context, lib *librarymodel.Library, lib
 		return fmt.Errorf("creating item: %w", err)
 	}
 
-	result.Added++
+	run.result.Added++
 	s.bus.Publish(event.Event{
 		Type: event.ItemAdded,
 		Data: map[string]any{"item_id": itemID, "title": title, "library_id": lib.ID},
 	})
 
-	// Películas, series y audio se buscan por título. Los episodios no, porque
-	// el título tipo "Breaking.Bad.S01E01" no encuentra nada en TMDb: se piden
-	// directamente usando el id de TMDb de la serie padre.
-	if itemType == "episode" {
-		if seasonNumber != nil && episodeNumber != nil && parentID != "" {
-			s.enrichEpisode(ctx, item, parentID, *seasonNumber, *episodeNumber)
-		}
-	} else {
-		s.enrichMetadata(ctx, item)
-	}
-
+	s.enrich(ctx, item)
 	return nil
 }
 

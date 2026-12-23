@@ -31,3 +31,4 @@ export * from "./hooks/preferences";
 export * from "./hooks/home";
 export * from "./hooks/scanProgress";
 export * from "./hooks/online";
+export * from "./hooks/hubtv";

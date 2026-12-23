@@ -20,6 +20,8 @@ export const queryKeys = {
   myUploads: (limit: number) => ["uploads", "mine", limit] as const,
   corsOrigins: ["admin", "cors-origins"] as const,
   addons: ["admin", "addons"] as const,
+  addonTorrents: ["admin", "addon-torrents"] as const,
+  sourceLanguages: ["admin", "source-languages"] as const,
   auditLog: (params: Record<string, unknown>) =>
     ["admin", "audit-log", params] as const,
   auditEventTypes: ["admin", "audit-log", "types"] as const,
@@ -67,7 +69,6 @@ export const queryKeys = {
   federationIdentity: ["federation", "identity"] as const,
   federationPeers: ["federation", "peers"] as const,
   federationInvites: ["federation", "invites"] as const,
-  federationPairingRequests: ["federation", "pairing-requests"] as const,
   federationPeerShares: (peerID: string) => ["federation", "peers", peerID, "shares"] as const,
   // Notifications inbox (migration 049). El badge del header y el
   // dropdown comparten la misma queryKey - una sola consulta hidrata
@@ -78,6 +79,8 @@ export const queryKeys = {
   myPeerLibraries: (peerID: string) => ["me", "peers", peerID, "libraries"] as const,
   myPeerItems: (peerID: string, libraryID: string, offset: number) =>
     ["me", "peers", peerID, "libraries", libraryID, "items", offset] as const,
+  myPeerItem: (peerID: string, itemID: string) =>
+    ["me", "peers", peerID, "items", itemID] as const,
   myPeerItemChildren: (peerID: string, itemID: string) =>
     ["me", "peers", peerID, "items", itemID, "children"] as const,
   myPeersSearch: (q: string) => ["me", "peers", "search", q] as const,
@@ -88,12 +91,19 @@ export const queryKeys = {
   health: ["health"] as const,
   homeLayout: ["home", "layout"] as const,
   homeTrending: ["home", "trending"] as const,
-  onlineHome: (lang: string) => ["home", "online", lang] as const,
-  onlineList: (addon: string, type: string, id: string, genre: string, lang: string, mode: "rail" | "all") =>
-    ["home", "online", "list", addon, type, id, genre, lang, mode] as const,
+  onlineHome: (lang: string, region: string) => ["home", "online", lang, region] as const,
+  onlineContinue: ["home", "online-continue"] as const,
+  onlineProgress: (type: string, id: string) => ["online", "progress", type, id] as const,
+  onlineList: (addon: string, type: string, id: string, genre: string, lang: string, mode: "rail" | "all", region = "") =>
+    ["home", "online", "list", addon, type, id, genre, lang, mode, region] as const,
   onlineSearch: (q: string, lang: string) => ["online", "search", q, lang] as const,
   onlineMeta: (type: string, id: string, lang: string) => ["online", "meta", type, id, lang] as const,
-  onlineStreams: (type: string, id: string) => ["online", "streams", type, id] as const,
+  onlineDownloads: ["online", "downloads"] as const,
+  hubtvChannels: ["hubtv", "channels"] as const,
+  hubtvAdminChannels: ["hubtv", "admin", "channels"] as const,
+  genres: (type?: string) => ["genres", type ?? "all"] as const,
+  onlineStreams: (type: string, id: string, anyLang = false) =>
+    ["online", "streams", type, id, ...(anyLang ? ["any"] : [])] as const,
   homeRecommended: ["home", "recommended"] as const,
   homeBecauseYouWatched: ["home", "because-you-watched"] as const,
   homeLiveNow: ["home", "live-now"] as const,

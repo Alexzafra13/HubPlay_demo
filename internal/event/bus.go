@@ -56,6 +56,10 @@ const (
 	SegmentDetectProgress  Type = "library.segments.progress"
 	SegmentDetectCompleted Type = "library.segments.completed"
 
+	// MovieCreditsFound: se sabe dónde empiezan los créditos de más
+	// películas; HubPlay TV rehace lo que aún no ha empezado.
+	MovieCreditsFound Type = "library.credits.found"
+
 	// ── Cambios en el estado de "visto" de un usuario. Sirven para que los
 	// otros dispositivos del MISMO usuario reflejen el cambio sin tener que
 	// estar consultando. Hay tres tipos en vez de uno único porque el

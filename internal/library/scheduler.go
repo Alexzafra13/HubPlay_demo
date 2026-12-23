@@ -78,8 +78,7 @@ func (s *Scheduler) runDueScans(ctx context.Context) {
 			interval = 6 * time.Hour // default fallback
 		}
 
-		// Check if enough time has passed since last scan
-		if time.Since(lib.UpdatedAt) < interval {
+		if !scanDue(time.Now(), lib.UpdatedAt, s.service.LastScanStart(lib.ID), interval) {
 			continue
 		}
 
@@ -88,4 +87,15 @@ func (s *Scheduler) runDueScans(ctx context.Context) {
 			s.logger.Warn("scheduled scan failed to start", "library", lib.Name, "error", err)
 		}
 	}
+}
+
+// scanDue: ha pasado el intervalo desde lo último que pasó, la edición de
+// la biblioteca o su último escaneo. Solo con la edición, una biblioteca
+// sin tocar en 6 h se escaneaba en cada pasada (cada 15 min).
+func scanDue(now, updated, lastScan time.Time, interval time.Duration) bool {
+	last := updated
+	if lastScan.After(last) {
+		last = lastScan
+	}
+	return now.Sub(last) >= interval
 }

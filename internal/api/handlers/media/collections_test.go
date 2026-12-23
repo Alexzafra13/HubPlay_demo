@@ -35,11 +35,11 @@ func (f *fakeCollectionRepo) GetByID(_ context.Context, id string) (*librarymode
 	return f.result, nil
 }
 
-func (f *fakeCollectionRepo) List(_ context.Context) ([]*librarymodel.CollectionListEntry, error) {
+func (f *fakeCollectionRepo) List(_ context.Context, _ string) ([]*librarymodel.CollectionListEntry, error) {
 	return nil, nil
 }
 
-func (f *fakeCollectionRepo) ListItemsForCollection(_ context.Context, _ string) ([]*librarymodel.CollectionItem, error) {
+func (f *fakeCollectionRepo) ListItemsForCollection(_ context.Context, _, _ string) ([]*librarymodel.CollectionItem, error) {
 	return nil, nil
 }
 

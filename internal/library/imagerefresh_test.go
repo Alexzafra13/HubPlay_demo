@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"image"
 	"image/color"
 	"image/jpeg"
@@ -29,11 +30,12 @@ type fakeItems struct {
 	err   error
 }
 
-func (f *fakeItems) List(_ context.Context, _ librarymodel.ItemFilter) ([]*librarymodel.Item, int, error) {
+func (f *fakeItems) List(_ context.Context, q librarymodel.ItemFilter) ([]*librarymodel.Item, int, error) {
 	if f.err != nil {
 		return nil, 0, f.err
 	}
-	return f.items, len(f.items), nil
+	from := min(q.Offset, len(f.items))
+	return f.items[from:min(from+q.Limit, len(f.items))], len(f.items), nil
 }
 
 type fakeExtIDs struct {
@@ -386,5 +388,27 @@ func TestImageRefresher_SetsPrimaryMapping(t *testing.T) {
 	_, _ = r.RefreshForLibrary(context.Background(), "lib-1")
 	if got := images.primary["it-1:primary"]; got == "" {
 		t.Errorf("SetPrimary was not called for it-1/primary (primary map: %v)", images.primary)
+	}
+}
+
+// Solo se miraban los 50 primeros títulos de la biblioteca.
+func TestImageRefresher_CoversTheWholeLibrary(t *testing.T) {
+	r, items, ext, _, providers, _ := newTestRefresher(t)
+	const n = 230
+	for i := range n {
+		id := fmt.Sprintf("it-%d", i)
+		items.items = append(items.items, &librarymodel.Item{ID: id, Type: "movie"})
+		ext.byItem[id] = []*librarymodel.ExternalID{{Provider: "tmdb", ExternalID: id}}
+	}
+	asked := map[string]bool{}
+	providers.fn = func(_ context.Context, ids map[string]string, _ provider.ItemType) ([]provider.ImageResult, error) {
+		asked[ids["tmdb"]] = true
+		return nil, nil
+	}
+	if _, err := r.RefreshForLibrary(context.Background(), "lib-1"); err != nil {
+		t.Fatal(err)
+	}
+	if len(asked) != n {
+		t.Errorf("títulos mirados = %d, want %d", len(asked), n)
 	}
 }

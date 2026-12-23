@@ -83,13 +83,9 @@ export function useRenameUploadEntry() {
   >({
     mutationFn: ({ libraryID, from, to }) =>
       api.renameUploadEntry(libraryID, from, to),
-    onSuccess: (_d, vars) => {
-      // El parent path es donde el operador VIO la fila. Si el rename
-      // mueve a un sub-dir distinto, ambos paths deberían refrescar;
-      // aquí simplificamos invalidando subtree entero "uploads/browse".
-      qc.invalidateQueries({
-        queryKey: queryKeys.uploadBrowse(vars.libraryID, vars.parentPath),
-      });
+    onSuccess: () => {
+      // Puede moverlo a otra carpeta: se refrescan todas.
+      qc.invalidateQueries({ queryKey: ["uploads", "browse"] });
     },
   });
 }

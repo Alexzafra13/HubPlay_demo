@@ -1,14 +1,7 @@
 package scanner
 
-// Top-level del scanner: struct + constructor + entry points
-// (`ScanLibrary`, `iterateLibraryItems`, `walkPath`). El detalle del
-// procesamiento por fichero, enrichment de TMDb, identify manual e
-// ingest de imágenes/people vive en ficheros hermanos del mismo paquete
-// (`scan_walk.go`, `enrich.go`, `enrich_season_episode.go`, `identify.go`,
-// `media_ingest.go`). Split por responsabilidad — el código sigue
-// montado contra el mismo `*Scanner`, sólo se ha dispersado en ficheros
-// temáticos para que no sean 1500 LoC en uno solo (olor W del audit
-// 2026-05-14).
+// Recorrido de una biblioteca: qué hay en disco, qué es nuevo y qué falta.
+// Lo que se hace con cada fichero está en scan_walk.go y scan_move.go.
 
 import (
 	"context"
@@ -153,6 +146,16 @@ type ScanResult struct {
 	Elapsed time.Duration
 }
 
+// scanRun es lo que comparte un escaneo de principio a fin.
+type scanRun struct {
+	lib    *librarymodel.Library
+	cache  *showCache
+	result *ScanResult
+	// known: ficheros que ya estaban, por huella, para reconocer los que
+	// solo han cambiado de sitio.
+	known map[string][]librarymodel.LibraryFile
+}
+
 func (s *Scanner) ScanLibrary(ctx context.Context, lib *librarymodel.Library) (*ScanResult, error) {
 	start := s.clock.Now()
 	result := &ScanResult{}
@@ -162,56 +165,55 @@ func (s *Scanner) ScanLibrary(ctx context.Context, lib *librarymodel.Library) (*
 		Type: event.LibraryScanStarted,
 		Data: map[string]any{"library_id": lib.ID, "library_name": lib.Name},
 	})
-
-	// Apuntamos los paths ya conocidos (para detectar lo que ya no está) y de
-	// paso cargamos en cache las series y temporadas que ya están en BD.
-	existingPaths := make(map[string]bool)
-	cache := newShowCache()
-	// Guardamos también las temporadas para repasarlas al final, cuando ya
-	// se ha enriquecido la serie padre (que es la que tiene el id de TMDb).
-	// Los episodios se curan solos al procesar el fichero, pero las
-	// temporadas no tienen fichero asociado.
-	var existingSeasons []*librarymodel.Item
-	seasonSeries := make(map[string]string)  // temporada → serie
-	episodeSeason := make(map[string]string) // ruta del episodio → temporada
-	if err := s.iterateLibraryItems(ctx, lib.ID, func(item *librarymodel.Item) {
-		if item.Path != "" {
-			existingPaths[item.Path] = true
-		}
-		switch item.Type {
-		case "series":
-			cache.rememberSeries(item.Title, item.ID)
-		case "season":
-			if item.ParentID != "" && item.SeasonNumber != nil {
-				cache.rememberSeason(item.ParentID, *item.SeasonNumber, item.ID)
-				seasonSeries[item.ID] = item.ParentID
-				copy := *item
-				existingSeasons = append(existingSeasons, &copy)
-			}
-		case "episode":
-			if item.Path != "" && item.ParentID != "" {
-				episodeSeason[item.Path] = item.ParentID
-			}
-		}
-	}); err != nil {
-		return nil, fmt.Errorf("listing existing items: %w", err)
+	err := s.scan(ctx, lib, result, log)
+	if err != nil {
+		result.Errors++
 	}
-	// La serie se reconoce por su carpeta, no por el título: TMDb lo
-	// cambia al idioma configurado ("Money Heist" → "La casa de papel") y
-	// un episodio nuevo de esa carpeta creaba una serie duplicada.
-	for path, seasonID := range episodeSeason {
-		if seriesID, ok := seasonSeries[seasonID]; ok {
-			if dir := seriesDirOf(lib.Paths, path); dir != "" {
-				cache.rememberSeries(dir, seriesID)
-			}
-		}
+	result.Elapsed = s.clock.Now().Sub(start)
+
+	// También si ha fallado: sin él la web se queda con "escaneando".
+	s.bus.Publish(event.Event{
+		Type: event.LibraryScanCompleted,
+		Data: map[string]any{
+			"library_id": lib.ID,
+			"added":      result.Added,
+			"updated":    result.Updated,
+			"removed":    result.Removed,
+			"errors":     result.Errors,
+			"elapsed_ms": result.Elapsed.Milliseconds(),
+		},
+	})
+	if err != nil {
+		return nil, err
+	}
+
+	log.Info("scan complete",
+		"library", lib.Name,
+		"added", result.Added,
+		"updated", result.Updated,
+		"removed", result.Removed,
+		"errors", result.Errors,
+		"elapsed", result.Elapsed,
+	)
+	return result, nil
+}
+
+func (s *Scanner) scan(ctx context.Context, lib *librarymodel.Library, result *ScanResult, log *slog.Logger) error {
+	known, err := s.items.FilesByFingerprint(ctx, lib.ID)
+	if err != nil {
+		return fmt.Errorf("listing known files: %w", err)
+	}
+	run := &scanRun{lib: lib, cache: newShowCache(), result: result, known: known}
+	existingPaths, seasonIDs, err := s.loadExisting(ctx, run)
+	if err != nil {
+		return fmt.Errorf("listing existing items: %w", err)
 	}
 
 	seenPaths := make(map[string]bool)
 	var offlineRoots []string
 	for _, libPath := range lib.Paths {
 		before := len(seenPaths)
-		err := s.walkPath(ctx, lib, libPath, seenPaths, cache, result)
+		err := s.walkPath(ctx, run, libPath, seenPaths)
 		if err != nil {
 			log.Error("error walking path", "path", libPath, "error", err)
 			result.Errors++
@@ -227,67 +229,86 @@ func (s *Scanner) ScanLibrary(ctx context.Context, lib *librarymodel.Library) (*
 		}
 	}
 
-	// Repaso final de temporadas que no tienen metadatos. Si ya tienen
-	// imágenes, no hace nada — es barato. Importante para quien escaneó
-	// sin TMDb configurado.
-	for _, season := range existingSeasons {
-		s.enrichIfMissing(ctx, season)
-	}
-
-	// Marcar como no disponibles los ficheros que ya no están en disco.
-	for path := range existingPaths {
-		if !seenPaths[path] && !isUnderAny(path, offlineRoots) {
-			item, err := s.items.GetByPath(ctx, path)
-			if err != nil {
-				// Debug: típicamente "no encontrado" si el item se borró
-				// entre el listado inicial y este pase. No es error real.
-				log.Debug("mark unavailable: item lookup failed", "path", path, "error", err)
-				continue
-			}
-			if item.IsAvailable {
-				item.IsAvailable = false
-				item.UpdatedAt = s.clock.Now()
-				if err := s.items.Update(ctx, item); err != nil {
-					// Antes: error silenciado. La marca "no disponible" se
-					// pierde y el rail "Continue Watching" sigue mostrando
-					// la card de un fichero ya borrado.
-					log.Warn("mark item unavailable failed",
-						"item_id", item.ID, "path", path, "error", err)
-					continue
-				}
-				result.Removed++
-				s.bus.Publish(event.Event{
-					Type: event.ItemRemoved,
-					Data: map[string]any{"item_id": item.ID, "path": path},
-				})
-			}
+	// Las temporadas no tienen fichero: se repasan al final, con su serie ya
+	// identificada (de ella sale el id de TMDb).
+	for _, id := range seasonIDs {
+		if season, err := s.items.GetByID(ctx, id); err == nil {
+			s.enrichIfMissing(ctx, season)
 		}
 	}
 
-	result.Elapsed = s.clock.Now().Sub(start)
+	for path := range existingPaths {
+		if !seenPaths[path] && !isUnderAny(path, offlineRoots) {
+			s.markMissing(ctx, path, result)
+		}
+	}
+	if err := s.items.SyncShowAvailability(ctx, lib.ID); err != nil {
+		log.Warn("sync show availability failed", "error", err)
+	}
+	return nil
+}
 
-	s.bus.Publish(event.Event{
-		Type: event.LibraryScanCompleted,
-		Data: map[string]any{
-			"library_id": lib.ID,
-			"added":      result.Added,
-			"updated":    result.Updated,
-			"removed":    result.Removed,
-			"errors":     result.Errors,
-			"elapsed_ms": result.Elapsed.Milliseconds(),
-		},
+// loadExisting apunta las rutas ya conocidas y mete en la caché del escaneo
+// las series y temporadas que hay. Devuelve también los ids de temporada.
+func (s *Scanner) loadExisting(ctx context.Context, run *scanRun) (paths map[string]bool, seasonIDs []string, err error) {
+	paths = make(map[string]bool)
+	seasonSeries := make(map[string]string)  // temporada → serie
+	episodeSeason := make(map[string]string) // ruta del episodio → temporada
+	err = s.iterateLibraryItems(ctx, run.lib.ID, func(item *librarymodel.Item) {
+		if item.Path != "" {
+			paths[item.Path] = true
+		}
+		switch item.Type {
+		case "series":
+			run.cache.rememberSeries(item.Title, item.ID)
+		case "season":
+			if item.ParentID != "" && item.SeasonNumber != nil {
+				run.cache.rememberSeason(item.ParentID, *item.SeasonNumber, item.ID)
+				seasonSeries[item.ID] = item.ParentID
+				seasonIDs = append(seasonIDs, item.ID)
+			}
+		case "episode":
+			if item.Path != "" && item.ParentID != "" {
+				episodeSeason[item.Path] = item.ParentID
+			}
+		}
 	})
+	// La serie se reconoce por su carpeta, no por el título: TMDb lo
+	// cambia al idioma configurado ("Money Heist" → "La casa de papel") y
+	// un episodio nuevo de esa carpeta creaba una serie duplicada.
+	for path, seasonID := range episodeSeason {
+		if seriesID, ok := seasonSeries[seasonID]; ok {
+			if dir := seriesDirOf(run.lib.Paths, path); dir != "" {
+				run.cache.rememberSeries(dir, seriesID)
+			}
+		}
+	}
+	return paths, seasonIDs, err
+}
 
-	log.Info("scan complete",
-		"library", lib.Name,
-		"added", result.Added,
-		"updated", result.Updated,
-		"removed", result.Removed,
-		"errors", result.Errors,
-		"elapsed", result.Elapsed,
-	)
-
-	return result, nil
+// markMissing: el fichero ya no está. El item se oculta pero no se borra,
+// para no perder por dónde ibas si vuelve.
+func (s *Scanner) markMissing(ctx context.Context, path string, result *ScanResult) {
+	item, err := s.items.GetByPath(ctx, path)
+	if err != nil {
+		// Lo normal aquí es que se haya movido durante este escaneo.
+		s.logger.Debug("mark unavailable: item lookup failed", "path", path, "error", err)
+		return
+	}
+	if !item.IsAvailable {
+		return
+	}
+	item.IsAvailable = false
+	item.UpdatedAt = s.clock.Now()
+	if err := s.items.Update(ctx, item); err != nil {
+		s.logger.Warn("mark item unavailable failed", "item_id", item.ID, "path", path, "error", err)
+		return
+	}
+	result.Removed++
+	s.bus.Publish(event.Event{
+		Type: event.ItemRemoved,
+		Data: map[string]any{"item_id": item.ID, "path": path},
+	})
 }
 
 // iterateLibraryItems recorre todos los elementos de la biblioteca
@@ -323,7 +344,7 @@ func (s *Scanner) iterateLibraryItems(ctx context.Context, libraryID string, fn 
 	return nil
 }
 
-func (s *Scanner) walkPath(ctx context.Context, lib *librarymodel.Library, root string, seenPaths map[string]bool, cache *showCache, result *ScanResult) error {
+func (s *Scanner) walkPath(ctx context.Context, run *scanRun, root string, seenPaths map[string]bool) error {
 	// Resolvemos la raíz a su ruta real para validar luego los enlaces simbólicos.
 	absRoot, err := filepath.Abs(root)
 	if err != nil {
@@ -343,6 +364,12 @@ func (s *Scanner) walkPath(ctx context.Context, lib *librarymodel.Library, root 
 			return ctx.Err()
 		}
 		if d.IsDir() {
+			// Las carpetas ocultas no son de la biblioteca: ahí bajan los
+			// torrents a medias (.hubplay-torrent) y los NAS guardan sus
+			// miniaturas (.@__thumb). Como Jellyfin.
+			if path != root && strings.HasPrefix(d.Name(), ".") {
+				return filepath.SkipDir
+			}
 			return nil
 		}
 		if !IsMediaFile(path) {
@@ -363,9 +390,9 @@ func (s *Scanner) walkPath(ctx context.Context, lib *librarymodel.Library, root 
 
 		seenPaths[path] = true
 
-		if err := s.processFile(ctx, lib, root, path, cache, result); err != nil {
+		if err := s.processFile(ctx, run, root, path); err != nil {
 			s.logger.Warn("error processing file", "path", path, "error", err)
-			result.Errors++
+			run.result.Errors++
 		}
 
 		// Aviso de progreso cada 50 ficheros: suficiente para que un disco
@@ -375,8 +402,8 @@ func (s *Scanner) walkPath(ctx context.Context, lib *librarymodel.Library, root 
 			s.bus.Publish(event.Event{
 				Type: event.LibraryScanProgress,
 				Data: map[string]any{
-					"library_id":   lib.ID,
-					"library_name": lib.Name,
+					"library_id":   run.lib.ID,
+					"library_name": run.lib.Name,
 					"scanned":      len(seenPaths),
 					"current_path": rel,
 				},

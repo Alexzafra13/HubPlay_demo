@@ -13,14 +13,14 @@
 // Visual concerns (icons, button hover) are intentionally not
 // covered.
 
-import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, afterEach, beforeAll } from "vitest";
 import {
   render,
   screen,
   waitFor,
   fireEvent,
 } from "@testing-library/react";
-import "@/i18n";
+import i18n from "@/i18n";
 
 const apiMock = vi.hoisted(() => ({
   downloadBackup: vi.fn(),
@@ -31,6 +31,8 @@ vi.mock("@/api/client", () => ({
 }));
 
 import { BackupPanel } from "./BackupPanel";
+
+beforeAll(() => i18n.changeLanguage("es"));
 
 beforeEach(() => {
   apiMock.downloadBackup.mockReset();

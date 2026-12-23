@@ -227,28 +227,3 @@ func TestImageRepository_SetPrimary(t *testing.T) {
 		t.Error("expected img-sp1 to no longer be primary")
 	}
 }
-
-func TestImageRepository_DeleteByItem(t *testing.T) {
-	database := testutil.NewTestDB(t)
-	libRepo := db.NewLibraryRepository(testutil.Driver(), database)
-	itemRepo := db.NewItemRepository(testutil.Driver(), database)
-	repo := db.NewImageRepository(testutil.Driver(), database)
-	seedItemForImages(t, libRepo, itemRepo)
-
-	now := time.Now()
-	if err := repo.Create(context.Background(), &librarymodel.Image{
-		ID: "img-d", ItemID: "item-img", Type: "primary",
-		Path: "/images/del.jpg", AddedAt: now,
-	}); err != nil {
-		t.Fatal(err)
-	}
-
-	if err := repo.DeleteByItem(context.Background(), "item-img"); err != nil {
-		t.Fatalf("unexpected error: %v", err)
-	}
-
-	got, _ := repo.ListByItem(context.Background(), "item-img")
-	if len(got) != 0 {
-		t.Errorf("expected 0 images after delete, got %d", len(got))
-	}
-}

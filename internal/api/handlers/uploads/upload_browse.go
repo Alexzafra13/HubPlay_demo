@@ -143,9 +143,9 @@ func (h *UploadBrowseHandler) Browse(w http.ResponseWriter, r *http.Request) {
 	sort.Slice(dirs, func(i, j int) bool { return dirs[i].Name < dirs[j].Name })
 	sort.Slice(files, func(i, j int) bool { return files[i].Name < files[j].Name })
 
-	// Cache corta — el operador navega rápido entre carpetas y NO
-	// queremos re-readdir por cada click si está en el mismo nivel.
-	w.Header().Set("Cache-Control", handlers.CacheControlListingShort)
+	// Sin caché del navegador: tras subir, borrar o renombrar enseñaba el
+	// listado viejo. La web ya guarda unos segundos lo que visita.
+	w.Header().Set("Cache-Control", handlers.CacheControlNoStore)
 	handlers.RespondJSON(w, http.StatusOK, map[string]any{
 		"data": map[string]any{
 			"library_id":   lib.ID,
@@ -204,7 +204,6 @@ func (h *UploadBrowseHandler) CreateFolder(w http.ResponseWriter, r *http.Reques
 		"data": map[string]any{
 			"library_id": lib.ID,
 			"path":       canonical,
-			"abs_path":   filepath.ToSlash(abs),
 		},
 	})
 }
@@ -221,10 +220,8 @@ func (h *UploadBrowseHandler) CreateFolder(w http.ResponseWriter, r *http.Reques
 //   - Idempotente: borrar algo inexistente devuelve 204 igual (mismo
 //     contrato que el repo de cors_origins).
 //
-// Permiso: can_upload (el operador que sube también puede limpiar).
-// Para borrados masivos / library-level CRUD el flag correcto es
-// can_manage_libraries, pero borrar un fichero individual cae en
-// "gestionar mi propia subida".
+// Permiso: can_manage_libraries. Con can_upload bastaba, y quien solo podía
+// subir podía borrar la biblioteca entera.
 func (h *UploadBrowseHandler) DeleteEntry(w http.ResponseWriter, r *http.Request) {
 	lib, ok := h.resolveLibrary(w, r)
 	if !ok {
@@ -423,18 +420,4 @@ func (h *UploadBrowseHandler) resolveLibrary(w http.ResponseWriter, r *http.Requ
 	}
 	handlers.RespondError(w, r, http.StatusNotFound, "NOT_FOUND", "library not found or not accessible")
 	return nil, false
-}
-
-// Helper para tests: expone resolveLibrary con un nombre estable.
-func (h *UploadBrowseHandler) ResolveLibraryForTests(ctx context.Context, userID, libID string) (*librarymodel.Library, error) {
-	libs, err := h.libraries.ListForUser(ctx, userID)
-	if err != nil {
-		return nil, err
-	}
-	for _, l := range libs {
-		if l.ID == libID {
-			return l, nil
-		}
-	}
-	return nil, os.ErrNotExist
 }

@@ -9,6 +9,8 @@ import (
 	"net/http"
 	neturl "net/url"
 	"time"
+
+	"hubplay/internal/domain"
 )
 
 // peerFetchAttempts is how many times an idempotent GET against a
@@ -86,40 +88,81 @@ type remoteErrorResponse struct {
 	} `json:"error"`
 }
 
-// FetchPeerLibraries hits the remote's GET /peer/libraries endpoint.
-// Returns the libraries the calling peer (us) has been granted via
-// shares. Errors include rate-limit, peer-offline, etc.
-//
-// Retries transient failures (transport error, 5xx) so a single dropped
-// packet or a peer that took an extra second to come back from a
-// restart does not flash an offline state to the user. See
-// doIdempotentPeerGET for the exact policy.
-func (m *Manager) FetchPeerLibraries(ctx context.Context, peerID string) ([]*SharedLibrary, error) {
+// peerJSONLimit acota lo que se lee de la respuesta de un amigo: una
+// página de catálogo con sinopsis ronda los cientos de KB.
+const peerJSONLimit = 8 << 20
+
+// pairedPeer devuelve el amigo si sigue emparejado; ErrPeerNotFound si no
+// existe o se revocó.
+func (m *Manager) pairedPeer(ctx context.Context, peerID string) (*Peer, error) {
 	peer, err := m.repo.GetPeerByID(ctx, peerID)
 	if err != nil {
 		return nil, err
 	}
-	if peer == nil || peer.Status != PeerPaired {
-		return nil, fmt.Errorf("peer %s not paired", peerID)
+	if peer.Status != PeerPaired {
+		return nil, fmt.Errorf("peer %s not paired: %w", peerID, domain.ErrPeerNotFound)
 	}
+	return peer, nil
+}
 
-	url, err := joinBaseURL(peer.BaseURL, "/api/v1/peer/libraries")
+// getPeerJSON pide `path` a un amigo (con los reintentos de
+// doIdempotentPeerGET) y decodifica la respuesta. kind es la etiqueta de
+// la petición en métricas y errores.
+func getPeerJSON[T any](ctx context.Context, m *Manager, peerID, path, kind string) (T, error) {
+	var out T
+	peer, err := m.pairedPeer(ctx, peerID)
 	if err != nil {
-		return nil, err
+		return out, err
 	}
-	resp, err := m.doIdempotentPeerGET(ctx, peerID, url, "libraries")
+	url, err := joinBaseURL(peer.BaseURL, path)
 	if err != nil {
-		return nil, fmt.Errorf("fetch libraries from peer %s: %w", peerID, err)
+		return out, err
 	}
-	defer resp.Body.Close()
+	resp, err := m.doIdempotentPeerGET(ctx, peerID, url, kind)
+	if err != nil {
+		return out, fmt.Errorf("fetch %s from peer %s: %w", kind, peerID, err)
+	}
+	defer resp.Body.Close() //nolint:errcheck
 
 	if resp.StatusCode != http.StatusOK {
-		return nil, decodeRemoteError(resp)
+		return out, decodeRemoteError(resp)
 	}
+	if err := json.NewDecoder(io.LimitReader(resp.Body, peerJSONLimit)).Decode(&out); err != nil {
+		return out, fmt.Errorf("decode %s: %w", kind, err)
+	}
+	return out, nil
+}
 
-	var wire []remoteSharedLibrary
-	if err := json.NewDecoder(resp.Body).Decode(&wire); err != nil {
-		return nil, fmt.Errorf("decode libraries: %w", err)
+func (w remoteSharedItem) sharedItem() *SharedItem {
+	return &SharedItem{
+		ID:               w.ID,
+		Type:             w.Type,
+		Title:            w.Title,
+		Year:             w.Year,
+		Overview:         w.Overview,
+		HasPoster:        w.HasPoster,
+		LibraryID:        w.LibraryID,
+		PosterColor:      w.PosterColor,
+		PosterColorMuted: w.PosterColorMuted,
+		SeasonNumber:     w.SeasonNumber,
+		EpisodeNumber:    w.EpisodeNumber,
+		DurationTicks:    w.DurationTicks,
+	}
+}
+
+func (r remoteItemsResponse) sharedItems() []*SharedItem {
+	out := make([]*SharedItem, 0, len(r.Items))
+	for _, w := range r.Items {
+		out = append(out, w.sharedItem())
+	}
+	return out
+}
+
+// FetchPeerLibraries pide las bibliotecas que un amigo nos comparte.
+func (m *Manager) FetchPeerLibraries(ctx context.Context, peerID string) ([]*SharedLibrary, error) {
+	wire, err := getPeerJSON[[]remoteSharedLibrary](ctx, m, peerID, "/api/v1/peer/libraries", "libraries")
+	if err != nil {
+		return nil, err
 	}
 	out := make([]*SharedLibrary, 0, len(wire))
 	for _, w := range wire {
@@ -133,223 +176,116 @@ func (m *Manager) FetchPeerLibraries(ctx context.Context, peerID string) ([]*Sha
 	return out, nil
 }
 
-// SharedLibraryWithPeer pairs a SharedLibrary with the peer that
-// shares it. Powers the unified "all libraries from all peers" view
-// in the user-facing UI — fetched per-peer in parallel by
-// FetchAllPeerLibraries.
-type SharedLibraryWithPeer struct {
-	Peer    *Peer
-	Library *SharedLibrary
-}
-
 // FetchPeerItemChildren pide al peer las temporadas de una serie o los
 // episodios de una temporada que nos comparte. Sin caché: es una vista
 // de detalle, pequeña, y la caché de catálogo es una foto por
 // biblioteca (meter episodios ahí los mezclaría con el grid). Un peer
 // antiguo sin el endpoint responde 404 y el error sube tal cual.
 func (m *Manager) FetchPeerItemChildren(ctx context.Context, peerID, itemID string) ([]*SharedItem, error) {
-	peer, err := m.repo.GetPeerByID(ctx, peerID)
+	wire, err := getPeerJSON[remoteItemsResponse](ctx, m, peerID,
+		"/api/v1/peer/items/"+neturl.PathEscape(itemID)+"/children", "children")
 	if err != nil {
 		return nil, err
 	}
-	if peer == nil || peer.Status != PeerPaired {
-		return nil, fmt.Errorf("peer %s not paired", peerID)
-	}
-	url, err := joinBaseURL(peer.BaseURL, "/api/v1/peer/items/"+neturl.PathEscape(itemID)+"/children")
-	if err != nil {
-		return nil, err
-	}
-	resp, err := m.doIdempotentPeerGET(ctx, peerID, url, "children")
-	if err != nil {
-		return nil, fmt.Errorf("fetch children from peer %s: %w", peerID, err)
-	}
-	defer resp.Body.Close()
-
-	if resp.StatusCode != http.StatusOK {
-		return nil, decodeRemoteError(resp)
-	}
-	var wire remoteItemsResponse
-	if err := json.NewDecoder(resp.Body).Decode(&wire); err != nil {
-		return nil, fmt.Errorf("decode children: %w", err)
-	}
-	out := make([]*SharedItem, 0, len(wire.Items))
-	for _, w := range wire.Items {
-		out = append(out, &SharedItem{
-			ID:            w.ID,
-			Type:          w.Type,
-			Title:         w.Title,
-			Year:          w.Year,
-			Overview:      w.Overview,
-			HasPoster:     w.HasPoster,
-			LibraryID:     w.LibraryID,
-			SeasonNumber:  w.SeasonNumber,
-			EpisodeNumber: w.EpisodeNumber,
-			DurationTicks: w.DurationTicks,
-		})
-	}
-	return out, nil
+	return wire.sharedItems(), nil
 }
 
-// FetchPeerItems hits the remote's paginated catalog browse.
-// Same retry policy as FetchPeerLibraries — transient failures are
-// retried so a brief blip doesn't blank the user's catalog grid.
+// fetchPeerItem pide la ficha de un elemento.
+func (m *Manager) fetchPeerItem(ctx context.Context, peerID, itemID string) (*SharedItem, error) {
+	wire, err := getPeerJSON[remoteSharedItem](ctx, m, peerID, "/api/v1/peer/items/"+neturl.PathEscape(itemID), "item")
+	if err != nil {
+		return nil, err
+	}
+	return wire.sharedItem(), nil
+}
+
+// FetchPeerItems pide una página del catálogo de una biblioteca.
+// Devuelve también el total de elementos que dice tener el amigo.
 func (m *Manager) FetchPeerItems(ctx context.Context, peerID, libraryID string, offset, limit int) ([]*SharedItem, int, error) {
-	peer, err := m.repo.GetPeerByID(ctx, peerID)
+	wire, err := getPeerJSON[remoteItemsResponse](ctx, m, peerID,
+		fmt.Sprintf("/api/v1/peer/libraries/%s/items?offset=%d&limit=%d", neturl.PathEscape(libraryID), offset, limit), "items")
 	if err != nil {
 		return nil, 0, err
 	}
-	if peer == nil || peer.Status != PeerPaired {
-		return nil, 0, fmt.Errorf("peer %s not paired", peerID)
-	}
-
-	url, err := joinBaseURL(peer.BaseURL, fmt.Sprintf("/api/v1/peer/libraries/%s/items?offset=%d&limit=%d", libraryID, offset, limit))
-	if err != nil {
-		return nil, 0, err
-	}
-	resp, err := m.doIdempotentPeerGET(ctx, peerID, url, "items")
-	if err != nil {
-		return nil, 0, fmt.Errorf("fetch items from peer %s: %w", peerID, err)
-	}
-	defer resp.Body.Close()
-
-	if resp.StatusCode != http.StatusOK {
-		return nil, 0, decodeRemoteError(resp)
-	}
-
-	var wire remoteItemsResponse
-	if err := json.NewDecoder(resp.Body).Decode(&wire); err != nil {
-		return nil, 0, fmt.Errorf("decode items: %w", err)
-	}
-	out := make([]*SharedItem, 0, len(wire.Items))
-	for _, w := range wire.Items {
-		out = append(out, &SharedItem{
-			ID:               w.ID,
-			Type:             w.Type,
-			Title:            w.Title,
-			Year:             w.Year,
-			Overview:         w.Overview,
-			HasPoster:        w.HasPoster,
-			LibraryID:        w.LibraryID,
-			PosterColor:      w.PosterColor,
-			PosterColorMuted: w.PosterColorMuted,
-		})
-	}
-	return out, wire.Total, nil
+	return wire.sharedItems(), wire.Total, nil
 }
 
-// FetchPeerRecent hits a remote peer's GET /peer/recent?limit=...
-// endpoint and returns the most recently added items (across every
-// library that peer shares with us). Same retry posture as the
-// other idempotent peer GETs.
+// FetchPeerRecent pide lo último añadido en todo lo que nos comparte.
 func (m *Manager) FetchPeerRecent(ctx context.Context, peerID string, limit int) ([]*SharedItem, error) {
-	peer, err := m.repo.GetPeerByID(ctx, peerID)
+	wire, err := getPeerJSON[remoteItemsResponse](ctx, m, peerID,
+		fmt.Sprintf("/api/v1/peer/recent?limit=%d", limit), "recent")
 	if err != nil {
 		return nil, err
 	}
-	if peer == nil || peer.Status != PeerPaired {
-		return nil, fmt.Errorf("peer %s not paired", peerID)
-	}
-	if limit <= 0 {
-		limit = 12
-	}
-
-	url, err := joinBaseURL(peer.BaseURL, fmt.Sprintf("/api/v1/peer/recent?limit=%d", limit))
-	if err != nil {
-		return nil, err
-	}
-	resp, err := m.doIdempotentPeerGET(ctx, peerID, url, "recent")
-	if err != nil {
-		return nil, fmt.Errorf("recent peer %s: %w", peerID, err)
-	}
-	defer resp.Body.Close()
-
-	if resp.StatusCode != http.StatusOK {
-		return nil, decodeRemoteError(resp)
-	}
-	var wire remoteItemsResponse
-	if err := json.NewDecoder(resp.Body).Decode(&wire); err != nil {
-		return nil, fmt.Errorf("decode recent results: %w", err)
-	}
-	out := make([]*SharedItem, 0, len(wire.Items))
-	for _, w := range wire.Items {
-		out = append(out, &SharedItem{
-			ID:               w.ID,
-			Type:             w.Type,
-			Title:            w.Title,
-			Year:             w.Year,
-			Overview:         w.Overview,
-			HasPoster:        w.HasPoster,
-			LibraryID:        w.LibraryID,
-			PosterColor:      w.PosterColor,
-			PosterColorMuted: w.PosterColorMuted,
-		})
-	}
-	return out, nil
+	return wire.sharedItems(), nil
 }
 
-// FetchPeerSearch hits a remote peer's GET /peer/search?q=...&limit=...
-// endpoint and returns matching items. Same retry policy as the other
-// idempotent peer GETs (transient failure → up to 3 attempts with
-// exponential backoff). The remote applies its own share ACL; we
-// take its decision at face value.
+// FetchPeerSearch busca en lo que un amigo nos comparte; los permisos
+// los aplica él.
 func (m *Manager) FetchPeerSearch(ctx context.Context, peerID, query string, limit int) ([]*SharedItem, error) {
-	peer, err := m.repo.GetPeerByID(ctx, peerID)
+	wire, err := getPeerJSON[remoteItemsResponse](ctx, m, peerID,
+		fmt.Sprintf("/api/v1/peer/search?q=%s&limit=%d", neturl.QueryEscape(query), limit), "search")
 	if err != nil {
 		return nil, err
 	}
-	if peer == nil || peer.Status != PeerPaired {
-		return nil, fmt.Errorf("peer %s not paired", peerID)
-	}
-	if limit <= 0 {
-		limit = 25
-	}
+	return wire.sharedItems(), nil
+}
 
-	url, err := joinBaseURL(peer.BaseURL, fmt.Sprintf("/api/v1/peer/search?q=%s&limit=%d",
-		neturl.QueryEscape(query), limit))
-	if err != nil {
-		return nil, err
-	}
-	resp, err := m.doIdempotentPeerGET(ctx, peerID, url, "search")
-	if err != nil {
-		return nil, fmt.Errorf("search peer %s: %w", peerID, err)
-	}
-	defer resp.Body.Close()
+// peerRejection es un "no" explícito del amigo (4xx/5xx con respuesta), a
+// diferencia de no haber podido hablar con él.
+type peerRejection struct {
+	status int
+	code   string // del sobre de error; "" si no lo traía
+	detail string
+}
 
-	if resp.StatusCode != http.StatusOK {
-		return nil, decodeRemoteError(resp)
+func (e *peerRejection) Error() string { return e.detail }
+
+// PeerErrorMessage es lo que se le puede enseñar a un usuario de un fallo
+// con un amigo. Los errores de red llevan dentro la dirección del otro
+// servidor, así que solo pasa tal cual lo que el amigo contestó.
+func PeerErrorMessage(err error) string {
+	var rej *peerRejection
+	if errors.As(err, &rej) {
+		return rej.detail
 	}
-	var wire remoteItemsResponse
-	if err := json.NewDecoder(resp.Body).Decode(&wire); err != nil {
-		return nil, fmt.Errorf("decode search results: %w", err)
+	return "the other server could not be reached"
+}
+
+// accessDenied: el amigo contestó que ya no tenemos acceso (biblioteca
+// retirada o amistad revocada). Lo que haya en caché ya no vale.
+func accessDenied(err error) bool {
+	var rej *peerRejection
+	if !errors.As(err, &rej) {
+		return false
 	}
-	out := make([]*SharedItem, 0, len(wire.Items))
-	for _, w := range wire.Items {
-		out = append(out, &SharedItem{
-			ID:               w.ID,
-			Type:             w.Type,
-			Title:            w.Title,
-			Year:             w.Year,
-			Overview:         w.Overview,
-			HasPoster:        w.HasPoster,
-			LibraryID:        w.LibraryID,
-			PosterColor:      w.PosterColor,
-			PosterColorMuted: w.PosterColorMuted,
-		})
+	switch rej.status {
+	case http.StatusUnauthorized, http.StatusForbidden, http.StatusNotFound:
+		return true
 	}
-	return out, nil
+	return false
+}
+
+// unknownRoute: un 404 que no dice "ese elemento no existe" es el de una
+// versión anterior sin la ruta.
+func unknownRoute(err error) bool {
+	var rej *peerRejection
+	return errors.As(err, &rej) && rej.status == http.StatusNotFound && rej.code != "ITEM_NOT_FOUND"
 }
 
 func decodeRemoteError(resp *http.Response) error {
 	body, _ := io.ReadAll(io.LimitReader(resp.Body, 4<<10))
 	var er remoteErrorResponse
 	if err := json.Unmarshal(body, &er); err == nil && er.Error.Code != "" {
-		return fmt.Errorf("peer rejected: %d %s -- %s", resp.StatusCode, er.Error.Code, er.Error.Message)
+		return &peerRejection{status: resp.StatusCode, code: er.Error.Code,
+			detail: fmt.Sprintf("peer rejected: %d %s -- %s", resp.StatusCode, er.Error.Code, er.Error.Message)}
 	}
 	// Fallback: the peer's body is not the documented error envelope —
 	// could be an upstream proxy's HTML 502, a stack trace, or anything.
 	// Trim and sanitise so an inadvertent log capture doesn't ship a
 	// kilobyte of upstream internals (or anything resembling a token).
-	return fmt.Errorf("peer status %d: %s", resp.StatusCode, sanitiseRemoteBody(body))
+	return &peerRejection{status: resp.StatusCode,
+		detail: fmt.Sprintf("peer status %d: %s", resp.StatusCode, sanitiseRemoteBody(body))}
 }
 
 // sanitiseRemoteBody renders an opaque peer response body as a bounded

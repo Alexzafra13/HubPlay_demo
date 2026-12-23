@@ -197,40 +197,6 @@ func (h *FederationAdminHandler) GetPeer(w http.ResponseWriter, r *http.Request)
 	handlers.RespondData(w, http.StatusOK, peerToWire(p))
 }
 
-// ─── Federation settings (toggle anti-spam) ─────────────────────────
-
-// federationSettingsWire es el shape JSON del GET/PUT /admin/peers/settings.
-type federationSettingsWire struct {
-	AcceptPairingRequests bool `json:"accept_pairing_requests"`
-}
-
-// GetFederationSettings devuelve los toggles admin de federation
-// (de momento solo accept_pairing_requests; mas adelante se sumaran
-// otros sin romper el shape - cualquier feature nueva se añade como
-// campo opcional).
-func (h *FederationAdminHandler) GetFederationSettings(w http.ResponseWriter, r *http.Request) {
-	handlers.RespondData(w, http.StatusOK, federationSettingsWire{
-		AcceptPairingRequests: h.mgr.AcceptingPairingRequests(r.Context()),
-	})
-}
-
-// UpdateFederationSettings persiste el toggle. Idempotente.
-func (h *FederationAdminHandler) UpdateFederationSettings(w http.ResponseWriter, r *http.Request) {
-	var body federationSettingsWire
-	if err := handlers.DecodeJSON(w, r, &body); err != nil {
-		handlers.RespondError(w, r, http.StatusBadRequest, "INVALID_JSON", "invalid or malformed JSON body")
-		return
-	}
-	if err := h.mgr.SetAcceptingPairingRequests(r.Context(), body.AcceptPairingRequests); err != nil {
-		h.logger.Error("federation: update settings", "error", err)
-		handlers.RespondError(w, r, http.StatusInternalServerError, "INTERNAL", "failed to update settings")
-		return
-	}
-	handlers.RespondData(w, http.StatusOK, federationSettingsWire{
-		AcceptPairingRequests: h.mgr.AcceptingPairingRequests(r.Context()),
-	})
-}
-
 // RefreshPeer re-probea el /federation/info del peer y persiste su
 // branding (nombre + color + URL de la foto) actualizado. Idempotente.
 // 200 con el peer actualizado; 502 si el remoto no responde.

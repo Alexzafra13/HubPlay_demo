@@ -11,6 +11,8 @@ import type {
   AdminStreamSession,
   AdminTopItemsResponse,
   AddonSource,
+  TorrentSwitch,
+  SourceLanguages,
   AuditLogQueryResponse,
   CorsOriginsListResponse,
   HealthResponse,
@@ -101,6 +103,14 @@ export function adminApi(h: Http) {
       h.post<AddonSource>("/admin/system/addons", { manifest_url: manifestURL }),
     deleteAddon: (manifestURL: string) =>
       h.del("/admin/system/addons", { params: { manifest_url: manifestURL } }),
+    getSourceLanguages: () => h.get<SourceLanguages>("/admin/system/addons/languages"),
+    setSourceLanguages: (languages: string[]) =>
+      h.put<SourceLanguages>("/admin/system/addons/languages", { languages }),
+    getAddonTorrents: () => h.get<TorrentSwitch>("/admin/system/addons/torrents"),
+    /** Al momento y recordado al reiniciar. */
+    setAddonTorrents: (enabled: boolean) => h.put<TorrentSwitch>("/admin/system/addons/torrents", { enabled }),
+    setAddonTorrentUpload: (upload: NonNullable<TorrentSwitch["upload"]>) =>
+      h.put<TorrentSwitch>("/admin/system/addons/torrents", { upload }),
 
     // ─── Auditoría ───
 

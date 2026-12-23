@@ -24,6 +24,56 @@ describe("ApiClient", () => {
     vi.restoreAllMocks();
   });
 
+  it("un 502 de /addons/play no se reintenta: es 'prueba la siguiente fuente'", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const fetch = mockFetch({ error: { code: "SOURCE_FAILED", message: "x" } }, 502, false);
+    vi.stubGlobal("fetch", fetch);
+    await expect(client.addonPlay("k1")).rejects.toBeInstanceOf(ApiError);
+    expect(fetch).toHaveBeenCalledTimes(1);
+
+    // Otra GET sí se reintenta (fallo pasajero).
+    fetch.mockClear();
+    const p = client.getHealth().catch(() => {});
+    await vi.advanceTimersByTimeAsync(2000);
+    await p;
+    expect(fetch).toHaveBeenCalledTimes(3);
+    vi.useRealTimers();
+  });
+
+  it("bajar la guía no se corta a los 30 s", async () => {
+    vi.useFakeTimers();
+    let aborted = false;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((_: string, init: RequestInit) => new Promise((_res, rej) => {
+        init.signal?.addEventListener("abort", () => {
+          aborted = true;
+          rej(new DOMException("aborted", "AbortError"));
+        });
+      })),
+    );
+    client.refreshEPG("lib").catch(() => {});
+    client.runScheduledJobNow("lib", "epg_refresh").catch(() => {});
+    await vi.advanceTimersByTimeAsync(5 * 60_000);
+    expect(aborted).toBe(false);
+    await vi.advanceTimersByTimeAsync(6 * 60_000);
+    expect(aborted).toBe(true);
+    vi.useRealTimers();
+  });
+
+  it("la búsqueda se puede cancelar", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((_: string, init: RequestInit) => new Promise((_res, rej) => {
+        init.signal?.addEventListener("abort", () => rej(new DOMException("aborted", "AbortError")));
+      })),
+    );
+    const ctl = new AbortController();
+    const p = client.searchOnline("dune", "es", ctl.signal);
+    ctl.abort();
+    await expect(p).rejects.toThrow();
+  });
+
   it("sends GET with credentials include", async () => {
     const fetch = mockFetch({ status: "ok" });
     vi.stubGlobal("fetch", fetch);

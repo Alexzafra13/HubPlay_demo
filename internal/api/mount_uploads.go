@@ -37,12 +37,14 @@ func mountUploads(r chi.Router, deps Dependencies) {
 	}
 	browseHandler := uploads.NewUploadBrowseHandler(deps.Catalog.Libraries, deps.Infra.Logger)
 	r.Group(func(r chi.Router) {
-		if deps.Auth.Permissions != nil {
-			r.Use(deps.Auth.Permissions.Require(authmodel.PermUpload))
-		}
+		r.Use(deps.Auth.Permissions.Require(authmodel.PermUpload))
 		r.Get("/libraries/{id}/upload-browse", browseHandler.Browse)
 		r.Post("/libraries/{id}/folders", browseHandler.CreateFolder)
-		r.Delete("/libraries/{id}/files", browseHandler.DeleteEntry)
-		r.Post("/libraries/{id}/files/rename", browseHandler.RenameEntry)
+		// Borrar y renombrar tocan lo que ya había, no solo lo subido.
+		r.Group(func(r chi.Router) {
+			r.Use(deps.Auth.Permissions.Require(authmodel.PermManageLibraries))
+			r.Delete("/libraries/{id}/files", browseHandler.DeleteEntry)
+			r.Post("/libraries/{id}/files/rename", browseHandler.RenameEntry)
+		})
 	})
 }

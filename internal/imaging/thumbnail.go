@@ -60,25 +60,26 @@ func GenerateThumbnail(srcPath, dstPath string, maxWidth int) error {
 		return fmt.Errorf("create thumbnail dir: %w", err)
 	}
 
-	out, err := os.Create(dstPath)
+	// A un temporal propio y luego se renombra: con dos peticiones a la vez,
+	// la segunda servía el fichero a medio escribir.
+	out, err := os.CreateTemp(filepath.Dir(dstPath), ".tmp-*")
 	if err != nil {
 		return fmt.Errorf("create thumbnail file: %w", err)
 	}
-	defer out.Close() //nolint:errcheck
+	defer os.Remove(out.Name()) //nolint:errcheck // ya no existe si salió bien
 
-	switch strings.ToLower(format) {
-	case "png":
-		if err := png.Encode(out, resized); err != nil {
-			return fmt.Errorf("encode png thumbnail: %w", err)
-		}
-	default:
-		// Default JPEG para todo lo demás (incluido jpeg).
-		if err := jpeg.Encode(out, resized, &jpeg.Options{Quality: ThumbnailQuality}); err != nil {
-			return fmt.Errorf("encode jpeg thumbnail: %w", err)
-		}
+	if strings.EqualFold(format, "png") {
+		err = png.Encode(out, resized)
+	} else {
+		err = jpeg.Encode(out, resized, &jpeg.Options{Quality: ThumbnailQuality})
 	}
-
-	return nil
+	if closeErr := out.Close(); err == nil {
+		err = closeErr
+	}
+	if err != nil {
+		return fmt.Errorf("encode thumbnail: %w", err)
+	}
+	return os.Rename(out.Name(), dstPath)
 }
 
 // resample escala src a dstW×dstH con el kernel Catmull-Rom de x/image
@@ -98,5 +99,5 @@ func copyFile(src, dst string) error {
 	if err := os.MkdirAll(filepath.Dir(dst), 0o755); err != nil {
 		return err
 	}
-	return os.WriteFile(dst, data, 0o644)
+	return AtomicWriteFile(dst, data, 0o644)
 }

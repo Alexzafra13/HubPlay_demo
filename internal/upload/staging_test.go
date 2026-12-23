@@ -97,7 +97,7 @@ func TestStagingDir_MoveTo_HappyPath(t *testing.T) {
 		t.Fatal(err)
 	}
 	dst := filepath.Join(t.TempDir(), "library", "movies", "movie.mkv")
-	if err := s.MoveTo(src, dst); err != nil {
+	if err := s.MoveTo(src, dst, false); err != nil {
 		t.Fatalf("MoveTo: %v", err)
 	}
 	if _, err := os.Stat(src); !os.IsNotExist(err) {
@@ -118,7 +118,7 @@ func TestStagingDir_MoveTo_TargetExists(t *testing.T) {
 	dst := filepath.Join(t.TempDir(), "movie.mkv")
 	_ = os.WriteFile(dst, []byte("existing"), 0o640)
 
-	err := s.MoveTo(src, dst)
+	err := s.MoveTo(src, dst, false)
 	if !errors.Is(err, ErrTargetExists) {
 		t.Errorf("want ErrTargetExists, got %v", err)
 	}
@@ -136,7 +136,7 @@ func TestStagingDir_MoveTo_RejectsTargetInsideStaging(t *testing.T) {
 	_ = os.WriteFile(src, []byte("x"), 0o640)
 
 	dst := filepath.Join(s.Root(), "u-alex", "evil.mkv")
-	if err := s.MoveTo(src, dst); err == nil {
+	if err := s.MoveTo(src, dst, false); err == nil {
 		t.Error("MoveTo accepted target inside staging")
 	}
 }
@@ -147,7 +147,7 @@ func TestStagingDir_MoveTo_RejectsSourceOutsideStaging(t *testing.T) {
 	_ = os.WriteFile(src, []byte("x"), 0o640)
 	dst := filepath.Join(t.TempDir(), "library", "outside.mkv")
 
-	if err := s.MoveTo(src, dst); !errors.Is(err, ErrUnsafePath) {
+	if err := s.MoveTo(src, dst, false); !errors.Is(err, ErrUnsafePath) {
 		t.Errorf("want ErrUnsafePath, got %v", err)
 	}
 }

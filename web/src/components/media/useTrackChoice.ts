@@ -5,11 +5,11 @@ import { useUserPreference } from "@/api/hooks";
 import { buildPickerTracksFromDB, languageLabel } from "@/components/player/audioTracks";
 import { subtitleKind } from "@/hooks/useSubtitleSelection";
 import {
-  PREFERRED_AUDIO_LANG_PREF_KEY,
   PREFERRED_SUBTITLE_LANG_PREF_KEY,
   normaliseLanguage,
   pickAudioStreamIndex,
 } from "@/utils/playbackPrefs";
+import { useAudioLang } from "@/components/online/audioLang";
 
 // Selectores de audio y subtítulos en la ficha, como en Jellyfin: se
 // elige antes de darle a Reproducir y el reproductor arranca con eso.
@@ -43,7 +43,8 @@ function parseSubtitle(value: string): PlayChoice["subtitle"] {
 export function useTrackChoice(streams: MediaStream[] | undefined) {
   const { t, i18n } = useTranslation();
   const locale = i18n.language.startsWith("es") ? "es" : "en";
-  const [preferredAudio] = useUserPreference<string>(PREFERRED_AUDIO_LANG_PREF_KEY, "");
+  // Sin idioma elegido en Ajustes, el de la app (como al reproducir).
+  const preferredAudio = useAudioLang();
   const [preferredSub] = useUserPreference<string>(PREFERRED_SUBTITLE_LANG_PREF_KEY, "");
   const [audioPick, setAudioPick] = useState<number | null>(null);
   const [subPick, setSubPick] = useState<string | null>(null);

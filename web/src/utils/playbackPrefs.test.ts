@@ -128,3 +128,25 @@ describe("pickAudioStreamIndex", () => {
     ).toBe(1);
   });
 });
+
+describe("pickAudioStreamIndex: castellano y latino", () => {
+  const dual = [
+    { stream_type: "video" },
+    { stream_type: "audio", language: "spa", title: "Latino" },
+    { stream_type: "audio", language: "spa", title: "Castellano" },
+    { stream_type: "audio", language: "eng" },
+  ];
+  it("castellano es la pista sin latino, aunque el latino vaya antes", () => {
+    expect(pickAudioStreamIndex(dual, "es")).toBe(1);
+    expect(pickAudioStreamIndex(dual, "spa")).toBe(1);
+  });
+  it("latino pide el latino; es-419 también lo es", () => {
+    expect(pickAudioStreamIndex(dual, "lat")).toBe(0);
+    expect(pickAudioStreamIndex([{ stream_type: "audio", language: "eng" }, { stream_type: "audio", language: "es-419" }], "lat")).toBe(1);
+  });
+  it("si no hay el pedido, el otro español antes que nada", () => {
+    const soloLatino = [{ stream_type: "audio", language: "eng" }, { stream_type: "audio", language: "es-MX" }];
+    expect(pickAudioStreamIndex(soloLatino, "es")).toBe(1);
+    expect(pickAudioStreamIndex([{ stream_type: "audio", language: "eng" }], "es")).toBe(-1);
+  });
+});

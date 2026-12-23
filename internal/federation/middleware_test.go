@@ -5,7 +5,6 @@ import (
 	"crypto/ed25519"
 	"crypto/rand"
 	"errors"
-	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -23,25 +22,21 @@ import (
 // the only consumer for now.
 
 type inMemoryFedRepo struct {
-	mu       sync.Mutex
-	id       *Identity
-	peers    []*Peer
-	audit    []*AuditEntry
-	invites  []*Invite
-	shares   []*LibraryShare
-	libs     []*SharedLibrary
-	items    map[string][]*SharedItem // library_id → items
-	cache    map[string]cacheEntry    // (peer_id|library_id) → entry
-	pendings []*PendingRequest        // pairing-request inbox
+	mu      sync.Mutex
+	id      *Identity
+	peers   []*Peer
+	audit   []*AuditEntry
+	invites []*Invite
+	shares  []*LibraryShare
+	libs    []*SharedLibrary
+	items   map[string][]*SharedItem // library_id → items
+	cache   map[string][]*SharedItem // peer_id|library_id → items
 
 	// failListPeers forces ListPeers to error — lets tests exercise
 	// the fail-closed cache-eviction path in RevokePeer (F-4).
 	failListPeers bool
-}
-
-type cacheEntry struct {
-	items    []*SharedItem
-	cachedAt time.Time
+	// failInsertPeer simula la base de datos caída al guardar un amigo.
+	failInsertPeer bool
 }
 
 func (r *inMemoryFedRepo) GetIdentity(_ context.Context) (*Identity, error) {
@@ -120,6 +115,15 @@ func (r *inMemoryFedRepo) ListActiveInvites(_ context.Context) ([]*Invite, error
 func (r *inMemoryFedRepo) InsertPeer(_ context.Context, p *Peer) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
+	if r.failInsertPeer {
+		return errors.New("forced InsertPeer failure")
+	}
+	// Como el UNIQUE(server_uuid) de la tabla.
+	for _, old := range r.peers {
+		if old.ServerUUID == p.ServerUUID {
+			return errors.New("UNIQUE constraint failed: federation_peers.server_uuid")
+		}
+	}
 	r.peers = append(r.peers, p)
 	return nil
 }
@@ -134,8 +138,16 @@ func (r *inMemoryFedRepo) DeletePeer(_ context.Context, peerID string) error {
 	}
 	return nil
 }
-func (r *inMemoryFedRepo) UpdatePeerPaired(_ context.Context, _ string, _ time.Time) error {
-	return nil
+func (r *inMemoryFedRepo) ReactivatePeer(_ context.Context, p *Peer) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	for i, old := range r.peers {
+		if old.ID == p.ID && old.Status == PeerRevoked {
+			r.peers[i] = p
+			return nil
+		}
+	}
+	return domain.ErrPeerNotFound
 }
 func (r *inMemoryFedRepo) UpdatePeerRevoked(_ context.Context, peerID string, _ time.Time) error {
 	r.mu.Lock()
@@ -170,7 +182,7 @@ func (r *inMemoryFedRepo) GetPeerByID(_ context.Context, id string) (*Peer, erro
 			return p, nil
 		}
 	}
-	return nil, nil
+	return nil, domain.ErrPeerNotFound
 }
 func (r *inMemoryFedRepo) GetPeerByServerUUID(_ context.Context, uuid string) (*Peer, error) {
 	r.mu.Lock()
@@ -180,7 +192,7 @@ func (r *inMemoryFedRepo) GetPeerByServerUUID(_ context.Context, uuid string) (*
 			return p, nil
 		}
 	}
-	return nil, nil
+	return nil, domain.ErrPeerNotFound
 }
 func (r *inMemoryFedRepo) ListPeers(_ context.Context) ([]*Peer, error) {
 	r.mu.Lock()
@@ -191,99 +203,6 @@ func (r *inMemoryFedRepo) ListPeers(_ context.Context) ([]*Peer, error) {
 	cp := make([]*Peer, len(r.peers))
 	copy(cp, r.peers)
 	return cp, nil
-}
-
-// Pairing requests (migration 048).
-func (r *inMemoryFedRepo) InsertPendingRequest(_ context.Context, p *PendingRequest) error {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	// Enforce the partial unique index logic in-memory: si ya hay
-	// pending con (dir, server_uuid), devolver duplicate-like error.
-	for _, existing := range r.pendings {
-		if existing.Direction == p.Direction && existing.PeerServerUUID == p.PeerServerUUID && existing.Status == PendingStatusPending {
-			return fmt.Errorf("federation: pending request already exists")
-		}
-	}
-	cp := *p
-	r.pendings = append(r.pendings, &cp)
-	return nil
-}
-
-func (r *inMemoryFedRepo) GetPendingRequestByID(_ context.Context, id string) (*PendingRequest, error) {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	for _, p := range r.pendings {
-		if p.ID == id {
-			cp := *p
-			return &cp, nil
-		}
-	}
-	return nil, domain.ErrNotFound
-}
-
-func (r *inMemoryFedRepo) GetActivePendingRequestByPeer(_ context.Context, dir PendingRequestDirection, serverUUID string) (*PendingRequest, bool, error) {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	for _, p := range r.pendings {
-		if p.Direction == dir && p.PeerServerUUID == serverUUID && p.Status == PendingStatusPending {
-			cp := *p
-			return &cp, true, nil
-		}
-	}
-	return nil, false, nil
-}
-
-func (r *inMemoryFedRepo) ListPendingRequests(_ context.Context, limit int) ([]*PendingRequest, error) {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	cp := make([]*PendingRequest, 0, len(r.pendings))
-	for _, p := range r.pendings {
-		dup := *p
-		cp = append(cp, &dup)
-	}
-	if limit > 0 && len(cp) > limit {
-		cp = cp[:limit]
-	}
-	return cp, nil
-}
-
-func (r *inMemoryFedRepo) MarkPendingRequestResponded(_ context.Context, id string, status PendingRequestStatus, by string, at time.Time) error {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	for _, p := range r.pendings {
-		if p.ID == id && p.Status == PendingStatusPending {
-			p.Status = status
-			p.RespondedAt = &at
-			p.RespondedByUserID = by
-			return nil
-		}
-	}
-	return domain.ErrNotFound
-}
-
-func (r *inMemoryFedRepo) ExpirePendingRequests(_ context.Context, before time.Time) (int, error) {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	n := 0
-	for _, p := range r.pendings {
-		if p.Status == PendingStatusPending && p.ExpiresAt.Before(before) {
-			p.Status = PendingStatusExpired
-			n++
-		}
-	}
-	return n, nil
-}
-
-func (r *inMemoryFedRepo) CountUnreadIncomingPendingRequests(_ context.Context) (int, error) {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	n := 0
-	for _, p := range r.pendings {
-		if p.Direction == PendingDirectionIncoming && p.Status == PendingStatusPending {
-			n++
-		}
-	}
-	return n, nil
 }
 
 func (r *inMemoryFedRepo) UpsertLibraryShare(_ context.Context, s *LibraryShare) error {
@@ -357,33 +276,40 @@ func (r *inMemoryFedRepo) ListSharedLibrariesForPeer(_ context.Context, peerID s
 	}
 	return out, nil
 }
-func (r *inMemoryFedRepo) UpsertCachedItems(_ context.Context, peerID, libraryID string, items []*SharedItem, at time.Time) error {
+func (r *inMemoryFedRepo) SaveCachedItems(_ context.Context, peerID, libraryID string, items []*SharedItem, _ time.Time, complete bool) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	if r.cache == nil {
-		r.cache = make(map[string]cacheEntry)
+		r.cache = make(map[string][]*SharedItem)
 	}
-	cp := make([]*SharedItem, len(items))
-	copy(cp, items)
-	r.cache[peerID+"|"+libraryID] = cacheEntry{items: cp, cachedAt: at}
+	key := peerID + "|" + libraryID
+	if complete {
+		r.cache[key] = nil
+	}
+	r.cache[key] = append(r.cache[key], items...)
 	return nil
 }
 func (r *inMemoryFedRepo) ListCachedItems(_ context.Context, peerID, libraryID string, offset, limit int) (CachedItemPage, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	entry, ok := r.cache[peerID+"|"+libraryID]
-	if !ok {
-		return CachedItemPage{Items: []*SharedItem{}}, nil
+	all := r.cache[peerID+"|"+libraryID]
+	start := min(offset, len(all))
+	return CachedItemPage{Items: all[start:min(start+limit, len(all))], Total: len(all)}, nil
+}
+func (r *inMemoryFedRepo) GetCachedItem(_ context.Context, peerID, itemID string) (*SharedItem, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	for key, items := range r.cache {
+		for _, it := range items {
+			if strings.HasPrefix(key, peerID+"|") && it.ID == itemID {
+				return it, nil
+			}
+		}
 	}
-	total := len(entry.items)
-	if offset >= total {
-		return CachedItemPage{Items: []*SharedItem{}, Total: total, CachedAt: entry.cachedAt}, nil
-	}
-	end := offset + limit
-	if end > total || limit <= 0 {
-		end = total
-	}
-	return CachedItemPage{Items: entry.items[offset:end], Total: total, CachedAt: entry.cachedAt}, nil
+	return nil, domain.ErrNotFound
+}
+func (r *inMemoryFedRepo) GetSharedItem(context.Context, string, string) (*SharedItem, error) {
+	return nil, domain.ErrNotFound
 }
 func (r *inMemoryFedRepo) PurgeCachedItemsForLibrary(_ context.Context, peerID, libraryID string) error {
 	r.mu.Lock()

@@ -10,6 +10,7 @@ import (
 	"hubplay/internal/db"
 	"hubplay/internal/db/sqlc"
 	"hubplay/internal/db/sqlc_pg"
+	"hubplay/internal/domain"
 	"hubplay/internal/federation"
 )
 
@@ -283,6 +284,36 @@ func (r *Repository) ListSharedItems(ctx context.Context, peerID, libraryID stri
 		return nil, 0, fmt.Errorf("attach poster colours: %w", err)
 	}
 	return out, int(total), nil
+}
+
+// GetSharedItem devuelve un elemento si su biblioteca está compartida con
+// ese amigo. domain.ErrNotFound si no existe o no lo está.
+func (r *Repository) GetSharedItem(ctx context.Context, peerID, itemID string) (*federation.SharedItem, error) {
+	var (
+		it  *federation.SharedItem
+		err error
+	)
+	if r.useSQLite() {
+		var row sqlc.GetSharedItemRow
+		row, err = r.sq.GetSharedItem(ctx, sqlc.GetSharedItemParams{ID: itemID, PeerID: peerID})
+		it = &federation.SharedItem{ID: row.ID, Type: row.Type, Title: row.Title, Year: int(row.Year),
+			Overview: row.Overview, HasPoster: row.HasPoster, LibraryID: row.LibraryID}
+	} else {
+		var row sqlc_pg.GetSharedItemRow
+		row, err = r.pq.GetSharedItem(ctx, sqlc_pg.GetSharedItemParams{ID: itemID, PeerID: peerID})
+		it = &federation.SharedItem{ID: row.ID, Type: row.Type, Title: row.Title, Year: int(row.Year),
+			Overview: row.Overview, HasPoster: row.HasPoster, LibraryID: row.LibraryID}
+	}
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, domain.ErrNotFound
+	}
+	if err != nil {
+		return nil, fmt.Errorf("get shared item: %w", err)
+	}
+	if err := r.attachPrimaryImageColors(ctx, []*federation.SharedItem{it}); err != nil {
+		return nil, fmt.Errorf("attach poster colours: %w", err)
+	}
+	return it, nil
 }
 
 // ListRecentSharedItems returns the most recently added items across
