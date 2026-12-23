@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeEach, vi } from "vitest";
 import { useAuthStore } from "./auth";
 import { api } from "@/api/client";
-import type { User } from "@/api/types";
+import { ApiError, type User } from "@/api/types";
 
 const testUser: User = {
   id: "u1",
@@ -10,6 +10,8 @@ const testUser: User = {
   role: "admin",
   created_at: "2025-01-01T00:00:00Z",
 };
+
+const expired = new ApiError(401, { error: { code: "TOKEN_EXPIRED", message: "expired" } });
 
 describe("useAuthStore", () => {
   beforeEach(() => {
@@ -84,7 +86,7 @@ describe("useAuthStore", () => {
 
   it("bootstrap clears state when refresh rejects (expired session)", async () => {
     localStorage.setItem("hubplay_user", JSON.stringify(testUser));
-    vi.spyOn(api, "refresh").mockRejectedValue(new Error("expired"));
+    vi.spyOn(api, "refresh").mockRejectedValue(expired);
 
     await useAuthStore.getState().bootstrap();
 
@@ -93,6 +95,20 @@ describe("useAuthStore", () => {
     expect(state.isAuthenticated).toBe(false);
     expect(state.bootstrapped).toBe(true);
     expect(localStorage.getItem("hubplay_user")).toBeNull();
+  });
+
+  // Con el servidor saturado (429), reiniciándose o sin red, la sesión vale.
+  it.each([
+    ["429", new ApiError(429, { error: { code: "RATE_LIMITED", message: "x" } })],
+    ["red", new TypeError("Failed to fetch")],
+  ])("bootstrap conserva la sesión si el refresco falla por %s", async (_, err) => {
+    localStorage.setItem("hubplay_user", JSON.stringify(testUser));
+    vi.spyOn(api, "refresh").mockRejectedValue(err);
+
+    await useAuthStore.getState().bootstrap();
+
+    expect(useAuthStore.getState()).toMatchObject({ user: testUser, isAuthenticated: true, bootstrapped: true });
+    expect(localStorage.getItem("hubplay_user")).not.toBeNull();
   });
 
   it("bootstrap is idempotent", async () => {

@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import { ApiError } from "@/api/types";
 import { __eventBusTestHelpers, subscribeSse } from "./eventBus";
 
 const refresh = vi.fn<() => Promise<unknown>>();
@@ -70,13 +71,27 @@ describe("eventBus — reconexión", () => {
   });
 
   it("si el refresco falla (sesión caducada de verdad) no reabre", async () => {
-    refresh.mockRejectedValue(new Error("expired"));
+    refresh.mockRejectedValue(new ApiError(401, { error: { code: "TOKEN_EXPIRED", message: "x" } }));
     subscribeSse("/api/v1/me/events", true, "x", vi.fn());
 
     FakeEventSource.instances[0].failHard();
     await vi.runAllTimersAsync();
 
     expect(FakeEventSource.instances).toHaveLength(1);
+  });
+
+  // Con el servidor reiniciándose tras un proxy (502), el primer refresco
+  // falla: se rendía y no había avisos en directo hasta recargar.
+  it("si el refresco falla de forma pasajera, lo vuelve a intentar", async () => {
+    const down = new ApiError(502, { error: { code: "X", message: "x" } });
+    refresh.mockRejectedValueOnce(down).mockRejectedValueOnce(new TypeError("Failed to fetch")).mockResolvedValue({});
+    subscribeSse("/api/v1/me/events", true, "x", vi.fn());
+
+    FakeEventSource.instances[0].failHard();
+    await vi.runAllTimersAsync();
+
+    expect(refresh).toHaveBeenCalledTimes(3);
+    expect(FakeEventSource.instances).toHaveLength(2);
   });
 
   it("no reabre si el último suscriptor se fue mientras esperaba", async () => {

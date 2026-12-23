@@ -1,5 +1,6 @@
 import { create } from 'zustand'
 import { api } from '@/api/client'
+import { sessionRejected } from '@/api/http'
 import type { User } from '@/api/types'
 
 const USER_KEY = 'hubplay_user'
@@ -69,7 +70,11 @@ export const useAuthStore = create<AuthState>()((set, get) => ({
     try {
       await api.refresh()
       set({ bootstrapped: true })
-    } catch {
+    } catch (err) {
+      if (!sessionRejected(err)) {
+        set({ bootstrapped: true })
+        return
+      }
       // Refresh failed (expired or revoked). Drop to logged-out and
       // let ProtectedRoute redirect to /login on next render.
       localStorage.removeItem(USER_KEY)

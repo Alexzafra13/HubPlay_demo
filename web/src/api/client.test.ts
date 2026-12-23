@@ -240,7 +240,12 @@ describe("ApiClient", () => {
         statusText: "Unauthorized",
         json: () => Promise.resolve({ error: { code: "expired", message: "Token expired" } }),
       })
-      .mockRejectedValueOnce(new Error("refresh failed"));
+      .mockResolvedValueOnce({
+        ok: false,
+        status: 401,
+        statusText: "Unauthorized",
+        json: () => Promise.resolve({ error: { code: "TOKEN_EXPIRED", message: "expired" } }),
+      });
 
     vi.stubGlobal("fetch", fetchMock);
 
@@ -251,25 +256,24 @@ describe("ApiClient", () => {
     expect(onAuthFailure).toHaveBeenCalledOnce();
   });
 
-  it("calls onAuthFailure on 401 when no cookie-based refresh succeeds", async () => {
-    // 401 on initial request, refresh also fails with 401
-    const fetchMock = vi
-      .fn()
-      .mockResolvedValueOnce({
-        ok: false,
-        status: 401,
-        statusText: "Unauthorized",
-        json: () => Promise.resolve({ error: { code: "expired", message: "Token expired" } }),
-      })
-      .mockRejectedValueOnce(new Error("refresh failed"));
+  // Recargar con el servidor saturado o reiniciándose cerraba la sesión.
+  it("si el refresco falla de forma pasajera, no cierra la sesión", async () => {
+    localStorage.setItem("hubplay_user", "{}");
+    const res = (status: number) => ({
+      ok: false,
+      status,
+      statusText: "",
+      json: () => Promise.resolve({ error: { code: "X", message: "x" } }),
+    });
+    for (const status of [429, 502]) {
+      vi.stubGlobal("fetch", vi.fn().mockResolvedValueOnce(res(401)).mockResolvedValueOnce(res(status)));
+      const onAuthFailure = vi.fn();
+      client.setAuthListener({ onAuthFailure });
 
-    vi.stubGlobal("fetch", fetchMock);
-
-    const onAuthFailure = vi.fn();
-    client.setAuthListener({ onAuthFailure });
-
-    await expect(client.getMe()).rejects.toThrow(ApiError);
-    expect(onAuthFailure).toHaveBeenCalledOnce();
+      await expect(client.getMe()).rejects.toMatchObject({ status });
+      expect(onAuthFailure).not.toHaveBeenCalled();
+      expect(localStorage.getItem("hubplay_user")).not.toBeNull();
+    }
   });
 
   it("does not call onAuthFailure on non-401 errors", async () => {

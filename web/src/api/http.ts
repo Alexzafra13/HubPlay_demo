@@ -8,6 +8,12 @@ export function clearStoredUser() {
   localStorage.removeItem(USER_KEY);
 }
 
+/** El servidor ha dicho que la sesión no vale. Saturado (429), caído o sin
+ *  red no es eso: la sesión sigue ahí y se vuelve a intentar luego. */
+export function sessionRejected(err: unknown): boolean {
+  return err instanceof ApiError && err.status < 500 && err.status !== 429;
+}
+
 export function getCookie(name: string): string | undefined {
   const match = document.cookie.match(new RegExp(`(?:^|; )${name}=([^;]*)`));
   return match ? decodeURIComponent(match[1]) : undefined;
@@ -173,11 +179,15 @@ export class Http {
       const err = await toApiError(response);
       // PIN o clave actual errónea: la sesión sigue viva.
       if (err.code === "INVALID_CREDENTIALS") throw err;
-      const retry = await this.refresh()
-        .then(() => fetchWithTimeout(url, init, signal, timeoutMs))
-        .catch(() => undefined);
-      // Solo es sesión caducada si el refresco falla o el reintento vuelve
-      // a dar 401; otro error es el de la propia petición.
+      const retry = await this.refresh().then(
+        () => fetchWithTimeout(url, init, signal, timeoutMs),
+        (e: unknown) => {
+          if (sessionRejected(e)) return undefined;
+          throw e;
+        },
+      );
+      // Solo es sesión caducada si rechazan el refresco o el reintento
+      // vuelve a dar 401; otro error es el de la propia petición.
       if (!retry || retry.status === 401) {
         clearStoredUser();
         this.authListener.onAuthFailure?.();

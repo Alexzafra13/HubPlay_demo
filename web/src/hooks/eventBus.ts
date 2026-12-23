@@ -29,6 +29,7 @@
 //   refrescamos el token y reabrimos nosotros.
 
 import { api } from "@/api/client";
+import { sessionRejected } from "@/api/http";
 
 export type SseHandler = (data: string) => void;
 
@@ -66,20 +67,29 @@ function openSource(key: string, url: string, ch: Channel): EventSource {
   source.onerror = () => {
     // CONNECTING = el navegador ya reintenta solo (error de red).
     if (source.readyState !== EventSource.CLOSED || ch.reopenTimer) return;
-    const delay = Math.min(MAX_REOPEN_DELAY_MS, 1000 * 2 ** ch.reopens++);
-    const reopen = async () => {
-      ch.reopenTimer = undefined;
-      try {
-        await api.refresh();
-      } catch {
-        return; // Sesión caducada de verdad: el login se encarga.
-      }
-      if (channels.get(key) !== ch || ch.source !== source) return;
-      ch.source = openSource(key, url, ch);
-    };
-    ch.reopenTimer = setTimeout(() => void reopen(), delay);
+    scheduleReopen(key, url, ch);
   };
   return source;
+}
+
+function scheduleReopen(key: string, url: string, ch: Channel) {
+  const delay = Math.min(MAX_REOPEN_DELAY_MS, 1000 * 2 ** ch.reopens++);
+  const { source } = ch;
+  const reopen = async () => {
+    ch.reopenTimer = undefined;
+    let failure: unknown;
+    try {
+      await api.refresh();
+    } catch (err) {
+      // Sesión caducada de verdad: el login se encarga.
+      if (sessionRejected(err)) return;
+      failure = err;
+    }
+    if (channels.get(key) !== ch || ch.source !== source) return;
+    if (failure) scheduleReopen(key, url, ch);
+    else ch.source = openSource(key, url, ch);
+  };
+  ch.reopenTimer = setTimeout(() => void reopen(), delay);
 }
 
 function getOrCreateChannel(url: string, withCredentials: boolean): Channel {
