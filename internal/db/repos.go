@@ -37,6 +37,7 @@ type Repositories struct {
 	Studios                  *StudioRepository
 	Collections              *CollectionRepository
 	EpisodeSegments          *EpisodeSegmentRepository
+	MovieCredits             *MovieCreditsRepository
 	ItemMetadataLocks        *ItemMetadataLockRepository
 	CollectionImageOverrides *CollectionImageOverrideRepository
 	// UploadAudit registra cada upload (PR2 feature upload). Append-only;
@@ -49,6 +50,10 @@ type Repositories struct {
 	CorsOrigins *CorsOriginRepository
 	// StreamAddons: fuentes de streaming añadidas desde Ajustes (062).
 	StreamAddons *StreamAddonRepository
+	// OnlineProgress: por dónde va cada usuario en lo online (064).
+	OnlineProgress *OnlineProgressRepository
+	// HubTV: canales de HubPlay TV y su parrilla (065).
+	HubTV *HubTVRepository
 	// AuditLog es el audit log unificado (migración 057). Productores
 	// en internal/audit emiten via este repo; el panel admin lo lee
 	// con filtros por tipo/usuario/ventana.
@@ -97,11 +102,14 @@ func NewRepositories(driver string, database *sql.DB) *Repositories {
 		Studios:                  NewStudioRepository(driver, database),
 		Collections:              NewCollectionRepository(driver, database),
 		EpisodeSegments:          NewEpisodeSegmentRepository(driver, database),
+		MovieCredits:             NewMovieCreditsRepository(driver, database),
 		ItemMetadataLocks:        NewItemMetadataLockRepository(driver, database),
 		CollectionImageOverrides: NewCollectionImageOverrideRepository(driver, database),
 		UploadAudit:              NewUploadAuditRepository(driver, database),
 		CorsOrigins:              NewCorsOriginRepository(driver, database),
 		StreamAddons:             NewStreamAddonRepository(driver, database),
+		OnlineProgress:           NewOnlineProgressRepository(driver, database),
+		HubTV:                    NewHubTVRepository(driver, database),
 		AuditLog:                 NewAuditLogRepository(driver, database),
 	}
 }

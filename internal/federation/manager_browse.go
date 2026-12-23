@@ -1,78 +1,43 @@
 package federation
 
-// Manager methods for the user-facing remote-browse surface (Phase 4):
-// fan-out to peer endpoints, aggregate, cache for offline-friendly
-// browsing. Lifted out of manager.go so the cache + fan-out logic
-// stays separate from the share ACL gate.
+// Lo que ve el usuario del catálogo de sus amigos: bibliotecas y
+// elementos, con una copia local para cuando el amigo no responde.
 
 import (
 	"context"
+	"errors"
 	"time"
+
+	"hubplay/internal/domain"
 )
 
-// cacheStaleThreshold — beyond this we kick a background refresh.
-// 1h matches "user expects fresh-ish but not real-time" — they
-// already saw a peer add titles when they opened the app earlier.
-const cacheStaleThreshold = time.Hour
+const (
+	// peerLibrariesTimeout acota la espera por amigo en la vista que
+	// junta las bibliotecas de todos.
+	peerLibrariesTimeout = 10 * time.Second
 
-// BrowsePeerLibraries returns the libraries a peer has shared with us.
-// Always live — libraries are a small list, no caching needed.
-func (m *Manager) BrowsePeerLibraries(ctx context.Context, peerID string) ([]*SharedLibrary, error) {
-	libs, err := m.FetchPeerLibraries(ctx, peerID)
-	if err != nil {
-		return nil, err
-	}
-	if libs == nil {
-		libs = []*SharedLibrary{}
-	}
-	return libs, nil
+	// cachedPeerTimeout es lo que se espera al amigo cuando ya hay copia
+	// que enseñar. Sin él, un amigo apagado costaba tres intentos de 15 s
+	// antes de ver el catálogo guardado.
+	cachedPeerTimeout = 5 * time.Second
+)
+
+// SharedLibraryWithPeer es una biblioteca y el amigo que la comparte.
+type SharedLibraryWithPeer struct {
+	Peer    *Peer
+	Library *SharedLibrary
 }
 
-// BrowseAllPeerLibraries fans out to every paired peer in parallel
-// and aggregates their shared libraries into a single flat list with
-// the originating peer attached. Powers the unified "/peers" landing
-// page — one round trip from the user's perspective even if there
-// are five peers.
-//
-// A peer that's offline (or returns an error) is logged and skipped;
-// the rest still surface. This keeps the user view useful even when
-// one server is down.
+// BrowseAllPeerLibraries junta en una lista las bibliotecas que nos
+// comparten todos los amigos. El que no responde se omite.
 func (m *Manager) BrowseAllPeerLibraries(ctx context.Context) ([]*SharedLibraryWithPeer, error) {
-	peers, err := m.repo.ListPeers(ctx)
+	results, err := fanOutPeers(ctx, m, "libraries", peerLibrariesTimeout, m.FetchPeerLibraries)
 	if err != nil {
 		return nil, err
 	}
 	out := []*SharedLibraryWithPeer{}
-	type result struct {
-		peer *Peer
-		libs []*SharedLibrary
-		err  error
-	}
-	results := make(chan result, len(peers))
-	// Timeout per-peer para que un peer colgado no bloquee la
-	// vista completa. Mismo patrón que SearchAllPeers. Cierra SS-5.
-	const perPeerTimeout = 10 * time.Second
-	dispatched := 0
-	for _, p := range peers {
-		if p.Status != PeerPaired {
-			continue
-		}
-		dispatched++
-		go func(peer *Peer) {
-			callCtx, cancel := context.WithTimeout(ctx, perPeerTimeout)
-			defer cancel()
-			libs, err := m.FetchPeerLibraries(callCtx, peer.ID)
-			results <- result{peer: peer, libs: libs, err: err}
-		}(p)
-	}
-	for i := 0; i < dispatched; i++ {
-		r := <-results
-		if r.err != nil {
-			m.logger.Warn("federation: fetch peer libraries (unified view)",
-				"peer_id", r.peer.ID, "err", r.err)
-			continue
-		}
-		for _, lib := range r.libs {
+	for _, r := range results {
+		for _, lib := range r.value {
 			out = append(out, &SharedLibraryWithPeer{Peer: r.peer, Library: lib})
 		}
 	}
@@ -86,45 +51,73 @@ type BrowseResult struct {
 	FromCache bool
 }
 
-// BrowsePeerItems devuelve items paginados de la biblioteca de un peer
-// con read-through cache. Estrategia: cache fresco → live → stale cache.
+// BrowsePeerItems devuelve una página de la biblioteca de un amigo.
+//
+// Se pregunta siempre al amigo; la copia local solo se enseña si no
+// responde. Servirla antes por "reciente" recortaba la biblioteca: la
+// copia solo tiene las páginas visitadas y su total es el de esas
+// páginas.
 func (m *Manager) BrowsePeerItems(ctx context.Context, peerID, libraryID string, offset, limit int) (BrowseResult, error) {
-	cachedPage, cacheErr := m.repo.ListCachedItems(ctx, peerID, libraryID, offset, limit)
-	if cacheErr != nil {
-		m.logger.Warn("cache read failed, falling back to live",
-			"peer_id", peerID, "err", cacheErr)
+	if _, err := m.pairedPeer(ctx, peerID); err != nil {
+		return BrowseResult{}, err
+	}
+	cached, err := m.repo.ListCachedItems(ctx, peerID, libraryID, offset, limit)
+	if err != nil {
+		m.logger.Warn("federation: catalog cache read", "peer_id", peerID, "err", err)
 	}
 
-	now := m.clock.Now()
-	cacheFresh := cacheErr == nil && len(cachedPage.Items) > 0 && now.Sub(cachedPage.CachedAt) < cacheStaleThreshold
-
-	if cacheFresh {
-		return BrowseResult{Items: cachedPage.Items, Total: cachedPage.Total, FromCache: true}, nil
+	liveCtx := ctx
+	if cached.Total > 0 {
+		var cancel context.CancelFunc
+		liveCtx, cancel = context.WithTimeout(ctx, cachedPeerTimeout)
+		defer cancel()
 	}
-
-	live, liveTotal, liveErr := m.FetchPeerItems(ctx, peerID, libraryID, offset, limit)
-	if liveErr == nil {
-		// Persistir a cache solo con offset=0 para snapshot coherente.
-		if offset == 0 && len(live) > 0 {
-			if err := m.repo.UpsertCachedItems(ctx, peerID, libraryID, live, now); err != nil {
-				m.logger.Warn("cache write failed", "peer_id", peerID, "err", err)
-			}
+	items, total, err := m.FetchPeerItems(liveCtx, peerID, libraryID, offset, limit)
+	if err == nil {
+		// La primera página con todo dentro es la biblioteca entera: se
+		// sustituye la copia y desaparece lo que el amigo haya borrado.
+		complete := offset == 0 && len(items) >= total
+		if err := m.repo.SaveCachedItems(ctx, peerID, libraryID, items, m.clock.Now(), complete); err != nil {
+			m.logger.Warn("federation: catalog cache write", "peer_id", peerID, "err", err)
 		}
-		return BrowseResult{Items: live, Total: liveTotal, FromCache: false}, nil
+		return BrowseResult{Items: items, Total: total}, nil
 	}
-
-	// Live falló — servir cache stale si existe.
-	if cacheErr == nil && len(cachedPage.Items) > 0 {
-		m.logger.Info("serving stale cache (peer offline)",
-			"peer_id", peerID, "age", now.Sub(cachedPage.CachedAt), "live_err", liveErr)
-		return BrowseResult{Items: cachedPage.Items, Total: cachedPage.Total, FromCache: true}, nil
+	if cached.Total == 0 || accessDenied(err) {
+		return BrowseResult{}, err
 	}
-
-	return BrowseResult{}, liveErr
+	m.logger.Info("federation: peer unavailable, serving saved catalog", "peer_id", peerID, "err", err)
+	return BrowseResult{Items: cached.Items, Total: cached.Total, FromCache: true}, nil
 }
 
-// PurgeCache clears cached items for (peer, library) — wired to the
-// admin "force refresh" button and called when a peer is revoked.
+// BrowsePeerItem devuelve un elemento suelto de un amigo: con un enlace
+// directo o desde el buscador no se sabe en qué página del catálogo está.
+// Si el amigo no contesta, o su versión no conoce esta ruta, vale la copia
+// local.
+func (m *Manager) BrowsePeerItem(ctx context.Context, peerID, itemID string) (*SharedItem, error) {
+	if _, err := m.pairedPeer(ctx, peerID); err != nil {
+		return nil, err
+	}
+	cached, cacheErr := m.repo.GetCachedItem(ctx, peerID, itemID)
+	if cacheErr != nil && !errors.Is(cacheErr, domain.ErrNotFound) {
+		m.logger.Warn("federation: catalog cache read", "peer_id", peerID, "err", cacheErr)
+	}
+	liveCtx := ctx
+	if cacheErr == nil {
+		var cancel context.CancelFunc
+		liveCtx, cancel = context.WithTimeout(ctx, cachedPeerTimeout)
+		defer cancel()
+	}
+	item, err := m.fetchPeerItem(liveCtx, peerID, itemID)
+	if err == nil {
+		return item, nil
+	}
+	if cacheErr != nil || (accessDenied(err) && !unknownRoute(err)) {
+		return nil, err
+	}
+	return cached, nil
+}
+
+// PurgeCache borra la copia local de una biblioteca (botón "Actualizar").
 func (m *Manager) PurgeCache(ctx context.Context, peerID, libraryID string) error {
 	return m.repo.PurgeCachedItemsForLibrary(ctx, peerID, libraryID)
 }

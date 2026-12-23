@@ -125,3 +125,32 @@ func TestAvailability_UnEnlaceQueSaleEnTodosLosTitulosEsRelleno(t *testing.T) {
 		t.Fatalf("el reproductor no debe probar el relleno: %+v %v", got, err)
 	}
 }
+
+// Con "solo castellano", lo que solo está en inglés no se oculta de
+// Inicio (con la regla estricta se habría ido casi todo): sale marcado
+// "otro idioma". Lo mismo si se ve al abrir la ficha de un episodio.
+func TestAvailability_OtroIdiomaNoSeOculta(t *testing.T) {
+	a, _ := fakeAddon(t, map[string]string{
+		"/manifest.json":              `{"id":"a","name":"A","resources":["stream"],"types":["movie","series"]}`,
+		"/stream/movie/tt1.json":      `{"streams":[{"name":"1080p","title":"Peli English","url":"https://cdn.example/en.mkv"}]}`,
+		"/stream/movie/tt2.json":      `{"streams":[{"name":"1080p","title":"Peli Castellano","url":"https://cdn.example/es.mkv"}]}`,
+		"/stream/series/tt3:1:2.json": `{"streams":[{"name":"1080p","title":"S01E02 English","url":"https://cdn.example/e2.mkv"}]}`,
+	})
+	s := newTestService([]string{a.URL + "/manifest.json"}, &memStore{})
+	s.langs = []string{"spa"}
+	ctx := context.Background()
+	s.checkAvailability(ctx, "movie", "tt1")
+	s.checkAvailability(ctx, "movie", "tt2")
+	if has, known := s.Availability("movie", "tt1"); !has || !known || !s.OtherLanguageOnly("movie", "tt1") {
+		t.Errorf("solo inglés: has=%v known=%v otro=%v", has, known, s.OtherLanguageOnly("movie", "tt1"))
+	}
+	if s.OtherLanguageOnly("movie", "tt2") {
+		t.Error("la de castellano marcada como otro idioma")
+	}
+	if _, err := s.StreamsReport(ctx, "series", "tt3:1:2", false); err != nil {
+		t.Fatal(err)
+	}
+	if !s.OtherLanguageOnly("series", "tt3") {
+		t.Error("la ficha del episodio no apuntó la serie")
+	}
+}

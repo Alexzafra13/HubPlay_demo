@@ -29,7 +29,6 @@ import (
 	"log/slog"
 
 	"hubplay/internal/api/handlers"
-	"hubplay/internal/auth"
 	librarymodel "hubplay/internal/library/model"
 )
 
@@ -41,12 +40,7 @@ type HomeHandler struct {
 	items    handlers.ItemRepository
 	images   handlers.ImageRepository
 	metadata HomeMetadataRepo
-	// users resolves the caller's max_content_rating so trending /
-	// recommended can be filtered for kid profiles. Optional — when
-	// nil the cap collapses to "" and AllowedRating returns true
-	// for everything.
-	users  userProfileLookup
-	logger *slog.Logger
+	logger   *slog.Logger
 }
 
 // homeRepo es el contrato estrecho que HomeHandler usa del
@@ -83,7 +77,6 @@ func NewHomeHandler(
 	items handlers.ItemRepository,
 	images handlers.ImageRepository,
 	metadata HomeMetadataRepo,
-	users userProfileLookup,
 	logger *slog.Logger,
 ) *HomeHandler {
 	return &HomeHandler{
@@ -93,27 +86,6 @@ func NewHomeHandler(
 		items:    items,
 		images:   images,
 		metadata: metadata,
-		users:    users,
 		logger:   logger.With("module", "home-handler"),
 	}
-}
-
-// callerCapRating mirrors LibraryHandler / ItemHandler. Resolves
-// the caller's max_content_rating cap from the JWT subject. Nil-
-// safe: handlers wired without a handlers.UserService just fall back to no
-// cap (kid profiles won't get filtered, but non-cap deployments
-// keep working).
-func (h *HomeHandler) callerCapRating(ctx context.Context) string {
-	if h.users == nil {
-		return ""
-	}
-	claims := auth.GetClaims(ctx)
-	if claims == nil {
-		return ""
-	}
-	u, err := h.users.GetByID(ctx, claims.UserID)
-	if err != nil || u == nil {
-		return ""
-	}
-	return u.MaxContentRating
 }

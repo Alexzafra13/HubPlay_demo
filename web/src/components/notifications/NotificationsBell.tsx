@@ -13,9 +13,8 @@ import { NotificationsDropdown } from "./NotificationsDropdown";
 // instante porque la query ya esta hidratada.
 //
 // Se monta para todos los usuarios autenticados, no solo admins, porque
-// el sistema de notifications es generico - los pairing requests son
-// admin-target, pero más adelante habrá scan-completed / "amigo
-// empezo a ver X" / etc. para usuarios normales.
+// la bandeja es generica: hoy solo avisa de una invitacion usada, pero
+// mañana puede avisar a cualquiera.
 export function NotificationsBell() {
   const { t } = useTranslation();
   const { data, isLoading } = useMyNotifications();

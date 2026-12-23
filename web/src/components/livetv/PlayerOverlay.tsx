@@ -7,6 +7,7 @@ import { ChannelPlayer } from "./ChannelPlayer";
 import { NowPlayingCard } from "./NowPlayingCard";
 import { OverlayHeader } from "./OverlayHeader";
 import { formatTime, getNowPlaying, getUpNext } from "./epgHelpers";
+import { channelNumber } from "./channelNumber";
 
 interface PlayerOverlayProps {
   channel: Channel;
@@ -236,7 +237,7 @@ function SimilarGrid({
               {ch.name}
             </div>
             <div className="truncate font-mono text-[10px] uppercase tracking-widest text-tv-fg-3">
-              CH {ch.number}
+              CH {channelNumber(ch)}
             </div>
           </div>
         </button>

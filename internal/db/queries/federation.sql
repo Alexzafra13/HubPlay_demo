@@ -71,10 +71,20 @@ INSERT INTO federation_peers
      paired_at, avatar_color, avatar_image_url)
 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
 
--- name: UpdatePeerPaired :exec
+-- name: ReactivatePeer :execrows
+-- Same server paired again after a revoke: server_uuid is UNIQUE, so the
+-- old row comes back with whatever the new handshake brought.
 UPDATE federation_peers
-SET status = 'paired', paired_at = ?
-WHERE id = ?;
+SET name = ?, base_url = ?, public_key = ?, status = 'paired',
+    paired_at = ?, revoked_at = NULL, last_seen_at = NULL,
+    last_seen_status_code = NULL, avatar_color = ?, avatar_image_url = ?
+WHERE id = ? AND status = 'revoked';
+
+-- name: DeleteSharesByPeer :exec
+DELETE FROM federation_library_shares WHERE peer_id = ?;
+
+-- name: DeleteCachedItemsByPeer :exec
+DELETE FROM federation_item_cache WHERE peer_id = ?;
 
 -- name: UpdatePeerRevoked :execrows
 UPDATE federation_peers
@@ -189,7 +199,7 @@ SELECT COUNT(*)
 FROM items i
 JOIN federation_library_shares s ON s.library_id = i.library_id
 WHERE i.library_id = ? AND s.peer_id = ? AND s.can_browse = 1
-  AND i.parent_id IS NULL;
+  AND i.parent_id IS NULL AND i.is_available;
 
 -- name: ListSharedItems :many
 -- Overview lives in the metadata sidecar (LEFT JOIN so items without
@@ -210,7 +220,7 @@ FROM items i
 JOIN federation_library_shares s ON s.library_id = i.library_id
 LEFT JOIN metadata m ON m.item_id = i.id
 WHERE i.library_id = ? AND s.peer_id = ? AND s.can_browse = 1
-  AND i.parent_id IS NULL
+  AND i.parent_id IS NULL AND i.is_available
 ORDER BY i.sort_title COLLATE NOCASE ASC
 LIMIT ? OFFSET ?;
 
@@ -218,6 +228,25 @@ LIMIT ? OFFSET ?;
 -- federation_repository.go because sqlc does not parse FTS5 virtual
 -- tables (items_fts MATCH ?). Same precedent as item_repository.go's
 -- List path.
+
+-- name: GetSharedItem :one
+-- One item, same gate as the listing. Unlike it, seasons and episodes
+-- are allowed: their library is shared too.
+SELECT i.id, i.type, i.title,
+       COALESCE(i.year, 0) AS year,
+       COALESCE(m.overview, '') AS overview,
+       EXISTS (
+         SELECT 1 FROM images img
+          WHERE img.item_id = i.id
+            AND img.type = 'primary'
+            AND img.is_primary = 1
+       ) AS has_poster,
+       i.library_id
+FROM items i
+JOIN federation_library_shares s ON s.library_id = i.library_id
+LEFT JOIN metadata m ON m.item_id = i.id
+WHERE i.id = ? AND s.peer_id = ? AND s.can_browse = 1
+  AND i.is_available;
 
 -- name: ListRecentSharedItems :many
 -- Most recently added items across every library shared with `peerID`
@@ -241,7 +270,7 @@ FROM items i
 JOIN federation_library_shares s ON s.library_id = i.library_id
 LEFT JOIN metadata m ON m.item_id = i.id
 WHERE s.peer_id = ? AND s.can_browse = 1
-  AND i.parent_id IS NULL
+  AND i.parent_id IS NULL AND i.is_available
 ORDER BY i.added_at DESC
 LIMIT ?;
 
@@ -253,25 +282,21 @@ LIMIT ?;
 DELETE FROM federation_item_cache
 WHERE peer_id = ? AND library_id = ?;
 
--- name: InsertCachedItem :exec
-INSERT INTO federation_item_cache
-    (peer_id, library_id, remote_id, type, title, year, overview, has_poster, cached_at)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?);
+-- name: DeleteOldCachedItems :exec
+DELETE FROM federation_item_cache
+WHERE peer_id = ? AND library_id = ? AND cached_at < ?;
 
--- name: CountAndNewestCachedItems :one
-SELECT COUNT(*) AS total, MAX(cached_at) AS newest_cached_at
-FROM federation_item_cache
-WHERE peer_id = ? AND library_id = ?;
-
--- name: ListCachedItems :many
-SELECT remote_id, type, title,
+-- name: GetCachedItem :one
+SELECT remote_id, library_id, type, title,
        COALESCE(year, 0) AS year,
        COALESCE(overview, '') AS overview,
-       has_poster
+       has_poster, poster_color, poster_color_muted
 FROM federation_item_cache
-WHERE peer_id = ? AND library_id = ?
-ORDER BY title COLLATE NOCASE ASC
-LIMIT ? OFFSET ?;
+WHERE peer_id = ? AND remote_id = ?;
+
+-- name: CountCachedItems :one
+SELECT COUNT(*) FROM federation_item_cache
+WHERE peer_id = ? AND library_id = ?;
 
 -- ============================================================
 -- federation_progress (028) -- cross-peer Continue Watching
@@ -352,70 +377,3 @@ WHERE fp.user_id = ?
   )
 ORDER BY fp.last_played_at DESC
 LIMIT ?;
-
--- ============================================================
--- pending requests (pairing-request inbox, migration 048)
--- ============================================================
-
--- name: InsertPendingRequest :exec
-INSERT INTO federation_pending_requests
-    (id, direction, peer_server_uuid, peer_name, peer_base_url,
-     peer_public_key, peer_avatar_color, peer_avatar_image_url,
-     request_token, created_at, expires_at, status)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending');
-
--- name: GetPendingRequestByID :one
-SELECT id, direction, peer_server_uuid, peer_name, peer_base_url,
-       peer_public_key, peer_avatar_color, peer_avatar_image_url,
-       request_token, created_at, expires_at, status,
-       responded_at, responded_by_user_id
-FROM federation_pending_requests
-WHERE id = ?;
-
--- name: GetActivePendingRequestByPeer :one
--- Lookup para el lado receptor: si A reenvia la peticion antes
--- de que B la acepte/declino, devolvemos el id existente en vez
--- de duplicar (el indice unico parcial sobre status='pending' lo
--- haria fallar igualmente, esto solo es mas legible).
-SELECT id, direction, peer_server_uuid, peer_name, peer_base_url,
-       peer_public_key, peer_avatar_color, peer_avatar_image_url,
-       request_token, created_at, expires_at, status,
-       responded_at, responded_by_user_id
-FROM federation_pending_requests
-WHERE direction = ? AND peer_server_uuid = ? AND status = 'pending';
-
--- name: ListPendingRequests :many
--- Listado para el panel admin: ambas direcciones, mas recientes
--- arriba. Devuelve TODOS los estados terminales (accepted/declined/
--- cancelled/expired) tambien porque el admin quiere ver el historial
--- corto - el frontend lo separa en "Activas" vs "Resueltas".
-SELECT id, direction, peer_server_uuid, peer_name, peer_base_url,
-       peer_public_key, peer_avatar_color, peer_avatar_image_url,
-       request_token, created_at, expires_at, status,
-       responded_at, responded_by_user_id
-FROM federation_pending_requests
-ORDER BY created_at DESC
-LIMIT ?;
-
--- name: MarkPendingRequestResponded :execrows
--- Transicion de pending al estado terminal. execrows = el manager
--- detecta la condicion "no encontrado o ya respondida" sin tener
--- que hacer un GET previo (race-free).
-UPDATE federation_pending_requests
-SET status = ?, responded_at = ?, responded_by_user_id = ?
-WHERE id = ? AND status = 'pending';
-
--- name: ExpirePendingRequests :execrows
--- Barrido periodico: marca como 'expired' las pendientes que han
--- pasado su TTL. Lo invoca un job (lo wireamos en Phase 5) o se
--- puede llamar a mano en testing.
-UPDATE federation_pending_requests
-SET status = 'expired'
-WHERE status = 'pending' AND expires_at < ?;
-
--- name: CountUnreadIncomingPendingRequests :one
--- El admin badge cuenta esto: cuantas peticiones entrantes hay
--- todavia sin responder. Las salientes propias no cuentan
--- (el admin las inicio, ya las "sabe").
-SELECT COUNT(*) FROM federation_pending_requests
-WHERE direction = 'incoming' AND status = 'pending';

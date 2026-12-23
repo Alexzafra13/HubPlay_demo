@@ -17,18 +17,8 @@ import (
 // contador del badge sin esperar al siguiente polling.
 const EventCreated event.Type = "notification.created"
 
-// AdminLister es la slice del UserRepository que el service necesita
-// para hacer fan-out de notificaciones admin-target (e.g. "ha entrado
-// una pairing request" se notifica a TODOS los admins). Declararla
-// aqui (en vez de importar internal/db) mantiene este paquete leaf
-// del grafo - sin esto un test rig tendria que arrastrar todo el
-// repo de users.
-type AdminLister interface {
-	ListAdminIDs(ctx context.Context) ([]string, error)
-}
-
 // EventPublisher es la slice del event bus que usamos para emitir
-// EventCreated. Igual que AdminLister: interface estrecha local
+// EventCreated. Interface estrecha local
 // para no atar este paquete al bus concreto.
 type EventPublisher interface {
 	Publish(event.Event)
@@ -38,16 +28,13 @@ type EventPublisher interface {
 // marcado pasa por aqui; los handlers HTTP son thin wrappers.
 type Service struct {
 	repo   *Repository
-	admins AdminLister
 	bus    EventPublisher
 	clock  clock.Clock
 	logger *slog.Logger
 }
 
-// NewService — bus y admins son opcionales (nil = features
-// desactivadas: sin bus no hay push SSE, sin admins el fan-out
-// FanOutToAdmins es no-op). El logger es required.
-func NewService(repo *Repository, admins AdminLister, bus EventPublisher, clk clock.Clock, logger *slog.Logger) *Service {
+// NewService — el bus es opcional (nil = sin push SSE).
+func NewService(repo *Repository, bus EventPublisher, clk clock.Clock, logger *slog.Logger) *Service {
 	if logger == nil {
 		logger = slog.Default()
 	}
@@ -56,7 +43,6 @@ func NewService(repo *Repository, admins AdminLister, bus EventPublisher, clk cl
 	}
 	return &Service{
 		repo:   repo,
-		admins: admins,
 		bus:    bus,
 		clock:  clk,
 		logger: logger.With("module", "notification"),
@@ -94,31 +80,6 @@ func (s *Service) Create(ctx context.Context, userID string, kind Kind, title, b
 	}
 	s.publish(n)
 	return n, nil
-}
-
-// FanOutToAdmins crea la misma notificacion para todos los admins
-// activos del install. Usado por features que tienen un destinatario
-// "admin generico" (pairing requests entrantes, alertas de sistema).
-// Si un admin tiene fallo de insert se loguea pero se siguen los
-// demas — best-effort.
-func (s *Service) FanOutToAdmins(ctx context.Context, kind Kind, title, body, link string, payload any) (int, error) {
-	if s.admins == nil {
-		return 0, nil
-	}
-	ids, err := s.admins.ListAdminIDs(ctx)
-	if err != nil {
-		return 0, fmt.Errorf("notification: list admins: %w", err)
-	}
-	created := 0
-	for _, id := range ids {
-		if _, err := s.Create(ctx, id, kind, title, body, link, payload); err != nil {
-			s.logger.Warn("notification fan-out: insert failed",
-				"user_id", id, "kind", kind, "err", err)
-			continue
-		}
-		created++
-	}
-	return created, nil
 }
 
 // ListForUser pasa la query directa al repo. Limit por defecto = 50

@@ -285,15 +285,17 @@ func BuildFFmpegArgs(req TranscodeRequest) []string {
 			// so it operates on the full-resolution source frames
 			// before scale/pad — text stays crisper through the
 			// downscale than rendering at output resolution would.
-			subPath := ffmpegInputPathEscape(req.BurnSub.InputPath)
-			chain := fmt.Sprintf("subtitles=filename='%s':si=%d,%s%s",
+			subPath := filterValueEscape(req.BurnSub.InputPath)
+			chain := fmt.Sprintf("subtitles=filename=%s:si=%d,%s%s",
 				subPath, req.BurnSub.Index, vfChain, hwUpload)
 			args = append(args, "-vf", chain)
 		default:
 			args = append(args, "-vf", vfChain+hwUpload)
 		}
 
-		args = append(args, "-r", strconv.Itoa(req.Profile.MaxFrameRate))
+		// Techo, no valor fijo: con `-r` una película a 24 fps salía a 30
+		// repitiendo fotogramas (movimiento a tirones).
+		args = append(args, "-fpsmax", strconv.Itoa(req.Profile.MaxFrameRate))
 	}
 
 	// Audio
@@ -349,9 +351,10 @@ func BuildFFmpegArgs(req TranscodeRequest) []string {
 //	zscale=p=bt709           → swap primaries to Rec.709 colourspace
 //	tonemap=hable            → Hable operator; neutral-look default Plex/Jellyfin use
 //	zscale=t=bt709:m=bt709:r=tv → repackage as BT.709 SDR with TV-range
-//	format=yuv420p           → drop back to the encoder's expected pixel format
 //
-// Then the same scale+pad as the SDR path. The whole expression is
+// Then the same scale+pad as the SDR path. Both end in format=yuv420p: a
+// 10-bit source (anime in HEVC) came out as H.264 High 10, which no browser
+// or TV decodes. The whole expression is
 // one filter string (commas chain filters); the encoder receives
 // 8-bit BT.709 frames identical in shape to a non-HDR source.
 //
@@ -363,12 +366,12 @@ func BuildFFmpegArgs(req TranscodeRequest) []string {
 // failure mode of the two.
 func buildVideoFilterChain(profile Profile, toneMap bool) string {
 	scalePad := fmt.Sprintf(
-		"scale=%d:%d:force_original_aspect_ratio=decrease,pad=%d:%d:(ow-iw)/2:(oh-ih)/2",
+		"scale=%d:%d:force_original_aspect_ratio=decrease,pad=%d:%d:(ow-iw)/2:(oh-ih)/2,format=yuv420p",
 		profile.Width, profile.Height, profile.Width, profile.Height,
 	)
 	if !toneMap {
 		return scalePad
 	}
-	const tonemapChain = "zscale=t=linear:npl=100,format=gbrpf32le,zscale=p=bt709,tonemap=hable,zscale=t=bt709:m=bt709:r=tv,format=yuv420p"
+	const tonemapChain = "zscale=t=linear:npl=100,format=gbrpf32le,zscale=p=bt709,tonemap=hable,zscale=t=bt709:m=bt709:r=tv"
 	return tonemapChain + "," + scalePad
 }

@@ -7,7 +7,7 @@ import (
 )
 
 func TestBuildVODRemuxArgs_AudioCopy(t *testing.T) {
-	args := buildVODRemuxArgs("http://127.0.0.1:9/abc", "/tmp/work", 0, 0, false)
+	args := buildVODRemuxArgs("http://127.0.0.1:9/abc", "/tmp/work", 0, 0, AudioOut{})
 	joined := strings.Join(args, " ")
 
 	if !slices.Contains(args, "-i") || !slices.Contains(args, "http://127.0.0.1:9/abc") {
@@ -30,7 +30,7 @@ func TestBuildVODRemuxArgs_AudioCopy(t *testing.T) {
 }
 
 func TestBuildVODRemuxArgs_AudioTranscode(t *testing.T) {
-	args := buildVODRemuxArgs("http://127.0.0.1:9/abc", "/tmp/work", 0, 0, true)
+	args := buildVODRemuxArgs("http://127.0.0.1:9/abc", "/tmp/work", 0, 0, AudioOut{Codec: "aac", Channels: 2})
 	joined := strings.Join(args, " ")
 	if !strings.Contains(joined, "-c:v copy") {
 		t.Errorf("video must still be copied even when audio is re-encoded: %s", joined)
@@ -42,22 +42,26 @@ func TestBuildVODRemuxArgs_AudioTranscode(t *testing.T) {
 
 func TestBuildVODReencodeArgs(t *testing.T) {
 	// Software path.
-	sw := strings.Join(buildVODReencodeArgs("http://127.0.0.1:9/x", "/tmp/w", 0, 0, "", nil), " ")
+	sw := strings.Join(buildVODReencodeArgs("http://127.0.0.1:9/x", "/tmp/w", 0, 0, "", nil, AudioOut{Codec: "aac", Channels: 2}), " ")
 	if !strings.Contains(sw, "-c:v libx264") {
 		t.Errorf("empty encoder should default to libx264: %s", sw)
 	}
 	if !strings.Contains(sw, "-c:a aac") {
 		t.Errorf("reencode should output aac audio: %s", sw)
 	}
+	// Un 4K se baja a 1080p: a 4K el encoder por software satura la CPU.
+	if !strings.Contains(sw, "-vf "+maxHeightFilter) {
+		t.Errorf("reencode should cap the height: %s", sw)
+	}
 
 	// Hardware path: VAAPI needs the decode-side flags BEFORE -i and a
 	// hwupload filter before the encoder.
-	hw := buildVODReencodeArgs("http://127.0.0.1:9/x", "/tmp/w", 0, 0, "h264_vaapi", []string{"-hwaccel", "vaapi"})
+	hw := buildVODReencodeArgs("http://127.0.0.1:9/x", "/tmp/w", 0, 0, "h264_vaapi", []string{"-hwaccel", "vaapi"}, AudioOut{Codec: "aac", Channels: 2})
 	joined := strings.Join(hw, " ")
 	if !strings.Contains(joined, "-c:v h264_vaapi") {
 		t.Errorf("encoder not applied: %s", joined)
 	}
-	if !strings.Contains(joined, "format=nv12,hwupload") {
+	if !strings.Contains(joined, maxHeightFilter+",format=nv12,hwupload") {
 		t.Errorf("vaapi should upload frames to the GPU: %s", joined)
 	}
 	iHwaccel := indexOf(hw, "-hwaccel")
@@ -87,5 +91,20 @@ func TestVODHLSOutputArgs_VODSeekable(t *testing.T) {
 	}
 	if !strings.Contains(joined, "temp_file") {
 		t.Errorf("expected atomic temp_file segment writes: %s", joined)
+	}
+}
+
+// Sin freno, ffmpeg leía la fuente a toda velocidad: en el servidor, 5,3
+// GB de red en 90 s y la película entera en disco aunque se vieran dos
+// minutos. Con -readrate va al doble de la reproducción (antes de -i).
+func TestVODArgs_LeenAlRitmoDeLaReproduccion(t *testing.T) {
+	for name, args := range map[string][]string{
+		"remux":       buildVODRemuxArgs("http://x/r/a", "/w", 0, 0, AudioOut{}),
+		"recodificar": buildVODReencodeArgs("http://x/r/a", "/w", 0, 0, "", nil, AudioOut{Codec: "aac", Channels: 2}),
+	} {
+		rr, in := indexOf(args, "-readrate"), indexOf(args, "-i")
+		if rr < 0 || in < 0 || rr > in || args[rr+1] != "2" {
+			t.Errorf("%s: sin -readrate 2 antes de -i: %v", name, args)
+		}
 	}
 }

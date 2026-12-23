@@ -58,7 +58,7 @@ func TestHomeRepository_Trending_FreshRoundTrip(t *testing.T) {
 	repos := setupHomeTrendingTest(t)
 	ctx := context.Background()
 
-	if err := repos.UserData.UpdateProgress(ctx, "u-1", "movie-trending", 30000000000, false); err != nil {
+	if _, err := repos.UserData.UpdateProgress(ctx, "u-1", "movie-trending", 30000000000, false); err != nil {
 		t.Fatalf("update progress: %v", err)
 	}
 
@@ -193,7 +193,7 @@ func TestHomeRepository_Recommended_ScoresUnwatchedByGenreOverlap(t *testing.T) 
 
 	// User has played the Drama+Thriller — that establishes their genre
 	// affinity. The other two stay unwatched.
-	if err := repos.UserData.UpdateProgress(ctx, "u-1", "m-watched", 30000000000, false); err != nil {
+	if _, err := repos.UserData.UpdateProgress(ctx, "u-1", "m-watched", 30000000000, false); err != nil {
 		t.Fatalf("update progress: %v", err)
 	}
 
@@ -217,6 +217,51 @@ func TestHomeRepository_Recommended_ScoresUnwatchedByGenreOverlap(t *testing.T) 
 		if g != "Drama" {
 			t.Errorf("Because contains %q; only Drama should match user history", g)
 		}
+	}
+}
+
+// Un episodio visto cuenta como su serie, y la serie no se recomienda a
+// sí misma.
+func TestHomeRepository_BecauseYouWatched(t *testing.T) {
+	repos := setupHomeTrendingTest(t)
+	ctx := context.Background()
+
+	got, err := repos.Home.BecauseYouWatched(ctx, "u-1", 12)
+	if err != nil || got != nil {
+		t.Fatalf("sin nada visto: got %+v, %v; want nil, nil", got, err)
+	}
+
+	now := time.Now().UTC()
+	for _, it := range []librarymodel.Item{
+		{ID: "serie", Type: "series", Title: "Serie"},
+		{ID: "temp", Type: "season", Title: "T1", ParentID: "serie"},
+		{ID: "ep", Type: "episode", Title: "E1", ParentID: "temp"},
+		{ID: "drama", Type: "movie", Title: "Otro drama"},
+		{ID: "comedia", Type: "movie", Title: "Comedia"},
+	} {
+		it.LibraryID, it.SortTitle, it.AddedAt, it.UpdatedAt, it.IsAvailable = "lib-h", it.Title, now, now, true
+		if err := repos.Items.Create(ctx, &it); err != nil {
+			t.Fatalf("create %s: %v", it.ID, err)
+		}
+	}
+	for id, genre := range map[string]string{"serie": "Drama", "drama": "Drama", "comedia": "Comedy"} {
+		if err := repos.ItemValues.SetGenres(ctx, id, []string{genre}); err != nil {
+			t.Fatalf("genres %s: %v", id, err)
+		}
+	}
+	if _, err := repos.UserData.UpdateProgress(ctx, "u-1", "ep", 0, true); err != nil {
+		t.Fatalf("progress: %v", err)
+	}
+
+	got, err = repos.Home.BecauseYouWatched(ctx, "u-1", 12)
+	if err != nil {
+		t.Fatalf("because: %v", err)
+	}
+	if got == nil || got.Seed == nil || got.Seed.ID != "serie" {
+		t.Fatalf("seed = %+v, want serie", got)
+	}
+	if len(got.Items) != 1 || got.Items[0].ID != "drama" {
+		t.Errorf("items = %+v, want solo drama", got.Items)
 	}
 }
 
@@ -296,15 +341,15 @@ func TestHomeRepository_Recommended_FiltersWatchedItems(t *testing.T) {
 	}
 
 	// Establish affinity (seed completed by virtue of progress).
-	if err := repos.UserData.UpdateProgress(ctx, "u-1", "m-seed", 500_000_000, true); err != nil {
+	if _, err := repos.UserData.UpdateProgress(ctx, "u-1", "m-seed", 500_000_000, true); err != nil {
 		t.Fatalf("seed progress: %v", err)
 	}
 	// Opened past 5% but not completed.
-	if err := repos.UserData.UpdateProgress(ctx, "u-1", "m-in-progress", 100_000_000, false); err != nil {
+	if _, err := repos.UserData.UpdateProgress(ctx, "u-1", "m-in-progress", 100_000_000, false); err != nil {
 		t.Fatalf("in-progress: %v", err)
 	}
 	// Barely opened (1%): should still surface as recommendation.
-	if err := repos.UserData.UpdateProgress(ctx, "u-1", "m-barely-opened", 10_000_000, false); err != nil {
+	if _, err := repos.UserData.UpdateProgress(ctx, "u-1", "m-barely-opened", 10_000_000, false); err != nil {
 		t.Fatalf("barely-opened: %v", err)
 	}
 

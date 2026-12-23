@@ -65,30 +65,24 @@ func RedactURLError(err error) error {
 	return err
 }
 
-// New devuelve un logger sin anillo en memoria. Casi siempre interesa
-// usar NewWithBuffer; esto queda para tests y herramientas que no
-// necesitan el panel admin de logs.
-func New(cfg Config) *slog.Logger {
-	logger, _ := NewWithBuffer(cfg)
-	return logger
+// redactAttr tapa las credenciales por clave y las URLs que las llevan
+// dentro (playlists IPTV, EPG, upstreams). La usan stdout y el panel.
+func redactAttr(_ []string, a slog.Attr) slog.Attr {
+	if a.Key == "password" || a.Key == "token" || a.Key == "refresh_token" {
+		return slog.String(a.Key, "[REDACTED]")
+	}
+	if _, ok := urlValueKeys[a.Key]; ok && a.Value.Kind() == slog.KindString {
+		return slog.String(a.Key, RedactURL(a.Value.String()))
+	}
+	return a
 }
 
 // NewWithBuffer devuelve un logger y un anillo en memoria que alimenta
 // el panel admin "Logs". Cada log va a stdout y también al anillo.
 func NewWithBuffer(cfg Config) (*slog.Logger, *Buffer) {
 	opts := &slog.HandlerOptions{
-		Level: parseLevel(cfg.Level),
-		ReplaceAttr: func(groups []string, a slog.Attr) slog.Attr {
-			if a.Key == "password" || a.Key == "token" || a.Key == "refresh_token" {
-				return slog.String(a.Key, "[REDACTED]")
-			}
-			// Redacción por valor: claves cuyo contenido es una URL con
-			// posibles credenciales (playlists IPTV, EPG, upstreams).
-			if _, ok := urlValueKeys[a.Key]; ok && a.Value.Kind() == slog.KindString {
-				return slog.String(a.Key, RedactURL(a.Value.String()))
-			}
-			return a
-		},
+		Level:       parseLevel(cfg.Level),
+		ReplaceAttr: redactAttr,
 	}
 
 	var inner slog.Handler

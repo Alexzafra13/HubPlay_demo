@@ -3,6 +3,7 @@ import { adminApi } from "./endpoints/admin";
 import { authApi } from "./endpoints/auth";
 import { catalogApi } from "./endpoints/catalog";
 import { federationApi } from "./endpoints/federation";
+import { hubtvApi } from "./endpoints/hubtv";
 import { livetvApi } from "./endpoints/livetv";
 import { playbackApi } from "./endpoints/playback";
 import { uploadsApi } from "./endpoints/uploads";
@@ -17,6 +18,7 @@ export function createApiClient(baseUrl: string) {
     ...catalogApi(h),
     ...playbackApi(h),
     ...livetvApi(h),
+    ...hubtvApi(h),
     ...federationApi(h),
     ...uploadsApi(h),
     ...adminApi(h),

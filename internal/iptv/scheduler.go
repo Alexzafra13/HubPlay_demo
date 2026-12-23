@@ -210,7 +210,8 @@ func (s *Scheduler) runOne(ctx context.Context, job *iptvmodel.IPTVScheduledJob)
 			log.Error("iptv scheduled job panicked", "panic", r)
 		}
 		duration := s.now().Sub(startedAt)
-		s.recordOutcome(ctx, log, job, runErr, duration, startedAt)
+		// Sin la cancelación: al apagar, el resultado se guarda igual.
+		s.recordOutcome(context.WithoutCancel(ctx), log, job, runErr, duration, startedAt)
 	}()
 
 	switch job.Kind {

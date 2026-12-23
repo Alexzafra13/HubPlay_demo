@@ -2,6 +2,7 @@ import { useTranslation } from "react-i18next";
 import { Laptop, LogOut, Smartphone, Tv } from "lucide-react";
 import type { MySession } from "@/api/types";
 import { Button } from "@/components/common";
+import { relativeTime } from "@/utils/relativeTime";
 
 // DeviceRow — one row inside any session/device list. Extracted from
 // DevicesPanel so the /link page's "Dispositivos vinculados" panel can
@@ -22,7 +23,7 @@ export function DeviceRow({
   onRevoke: () => void;
   showAuthMethodBadge?: boolean;
 }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const isMobileLike = looksMobile(session.device_name);
   const isDeviceLink = session.auth_method === "device_link";
   const Icon = isDeviceLink ? Tv : isMobileLike ? Smartphone : Laptop;
@@ -71,7 +72,7 @@ export function DeviceRow({
           <span>
             {t("settings.devices.lastActive", {
               defaultValue: "Última actividad: {{when}}",
-              when: relativeTime(session.last_active_at),
+              when: relativeTime(session.last_active_at, i18n.language),
             })}
           </span>
         </div>
@@ -97,17 +98,4 @@ export function DeviceRow({
 function looksMobile(deviceName: string): boolean {
   const lower = deviceName.toLowerCase();
   return /iphone|android|mobi|ipad|tablet/.test(lower);
-}
-
-// relativeTime — short "hace 2 min / hace 3 h / hace 5 d" label.
-// Same vocabulary as the federation peers list so the user sees a
-// consistent register across the app.
-function relativeTime(iso: string): string {
-  const ts = new Date(iso).getTime();
-  if (Number.isNaN(ts)) return "—";
-  const ageMin = Math.floor((Date.now() - ts) / 60_000);
-  if (ageMin < 1) return "ahora";
-  if (ageMin < 60) return `hace ${ageMin} min`;
-  if (ageMin < 60 * 24) return `hace ${Math.floor(ageMin / 60)} h`;
-  return `hace ${Math.floor(ageMin / (60 * 24))} d`;
 }

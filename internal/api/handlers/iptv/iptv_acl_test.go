@@ -3,6 +3,8 @@ package iptvhandler
 import (
 	"context"
 	"net/http"
+	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 
@@ -159,5 +161,23 @@ func TestIPTVHandler_AdminBypassesACL(t *testing.T) {
 		&auth.Claims{UserID: "root", Role: "admin"})
 	if rr.Code != http.StatusOK {
 		t.Fatalf("admin should bypass ACL, got %d", rr.Code)
+	}
+}
+
+// Al quitarle una biblioteca a alguien, sus canales seguían en favoritos.
+func TestIPTVHandler_ListFavorites_SinLasBibliotecasRetiradas(t *testing.T) {
+	env := newIPTVTestEnv(t)
+	env.access.accessFn = func(_, libraryID string) (bool, error) { return libraryID == "lib-ok", nil }
+	for _, id := range []string{"lib-ok", "lib-restricted"} {
+		env.svc.channelByID["c-"+id] = &iptvmodel.Channel{ID: "c-" + id, LibraryID: id, IsActive: true}
+	}
+	claims := iptvUserClaims()
+	env.svc.favoritesByUser = map[string]map[string]struct{}{claims.UserID: {"c-lib-ok": {}, "c-lib-restricted": {}}}
+	rr := httptest.NewRecorder()
+	req := httptest.NewRequest(http.MethodGet, "/api/v1/favorites/channels", nil)
+	env.handler.ListFavorites(rr, req.WithContext(auth.WithClaims(req.Context(), claims)))
+	list, _ := iptvDecodeData(t, rr).([]any)
+	if len(list) != 1 || strings.Contains(rr.Body.String(), "restricted") {
+		t.Errorf("favoritos = %v, want solo el de lib-ok", list)
 	}
 }

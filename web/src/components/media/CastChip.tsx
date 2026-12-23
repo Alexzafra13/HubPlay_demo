@@ -14,7 +14,7 @@ import type { Person } from "@/api/types";
 // person's filmography page. Hover applies the same scale-up the
 // poster cards use so the affordance reads consistently across
 // browse surfaces.
-export function CastChip({ person }: { person: Person }) {
+export function CastChip({ person, linked = true }: { person: Person; linked?: boolean }) {
   const [failedUrl, setFailedUrl] = useState<string | null>(null);
   const showImage = !!person.image_url && failedUrl !== person.image_url;
   // Actor entries put the character name on the second line; crew
@@ -22,11 +22,12 @@ export function CastChip({ person }: { person: Person }) {
   // because the role IS the descriptor for them.
   const subtitle = person.character || person.role;
 
-  return (
-    <Link
-      to={`/people/${person.id}`}
-      className="group flex w-[120px] shrink-0 flex-col items-center gap-2 text-center outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 focus-visible:ring-offset-bg-card rounded-(--radius-lg)"
-    >
+  // Sin ficha propia (el reparto de un título online): la misma tarjeta,
+  // sin enlace.
+  const className =
+    "group flex w-[120px] shrink-0 flex-col items-center gap-2 text-center outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 focus-visible:ring-offset-bg-card rounded-(--radius-lg)";
+  const body = (
+    <>
       <div className="flex size-24 shrink-0 items-center justify-center overflow-hidden rounded-full bg-bg-elevated text-xl font-bold text-text-muted ring-1 ring-border/40 transition-transform duration-200 group-hover:scale-[1.05] sm:h-28 sm:w-28">
         {showImage ? (
           <img
@@ -53,6 +54,13 @@ export function CastChip({ person }: { person: Person }) {
           </span>
         )}
       </div>
+    </>
+  );
+  return linked ? (
+    <Link to={`/people/${person.id}`} className={className}>
+      {body}
     </Link>
+  ) : (
+    <div className={className}>{body}</div>
   );
 }

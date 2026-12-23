@@ -2,6 +2,7 @@ package db_test
 
 import (
 	"context"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -209,6 +210,31 @@ func TestChannel_ListHealthyByLibrary_HidesUnhealthyAndDisabled(t *testing.T) {
 	}
 	if seen["ch-disabled"] {
 		t.Error("ch-disabled is is_active=false; should be hidden")
+	}
+}
+
+// Los canales de sintonizador y cuentas Xtream no se comprueban solos: tres
+// fallos los ocultaban para siempre.
+func TestChannel_ListHealthyByLibrary_VuelveSiNadieLoComprueba(t *testing.T) {
+	repo, libID := setupChannelHealthTest(t)
+	ctx := context.Background()
+	for i := 0; i < 5; i++ {
+		_ = repo.RecordProbeFailure(ctx, "ch-dead", "x")
+	}
+	visible := func() bool {
+		chs, err := repo.ListHealthyByLibrary(ctx, libID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return slices.ContainsFunc(chs, func(ch *iptvmodel.Channel) bool { return ch.ID == "ch-dead" })
+	}
+	db.SetTimeNowForTest(t, func() time.Time { return time.Now().Add(db.UnhealthyRetryAfter - time.Minute) })
+	if visible() {
+		t.Error("recién comprobado debe seguir oculto")
+	}
+	db.SetTimeNowForTest(t, func() time.Time { return time.Now().Add(db.UnhealthyRetryAfter + time.Minute) })
+	if !visible() {
+		t.Error("pasado el plazo debe volver a la lista")
 	}
 }
 

@@ -6,10 +6,11 @@ import { Button, CopyTextButton, Input, Modal } from "@/components/common";
 import { AddUserDialog } from "./AddUserDialog";
 import { LibraryAccessDialog } from "./LibraryAccessDialog";
 import { PersonalIptvDialog } from "./PersonalIptvDialog";
+import { UploadDialog } from "./UploadDialog";
 
 export type UserDialog =
   | { kind: "add" }
-  | { kind: "profile" | "pin" | "access" | "iptv" | "reset" | "delete"; user: User }
+  | { kind: "profile" | "pin" | "access" | "upload" | "iptv" | "reset" | "delete"; user: User }
   | { kind: "password"; username: string; password: string; created: boolean };
 
 interface Props {
@@ -28,6 +29,8 @@ export function UserDialogs({ dialog, users, onChange }: Props) {
       return <AddUserDialog onClose={close} onPassword={onChange} />;
     case "access":
       return <LibraryAccessDialog user={dialog.user} users={users} onClose={close} />;
+    case "upload":
+      return <UploadDialog user={dialog.user} onClose={close} />;
     case "iptv":
       return <PersonalIptvDialog user={dialog.user} onClose={close} />;
     case "profile":

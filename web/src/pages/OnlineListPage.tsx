@@ -8,7 +8,8 @@ import { GlassSelect } from "@/components/common/GlassSelect";
 import { OnlineCard } from "@/components/online";
 import { useListTitle } from "@/components/online/onlineList";
 
-const GRID = "grid grid-cols-3 gap-3 sm:grid-cols-4 md:grid-cols-5 lg:grid-cols-6 xl:grid-cols-7";
+// Las mismas columnas que la biblioteca (MediaGrid): 2 en el móvil.
+const GRID = "grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6";
 
 // "Ver todo" de una lista de un add-on (/online/list/:addon/:type/:id).
 // El género vive en ?genre= para que "Atrás" vuelva al mismo filtro.
@@ -19,7 +20,7 @@ export default function OnlineListPage() {
   const genre = params.get("genre") ?? "";
   const home = useOnlineHome();
   const list = home.data?.lists.find((l) => l.addon === addon && l.type === type && l.id === id);
-  const title = useListTitle(list ?? { name: "", type: type === "series" ? "series" : "movie" });
+  const title = useListTitle(list ?? { name: "", type: type === "series" ? "series" : "movie", addon });
   const pages = useOnlineListPages({ addon, type, id }, genre);
   const { fetchNextPage, hasNextPage, isFetchingNextPage } = pages;
 

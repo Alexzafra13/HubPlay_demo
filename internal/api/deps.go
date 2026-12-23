@@ -12,6 +12,7 @@ import (
 	"hubplay/internal/db"
 	"hubplay/internal/event"
 	"hubplay/internal/federation"
+	"hubplay/internal/hubtv"
 	"hubplay/internal/iptv"
 	"hubplay/internal/library"
 	"hubplay/internal/logging"
@@ -133,6 +134,17 @@ type CatalogDeps struct {
 	Addons *addons.Service
 	// AddonsVOD: reproductor de las fuentes de add-ons; nil sin ffmpeg.
 	AddonsVOD *torrentstream.VODTransmux
+	// AddonsTorrents: el motor para los torrents de los add-ons, que se
+	// enciende desde Admin → Fuentes; nil en tests.
+	AddonsTorrents *torrentstream.Switch
+	// OnlineProgress: "Seguir viendo" de lo online; nil en tests.
+	OnlineProgress *db.OnlineProgressRepository
+}
+
+// HubTVDeps: HubPlay TV (canales hechos con la biblioteca). nil = no
+// se monta /hubtv/*.
+type HubTVDeps struct {
+	Service *hubtv.Service
 }
 
 // StreamingDeps es el stream manager (transcoding HLS / direct play /

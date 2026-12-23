@@ -4,6 +4,7 @@ import { ChannelLogo } from "./ChannelLogo";
 import type { GuideLayout } from "./epgLayout";
 import { fmtTime } from "./epgHelpers";
 import type { Channel, EPGProgram } from "@/api/types";
+import { channelNumber } from "./channelNumber";
 
 // Filas de la guía. Los eventos (ratón, clic, teclado) los recoge la
 // rejilla por delegación con los data-* de cada celda: así una fila no
@@ -102,7 +103,7 @@ export const ChannelRow = memo(function ChannelRow({
         data-channel=""
         tabIndex={-1}
         aria-pressed={isActive}
-        aria-label={`${channel.number}. ${channel.name}`}
+        aria-label={`${channelNumber(channel)}. ${channel.name}`}
         role="gridcell"
         className={[
           "sticky left-0 z-10 flex shrink-0 items-center text-left outline-none transition-colors",
@@ -123,7 +124,7 @@ export const ChannelRow = memo(function ChannelRow({
         />
         {!compact && (
           <span className="w-7 shrink-0 text-right font-mono text-[12px] tabular-nums text-white/40">
-            {channel.number}
+            {channelNumber(channel)}
           </span>
         )}
         <ChannelLogo
@@ -137,7 +138,7 @@ export const ChannelRow = memo(function ChannelRow({
         />
         {compact ? (
           <span className="font-mono text-[10px] leading-none tabular-nums text-white/45">
-            {channel.number}
+            {channelNumber(channel)}
           </span>
         ) : (
           <span

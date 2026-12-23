@@ -137,7 +137,7 @@ export default function DatabaseStep({ onNext }: DatabaseStepProps) {
           <Database className="size-6" />
         </span>
         <div>
-          <h2 className="text-lg font-semibold text-text">
+          <h2 className="text-lg font-semibold text-text-primary">
             {t("setup.database.title")}
           </h2>
           <p className="text-sm text-text-muted">
@@ -170,12 +170,12 @@ export default function DatabaseStep({ onNext }: DatabaseStepProps) {
             />
           </div>
           {oneClickError && (
-            <div role="alert" className="rounded-(--radius-sm) bg-danger/10 px-3 py-2 text-sm text-danger">
+            <div role="alert" className="rounded-(--radius-sm) bg-error/10 px-3 py-2 text-sm text-error">
               ✗ {oneClickError}
             </div>
           )}
           {savedBanner && (
-            <div role="status" className="rounded-(--radius-sm) bg-info/10 px-3 py-2 text-sm text-info">
+            <div role="status" className="rounded-(--radius-sm) bg-accent/10 px-3 py-2 text-sm text-accent">
               {savedBanner}
             </div>
           )}
@@ -197,7 +197,7 @@ export default function DatabaseStep({ onNext }: DatabaseStepProps) {
                 className="mt-1"
               />
               <div>
-                <span className="font-medium text-text">SQLite</span>
+                <span className="font-medium text-text-primary">SQLite</span>
                 <p className="text-xs text-text-muted">
                   {t("setup.database.sqliteHint")}
                 </p>
@@ -212,7 +212,7 @@ export default function DatabaseStep({ onNext }: DatabaseStepProps) {
                 className="mt-1"
               />
               <div>
-                <span className="font-medium text-text">PostgreSQL</span>
+                <span className="font-medium text-text-primary">PostgreSQL</span>
                 <p className="text-xs text-text-muted">
                   {t("setup.database.postgresHint")}
                 </p>
@@ -248,7 +248,7 @@ export default function DatabaseStep({ onNext }: DatabaseStepProps) {
               role="status"
               className={[
                 "rounded-(--radius-sm) px-3 py-2 text-sm",
-                testResult.ok ? "bg-success/10 text-success" : "bg-danger/10 text-danger",
+                testResult.ok ? "bg-success/10 text-success" : "bg-error/10 text-error",
               ].join(" ")}
             >
               {testResult.ok ? (
@@ -264,7 +264,7 @@ export default function DatabaseStep({ onNext }: DatabaseStepProps) {
           )}
 
           {savedBanner && (
-            <div role="status" className="rounded-(--radius-sm) bg-info/10 px-3 py-2 text-sm text-info">
+            <div role="status" className="rounded-(--radius-sm) bg-accent/10 px-3 py-2 text-sm text-accent">
               {savedBanner}
             </div>
           )}
@@ -323,7 +323,7 @@ function ChoiceCard({
       className="flex flex-col items-start gap-2 rounded-(--radius-md) border border-border bg-bg-elevated p-4 text-left transition-colors hover:border-accent/60 disabled:opacity-50"
     >
       <div className="flex w-full items-center justify-between gap-2">
-        <span className="font-medium text-text">{label}</span>
+        <span className="font-medium text-text-primary">{label}</span>
         <div className="flex items-center gap-2">
           {recommended && <Badge variant="success">{t("setup.database.recommended")}</Badge>}
           {busy && <Spinner size="sm" />}

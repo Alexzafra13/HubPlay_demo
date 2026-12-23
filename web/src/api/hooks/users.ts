@@ -7,8 +7,10 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { UseQueryOptions } from "@tanstack/react-query";
 import { api } from "../client";
 import { queryKeys } from "../queryKeys";
+import { withPlaylist } from "./media";
 import type {
   CreateUserResponse,
+  IPTVSource,
   Library,
   ProfileSummary,
   ResetPasswordResponse,
@@ -96,21 +98,22 @@ export function useCreatePersonalIPTVLibrary() {
     {
       userId: string;
       name: string;
-      m3uUrl: string;
+      source: IPTVSource;
+      playlist?: File;
       epgUrl?: string;
       languageFilter?: string[];
       tlsInsecure?: boolean;
     }
   >({
-    mutationFn: ({ userId, name, m3uUrl, epgUrl, languageFilter, tlsInsecure }) =>
-      api.createPersonalIPTVLibrary(userId, {
+    mutationFn: async ({ userId, name, source, playlist, epgUrl, languageFilter, tlsInsecure }) =>
+      withPlaylist(await api.createPersonalIPTVLibrary(userId, {
         name,
-        m3u_url: m3uUrl,
+        ...source,
         epg_url: epgUrl || undefined,
         language_filter:
           languageFilter && languageFilter.length > 0 ? languageFilter : undefined,
         tls_insecure: tlsInsecure || undefined,
-      }),
+      }), playlist),
     onSuccess: (_lib, vars) => {
       queryClient.invalidateQueries({
         queryKey: queryKeys.userLibraryAccess(vars.userId),
@@ -145,16 +148,10 @@ export function useSetUserLibraryAccess() {
   return useMutation<void, Error, { userId: string; libraryIds: string[] }>({
     mutationFn: ({ userId, libraryIds }) =>
       api.setUserLibraryAccess(userId, libraryIds),
-    onSuccess: (_data, vars) => {
-      // The matrix view this user just saved reads from
-      // queryKeys.userLibraryAccess(...); invalidate that key so the
-      // next open shows the post-PUT state. Also drop any profile-
-      // scoped cache pointing at the same household (the GET endpoint
-      // normalises profile ids server-side, but we can't enumerate
-      // them client-side, so we wipe the whole `users` subtree).
-      queryClient.invalidateQueries({
-        queryKey: queryKeys.userLibraryAccess(vars.userId),
-      });
+    onSuccess: () => {
+      // Los perfiles heredan el acceso del titular y cada uno tiene su
+      // entrada en caché: caen todas.
+      queryClient.invalidateQueries({ queryKey: queryKeys.users });
     },
   });
 }
@@ -332,6 +329,16 @@ export function useSetUserAccess() {
   const queryClient = useQueryClient();
   return useMutation<void, Error, { userId: string; durationDays: number }>({
     mutationFn: ({ userId, durationDays }) => api.setUserAccess(userId, durationDays),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: queryKeys.users });
+    },
+  });
+}
+
+export function useSetUserUpload() {
+  const queryClient = useQueryClient();
+  return useMutation<void, Error, { userId: string; canUpload: boolean; quotaBytes: number }>({
+    mutationFn: ({ userId, canUpload, quotaBytes }) => api.setUserUpload(userId, canUpload, quotaBytes),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: queryKeys.users });
     },

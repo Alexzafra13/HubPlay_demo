@@ -36,8 +36,25 @@ type HomeSection struct {
 	Type        string `json:"type"`
 	LibraryID   string `json:"library_id,omitempty"`
 	LibraryName string `json:"library_name,omitempty"`
-	Visible     bool   `json:"visible"`
+	// Key: qué fila online ("trending" de los catálogos o
+	// "<addon>/<tipo>/<id>" de una lista). Las conoce la web: el servidor
+	// las guarda tal cual.
+	Key     string `json:"key,omitempty"`
+	Visible bool   `json:"visible"`
+	// Unavailable: no puede tener nada (TV en directo sin canales): el
+	// ajuste la enseña apagada y sin poder encenderla. Solo en GET.
+	Unavailable bool `json:"unavailable,omitempty"`
 }
+
+// extraSections: las filas que antes iban fijas fuera del ajuste, en su
+// orden de siempre. Se añaden a lo guardado si faltan.
+var extraSections = []string{
+	"because_you_watched", "recommended", "collections", "favorite_channels",
+	"peer_continue_watching", "peer_recent",
+}
+
+// needsLiveTV: filas que sin una biblioteca de TV en directo no tienen nada.
+func needsLiveTV(t string) bool { return t == "live_now" || t == "favorite_channels" }
 
 // validSectionType returns true for any rail type the home renderer
 // understands. PUTs containing unknown types are rejected at write
@@ -45,7 +62,9 @@ type HomeSection struct {
 // trust.
 func validSectionType(t string) bool {
 	switch t {
-	case "continue_watching", "next_up", "trending", "live_now", "latest_in_library":
+	case "continue_watching", "next_up", "trending", "live_now", "latest_in_library",
+		"because_you_watched", "recommended", "collections", "favorite_channels",
+		"peer_continue_watching", "peer_recent", "online_rail", "online_list":
 		return true
 	default:
 		return false
@@ -98,11 +117,15 @@ func (h *HomeHandler) GetLayout(w http.ResponseWriter, r *http.Request) {
 
 	// Resolve display names for every latest_in_library section so
 	// the client can render rail titles without a second round-trip.
+	live := hasLiveTV(libs)
 	for i := range layout.Sections {
 		if layout.Sections[i].Type == "latest_in_library" {
 			if lib, ok := libByID[layout.Sections[i].LibraryID]; ok {
 				layout.Sections[i].LibraryName = lib.Name
 			}
+		}
+		if needsLiveTV(layout.Sections[i].Type) && !live {
+			layout.Sections[i].Unavailable = true
 		}
 	}
 
@@ -150,8 +173,12 @@ func (h *HomeHandler) PutLayout(w http.ResponseWriter, r *http.Request) {
 				continue
 			}
 		}
-		// LibraryName is read-only — strip whatever the client sent.
-		s.LibraryName = ""
+		if (s.Type == "online_rail" || s.Type == "online_list") && (s.Key == "" || len(s.Key) > 300) {
+			continue
+		}
+		// LibraryName y Unavailable son del servidor: lo que mande la web
+		// no vale.
+		s.LibraryName, s.Unavailable = "", false
 		// IDs are required so the frontend can key drag-reorder
 		// stably; synthesise one if missing.
 		if s.ID == "" {
@@ -174,12 +201,14 @@ func (h *HomeHandler) PutLayout(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// Echo back with library names resolved, same as GET.
+	live := hasLiveTV(libs)
 	for i := range persist.Sections {
 		if persist.Sections[i].Type == "latest_in_library" {
 			if lib, ok := libByID[persist.Sections[i].LibraryID]; ok {
 				persist.Sections[i].LibraryName = lib.Name
 			}
 		}
+		persist.Sections[i].Unavailable = needsLiveTV(persist.Sections[i].Type) && !live
 	}
 	handlers.RespondData(w, http.StatusOK, persist)
 }
@@ -227,15 +256,9 @@ func defaultLayout(libs []*librarymodel.Library) HomeLayout {
 	// Live Now section only matters when there's at least one
 	// livetv library; otherwise hide it from the default so an
 	// empty rail doesn't render a stub.
-	hasLiveTV := false
-	for _, l := range libs {
-		if l.ContentType == "livetv" {
-			hasLiveTV = true
-			break
-		}
-	}
+	live := hasLiveTV(libs)
 	sections = append(sections, HomeSection{
-		ID: "live_now", Type: "live_now", Visible: hasLiveTV,
+		ID: "live_now", Type: "live_now", Visible: live,
 	})
 
 	for _, l := range libs {
@@ -249,7 +272,32 @@ func defaultLayout(libs []*librarymodel.Library) HomeLayout {
 			Visible:   true,
 		})
 	}
+	// Las filas online van aquí (las añade la web); luego las de siempre.
+	sections = appendExtras(sections, live)
 	return HomeLayout{Version: 1, Sections: sections}
+}
+
+func hasLiveTV(libs []*librarymodel.Library) bool {
+	for _, l := range libs {
+		if l.ContentType == "livetv" {
+			return true
+		}
+	}
+	return false
+}
+
+// appendExtras añade las filas de extraSections que falten.
+func appendExtras(sections []HomeSection, live bool) []HomeSection {
+	have := map[string]bool{}
+	for _, s := range sections {
+		have[s.Type] = true
+	}
+	for _, t := range extraSections {
+		if !have[t] {
+			sections = append(sections, HomeSection{ID: t, Type: t, Visible: !needsLiveTV(t) || live})
+		}
+	}
+	return sections
 }
 
 // reconcileLayout merges a stored layout against the user's current
@@ -285,7 +333,7 @@ func reconcileLayout(stored []HomeSection, libs []*librarymodel.Library) []HomeS
 			Visible:   true,
 		})
 	}
-	return out
+	return appendExtras(out, hasLiveTV(libs))
 }
 
 // synthSectionID generates a stable id for a section that arrived
@@ -294,6 +342,9 @@ func reconcileLayout(stored []HomeSection, libs []*librarymodel.Library) []HomeS
 func synthSectionID(s HomeSection) string {
 	if s.Type == "latest_in_library" {
 		return "latest_in_lib_" + s.LibraryID
+	}
+	if s.Type == "online_rail" || s.Type == "online_list" {
+		return "online:" + s.Key
 	}
 	return s.Type
 }

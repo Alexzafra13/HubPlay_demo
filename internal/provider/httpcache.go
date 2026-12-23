@@ -3,6 +3,7 @@ package provider
 import (
 	"bytes"
 	"container/list"
+	"context"
 	"errors"
 	"io"
 	"math/rand/v2"
@@ -72,6 +73,22 @@ func newCachingTransport(base http.RoundTripper, ttl time.Duration, capacity int
 // timeout; the transport's retry loop runs *inside* that budget on
 // purpose — a 429 with a 60 s Retry-After should not silently double the
 // caller's deadline.
+type cacheTTLKey struct{}
+
+type freshKey struct{}
+
+// WithFresh pide la respuesta de ahora, no la guardada: "Actualizar
+// metadatos" devolvía hasta 7 días después lo mismo que ya había.
+func WithFresh(ctx context.Context) context.Context {
+	return context.WithValue(ctx, freshKey{}, true)
+}
+
+// withCacheTTL: lo que vale en caché la respuesta a esta petición. Las
+// listas que cambian (tendencias, cartelera) no pueden esperar 7 días.
+func withCacheTTL(ctx context.Context, d time.Duration) context.Context {
+	return context.WithValue(ctx, cacheTTLKey{}, d)
+}
+
 func newCachingClient(timeout time.Duration, cacheTTL time.Duration) *http.Client {
 	return &http.Client{
 		Timeout:   timeout,
@@ -88,8 +105,14 @@ func (t *cachingTransport) RoundTrip(req *http.Request) (*http.Response, error) 
 
 	key := req.URL.String()
 
+	ttl := t.ttl
+	if d, ok := req.Context().Value(cacheTTLKey{}).(time.Duration); ok && d > 0 {
+		ttl = d
+	}
+
 	// Cache hit — clone the cached body so callers can read it freely.
-	if entry, ok := t.cache.get(key); ok && t.now().Before(entry.expires) {
+	fresh, _ := req.Context().Value(freshKey{}).(bool)
+	if entry, ok := t.cache.get(key); ok && !fresh && t.now().Before(entry.expires) {
 		return cloneResponse(entry.resp, entry.body), nil
 	}
 
@@ -108,7 +131,7 @@ func (t *cachingTransport) RoundTrip(req *http.Request) (*http.Response, error) 
 			t.cache.put(key, cachedEntry{
 				resp:    cloneResponseShell(resp),
 				body:    body,
-				expires: t.now().Add(t.ttl),
+				expires: t.now().Add(ttl),
 			})
 		}
 		return cachedEntry{resp: resp, body: body}, nil

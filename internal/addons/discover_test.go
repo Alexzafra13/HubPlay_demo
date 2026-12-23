@@ -6,6 +6,7 @@ import (
 	"io"
 	"log/slog"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -109,5 +110,48 @@ func TestImagenes_SoloLasEntregadasYEnDisco(t *testing.T) {
 	}
 	if s.ImageKey("javascript:alert(1)") != "" {
 		t.Fatal("solo http(s)")
+	}
+}
+
+func TestPruneImages_BorraSoloLosPostersViejos(t *testing.T) {
+	s := newTestService(nil, &memStore{})
+	s.imageDir = t.TempDir()
+	viejo := filepath.Join(s.imageDir, "0123456789abcdef0123456789abcdef")
+	nuevo := filepath.Join(s.imageDir, "fedcba9876543210fedcba9876543210")
+	ajeno := filepath.Join(s.imageDir, "no-es-un-poster.txt")
+	for _, p := range []string{viejo, nuevo, ajeno} {
+		if err := os.WriteFile(p, []byte("x"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	hace := time.Now().Add(-31 * 24 * time.Hour)
+	for _, p := range []string{viejo, ajeno} {
+		if err := os.Chtimes(p, hace, hace); err != nil {
+			t.Fatal(err)
+		}
+	}
+	s.PruneImages()
+	if _, err := os.Stat(viejo); !os.IsNotExist(err) {
+		t.Error("el póster de hace un mes sigue")
+	}
+	for _, p := range []string{nuevo, ajeno} {
+		if _, err := os.Stat(p); err != nil {
+			t.Errorf("%s borrado", p)
+		}
+	}
+}
+
+// Un póster que el add-on ya no tiene se pedía en cada carga de la página.
+func TestImagenes_LaQueFallaNoSeRepide(t *testing.T) {
+	srv, hits := fakeAddon(t, map[string]string{"/no.png": "<html>"})
+	s := NewService(nil, &memStore{}, plainFetcher, t.TempDir(), slog.New(slog.NewTextHandler(io.Discard, nil)))
+	key := s.ImageKey(srv.URL + "/no.png")
+	for i := 0; i < 3; i++ {
+		if _, err := s.ImagePath(context.Background(), key); !errors.Is(err, ErrNoImage) {
+			t.Fatal(err)
+		}
+	}
+	if len(*hits) != 1 {
+		t.Fatalf("se pidió %d veces", len(*hits))
 	}
 }

@@ -100,7 +100,7 @@ func TestStudioRepository_EnsureAndList(t *testing.T) {
 
 	// List: both studios surface, sorted by item count desc â€” Marvel
 	// (2 items) before Old (1 item).
-	list, err := studioRepo.List(context.Background())
+	list, err := studioRepo.List(context.Background(), seedAdmin(t, database))
 	if err != nil {
 		t.Fatalf("list: %v", err)
 	}
@@ -127,7 +127,7 @@ func TestStudioRepository_EnsureAndList(t *testing.T) {
 	}
 
 	// Items grid for the studio's collection page.
-	items, err := studioRepo.ListItemsForStudio(context.Background(), got.ID)
+	items, err := studioRepo.ListItemsForStudio(context.Background(), got.ID, "admin")
 	if err != nil {
 		t.Fatalf("list items: %v", err)
 	}
@@ -237,7 +237,7 @@ func TestMigration059_RelinksUnlinkedStudios(t *testing.T) {
 		t.Fatalf("apply 059: %v", err)
 	}
 
-	items, err := studioRepo.ListItemsForStudio(ctx, studioID)
+	items, err := studioRepo.ListItemsForStudio(ctx, studioID, seedAdmin(t, database))
 	if err != nil {
 		t.Fatal(err)
 	}

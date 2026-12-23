@@ -193,3 +193,13 @@ func TestEffectiveCacheDir_FallsBackToHomeSubpath(t *testing.T) {
 		t.Errorf("got %q, want %q", got, want)
 	}
 }
+
+// En Docker la caché es /cache: lo que cuelgue de ella (keyframes,
+// subtítulos) va dentro, no a su lado. "Al lado" era /keyframes, en la
+// raíz, sin permiso: el índice no se guardaba y se rehacía cada escaneo.
+func TestCacheSubdir_DentroDeLaCache(t *testing.T) {
+	s := StreamingConfig{CacheDir: "/cache"}
+	if got := s.CacheSubdir("keyframes"); got != filepath.Join("/cache", "keyframes") {
+		t.Errorf("got %q", got)
+	}
+}

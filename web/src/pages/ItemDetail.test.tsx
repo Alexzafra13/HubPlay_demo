@@ -57,6 +57,7 @@ vi.mock("@/components/ImageManager", () => ({
 }));
 
 const apiMock = vi.hoisted(() => ({
+  getMe: vi.fn(),
   getItem: vi.fn(),
   getItemChildren: vi.fn(),
   toggleFavorite: vi.fn(),
@@ -158,6 +159,7 @@ function renderItemDetail(itemId: string) {
 }
 
 beforeEach(() => {
+  apiMock.getMe.mockReset().mockResolvedValue({ id: "u-1", username: "user", role: "user" });
   apiMock.getItem.mockReset();
   apiMock.getItemChildren.mockReset();
   apiMock.toggleFavorite.mockReset();
@@ -246,8 +248,8 @@ describe("ItemDetail", () => {
     expect(screen.queryByText(/refresh metadata|actualizar metadatos/i)).toBeNull();
   });
 
-  it("shows admin-only menu items when the user is an admin", async () => {
-    authStoreState.user = { id: "u-admin", username: "admin", role: "admin" };
+  it("con permiso de metadatos sale su menú, sin el de carátulas", async () => {
+    apiMock.getMe.mockResolvedValue({ id: "u-admin", username: "admin", role: "admin", can_edit_metadata: true });
     apiMock.getItem.mockResolvedValue(makeItemDetail());
     apiMock.getItemChildren.mockResolvedValue([]);
     renderItemDetail("ep-1");
@@ -255,6 +257,7 @@ describe("ItemDetail", () => {
     const kebab = await screen.findByLabelText(/more options|mas opciones/i);
     fireEvent.click(kebab);
     expect(screen.getByText(/refresh metadata|actualizar metadatos/i)).toBeInTheDocument();
+    expect(screen.queryByText(/manage images|gestionar imágenes/i)).toBeNull();
   });
 
   // Regresión: los props per-item del player (pistas de audio, next-up,

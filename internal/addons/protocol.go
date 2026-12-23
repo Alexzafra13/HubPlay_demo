@@ -7,6 +7,7 @@ package addons
 import (
 	"encoding/json"
 	"fmt"
+	"regexp"
 	"strings"
 )
 
@@ -149,7 +150,27 @@ type Meta struct {
 	Cast     []string `json:"cast,omitempty"`
 	Director []string `json:"director,omitempty"`
 	Videos   []Video  `json:"videos,omitempty"`
+	// Trailers: vídeos de YouTube (Cinemeta: {"source":"<id>","type":"Trailer"}).
+	Trailers []Trailer `json:"trailers,omitempty"`
 }
+
+type Trailer struct {
+	Source string `json:"source"`
+	Type   string `json:"type"`
+}
+
+// TrailerKey: el primer tráiler de YouTube, o "".
+func (m Meta) TrailerKey() string {
+	for _, t := range m.Trailers {
+		if (t.Type == "" || t.Type == "Trailer") && ytID.MatchString(t.Source) {
+			return t.Source
+		}
+	}
+	return ""
+}
+
+// ytID: un id de vídeo de YouTube (va en la URL del iframe).
+var ytID = regexp.MustCompile(`^[A-Za-z0-9_-]{11}$`)
 
 // Video es un episodio: su id es el que se pide a /stream
 // ("tt0903747:1:1" en Cinemeta).
@@ -167,9 +188,11 @@ type Video struct {
 // Stream es una fuente de reproducción. Solo una de URL, InfoHash,
 // YtID o ExternalURL viene rellena.
 type Stream struct {
-	URL           string         `json:"url,omitempty"`
-	InfoHash      string         `json:"infoHash,omitempty"`
-	FileIdx       *int           `json:"fileIdx,omitempty"`
+	URL      string `json:"url,omitempty"`
+	InfoHash string `json:"infoHash,omitempty"`
+	FileIdx  *int   `json:"fileIdx,omitempty"`
+	// Sources: trackers del torrent ("tracker:udp://...") y "dht:<hash>".
+	Sources       []string       `json:"sources,omitempty"`
 	YtID          string         `json:"ytId,omitempty"`
 	ExternalURL   string         `json:"externalUrl,omitempty"`
 	Name          string         `json:"name,omitempty"`
@@ -183,6 +206,8 @@ type BehaviorHints struct {
 	NotWebReady bool   `json:"notWebReady,omitempty"`
 	BingeGroup  string `json:"bingeGroup,omitempty"`
 	Filename    string `json:"filename,omitempty"`
+	// VideoSize: bytes del fichero, si el add-on lo dice.
+	VideoSize int64 `json:"videoSize,omitempty"`
 	// ProxyHeaders: cabeceras que el origen exige (Referer, User-Agent…);
 	// sin ellas muchas fuentes responden 403.
 	ProxyHeaders *ProxyHeaders `json:"proxyHeaders,omitempty"`
@@ -200,8 +225,8 @@ func (s Stream) requestHeaders() map[string]string {
 	return s.BehaviorHints.ProxyHeaders.Request
 }
 
-// Playable dice si la fuente es un enlace HTTP que se puede reproducir.
-// Los magnets (InfoHash), YouTube y los enlaces a otras webs no.
+// Playable dice si la fuente es un enlace HTTP. Los torrents (InfoHash)
+// van aparte (torrents.go); YouTube y los enlaces a otras webs, no.
 func (s Stream) Playable() bool {
 	u := strings.ToLower(s.URL)
 	return strings.HasPrefix(u, "https://") || strings.HasPrefix(u, "http://")

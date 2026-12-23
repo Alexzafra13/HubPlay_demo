@@ -2,7 +2,10 @@ package auth
 
 import (
 	"context"
+	"errors"
 	"net/http"
+
+	"github.com/go-chi/chi/v5"
 
 	"hubplay/internal/api/apperror"
 	authmodel "hubplay/internal/auth/model"
@@ -75,6 +78,58 @@ func (c *PermissionChecker) Require(perm authmodel.Permission) func(http.Handler
 			next.ServeHTTP(w, r)
 		})
 	}
+}
+
+// RequireManageAccount deja pasar si quien pide puede gestionar la cuenta
+// {id} de la ruta: uno mismo, el titular con sus perfiles, o alguien con
+// can_manage_users si la cuenta no es de un admin (User.CanManageAccount).
+// Va después de casar la ruta (Group/With): antes no hay {id}.
+func (c *PermissionChecker) RequireManageAccount(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		claims := GetClaims(r.Context())
+		if claims == nil {
+			apperror.Write(w, r.Context(), domain.NewUnauthorized("missing authorization"))
+			return
+		}
+		ok, err := c.canManageAccount(r.Context(), claims.UserID, chi.URLParam(r, "id"))
+		if err != nil {
+			if !errors.Is(err, domain.ErrNotFound) {
+				apperror.Write(w, r.Context(), domain.NewInternal(err))
+				return
+			}
+			apperror.Write(w, r.Context(), domain.NewNotFound("user"))
+			return
+		}
+		if !ok {
+			apperror.Write(w, r.Context(), &domain.AppError{
+				Code:       "FORBIDDEN_PERMISSION",
+				HTTPStatus: http.StatusForbidden,
+				Message:    "you cannot manage this account",
+			})
+			return
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
+func (c *PermissionChecker) canManageAccount(ctx context.Context, actorID, targetID string) (bool, error) {
+	if actorID == targetID {
+		return true, nil
+	}
+	actor, err := c.users.GetByID(ctx, actorID)
+	if err != nil {
+		return false, err
+	}
+	holder, err := c.users.GetByID(ctx, targetID)
+	if err != nil {
+		return false, err
+	}
+	if holder.IsProfile() {
+		if holder, err = c.users.GetByID(ctx, holder.ParentUserID); err != nil {
+			return false, err
+		}
+	}
+	return actor.CanManageAccount(*holder), nil
 }
 
 // RequireOwner es un middleware que sólo deja pasar al owner. Las

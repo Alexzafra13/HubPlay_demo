@@ -28,13 +28,14 @@
 package me
 
 import (
-	"errors"
 	"fmt"
 	"io"
+	"mime"
 	"net/http"
+	"net/url"
+	"strings"
 
 	"hubplay/internal/api/handlers"
-	"hubplay/internal/domain"
 	"hubplay/internal/federation"
 	"hubplay/internal/stream"
 )
@@ -71,13 +72,7 @@ func (h *MePeersHandler) StartPeerStreamSession(w http.ResponseWriter, r *http.R
 
 	resp, err := h.mgr.StartPeerStreamSession(r.Context(), peerID, itemID, body)
 	if err != nil {
-		if errors.Is(err, domain.ErrPeerNotFound) {
-			handlers.RespondError(w, r, http.StatusNotFound, "PEER_NOT_FOUND", "peer not found")
-			return
-		}
-		h.logger.Warn("federation: start peer stream session",
-			"peer_id", peerID, "item_id", itemID, "error", err)
-		handlers.RespondError(w, r, http.StatusBadGateway, "PEER_UNREACHABLE", err.Error())
+		h.respondPeerError(w, r, "start peer stream session", peerID, err)
 		return
 	}
 
@@ -119,7 +114,7 @@ func (h *MePeersHandler) ProxyPeerStreamQuality(w http.ResponseWriter, r *http.R
 	if quality == "" {
 		return
 	}
-	h.proxyPeerStreamPath(w, r, quality+"/index.m3u8")
+	h.proxyPeerStreamPath(w, r, quality, "index.m3u8")
 }
 
 // ProxyPeerStreamSegment proxies a single HLS segment (.ts file).
@@ -137,7 +132,7 @@ func (h *MePeersHandler) ProxyPeerStreamSegment(w http.ResponseWriter, r *http.R
 	if segment == "" {
 		return
 	}
-	h.proxyPeerStreamPath(w, r, quality+"/"+segment)
+	h.proxyPeerStreamPath(w, r, quality, segment)
 }
 
 // ProxyPeerStreamSubtitles proxies the federated subtitle list for a
@@ -162,14 +157,14 @@ func (h *MePeersHandler) ProxyPeerStreamSubtitleTrack(w http.ResponseWriter, r *
 	if trackIndex == "" {
 		return
 	}
-	h.proxyPeerStreamPath(w, r, "subtitles/"+trackIndex)
+	h.proxyPeerStreamPath(w, r, "subtitles", trackIndex)
 }
 
 // proxyPeerStreamPath is the shared HTTP-proxy core for master,
 // quality, and segment requests. Builds the matching peer URL,
 // issues the GET with our peer JWT, and copies status + selected
 // headers + body to the response writer.
-func (h *MePeersHandler) proxyPeerStreamPath(w http.ResponseWriter, r *http.Request, suffix string) {
+func (h *MePeersHandler) proxyPeerStreamPath(w http.ResponseWriter, r *http.Request, segments ...string) {
 	peerID := handlers.RequireParam(w, r, "peerID")
 	if peerID == "" {
 		return
@@ -179,31 +174,54 @@ func (h *MePeersHandler) proxyPeerStreamPath(w http.ResponseWriter, r *http.Requ
 		return
 	}
 
-	remotePath := fmt.Sprintf("/api/v1/peer/stream/session/%s/%s", sessionID, suffix)
+	remotePath := "/api/v1/peer/stream/session/" + url.PathEscape(sessionID)
+	for _, seg := range segments {
+		remotePath += "/" + url.PathEscape(seg)
+	}
 	resp, err := h.mgr.ProxyPeerStreamRequest(r.Context(), peerID, remotePath)
 	if err != nil {
-		if errors.Is(err, domain.ErrPeerNotFound) {
-			handlers.RespondError(w, r, http.StatusNotFound, "PEER_NOT_FOUND", "peer not found")
-			return
-		}
-		h.logger.Warn("federation: proxy stream request",
-			"peer_id", peerID, "session_id", sessionID, "error", err)
-		handlers.RespondError(w, r, http.StatusBadGateway, "PEER_UNREACHABLE", err.Error())
+		h.respondPeerError(w, r, "proxy stream request", peerID, err)
 		return
 	}
-	defer resp.Body.Close() //nolint:errcheck
+	copyPeerResponse(w, resp)
+}
 
-	// Forward Content-Type so the browser dispatches HLS vs MPEG-TS
-	// vs JSON-error correctly. Cache-Control comes through too --
-	// the peer already chose `no-cache` for live manifests and
-	// `max-age=3600` for segments; we don't second-guess.
-	for _, k := range []string{"Content-Type", "Cache-Control", "Content-Length"} {
+// copyPeerResponse reenvía la respuesta de un amigo y cierra su cuerpo.
+// Sale desde nuestro propio origen, así que el tipo de contenido no se
+// acepta a ciegas: un amigo malicioso que contestara `text/html` y
+// JavaScript ejecutaría código con la sesión de quien abriera el enlace.
+func copyPeerResponse(w http.ResponseWriter, resp *http.Response) {
+	defer resp.Body.Close() //nolint:errcheck
+	for _, k := range []string{"Cache-Control", "ETag", "Content-Length"} {
 		if v := resp.Header.Get(k); v != "" {
 			w.Header().Set(k, v)
 		}
 	}
+	w.Header().Set("Content-Type", inertContentType(resp.Header.Get("Content-Type")))
 	w.WriteHeader(resp.StatusCode)
 	_, _ = io.Copy(w, resp.Body)
+}
+
+// inertContentType deja pasar solo lo que un amigo tiene que servir
+// (imagen, vídeo, listas HLS, subtítulos y JSON); el resto se descarga
+// como bytes. SVG queda fuera porque puede llevar scripts.
+func inertContentType(ct string) string {
+	media, _, err := mime.ParseMediaType(ct)
+	if err != nil {
+		return "application/octet-stream"
+	}
+	switch media {
+	case "application/vnd.apple.mpegurl", "application/x-mpegurl", "text/vtt", "application/json":
+		return ct
+	case "image/svg+xml":
+		return "application/octet-stream"
+	}
+	for _, prefix := range []string{"image/", "video/", "audio/"} {
+		if strings.HasPrefix(media, prefix) {
+			return ct
+		}
+	}
+	return "application/octet-stream"
 }
 
 // peerCapsToWire converts the in-memory stream.Capabilities sets back
@@ -218,6 +236,8 @@ func peerCapsToWire(caps *stream.Capabilities) *federation.PeerStreamCapabilitie
 		Video:     setKeys(caps.VideoCodecs),
 		Audio:     setKeys(caps.AudioCodecs),
 		Container: setKeys(caps.Containers),
+		HDR:       setKeys(caps.HDRFormats),
+		Channels:  caps.MaxAudioChannels,
 	}
 }
 

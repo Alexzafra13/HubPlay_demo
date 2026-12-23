@@ -56,18 +56,14 @@ func IsBurnableSubtitleCodec(codec string) bool {
 	return IsImageSubtitleCodec(codec) || IsStyledTextSubtitleCodec(codec)
 }
 
-// ffmpegInputPathEscape escapa caracteres especiales dentro de la
-// sintaxis del filtro `subtitles` de ffmpeg. El path va sin comillas
-// envolventes — el caller lo embebe como `subtitles='<escaped>'`.
-func ffmpegInputPathEscape(path string) string {
-	// Backslash primero para no duplicar los escapes que añadimos después.
-	r := strings.NewReplacer(
-		`\`, `\\`,
-		`'`, `\'`,
-		`:`, `\:`,
-		`[`, `\[`,
-		`]`, `\]`,
-		`,`, `\,`,
-	)
-	return r.Replace(path)
+// Escapado de un valor dentro de un filtro de ffmpeg, SIN comillas
+// alrededor (dentro de ellas un apóstrofo no se puede escapar y "It's.mkv"
+// fallaba). Son dos niveles: las opciones del filtro y el grafo.
+var (
+	filterOptionEscaper = strings.NewReplacer(`\`, `\\`, `'`, `\'`, `:`, `\:`)
+	filterGraphEscaper  = strings.NewReplacer(`\`, `\\`, `'`, `\'`, `[`, `\[`, `]`, `\]`, `,`, `\,`, `;`, `\;`)
+)
+
+func filterValueEscape(v string) string {
+	return filterGraphEscaper.Replace(filterOptionEscaper.Replace(v))
 }

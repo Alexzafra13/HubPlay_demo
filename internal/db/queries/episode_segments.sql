@@ -9,9 +9,6 @@
 INSERT INTO episode_segments (item_id, kind, source, start_ticks, end_ticks, confidence, detected_at)
 VALUES (?, ?, ?, ?, ?, ?, ?);
 
--- name: DeleteEpisodeSegmentsByItem :exec
-DELETE FROM episode_segments WHERE item_id = ?;
-
 -- name: DeleteEpisodeSegmentsByItemAndSource :exec
 DELETE FROM episode_segments WHERE item_id = ? AND source = ?;
 

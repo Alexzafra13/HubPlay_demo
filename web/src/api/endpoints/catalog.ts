@@ -17,7 +17,10 @@ import type {
   MediaStream,
   AddonPlay,
   OnlineMeta,
-  StreamCandidate,
+  OnlineStreams,
+  AddonDownload,
+  DownloadCheck,
+  OnlineProgress,
   OnlineHome,
   OnlineListPage,
   OnlineListRef,
@@ -77,7 +80,9 @@ export function catalogApi(h: Http) {
       h.get<BrowseResponse>("/libraries/browse", path ? { path } : undefined),
 
     refreshLibraryImages: (libraryId: string) =>
-      h.post<{ updated: number }>(`/libraries/${libraryId}/images/refresh`),
+      h.post<{ updated: number }>(`/libraries/${libraryId}/images/refresh`, undefined, {
+        timeoutMs: 10 * 60_000, // recorre la biblioteca entera
+      }),
 
     // ─── Items ───
 
@@ -229,11 +234,12 @@ export function catalogApi(h: Http) {
     // ─── Portada configurable ───
 
     /** Filas online de Inicio (add-ons), con source ya resuelto. */
-    getOnlineHome: (lang: string) => h.get<OnlineHome>("/home", { lang }),
+    /** region: país de las filas de TMDb ("" = el de la instalación). */
+    getOnlineHome: (lang: string, region = "") => h.get<OnlineHome>("/home", { lang, region: region || undefined }),
     /** Una página de una lista de un add-on. skip: el `next` anterior. */
     getOnlineList: (
       list: OnlineListRef,
-      opts: { skip?: number; genre?: string; limit?: number; lang: string },
+      opts: { skip?: number; genre?: string; limit?: number; lang: string; region?: string },
     ) =>
       h.get<OnlineListPage>("/addons/list", {
         addon: list.addon,
@@ -243,22 +249,59 @@ export function catalogApi(h: Http) {
         genre: opts.genre || undefined,
         limit: opts.limit,
         lang: opts.lang,
+        region: opts.region || undefined,
       }),
+    /** "Seguir viendo" online: lo último visto primero. */
+    getOnlineContinue: () => h.get<OnlineProgress[]>("/me/online/continue"),
+    getOnlineProgress: (type: string, id: string) =>
+      h.get<OnlineProgress | null>(`/me/online/progress/${encodeURIComponent(type)}/${encodeURIComponent(id)}`),
+    /** keepalive: sale aunque se esté cerrando la página. */
+    /** Descargar una fuente a la biblioteca (admin; solo torrents). */
+    downloadOnline: (req: { type: string; id: string; key: string }) =>
+      h.post<AddonDownload>("/addons/download", req, { retry: false }),
+    /** Antes de descargar: resolución y audio reales (hasta un minuto). */
+    checkOnlineDownload: (req: { key: string; lang: string; resolution?: string }) =>
+      h.post<DownloadCheck>("/addons/download/check", req, { retry: false, timeoutMs: 75_000 }),
+    getOnlineDownloads: () => h.get<AddonDownload[]>("/addons/downloads"),
+    cancelOnlineDownload: (id: string) => h.del(`/addons/downloads/${encodeURIComponent(id)}`),
+    /** Reintentar una que falló al pasarla a la biblioteca (lo bajado sigue). */
+    retryOnlineDownload: (id: string) =>
+      h.post<AddonDownload>(`/addons/downloads/${encodeURIComponent(id)}/retry`, undefined, { retry: false }),
+    putOnlineProgress: (p: OnlineProgress, keepalive = false) =>
+      h.put("/me/online/progress", p, { keepalive, retry: false }),
+    deleteOnlineProgress: (type: string, id: string) =>
+      h.del(`/me/online/progress/${encodeURIComponent(type)}/${encodeURIComponent(id)}`),
     /** Descubrir: busca en los catálogos de los add-ons. */
-    searchOnline: (q: string, lang: string) => h.get<OnlineTitle[]>("/addons/search", { q, lang }),
+    searchOnline: (q: string, lang: string, signal?: AbortSignal) =>
+      h.get<OnlineTitle[]>("/addons/search", { q, lang }, { signal }),
     /** `lang`: textos traducidos con TMDb en el servidor. */
     getOnlineMeta: (type: string, id: string, lang: string) =>
       h.get<OnlineMeta>(`/addons/meta/${encodeURIComponent(type)}/${encodeURIComponent(id)}`, { lang }),
     /** Fuentes de los add-ons, en el orden en que probarlas. */
-    getOnlineStreams: (type: string, id: string) =>
-      h.get<{ candidates: StreamCandidate[] }>(
+    /** anyLang: sin el filtro de idiomas del servidor. */
+    getOnlineStreams: (type: string, id: string, anyLang = false) =>
+      h.get<OnlineStreams>(
         `/addons/streams/${encodeURIComponent(type)}/${encodeURIComponent(id)}`,
+        anyLang ? { any_lang: 1 } : undefined,
       ),
     /** Cómo reproducir una fuente; si falla, se prueba la siguiente. */
     /** audio: pista pedida; lang: idioma preferido si no se pide ninguna;
      * start: verla desde ese segundo (remux). */
-    addonPlay: (key: string, opts: { audio?: number; lang?: string; start?: number } = {}) =>
-      h.get<AddonPlay>(`/addons/play/${encodeURIComponent(key)}`, opts),
+    /** Para ya la conversión de una fuente (al cerrar o cambiar de fuente). */
+    // keepalive: sale aunque la página se esté cerrando (pagehide).
+    addonStop: (session: string) => h.del(`/addons/hls/${encodeURIComponent(session)}`, { keepalive: true }),
+    // Sin reintentos: un 502 quiere decir "prueba la siguiente fuente" y
+    // el cliente la pedía 3 veces. Un torrent tarda hasta 50 s en
+    // arrancar en el servidor (metadatos, primeras piezas y análisis).
+    addonPlay: (
+      key: string,
+      opts: { audio?: number; lang?: string; start?: number; reencode?: 1; why?: string; any_lang?: 1 } = {},
+      torrent = false,
+    ) =>
+      h.get<AddonPlay>(`/addons/play/${encodeURIComponent(key)}`, opts, {
+        retry: false,
+        ...(torrent ? { timeoutMs: 60_000 } : {}),
+      }),
     getHomeLayout: () => h.get<HomeLayout>("/me/home/layout"),
     putHomeLayout: (layout: HomeLayout) => h.put<HomeLayout>("/me/home/layout", layout),
     getHomeTrending: (limit?: number) => items<HomeTrendingItem>("/me/home/trending", { limit }),

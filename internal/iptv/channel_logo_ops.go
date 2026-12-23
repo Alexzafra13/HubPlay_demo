@@ -3,7 +3,6 @@ package iptv
 import (
 	"context"
 	"fmt"
-	"strings"
 
 	iptvmodel "hubplay/internal/iptv/model"
 )
@@ -185,7 +184,7 @@ func (c *ChannelOrderOps) RefreshLogosFromIPTVOrg(ctx context.Context, libraryID
 			sum.SkippedHasOverride++
 			continue
 		}
-		logo, ok := lookup[strings.ToLower(ch.TvgID)]
+		logo, ok := lookup[iptvOrgKey(ch.TvgID)]
 		if !ok || logo == "" {
 			sum.NotInDatabase++
 			continue

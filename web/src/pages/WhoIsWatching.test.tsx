@@ -7,7 +7,7 @@
 // ambient — is intentionally out of scope; it's pure presentation
 // and the framer-motion animations don't play well with jsdom.
 
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, beforeAll } from "vitest";
 import {
   render,
   screen,
@@ -15,7 +15,7 @@ import {
 } from "@testing-library/react";
 import { MemoryRouter } from "react-router";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import "@/i18n";
+import i18n from "@/i18n";
 
 const apiMock = vi.hoisted(() => ({
   listProfiles: vi.fn(),
@@ -49,6 +49,8 @@ function wrap(node: React.ReactElement) {
     </QueryClientProvider>
   );
 }
+
+beforeAll(() => i18n.changeLanguage("es"));
 
 beforeEach(() => {
   apiMock.listProfiles.mockReset();

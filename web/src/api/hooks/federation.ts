@@ -12,7 +12,7 @@ import type {
   FederationInvite,
   FederationLibraryShare,
   FederationPeer,
-  FederationPendingRequest,
+  FederationRemoteItem,
   FederationRemoteItemsResponse,
   FederationRemoteLibrary,
   FederationSearchResponse,
@@ -149,58 +149,6 @@ export function useRefreshPeer() {
   });
 }
 
-// ─── Pairing requests "Steam-style" (migration 048) ──────────────────
-
-// usePairingRequests lista todas (incoming + outgoing). El admin
-// las separa en el panel; aqui se devuelven planas. Refetch corto
-// porque incluso si el SSE empuja, queremos un poll en background
-// como fallback ante perdida de conexion (raro pero pasa).
-export function usePairingRequests() {
-  return useQuery<FederationPendingRequest[]>({
-    queryKey: queryKeys.federationPairingRequests,
-    queryFn: () => api.listPairingRequests(),
-    staleTime: 30 * 1000,
-  });
-}
-
-export function useAcceptPairingRequest() {
-  const queryClient = useQueryClient();
-  return useMutation<FederationPeer, Error, string>({
-    mutationFn: (id) => api.acceptPairingRequest(id),
-    onSuccess: () => {
-      // Aceptar crea un Peer paired - invalidamos peers tambien.
-      queryClient.invalidateQueries({
-        queryKey: queryKeys.federationPairingRequests,
-      });
-      queryClient.invalidateQueries({ queryKey: queryKeys.federationPeers });
-    },
-  });
-}
-
-export function useDeclinePairingRequest() {
-  const queryClient = useQueryClient();
-  return useMutation<void, Error, string>({
-    mutationFn: (id) => api.declinePairingRequest(id),
-    onSuccess: () => {
-      queryClient.invalidateQueries({
-        queryKey: queryKeys.federationPairingRequests,
-      });
-    },
-  });
-}
-
-export function useCancelPairingRequest() {
-  const queryClient = useQueryClient();
-  return useMutation<void, Error, string>({
-    mutationFn: (id) => api.cancelPairingRequest(id),
-    onSuccess: () => {
-      queryClient.invalidateQueries({
-        queryKey: queryKeys.federationPairingRequests,
-      });
-    },
-  });
-}
-
 // usePeerShares lists every library share row attached to a peer.
 // Powers the per-peer expansion panel in FederationAdmin.
 export function usePeerShares(peerID: string, enabled = true) {
@@ -290,6 +238,24 @@ export function usePeerItems(peerID: string, libraryID: string, offset = 0, limi
     queryKey: queryKeys.myPeerItems(peerID, libraryID, offset),
     queryFn: () => api.browsePeerItems(peerID, libraryID, { offset, limit }),
     enabled: Boolean(peerID && libraryID),
+  });
+}
+
+// usePeerItem: un solo elemento de un amigo. Si se viene de su biblioteca,
+// se pinta al momento con lo que ya estaba en la lista.
+export function usePeerItem(peerID: string, libraryID: string, itemID: string) {
+  const queryClient = useQueryClient();
+  return useQuery<FederationRemoteItem>({
+    queryKey: queryKeys.myPeerItem(peerID, itemID),
+    queryFn: () => api.getPeerItem(peerID, itemID),
+    enabled: Boolean(peerID && itemID),
+    placeholderData: () =>
+      queryClient
+        .getQueriesData<FederationRemoteItemsResponse>({
+          queryKey: ["me", "peers", peerID, "libraries", libraryID, "items"],
+        })
+        .flatMap(([, page]) => page?.items ?? [])
+        .find((it) => it.id === itemID),
   });
 }
 

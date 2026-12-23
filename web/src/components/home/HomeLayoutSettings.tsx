@@ -19,21 +19,62 @@
 // roundtrip. Failures revert the optimistic patch via the
 // mutation's onError.
 
+import { useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { Trans } from "react-i18next";
 import {
   useHomeLayout,
   usePutHomeLayout,
 } from "@/api/hooks";
-import type { HomeLayout, HomeSection } from "@/api/types";
+import { useHomeRegion, useOnlineHome, useOnlineListRail } from "@/api/hooks/online";
+import type { HomeLayout, HomeSection, OnlineList } from "@/api/types";
 import { Button, Spinner } from "@/components/common";
+import { GlassSelect } from "@/components/common/GlassSelect";
 import { GlassSwitch } from "@/components/common/GlassToggle";
 import { GlassPanel } from "@/components/common/GlassPanel";
+import { useListTitle, useRailTitle } from "@/components/online/onlineList";
+import { listKey, mergeHomeSections } from "./homeSections";
+
+// Países para las filas de TMDb (plataformas y cartelera de cada uno).
+const REGIONS = ["ES", "MX", "AR", "CO", "CL", "PE", "US", "GB", "FR", "DE", "IT", "PT", "BR"];
+
+// Los nombres de los países en el idioma de la app; sin Intl.DisplayNames,
+// el código a secas.
+function regionNames(lang: string): Intl.DisplayNames | null {
+  try {
+    return new Intl.DisplayNames([lang || "es"], { type: "region" });
+  } catch {
+    return null;
+  }
+}
 
 export function HomeLayoutSettings() {
-  const { t } = useTranslation();
-  const { data: layout, isLoading } = useHomeLayout();
+  const { t, i18n } = useTranslation();
+  const { data: stored, isLoading } = useHomeLayout();
   const putLayout = usePutHomeLayout();
+  const online = useOnlineHome();
+  const [region, setRegion] = useHomeRegion();
+  // Todas las filas que puede tener Inicio: las guardadas y las online
+  // que hay ahora (add-ons, TMDb), como las pinta Inicio.
+  const layout = useMemo(
+    () => (stored ? { ...stored, sections: mergeHomeSections(stored.sections, online.data) } : undefined),
+    [stored, online.data],
+  );
+  const lists = useMemo(() => new Map((online.data?.lists ?? []).map((l) => [listKey(l), l])), [online.data]);
+  const names = regionNames(i18n.language);
+  const serverRegion = online.data?.region ?? "";
+  const regionOptions = [
+    {
+      value: "",
+      label: serverRegion
+        ? t("settings.homeLayout.regionAuto", {
+            country: names?.of(serverRegion) ?? serverRegion,
+            defaultValue: `Automático (${serverRegion})`,
+          })
+        : t("settings.homeLayout.regionAutoPlain", { defaultValue: "Automático" }),
+    },
+    ...REGIONS.map((r) => ({ value: r, label: names?.of(r) ?? r })),
+  ];
 
   const apply = (next: HomeLayout) => {
     putLayout.mutate(next);
@@ -87,6 +128,27 @@ export function HomeLayoutSettings() {
         />
       </p>
 
+      {online.data?.region !== "" && online.data?.region !== undefined && (
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="min-w-0">
+            <p className="text-sm font-medium text-text-primary">
+              {t("settings.homeLayout.regionTitle", { defaultValue: "País de las plataformas" })}
+            </p>
+            <p className="text-xs text-text-muted">
+              {t("settings.homeLayout.regionHint", {
+                defaultValue: "Las filas de Netflix, Prime Video, cines… salen con lo que hay en este país.",
+              })}
+            </p>
+          </div>
+          <GlassSelect
+            value={region}
+            onChange={setRegion}
+            label={t("settings.homeLayout.regionTitle", { defaultValue: "País de las plataformas" })}
+            options={regionOptions}
+          />
+        </div>
+      )}
+
       <GlassPanel flat>
         <ol
           className="divide-y divide-white/10"
@@ -98,6 +160,7 @@ export function HomeLayoutSettings() {
             <SectionRow
               key={section.id}
               section={section}
+              list={section.type === "online_list" ? lists.get(section.key ?? "") : undefined}
               index={idx}
               total={layout.sections.length}
               onMoveUp={() => move(idx, -1)}
@@ -133,6 +196,8 @@ export function HomeLayoutSettings() {
 
 interface SectionRowProps {
   section: HomeSection;
+  /** online_list: la lista de /home. */
+  list?: OnlineList;
   index: number;
   total: number;
   onMoveUp: () => void;
@@ -143,6 +208,7 @@ interface SectionRowProps {
 
 function SectionRow({
   section,
+  list,
   index,
   total,
   onMoveUp,
@@ -151,7 +217,21 @@ function SectionRow({
   disabled,
 }: SectionRowProps) {
   const { t } = useTranslation();
-  const label = sectionLabel(t, section);
+  const railTitle = useRailTitle(section.key ?? "");
+  const listTitle = useListTitle(list ?? { name: "", type: "movie" });
+  // Una lista vacía (plataforma sin nada en el país, add-on sin títulos)
+  // no se puede encender: en Inicio no saldría.
+  const firstPage = useOnlineListRail(list ?? { addon: "", type: "", id: "" }, !!list);
+  const empty = !!section.unavailable || (!!list && firstPage.data?.items.length === 0);
+  const label =
+    section.type === "online_rail" ? railTitle : section.type === "online_list" ? listTitle : sectionLabel(t, section);
+  const kind =
+    section.type === "online_rail"
+      ? t("settings.homeLayout.kindOnline", { defaultValue: "Online" })
+      : section.type === "online_list"
+        ? (list?.addon_name ?? "")
+        : sectionKind(t, section.type);
+  const on = section.visible && !empty;
   const isFirst = index === 0;
   const isLast = index === total - 1;
 
@@ -189,15 +269,15 @@ function SectionRow({
       <SectionIcon type={section.type} />
 
       <div className="flex-1 min-w-0">
-        <p className={`text-sm font-medium truncate ${section.visible ? "text-text-primary" : "text-text-muted line-through"}`}>
+        <p className={`text-sm font-medium truncate ${on ? "text-text-primary" : "text-text-muted"}`}>
           {label}
         </p>
         <p className="text-xs text-text-muted">
-          {sectionTypeLabel(t, section.type)}
+          {empty ? t("settings.homeLayout.empty", { defaultValue: "Sin contenido" }) : kind}
         </p>
       </div>
 
-      <GlassSwitch checked={section.visible} onChange={onToggle} disabled={disabled} aria-label={label} />
+      <GlassSwitch checked={on} onChange={onToggle} disabled={disabled || empty} aria-label={label} />
     </li>
   );
 }
@@ -240,6 +320,22 @@ function SectionIcon({ type }: { type: HomeSection["type"] }) {
           <path d="M3 8h14M8 3v14" />
         </svg>
       );
+    case "online_rail":
+    case "online_list":
+      // Online: un globo, como la etiqueta de las tarjetas online.
+      return (
+        <svg className={cls} viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
+          <circle cx="10" cy="10" r="7.5" />
+          <path d="M2.5 10h15M10 2.5c2 2.2 3 4.7 3 7.5s-1 5.3-3 7.5c-2-2.2-3-4.7-3-7.5s1-5.3 3-7.5z" />
+        </svg>
+      );
+    default:
+      // Recomendaciones, colecciones, canales y amigos: una estrella.
+      return (
+        <svg className={cls} viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
+          <path d="M10 3l2.1 4.3 4.7.7-3.4 3.3.8 4.7L10 13.8 5.8 16l.8-4.7L3.2 8l4.7-.7z" />
+        </svg>
+      );
   }
 }
 
@@ -257,6 +353,38 @@ function sectionTypeLabel(t: ReturnType<typeof useTranslation>["t"], type: HomeS
       return t("settings.homeLayout.libraryRail", {
         defaultValue: "Rail por biblioteca",
       });
+    case "because_you_watched":
+      return t("home.becauseYouWatchedLoading", { defaultValue: "Porque viste…" });
+    case "recommended":
+      return t("home.recommendedForYou", { defaultValue: "Recomendados para ti" });
+    case "collections":
+      return t("collections.title", { defaultValue: "Colecciones" });
+    case "favorite_channels":
+      return t("home.favoriteChannels", { defaultValue: "Canales favoritos" });
+    case "peer_continue_watching":
+      return t("home.peerContinueWatching", { defaultValue: "Sigue viendo en tus pares" });
+    case "peer_recent":
+      return t("home.peerRecent", { defaultValue: "Recientes en tus pares" });
+    case "online_rail":
+    case "online_list":
+      return t("settings.homeLayout.kindOnline", { defaultValue: "Online" });
+  }
+}
+
+// De dónde sale la fila, bajo su nombre (antes se repetía el nombre).
+function sectionKind(t: ReturnType<typeof useTranslation>["t"], type: HomeSection["type"]): string {
+  switch (type) {
+    case "live_now":
+    case "favorite_channels":
+      return t("settings.homeLayout.kindLiveTV", { defaultValue: "TV en directo" });
+    case "peer_continue_watching":
+    case "peer_recent":
+      return t("settings.homeLayout.kindPeers", { defaultValue: "Servidores amigos" });
+    case "online_rail":
+    case "online_list":
+      return t("settings.homeLayout.kindOnline", { defaultValue: "Online" });
+    default:
+      return t("settings.homeLayout.kindLibrary", { defaultValue: "Tu biblioteca" });
   }
 }
 

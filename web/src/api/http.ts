@@ -1,6 +1,6 @@
 import type { ApiErrorBody, AuthResponse } from "./types";
 import { ApiError } from "./types";
-import { getClientCapabilitiesHeader } from "./clientCapabilities";
+import { CAPABILITIES_HEADER, getClientCapabilitiesHeader } from "./clientCapabilities";
 
 const USER_KEY = "hubplay_user";
 
@@ -22,6 +22,14 @@ interface RequestOptions {
   keepalive?: boolean;
   /** Devuelve el Response sin leer (descargas y streams NDJSON). */
   raw?: boolean;
+  /** false: un 5xx es una respuesta, no un fallo pasajero (no reintentar). */
+  retry?: boolean;
+  /** Cancela la petición (React Query la aborta si ya no hace falta). */
+  signal?: AbortSignal;
+  /** Espera a las cabeceras más de lo normal (arrancar un torrent). */
+  timeoutMs?: number;
+  /** Capacidades a declarar en vez de las del navegador. */
+  capabilities?: string | null;
 }
 
 type Extra = Omit<RequestOptions, "body">;
@@ -32,13 +40,17 @@ type Extra = Omit<RequestOptions, "body">;
 const REQUEST_TIMEOUT_MS = 30_000;
 const MAX_RETRIES = 2;
 
-async function fetchWithTimeout(url: string, init: RequestInit): Promise<Response> {
+async function fetchWithTimeout(url: string, init: RequestInit, outer?: AbortSignal, timeoutMs = REQUEST_TIMEOUT_MS): Promise<Response> {
   const controller = new AbortController();
-  const id = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
+  const id = setTimeout(() => controller.abort(), timeoutMs);
+  const cancel = () => controller.abort(outer?.reason);
+  if (outer?.aborted) cancel();
+  outer?.addEventListener("abort", cancel);
   try {
     return await fetch(url, { ...init, signal: controller.signal });
   } finally {
     clearTimeout(id);
+    outer?.removeEventListener("abort", cancel);
   }
 }
 
@@ -93,8 +105,8 @@ export class Http {
     return `${this.baseUrl}${path}`;
   }
 
-  get<T>(path: string, params?: Params): Promise<T> {
-    return this.request<T>("GET", path, { params });
+  get<T>(path: string, params?: Params, extra?: Omit<Extra, "params">): Promise<T> {
+    return this.request<T>("GET", path, { ...extra, params });
   }
 
   post<T = void>(path: string, body?: unknown, extra?: Extra): Promise<T> {
@@ -114,7 +126,7 @@ export class Http {
   }
 
   async request<T>(method: string, path: string, options: RequestOptions = {}): Promise<T> {
-    const { params, body, keepalive, raw } = options;
+    const { params, body, keepalive, raw, retry = true, signal, timeoutMs, capabilities = getClientCapabilitiesHeader() } = options;
 
     let url = this.url(path);
     if (params) {
@@ -134,8 +146,7 @@ export class Http {
       body === undefined ? undefined : isFormData ? body : JSON.stringify(body);
 
     // Para que el servidor elija entre direct play, remux o transcode.
-    const caps = getClientCapabilitiesHeader();
-    if (caps) headers["X-Hubplay-Client-Capabilities"] = caps;
+    if (capabilities) headers[CAPABILITIES_HEADER] = capabilities;
 
     // CSRF de doble envío: la cookie la pone el servidor.
     if (method !== "GET" && method !== "HEAD") {
@@ -150,10 +161,10 @@ export class Http {
     let response: Response;
     for (let attempt = 0; ; attempt++) {
       try {
-        response = await fetchWithTimeout(url, init);
-        if (response.status < 500 || method !== "GET" || attempt >= MAX_RETRIES) break;
+        response = await fetchWithTimeout(url, init, signal, timeoutMs);
+        if (response.status < 500 || method !== "GET" || !retry || attempt >= MAX_RETRIES) break;
       } catch (err) {
-        if (attempt >= MAX_RETRIES) throw err;
+        if (attempt >= MAX_RETRIES || !retry || signal?.aborted) throw err;
       }
       await new Promise((r) => setTimeout(r, 500 * 2 ** attempt));
     }
@@ -163,7 +174,7 @@ export class Http {
       // PIN o clave actual errónea: la sesión sigue viva.
       if (err.code === "INVALID_CREDENTIALS") throw err;
       const retry = await this.refresh()
-        .then(() => fetchWithTimeout(url, init))
+        .then(() => fetchWithTimeout(url, init, signal, timeoutMs))
         .catch(() => undefined);
       // Solo es sesión caducada si el refresco falla o el reintento vuelve
       // a dar 401; otro error es el de la propia petición.

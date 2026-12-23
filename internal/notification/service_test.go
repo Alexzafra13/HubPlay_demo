@@ -15,13 +15,6 @@ import (
 	"hubplay/internal/event"
 )
 
-// stubAdmins implementa AdminLister con una lista fija.
-type stubAdmins struct{ ids []string }
-
-func (s *stubAdmins) ListAdminIDs(_ context.Context) ([]string, error) {
-	return s.ids, nil
-}
-
 // stubBus captura las publicaciones para verificar EventCreated.
 type stubBus struct {
 	mu     sync.Mutex
@@ -73,10 +66,9 @@ func newSvcForTest(t *testing.T) (*Service, *stubBus, func()) {
 	t.Helper()
 	repo, closeFn := newRepoForTest(t)
 	bus := &stubBus{}
-	admins := &stubAdmins{ids: []string{"u1", "u2"}}
 	clk := &clock.Mock{CurrentTime: time.Date(2026, 5, 18, 12, 0, 0, 0, time.UTC)}
 	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
-	return NewService(repo, admins, bus, clk, logger), bus, closeFn
+	return NewService(repo, bus, clk, logger), bus, closeFn
 }
 
 func TestCreate_PersistsAndPublishes(t *testing.T) {
@@ -84,8 +76,8 @@ func TestCreate_PersistsAndPublishes(t *testing.T) {
 	t.Cleanup(closeFn)
 	ctx := context.Background()
 
-	n, err := svc.Create(ctx, "u1", KindPairingRequestReceived,
-		"Test title", "Test body", "/admin/peers", map[string]any{"x": 1})
+	n, err := svc.Create(ctx, "u1", KindInviteUsed,
+		"Test title", "Test body", "/admin/federation", map[string]any{"x": 1})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -115,42 +107,12 @@ func TestCreate_PersistsAndPublishes(t *testing.T) {
 	}
 }
 
-func TestFanOutToAdmins_CreatesPerAdmin(t *testing.T) {
-	svc, bus, closeFn := newSvcForTest(t)
-	t.Cleanup(closeFn)
-	ctx := context.Background()
-
-	n, err := svc.FanOutToAdmins(ctx, KindPairingRequestReceived,
-		"new pairing", "from server X", "/admin/peers", nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if n != 2 {
-		t.Errorf("expected 2 fan-out notifications, got %d", n)
-	}
-
-	// Cada admin tiene una entrada en su inbox.
-	for _, uid := range []string{"u1", "u2"} {
-		got, err := svc.ListForUser(ctx, uid, 10)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if len(got) != 1 {
-			t.Errorf("user %s: expected 1 notif, got %d", uid, len(got))
-		}
-	}
-
-	if len(bus.events) != 2 {
-		t.Errorf("expected 2 published events, got %d", len(bus.events))
-	}
-}
-
 func TestMarkRead_FlipsReadAtAndDecrementsUnread(t *testing.T) {
 	svc, _, closeFn := newSvcForTest(t)
 	t.Cleanup(closeFn)
 	ctx := context.Background()
 
-	n, err := svc.Create(ctx, "u1", KindPairingRequestReceived, "t", "", "", nil)
+	n, err := svc.Create(ctx, "u1", KindInviteUsed, "t", "", "", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -176,7 +138,7 @@ func TestMarkRead_RejectsCrossUserAccess(t *testing.T) {
 	t.Cleanup(closeFn)
 	ctx := context.Background()
 
-	n, err := svc.Create(ctx, "u1", KindPairingRequestReceived, "t", "", "", nil)
+	n, err := svc.Create(ctx, "u1", KindInviteUsed, "t", "", "", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -197,9 +159,9 @@ func TestMarkAllReadForUser_OnlyAffectsThatUser(t *testing.T) {
 	t.Cleanup(closeFn)
 	ctx := context.Background()
 
-	_, _ = svc.Create(ctx, "u1", KindPairingRequestReceived, "t1", "", "", nil)
-	_, _ = svc.Create(ctx, "u1", KindPairingRequestReceived, "t2", "", "", nil)
-	_, _ = svc.Create(ctx, "u2", KindPairingRequestReceived, "t3", "", "", nil)
+	_, _ = svc.Create(ctx, "u1", KindInviteUsed, "t1", "", "", nil)
+	_, _ = svc.Create(ctx, "u1", KindInviteUsed, "t2", "", "", nil)
+	_, _ = svc.Create(ctx, "u2", KindInviteUsed, "t3", "", "", nil)
 
 	n, err := svc.MarkAllReadForUser(ctx, "u1")
 	if err != nil {

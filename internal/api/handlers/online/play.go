@@ -3,11 +3,8 @@ package online
 import (
 	"context"
 	"errors"
-	"io"
 	"log/slog"
-	"math"
 	"net/http"
-	"strconv"
 	"strings"
 	"time"
 
@@ -21,8 +18,16 @@ import (
 )
 
 type Streamer interface {
-	Streams(ctx context.Context, typ, id string) ([]addons.Candidate, error)
+	StreamsReport(ctx context.Context, typ, id string, anyLang bool) (addons.StreamsResult, error)
 	Source(ctx context.Context, key string) (*addons.HTTPSource, error)
+	Torrent(key string) (addons.TorrentRef, bool)
+	Limited() []addons.Limited
+	// Languages: los idiomas de fuente que quiere el servidor (vacío: todos).
+	Languages() []string
+	// WrongLanguage: la fuente no los tenía; no se vuelve a ofrecer.
+	WrongLanguage(key string)
+	// MarkDead: el torrent no arrancó; no se vuelve a ofrecer un rato.
+	MarkDead(key string, err error)
 	HLS(ctx context.Context, key, ref, rng string) (*addons.HLSResponse, error)
 }
 
@@ -31,19 +36,49 @@ type VOD interface {
 	Prepare(ctx context.Context, sess torrentstream.Playable) (torrentstream.PlayResult, error)
 	PlaylistPath(key string) (string, bool)
 	SegmentPath(key, segment string) (string, bool)
+	Stop(key string)
+	// ReencodeAuto: se recodifica sin pedirlo (hay GPU).
+	ReencodeAuto() bool
 }
 
 // Player sirve las fuentes de streaming de los add-ons. La web pide la
 // lista y prueba una tras otra: si una falla, pasa a la siguiente.
 type Player struct {
-	st     Streamer
-	vod    VOD // nil sin ffmpeg: todo va directo
-	users  UserGetter
-	logger *slog.Logger
+	st       Streamer
+	vod      VOD      // nil sin ffmpeg: todo va directo
+	torrents Torrents // nil sin torrent.enabled
+	users    UserGetter
+	logger   *slog.Logger
+	stall    time.Duration // torrentStall; los tests lo bajan
+
+	viewers *viewers
+	grace   time.Duration // torrentGrace; los tests lo bajan
 }
 
 func NewPlayer(st Streamer, vod VOD, users UserGetter, logger *slog.Logger) *Player {
-	return &Player{st: st, vod: vod, users: users, logger: logger.With("module", "online-player")}
+	return &Player{st: st, vod: vod, users: users, logger: logger.With("module", "online-player"),
+		stall: torrentStall, viewers: newViewers(), grace: torrentGrace}
+}
+
+// source: la fuente de una clave, enlace o torrent.
+func (p *Player) source(ctx context.Context, key string) (torrentstream.Playable, error) {
+	if ref, ok := p.st.Torrent(key); ok {
+		if p.torrents == nil {
+			return nil, addons.ErrNoStream // sin motor no se ofrecen
+		}
+		return p.torrents.Open(ctx, ref)
+	}
+	src, err := p.st.Source(ctx, key)
+	if err != nil {
+		return nil, err
+	}
+	return src, nil
+}
+
+// sequential: la fuente no admite rangos (solo un enlace puede).
+func sequential(src torrentstream.Playable) bool {
+	s, ok := src.(torrentstream.SequentialSource)
+	return ok && s.Sequential()
 }
 
 func (p *Player) allowed(w http.ResponseWriter, r *http.Request) bool {
@@ -60,93 +95,20 @@ func (p *Player) allowed(w http.ResponseWriter, r *http.Request) bool {
 	return true
 }
 
-// Streams: GET /addons/streams/{type}/{id}.
-func (p *Player) Streams(w http.ResponseWriter, r *http.Request) {
-	if !p.allowed(w, r) {
-		return
-	}
-	out, err := p.st.Streams(r.Context(), chi.URLParam(r, "type"), chi.URLParam(r, "id"))
-	if err != nil {
-		handlers.HandleServiceError(w, r, err)
-		return
-	}
-	handlers.RespondJSON(w, http.StatusOK, map[string]any{"data": map[string]any{"candidates": out}})
-}
-
 type playResponse struct {
 	Mode string `json:"mode"` // "direct" | "hls"
 	URL  string `json:"url"`
-	// Solo con remux: las pistas del fichero y la que suena; otra se pide
-	// con ?audio=N.
+	// Las pistas del fichero y la que suena (remux, o directo con la
+	// primera); otra se pide con ?audio=N.
 	Audio      []torrentstream.AudioTrack `json:"audio,omitempty"`
 	AudioIndex int                        `json:"audio_index,omitempty"`
 	// Solo con remux: duración del fichero y dónde empieza el HLS en él
 	// (el segundo 0 del vídeo es Start).
 	Duration float64 `json:"duration,omitempty"`
 	Start    float64 `json:"start,omitempty"`
-}
-
-// audioChoice elige la pista de audio de una fuente: la pedida (?audio=N,
-// con su propia sesión de remux) o la del idioma de la app (?lang=), y si
-// no está, la inglesa.
-type audioChoice struct {
-	*addons.HTTPSource
-	key  string
-	want int // -1: por idioma
-	lang string
-	// start: verlo desde aquí (s), una conversión aparte que empieza ahí.
-	start float64
-}
-
-// InfoHash: cada pista y cada punto de salto es una sesión de remux. Sigue
-// siendo hexadecimal: el lector local de ffmpeg solo acepta eso.
-func (a audioChoice) InfoHash() string {
-	ih := a.key
-	if a.want >= 0 {
-		ih += "a" + strconv.Itoa(a.want)
-	}
-	if a.start > 0 {
-		ih += "b" + strconv.Itoa(int(a.start))
-	}
-	return ih
-}
-
-func (a audioChoice) StartAt() float64 { return a.start }
-
-func (a audioChoice) ChooseAudio(tracks []torrentstream.AudioTrack) int {
-	if a.want >= 0 {
-		return a.want
-	}
-	// El idioma de la app; si el fichero no lo tiene, inglés.
-	for _, want := range []string{normLang(a.lang), "eng"} {
-		for _, t := range tracks {
-			if want != "" && normLang(t.Language) == want {
-				return t.Index
-			}
-		}
-	}
-	for _, t := range tracks {
-		if t.Default {
-			return t.Index
-		}
-	}
-	return 0
-}
-
-// normLang: "es", "es-ES", "spa" y "spa-419" son lo mismo (como
-// normaliseLanguage en la web).
-func normLang(code string) string {
-	head, _, _ := strings.Cut(strings.ToLower(strings.ReplaceAll(code, "_", "-")), "-")
-	if alias, ok := langAliases[head]; ok {
-		return alias
-	}
-	return head
-}
-
-var langAliases = map[string]string{
-	"es": "spa", "en": "eng", "fr": "fre", "fra": "fre", "de": "ger", "deu": "ger",
-	"it": "ita", "pt": "por", "ja": "jpn", "ko": "kor", "zh": "chi", "zho": "chi",
-	"ar": "ara", "ru": "rus", "ro": "rum", "ron": "rum", "hi": "hin",
+	// Sequential: la fuente no admite rangos y se lee de corrido; solo se
+	// puede saltar dentro de lo convertido.
+	Sequential bool `json:"sequential,omitempty"`
 }
 
 // Play: GET /addons/play/{key} — cómo reproducir esa fuente. Un error
@@ -155,128 +117,189 @@ func (p *Player) Play(w http.ResponseWriter, r *http.Request) {
 	if !p.allowed(w, r) {
 		return
 	}
-	key := chi.URLParam(r, "key")
-	src, err := p.st.Source(r.Context(), key)
-	if errors.Is(err, addons.ErrNoStream) {
-		handlers.RespondError(w, r, http.StatusNotFound, "NO_STREAM", "fuente desconocida")
-		return
+	req := playRequest{
+		key: chi.URLParam(r, "key"),
+		why: r.URL.Query().Get("why"),
 	}
-	if errors.Is(err, addons.ErrHLS) {
-		// Ya es HLS: se sirve por el proxy de listas, sin ffmpeg.
-		handlers.RespondData(w, http.StatusOK, playResponse{Mode: "hls", URL: "/api/v1/addons/m3u8/" + key + "/index.m3u8"})
-		return
+	_, req.torrent = p.st.Torrent(req.key)
+	ctx, cancel := r.Context(), context.CancelFunc(func() {})
+	if req.torrent {
+		// Metadatos, primeras piezas y análisis: más que el límite de 30 s.
+		_ = http.NewResponseController(w).SetWriteDeadline(time.Now().Add(torrentWait + 10*time.Second))
+		ctx, cancel = context.WithTimeout(ctx, torrentWait)
 	}
+	defer cancel()
+
+	src, err := p.source(ctx, req.key)
 	if err != nil {
-		p.logger.Info("fuente no disponible", "error", err)
-		handlers.RespondError(w, r, http.StatusBadGateway, "SOURCE_FAILED", err.Error())
+		p.respondNoSource(w, r, req, err)
 		return
 	}
-	direct := playResponse{Mode: "direct", URL: "/api/v1/addons/stream/" + key}
+	if req.torrent {
+		// Si al final no se ve (idioma, pistas, fallo), su sesión se cierra
+		// ya y no ocupa el cupo.
+		release := p.viewers.hold(src.InfoHash())
+		defer func() {
+			release()
+			p.closeTorrent(src.InfoHash())
+		}()
+	}
 	if p.vod == nil {
-		handlers.RespondData(w, http.StatusOK, direct)
+		if sequential(src) {
+			// Sin ffmpeg no hay cómo servirla: el directo exige rangos.
+			handlers.RespondError(w, r, http.StatusBadGateway, "SOURCE_FAILED", "fuente sin rangos y sin ffmpeg")
+			return
+		}
+		p.watchDirect(r, req, src)
+		handlers.RespondData(w, http.StatusOK, directResponse(req.key))
 		return
 	}
-	want := -1
-	if v, err := strconv.Atoi(r.URL.Query().Get("audio")); err == nil && v >= 0 {
-		want = v
-	}
-	choice := audioChoice{HTTPSource: src, key: key, want: want, lang: r.URL.Query().Get("lang")}
-	if v, err := strconv.ParseFloat(r.URL.Query().Get("start"), 64); err == nil && v > 0 {
-		choice.start = math.Floor(v) // segundos enteros: misma sesión para el mismo salto
-	}
-	res, err := p.vod.Prepare(r.Context(), choice)
+
+	choice := newChoice(r, src, req.key)
+	res, err := p.prepare(ctx, cancel, req, choice)
 	if err != nil {
-		p.logger.Info("fuente no preparada", "error", err)
-		handlers.RespondError(w, r, http.StatusBadGateway, "SOURCE_FAILED", "no se pudo preparar la fuente")
+		p.respondNotPrepared(w, r, req, err)
+		return
+	}
+	p.logPrepared(req, choice, res)
+	if !p.checkLanguage(w, r, req, res) {
 		return
 	}
 	switch {
 	case res.HLS:
+		p.watchHLS(r, req, src, res.InfoHash)
 		handlers.RespondData(w, http.StatusOK, playResponse{
 			Mode: "hls", URL: "/api/v1/addons/hls/" + res.InfoHash + "/index.m3u8",
 			Audio: res.Audio, AudioIndex: res.AudioIndex,
-			Duration: res.Duration, Start: res.Start,
+			Duration: res.Duration, Start: res.Start, Sequential: res.Sequential,
 		})
-	case res.Mode == torrentstream.PlayReencode:
-		// Recodificar está apagado en este servidor.
+	case res.Mode == torrentstream.PlayReencode && res.Forceable:
+		// Sin GPU: la web ofrece "convertir igualmente" (?reencode=1).
 		handlers.RespondError(w, r, http.StatusUnprocessableEntity, "NEEDS_TRANSCODE", "esta fuente necesita recodificar")
+	case res.Mode == torrentstream.PlayReencode:
+		// disable_reencode: ni a mano.
+		handlers.RespondError(w, r, http.StatusUnprocessableEntity, "TRANSCODE_DISABLED", "recodificar está apagado en este servidor")
 	default:
+		// La web oye la primera pista y pide otra con ?audio=N; la app de
+		// TV pone ella la que se dice aquí.
+		direct := directResponse(req.key)
+		direct.Audio = res.Audio
+		if choice.caps != nil {
+			direct.AudioIndex, direct.Duration = res.AudioIndex, res.Duration
+		}
+		p.watchDirect(r, req, src)
 		handlers.RespondData(w, http.StatusOK, direct)
 	}
 }
 
-// Stream: GET /addons/stream/{key} — la fuente tal cual, con rangos.
-func (p *Player) Stream(w http.ResponseWriter, r *http.Request) {
-	_ = handlers.DisableWriteDeadline(w)
-	if !p.allowed(w, r) {
-		return
-	}
-	src, err := p.st.Source(r.Context(), chi.URLParam(r, "key"))
-	if err != nil {
-		handlers.RespondError(w, r, http.StatusNotFound, "NO_STREAM", "fuente no disponible")
-		return
-	}
-	reader := src.Reader()
-	defer reader.Close() //nolint:errcheck
-	http.ServeContent(w, r, src.FileName(), time.Time{}, reader)
+// playRequest: la fuente que se pide.
+type playRequest struct {
+	key     string
+	why     string // por qué la pide la web (caida, atasco, salto…)
+	torrent bool
 }
 
-// HLSPlaylist: GET /addons/hls/{key}/index.m3u8.
-func (p *Player) HLSPlaylist(w http.ResponseWriter, r *http.Request) {
-	if p.vod == nil {
-		handlers.RespondError(w, r, http.StatusNotFound, "NOT_ACTIVE", "sin transcodificación")
-		return
-	}
-	path, ok := p.vod.PlaylistPath(chi.URLParam(r, "key"))
-	if !ok {
-		handlers.RespondError(w, r, http.StatusNotFound, "NOT_ACTIVE", "no hay sesión para esta fuente")
-		return
-	}
-	w.Header().Set("Content-Type", "application/vnd.apple.mpegurl")
-	http.ServeFile(w, r, path)
+func directResponse(key string) playResponse {
+	return playResponse{Mode: "direct", URL: "/api/v1/addons/stream/" + key}
 }
 
-// HLSSegment: GET /addons/hls/{key}/{segment}.
-func (p *Player) HLSSegment(w http.ResponseWriter, r *http.Request) {
-	if p.vod == nil {
-		handlers.RespondError(w, r, http.StatusNotFound, "NOT_ACTIVE", "sin transcodificación")
-		return
-	}
-	segment := chi.URLParam(r, "segment")
-	if !torrentstream.IsValidSegmentName(segment) {
-		handlers.RespondError(w, r, http.StatusBadRequest, "INVALID_SEGMENT", "segmento inválido")
-		return
-	}
-	path, ok := p.vod.SegmentPath(chi.URLParam(r, "key"), segment)
-	if !ok {
-		handlers.RespondError(w, r, http.StatusNotFound, "NOT_ACTIVE", "no hay sesión para esta fuente")
-		return
-	}
-	w.Header().Set("Content-Type", "video/mp2t")
-	http.ServeFile(w, r, path)
-}
-
-// HLSProxy: GET /addons/m3u8/{key}/{ref} — lista .m3u8 de un add-on (con
-// sus URI reescritas) o un segmento suyo, pedidos con sus cabeceras.
-func (p *Player) HLSProxy(w http.ResponseWriter, r *http.Request) {
-	_ = handlers.DisableWriteDeadline(w)
-	if !p.allowed(w, r) {
-		return
-	}
-	res, err := p.st.HLS(r.Context(), chi.URLParam(r, "key"), chi.URLParam(r, "ref"), r.Header.Get("Range"))
-	if errors.Is(err, addons.ErrNoStream) {
+// respondNoSource: la fuente no se pudo abrir (o ya es una lista HLS).
+func (p *Player) respondNoSource(w http.ResponseWriter, r *http.Request, req playRequest, err error) {
+	switch {
+	case errors.Is(err, addons.ErrHLS):
+		// Ya es HLS: se sirve por el proxy de listas, sin ffmpeg.
+		handlers.RespondData(w, http.StatusOK, playResponse{Mode: "hls", URL: "/api/v1/addons/m3u8/" + req.key + "/index.m3u8"})
+	case errors.Is(err, torrentstream.ErrTooManySessions):
+		// No es la fuente: el servidor ya tiene el cupo de torrents en uso.
+		// La web deja de probar fuentes y lo dice.
+		p.logger.Info("fuente no disponible: cupo de torrents lleno", "key", req.key)
+		handlers.RespondError(w, r, http.StatusServiceUnavailable, "TORRENTS_BUSY",
+			"el servidor está viendo demasiados torrents a la vez")
+	case errors.Is(err, addons.ErrNoStream):
 		handlers.RespondError(w, r, http.StatusNotFound, "NO_STREAM", "fuente desconocida")
-		return
+	default:
+		if errors.Is(err, torrentstream.ErrNoPeers) {
+			p.st.MarkDead(req.key, err)
+		}
+		p.logger.Info("fuente no disponible", "key", req.key, "why", req.why, "error", err)
+		handlers.RespondError(w, r, http.StatusBadGateway, "SOURCE_FAILED", err.Error())
 	}
-	if err != nil {
-		p.logger.Info("lista hls no disponible", "error", err)
+}
+
+// prepare decide cómo se ve y arranca la conversión si hace falta. Un
+// torrent que deja de llegar es ErrNoPeers: la web lo dice y pasa a otra.
+func (p *Player) prepare(ctx context.Context, cancel context.CancelFunc, req playRequest, choice audioChoice) (torrentstream.PlayResult, error) {
+	if !req.torrent {
+		return p.vod.Prepare(ctx, choice)
+	}
+	watch := newStallWatch(choice.Playable)
+	choice.Playable = watch
+	defer watch.watch(cancel, p.stall)()
+	res, err := p.vod.Prepare(ctx, choice)
+	if err != nil && watch.stalled.Load() {
+		err = torrentstream.ErrNoPeers
+	}
+	return res, err
+}
+
+func (p *Player) respondNotPrepared(w http.ResponseWriter, r *http.Request, req playRequest, err error) {
+	if errors.Is(err, torrentstream.ErrNoPeers) {
+		p.st.MarkDead(req.key, err)
+		p.logger.Info("fuente no preparada: el torrent dejó de llegar", "key", req.key, "sin_datos", p.stall)
 		handlers.RespondError(w, r, http.StatusBadGateway, "SOURCE_FAILED", err.Error())
 		return
 	}
-	defer res.Body.Close() //nolint:errcheck
-	for k, v := range res.Header {
-		w.Header()[k] = v
+	p.logger.Info("fuente no preparada", "key", req.key, "error", err)
+	handlers.RespondError(w, r, http.StatusBadGateway, "SOURCE_FAILED", "no se pudo preparar la fuente")
+}
+
+// logPrepared: qué se pidió y qué suena. Con un idioma que la fuente no
+// tiene se usa otro (inglés) y desde el log no se veía.
+func (p *Player) logPrepared(req playRequest, choice audioChoice, res torrentstream.PlayResult) {
+	lang := ""
+	if res.AudioIndex >= 0 && res.AudioIndex < len(res.Audio) {
+		lang = res.Audio[res.AudioIndex].Language
 	}
-	w.WriteHeader(res.Status)
-	_, _ = io.Copy(w, res.Body)
+	p.logger.Info("fuente preparada", "key", req.key, "why", req.why, "mode", res.Mode, "hls", res.HLS,
+		"lang_pedido", choice.lang, "pista", res.AudioIndex, "pista_idioma", lang,
+		"pistas", len(res.Audio), "start", res.Start, "de_corrido", res.Sequential)
+}
+
+// checkLanguage: el texto de la fuente puede decir "Español" y el fichero
+// traer solo inglés. Con idiomas elegidos en el servidor mandan las pistas,
+// salvo que se pida en otros a sabiendas (any_lang).
+func (p *Player) checkLanguage(w http.ResponseWriter, r *http.Request, req playRequest, res torrentstream.PlayResult) bool {
+	want := p.st.Languages()
+	if len(want) == 0 || r.URL.Query().Get("any_lang") == "1" || hasLanguage(res.Audio, want) {
+		return true
+	}
+	if res.HLS {
+		p.stopUnwatched(res.InfoHash)
+	}
+	p.st.WrongLanguage(req.key)
+	has := trackLanguages(res.Audio)
+	p.logger.Info("fuente sin los idiomas elegidos", "key", req.key, "quiero", want, "tiene", has)
+	handlers.RespondError(w, r, http.StatusUnprocessableEntity, "WRONG_LANGUAGE",
+		"esta fuente solo tiene: "+strings.Join(has, ", "))
+	return false
+}
+
+// watchHLS apunta la conversión que ve el aparato y para la que deja: al
+// saltar, la vieja seguía bajando y convirtiendo hasta el reaper (5 min).
+func (p *Player) watchHLS(r *http.Request, req playRequest, src torrentstream.Playable, session string) {
+	now := watched{session: session}
+	if req.torrent {
+		now.torrent = src.InfoHash()
+	}
+	if stale := p.viewers.watch(viewerID(r), req.key, now); stale != "" {
+		p.vod.Stop(stale)
+	}
+}
+
+// watchDirect: en directo no hay conversión; un torrent se apunta para no
+// soltarlo mientras se ve.
+func (p *Player) watchDirect(r *http.Request, req playRequest, src torrentstream.Playable) {
+	if req.torrent {
+		p.viewers.watch(viewerID(r), req.key, watched{session: req.key, torrent: src.InfoHash()})
+	}
 }

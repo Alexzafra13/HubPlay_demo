@@ -70,10 +70,20 @@ INSERT INTO federation_peers
      paired_at, avatar_color, avatar_image_url)
 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10);
 
--- name: UpdatePeerPaired :exec
+-- name: ReactivatePeer :execrows
+-- Same server paired again after a revoke: server_uuid is UNIQUE, so the
+-- old row comes back with whatever the new handshake brought.
 UPDATE federation_peers
-SET status = 'paired', paired_at = $1
-WHERE id = $2;
+SET name = $1, base_url = $2, public_key = $3, status = 'paired',
+    paired_at = $4, revoked_at = NULL, last_seen_at = NULL,
+    last_seen_status_code = NULL, avatar_color = $5, avatar_image_url = $6
+WHERE id = $7 AND status = 'revoked';
+
+-- name: DeleteSharesByPeer :exec
+DELETE FROM federation_library_shares WHERE peer_id = $1;
+
+-- name: DeleteCachedItemsByPeer :exec
+DELETE FROM federation_item_cache WHERE peer_id = $1;
 
 -- name: UpdatePeerRevoked :execrows
 UPDATE federation_peers
@@ -188,7 +198,7 @@ SELECT COUNT(*)
 FROM items i
 JOIN federation_library_shares s ON s.library_id = i.library_id
 WHERE i.library_id = $1 AND s.peer_id = $2 AND s.can_browse
-  AND i.parent_id IS NULL;
+  AND i.parent_id IS NULL AND i.is_available;
 
 -- name: ListSharedItems :many
 -- Overview lives in the metadata sidecar (LEFT JOIN so items without
@@ -209,7 +219,7 @@ FROM items i
 JOIN federation_library_shares s ON s.library_id = i.library_id
 LEFT JOIN metadata m ON m.item_id = i.id
 WHERE i.library_id = $1 AND s.peer_id = $2 AND s.can_browse
-  AND i.parent_id IS NULL
+  AND i.parent_id IS NULL AND i.is_available
 ORDER BY LOWER(i.sort_title) ASC
 LIMIT $3 OFFSET $4;
 
@@ -217,6 +227,25 @@ LIMIT $3 OFFSET $4;
 -- federation_repository.go because sqlc does not parse FTS5 virtual
 -- tables (items_fts MATCH $5). Same precedent as item_repository.go's
 -- List path.
+
+-- name: GetSharedItem :one
+-- One item, same gate as the listing. Unlike it, seasons and episodes
+-- are allowed: their library is shared too.
+SELECT i.id, i.type, i.title,
+       COALESCE(i.year, 0) AS year,
+       COALESCE(m.overview, '') AS overview,
+       EXISTS (
+         SELECT 1 FROM images img
+          WHERE img.item_id = i.id
+            AND img.type = 'primary'
+            AND img.is_primary
+       ) AS has_poster,
+       i.library_id
+FROM items i
+JOIN federation_library_shares s ON s.library_id = i.library_id
+LEFT JOIN metadata m ON m.item_id = i.id
+WHERE i.id = $1 AND s.peer_id = $2 AND s.can_browse
+  AND i.is_available;
 
 -- name: ListRecentSharedItems :many
 -- Most recently added items across every library shared with `peerID`
@@ -240,7 +269,7 @@ FROM items i
 JOIN federation_library_shares s ON s.library_id = i.library_id
 LEFT JOIN metadata m ON m.item_id = i.id
 WHERE s.peer_id = $1 AND s.can_browse
-  AND i.parent_id IS NULL
+  AND i.parent_id IS NULL AND i.is_available
 ORDER BY i.added_at DESC
 LIMIT $2;
 
@@ -252,25 +281,21 @@ LIMIT $2;
 DELETE FROM federation_item_cache
 WHERE peer_id = $1 AND library_id = $2;
 
--- name: InsertCachedItem :exec
-INSERT INTO federation_item_cache
-    (peer_id, library_id, remote_id, type, title, year, overview, has_poster, cached_at)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9);
+-- name: DeleteOldCachedItems :exec
+DELETE FROM federation_item_cache
+WHERE peer_id = $1 AND library_id = $2 AND cached_at < $3;
 
--- name: CountAndNewestCachedItems :one
-SELECT COUNT(*) AS total, MAX(cached_at) AS newest_cached_at
-FROM federation_item_cache
-WHERE peer_id = $1 AND library_id = $2;
-
--- name: ListCachedItems :many
-SELECT remote_id, type, title,
+-- name: GetCachedItem :one
+SELECT remote_id, library_id, type, title,
        COALESCE(year, 0) AS year,
        COALESCE(overview, '') AS overview,
-       has_poster
+       has_poster, poster_color, poster_color_muted
 FROM federation_item_cache
-WHERE peer_id = $1 AND library_id = $2
-ORDER BY LOWER(title) ASC
-LIMIT $3 OFFSET $4;
+WHERE peer_id = $1 AND remote_id = $2;
+
+-- name: CountCachedItems :one
+SELECT COUNT(*) FROM federation_item_cache
+WHERE peer_id = $1 AND library_id = $2;
 
 -- ============================================================
 -- federation_progress (028) -- cross-peer Continue Watching
@@ -351,53 +376,3 @@ WHERE fp.user_id = $1
   )
 ORDER BY fp.last_played_at DESC
 LIMIT $2;
-
--- ============================================================
--- pending requests (pairing-request inbox, migration 048)
--- ============================================================
-
--- name: InsertPendingRequest :exec
-INSERT INTO federation_pending_requests
-    (id, direction, peer_server_uuid, peer_name, peer_base_url,
-     peer_public_key, peer_avatar_color, peer_avatar_image_url,
-     request_token, created_at, expires_at, status)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, 'pending');
-
--- name: GetPendingRequestByID :one
-SELECT id, direction, peer_server_uuid, peer_name, peer_base_url,
-       peer_public_key, peer_avatar_color, peer_avatar_image_url,
-       request_token, created_at, expires_at, status,
-       responded_at, responded_by_user_id
-FROM federation_pending_requests
-WHERE id = $1;
-
--- name: GetActivePendingRequestByPeer :one
-SELECT id, direction, peer_server_uuid, peer_name, peer_base_url,
-       peer_public_key, peer_avatar_color, peer_avatar_image_url,
-       request_token, created_at, expires_at, status,
-       responded_at, responded_by_user_id
-FROM federation_pending_requests
-WHERE direction = $1 AND peer_server_uuid = $2 AND status = 'pending';
-
--- name: ListPendingRequests :many
-SELECT id, direction, peer_server_uuid, peer_name, peer_base_url,
-       peer_public_key, peer_avatar_color, peer_avatar_image_url,
-       request_token, created_at, expires_at, status,
-       responded_at, responded_by_user_id
-FROM federation_pending_requests
-ORDER BY created_at DESC
-LIMIT $1;
-
--- name: MarkPendingRequestResponded :execrows
-UPDATE federation_pending_requests
-SET status = $1, responded_at = $2, responded_by_user_id = $3
-WHERE id = $4 AND status = 'pending';
-
--- name: ExpirePendingRequests :execrows
-UPDATE federation_pending_requests
-SET status = 'expired'
-WHERE status = 'pending' AND expires_at < $1;
-
--- name: CountUnreadIncomingPendingRequests :one
-SELECT COUNT(*) FROM federation_pending_requests
-WHERE direction = 'incoming' AND status = 'pending';

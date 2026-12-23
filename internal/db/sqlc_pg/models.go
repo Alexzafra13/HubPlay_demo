@@ -60,6 +60,8 @@ type Channel struct {
 	LastProbeStatus     string         `json:"last_probe_status"`
 	LastProbeError      string         `json:"last_probe_error"`
 	ConsecutiveFailures int32          `json:"consecutive_failures"`
+	UserAgent           string         `json:"user_agent"`
+	Referrer            string         `json:"referrer"`
 }
 
 type ChannelLogoOverride struct {
@@ -226,23 +228,6 @@ type FederationPeer struct {
 	AvatarImageUrl     string        `json:"avatar_image_url"`
 }
 
-type FederationPendingRequest struct {
-	ID                 string         `json:"id"`
-	Direction          string         `json:"direction"`
-	PeerServerUuid     string         `json:"peer_server_uuid"`
-	PeerName           string         `json:"peer_name"`
-	PeerBaseUrl        string         `json:"peer_base_url"`
-	PeerPublicKey      []byte         `json:"peer_public_key"`
-	PeerAvatarColor    string         `json:"peer_avatar_color"`
-	PeerAvatarImageUrl string         `json:"peer_avatar_image_url"`
-	RequestToken       string         `json:"request_token"`
-	CreatedAt          time.Time      `json:"created_at"`
-	ExpiresAt          time.Time      `json:"expires_at"`
-	Status             string         `json:"status"`
-	RespondedAt        sql.NullTime   `json:"responded_at"`
-	RespondedByUserID  sql.NullString `json:"responded_by_user_id"`
-}
-
 type FederationProgress struct {
 	UserID        string        `json:"user_id"`
 	PeerID        string        `json:"peer_id"`
@@ -267,6 +252,27 @@ type FederationRateLimitState struct {
 	LastRefillAt         time.Time `json:"last_refill_at"`
 	DailyBytes           int64     `json:"daily_bytes"`
 	DailyWindowStartedAt time.Time `json:"daily_window_started_at"`
+}
+
+type HubtvChannel struct {
+	ID          string    `json:"id"`
+	Name        string    `json:"name"`
+	Number      int32     `json:"number"`
+	Color       string    `json:"color"`
+	Template    string    `json:"template"`
+	ContentJson string    `json:"content_json"`
+	OptionsJson string    `json:"options_json"`
+	LogoPath    string    `json:"logo_path"`
+	Enabled     bool      `json:"enabled"`
+	CreatedAt   time.Time `json:"created_at"`
+	UpdatedAt   time.Time `json:"updated_at"`
+}
+
+type HubtvDay struct {
+	ChannelID string    `json:"channel_id"`
+	Day       string    `json:"day"`
+	PlanJson  string    `json:"plan_json"`
+	CreatedAt time.Time `json:"created_at"`
 }
 
 type Image struct {
@@ -368,6 +374,12 @@ type Library struct {
 	UpdatedAt       time.Time      `json:"updated_at"`
 	LanguageFilter  string         `json:"language_filter"`
 	TlsInsecure     int32          `json:"tls_insecure"`
+	SourceType      string         `json:"source_type"`
+	SourceUrl       string         `json:"source_url"`
+	SourceUsername  string         `json:"source_username"`
+	SourcePassword  string         `json:"source_password"`
+	XtreamFormat    string         `json:"xtream_format"`
+	SourceUserAgent string         `json:"source_user_agent"`
 }
 
 type LibraryAccess struct {
@@ -400,6 +412,12 @@ type LibraryEpgSource struct {
 type LibraryPath struct {
 	LibraryID string `json:"library_id"`
 	Path      string `json:"path"`
+}
+
+type LibraryPlaylist struct {
+	LibraryID  string    `json:"library_id"`
+	Content    []byte    `json:"content"`
+	UploadedAt time.Time `json:"uploaded_at"`
 }
 
 type MediaSegment struct {
@@ -445,6 +463,12 @@ type Metadata struct {
 	CollectionID  sql.NullString `json:"collection_id"`
 }
 
+type MovieCredit struct {
+	ItemID     string `json:"item_id"`
+	FileSize   int64  `json:"file_size"`
+	StartTicks int64  `json:"start_ticks"`
+}
+
 type Notification struct {
 	ID        string       `json:"id"`
 	UserID    string       `json:"user_id"`
@@ -455,6 +479,21 @@ type Notification struct {
 	Payload   string       `json:"payload"`
 	CreatedAt time.Time    `json:"created_at"`
 	ReadAt    sql.NullTime `json:"read_at"`
+}
+
+type OnlineProgress struct {
+	UserID       string    `json:"user_id"`
+	Type         string    `json:"type"`
+	TitleID      string    `json:"title_id"`
+	EpisodeID    string    `json:"episode_id"`
+	EpisodeLabel string    `json:"episode_label"`
+	Title        string    `json:"title"`
+	PosterUrl    string    `json:"poster_url"`
+	BackdropUrl  string    `json:"backdrop_url"`
+	PositionS    float64   `json:"position_s"`
+	DurationS    float64   `json:"duration_s"`
+	BingeGroup   string    `json:"binge_group"`
+	UpdatedAt    time.Time `json:"updated_at"`
 }
 
 type Person struct {
@@ -499,6 +538,12 @@ type Session struct {
 	LastActiveAt             time.Time      `json:"last_active_at"`
 	ExpiresAt                time.Time      `json:"expires_at"`
 	PreviousRefreshTokenHash string         `json:"previous_refresh_token_hash"`
+}
+
+type StreamAddon struct {
+	ManifestUrl string    `json:"manifest_url"`
+	Name        string    `json:"name"`
+	CreatedAt   time.Time `json:"created_at"`
 }
 
 type Studio struct {

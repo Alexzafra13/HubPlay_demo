@@ -40,7 +40,7 @@ func (f *fakePeopleRepo) GetByID(_ context.Context, id string) (*librarymodel.Pe
 	return p, nil
 }
 
-func (f *fakePeopleRepo) ListFilmographyByPerson(_ context.Context, id string) ([]*librarymodel.FilmographyEntry, error) {
+func (f *fakePeopleRepo) ListFilmographyByPerson(_ context.Context, id, _ string) ([]*librarymodel.FilmographyEntry, error) {
 	if f.listErr != nil {
 		return nil, f.listErr
 	}

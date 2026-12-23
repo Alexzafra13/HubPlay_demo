@@ -154,3 +154,40 @@ func TestProxyStream_BreakerOpen_FastFails503(t *testing.T) {
 		t.Errorf("upstream hit %d time(s) while breaker open, want 0", got)
 	}
 }
+
+// Un token con "+" o "%2B" se decodificaba dos veces y el proveedor
+// contestaba 403.
+func TestProxyURL_NoTocaElTokenDeLaURL(t *testing.T) {
+	unblockLoopback(t)
+	var got string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		got = r.URL.RawQuery
+		_, _ = w.Write([]byte("TS"))
+	}))
+	defer srv.Close()
+	const query = "token=ab%2Bcd%2Fef%25"
+	if err := newTestProxy(nil).ProxyURL(context.Background(), httptest.NewRecorder(), "c", srv.URL+"/seg.ts?"+query); err != nil {
+		t.Fatal(err)
+	}
+	if got != query {
+		t.Errorf("query = %q, want %q", got, query)
+	}
+}
+
+// Los aciertos del proxy no ponen a cero el contador del canal, así que
+// contar cada segmento perdido ocultaba canales que funcionaban.
+func TestProxyURL_SoloUnaRachaDeFallosCuentaParaLaSalud(t *testing.T) {
+	unblockLoopback(t)
+	rep := &fakeHealthReporter{}
+	p := newTestProxy(rep)
+	for i := 1; i <= breakerThreshold; i++ {
+		_ = p.ProxyURL(context.Background(), httptest.NewRecorder(), "c", "http://127.0.0.1:1/seg.ts")
+		want := 0
+		if i == breakerThreshold {
+			want = 1
+		}
+		if _, failures := rep.snapshot(); failures != want {
+			t.Fatalf("tras %d fallos: %d apuntes, want %d", i, failures, want)
+		}
+	}
+}

@@ -28,6 +28,7 @@ import { ChannelRow, NowLine, VirtualizedRows } from "./EPGRows";
 import { useGuideFocus } from "./guideFocus";
 import type { CategoryFilter } from "./CategoryChips";
 import { CategorySelect } from "./CategorySelect";
+import { channelByDigits } from "./channelNumber";
 
 interface EPGGridProps {
   channels: Channel[];
@@ -252,7 +253,7 @@ export function EPGGrid({
     onSelectRef.current = onSelectChannel;
   });
   const zapMatch = useMemo(
-    () => (zapBuffer ? channels.find((c) => c.number === Number.parseInt(zapBuffer, 10)) : undefined),
+    () => (zapBuffer ? channelByDigits(channels, zapBuffer) : undefined),
     [zapBuffer, channels],
   );
   useEffect(() => {
@@ -266,7 +267,7 @@ export function EPGGrid({
       else if (e.key === "Enter")
         setZapBuffer((b) => {
           if (b) {
-            const ch = channelsRef.current.find((c) => c.number === Number.parseInt(b, 10));
+            const ch = channelByDigits(channelsRef.current, b);
             if (ch) onSelectRef.current(ch);
           }
           return "";
@@ -278,7 +279,7 @@ export function EPGGrid({
   useEffect(() => {
     if (!zapBuffer) return;
     const id = window.setTimeout(() => {
-      const ch = channelsRef.current.find((c) => c.number === Number.parseInt(zapBuffer, 10));
+      const ch = channelByDigits(channelsRef.current, zapBuffer);
       if (ch) onSelectRef.current(ch);
       setZapBuffer("");
     }, 1200);

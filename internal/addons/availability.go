@@ -2,6 +2,7 @@ package addons
 
 import (
 	"context"
+	"errors"
 	"sync"
 	"time"
 )
@@ -27,7 +28,10 @@ const (
 
 type availEntry struct {
 	has bool
-	at  time.Time
+	// inLang: alguna en los idiomas elegidos. has sin inLang es "solo en
+	// otro idioma": sale en Inicio, con aviso (antes se ocultaba).
+	inLang bool
+	at     time.Time
 	// noes: "no" seguidos; se oculta con dos.
 	noes int
 }
@@ -128,13 +132,18 @@ func (s *Service) startAvailWorkers() {
 // nada (no vaciar Inicio solo por tener Cinemeta).
 func (s *Service) checkAvailability(ctx context.Context, typ, id string) {
 	key := typ + "|" + id
-	verdict, ok := s.hasStream(ctx, typ, id)
+	verdict, inLang, ok := s.hasStream(ctx, typ, id)
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	delete(s.avail.pending, key)
 	if !ok {
 		return
 	}
+	s.noteAvail(key, verdict, inLang)
+}
+
+// noteAvail apunta lo sabido de un título. Con s.mu tomado.
+func (s *Service) noteAvail(key string, verdict, inLang bool) {
 	if len(s.avail.known) >= availMax {
 		for k, e := range s.avail.known {
 			if s.now().Sub(e.at) >= availYesTTL {
@@ -142,7 +151,7 @@ func (s *Service) checkAvailability(ctx context.Context, typ, id string) {
 			}
 		}
 	}
-	e := availEntry{has: verdict, at: s.now()}
+	e := availEntry{has: verdict, inLang: inLang, at: s.now()}
 	if !verdict {
 		e.noes = 1
 		if prev, ok := s.avail.known[key]; ok && !prev.has {
@@ -152,10 +161,22 @@ func (s *Service) checkAvailability(ctx context.Context, typ, id string) {
 	s.avail.known[key] = e
 }
 
-func (s *Service) hasStream(ctx context.Context, typ, id string) (has, ok bool) {
+// OtherLanguageOnly: se sabe que el título solo tiene fuentes en otros
+// idiomas que los elegidos. No encola nada: la tarjeta lo dice si ya se
+// sabe (por su ficha o por la comprobación de fondo).
+func (s *Service) OtherLanguageOnly(typ, id string) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	e, ok := s.avail.known[typ+"|"+id]
+	return ok && len(s.langs) > 0 && e.has && !e.inLang && s.now().Sub(e.at) < availYesTTL
+}
+
+// hasStream: si tiene fuente (en cualquier idioma: lo que solo está en
+// otro no se oculta) y si alguna está en los idiomas elegidos.
+func (s *Service) hasStream(ctx context.Context, typ, id string) (has, inLang, ok bool) {
 	addons, err := s.Addons(ctx)
 	if err != nil {
-		return false, false
+		return false, false, false
 	}
 	// Una serie se da por servida si tiene el primer episodio.
 	sid := id
@@ -163,8 +184,8 @@ func (s *Service) hasStream(ctx context.Context, typ, id string) (has, ok bool) 
 		sid = id + ":1:1"
 	}
 	type res struct {
-		has bool
-		err error
+		has, inLang bool
+		err         error
 	}
 	out := make(chan res, len(addons))
 	n, streamers := 0, 0
@@ -177,32 +198,40 @@ func (s *Service) hasStream(ctx context.Context, typ, id string) (has, ok bool) 
 		}
 		n++
 		go func() {
-			st, err := a.Client.Streams(ctx, typ, sid)
-			has := false
+			st, err := s.addonStreams(ctx, a, typ, sid, true)
+			has, inLang := false, false
 			s.mu.Lock()
 			for _, x := range st {
-				if x.Playable() && s.realStream(x.URL, sid) {
+				if s.dropReason(x, sid, false) == "" {
+					has, inLang = true, true
+				} else if s.dropReason(x, sid, true) == "" {
 					has = true
 				}
 			}
 			s.mu.Unlock()
-			out <- res{has, err}
+			out <- res{has, inLang, err}
 		}()
 	}
 	if n == 0 {
 		// Sin add-ons de fuentes no se sabe (Inicio no se vacía); si los
 		// hay y ninguno entiende este id, no tiene fuente.
-		return false, streamers > 0
+		return false, false, streamers > 0
 	}
-	answered := 0
+	answered, limited, has := 0, false, false
 	for range n {
 		r := <-out
-		if r.has {
-			return true, true // el resto termina solo: el canal tiene hueco
+		if r.inLang {
+			return true, true, true // el resto termina solo: el canal tiene hueco
 		}
+		has = has || r.has
 		if r.err == nil {
 			answered++
 		}
+		limited = limited || errors.Is(r.err, ErrRateLimited) || errors.Is(r.err, errCheckBudget)
 	}
-	return false, answered > 0
+	if has {
+		return true, false, true
+	}
+	// Uno que limita (o sin cupo) no ha dicho que no: el resto no basta.
+	return false, false, answered > 0 && !limited
 }

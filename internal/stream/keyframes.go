@@ -62,23 +62,9 @@ const keyframeIndexVersion = 1
 // índice. Los paquetes sin pts se ignoran; los keyframes que no avanzan
 // (pts o lead no crecientes) se descartan porque no sirven como corte.
 func parseKeyframePackets(r io.Reader) (*KeyframeIndex, error) {
-	idx := &KeyframeIndex{}
+	var b indexBuilder
 	sc := bufio.NewScanner(r)
 	sc.Buffer(make([]byte, 64*1024), 1024*1024)
-	have := false
-	var cur KeyPoint
-	flush := func() {
-		if !have {
-			return
-		}
-		if n := len(idx.Points); n > 0 {
-			prev := idx.Points[n-1]
-			if cur.PTS <= prev.PTS || cur.Lead <= prev.Lead {
-				return
-			}
-		}
-		idx.Points = append(idx.Points, cur)
-	}
 	for sc.Scan() {
 		line := strings.TrimSpace(sc.Text())
 		if line == "" {
@@ -92,36 +78,113 @@ func parseKeyframePackets(r io.Reader) (*KeyframeIndex, error) {
 		if err != nil {
 			continue // "N/A"
 		}
-		if pts > idx.MaxPTS {
-			idx.MaxPTS = pts
-		}
-		if strings.Contains(fields[1], "K") {
-			flush()
-			cur = KeyPoint{PTS: pts, Lead: pts}
-			have = true
-			continue
-		}
-		if have && pts < cur.PTS && pts < cur.Lead {
-			cur.Lead = pts
-		}
+		b.add(pts, strings.Contains(fields[1], "K"))
 	}
 	if err := sc.Err(); err != nil {
 		return nil, err
 	}
-	flush()
-	if len(idx.Points) == 0 {
+	return b.finish()
+}
+
+// indexBuilder arma el índice con los paquetes de vídeo EN ORDEN DE
+// DECODIFICACIÓN, vengan de ffprobe o de la tabla del contenedor.
+type indexBuilder struct {
+	idx  KeyframeIndex
+	cur  KeyPoint
+	have bool
+}
+
+func (b *indexBuilder) add(pts float64, key bool) {
+	if pts > b.idx.MaxPTS {
+		b.idx.MaxPTS = pts
+	}
+	if key {
+		b.flush()
+		b.cur = KeyPoint{PTS: pts, Lead: pts}
+		b.have = true
+		return
+	}
+	if b.have && pts < b.cur.PTS && pts < b.cur.Lead {
+		b.cur.Lead = pts
+	}
+}
+
+// flush cierra el keyframe en curso; los que no avanzan (pts o lead no
+// crecientes) se descartan porque no sirven como corte.
+func (b *indexBuilder) flush() {
+	if !b.have {
+		return
+	}
+	if n := len(b.idx.Points); n > 0 {
+		prev := b.idx.Points[n-1]
+		if b.cur.PTS <= prev.PTS || b.cur.Lead <= prev.Lead {
+			return
+		}
+	}
+	b.idx.Points = append(b.idx.Points, b.cur)
+}
+
+func (b *indexBuilder) finish() (*KeyframeIndex, error) {
+	b.flush()
+	b.have = false
+	if len(b.idx.Points) == 0 {
 		return nil, errNoKeyframes
 	}
-	return idx, nil
+	out := b.idx
+	return &out, nil
 }
 
 var errNoKeyframes = errors.New("stream: no keyframes found")
 
-// extractKeyframes lanza ffprobe sobre el vídeo principal (`V:0`: la V
+// extractKeyframes indexa el vídeo principal. MP4 y MKV traen su propio
+// índice y se usa ese (keyframes_mp4.go, keyframes_mkv.go): leer gigas
+// con ffprobe era ~1 min por película en un disco duro. Si no sirve, se
+// lee el fichero con ffprobe.
+func extractKeyframes(ctx context.Context, ffprobe, input string) (*KeyframeIndex, error) {
+	idx, _, _, err := extractKeyframesHow(ctx, ffprobe, input)
+	return idx, err
+}
+
+// Métodos del log "keyframes indexed".
+const (
+	keyframesFromIndex = "índice del contenedor"
+	keyframesFromScan  = "lectura completa"
+)
+
+// extractKeyframesHow además dice cómo se indexó y, si se leyó el fichero
+// entero, por qué no valió el índice del contenedor.
+func extractKeyframesHow(ctx context.Context, ffprobe, input string) (idx *KeyframeIndex, method, reason string, err error) {
+	idx, cerr := containerKeyframes(ctx, ffprobe, input)
+	if cerr == nil {
+		return idx, keyframesFromIndex, "", nil
+	}
+	idx, err = scanKeyframes(ctx, ffprobe, input)
+	return idx, keyframesFromScan, strings.TrimPrefix(cerr.Error(), errNoContainerIndex.Error()+": "), err
+}
+
+// containerKeyframes elige por los primeros bytes, no por la extensión.
+func containerKeyframes(ctx context.Context, ffprobe, input string) (*KeyframeIndex, error) {
+	f, err := os.Open(input)
+	if err != nil {
+		return nil, err
+	}
+	head := make([]byte, 8)
+	n, _ := io.ReadFull(f, head)
+	_ = f.Close()
+	switch {
+	case n == 8 && string(head[4:8]) == "ftyp":
+		return mp4Keyframes(input)
+	case n >= 4 && head[0] == 0x1A && head[1] == 0x45 && head[2] == 0xDF && head[3] == 0xA3:
+		return mkvKeyframes(ctx, ffprobe, input)
+	}
+	return nil, errNoContainerIndex
+}
+
+// scanKeyframes lanza ffprobe sobre el vídeo principal (`V:0`: la V
 // mayúscula excluye carátulas `attached_pic`). Solo demuxa, no
 // decodifica: el coste es leer el fichero (~0,3 s por 64 MB en caché de
 // disco; en un disco duro, el throughput del disco).
-func extractKeyframes(ctx context.Context, ffprobe, input string) (*KeyframeIndex, error) {
+func scanKeyframes(ctx context.Context, ffprobe, input string) (*KeyframeIndex, error) {
 	cmd := exec.CommandContext(ctx, ffprobe,
 		"-v", "error",
 		"-select_streams", "V:0",
@@ -141,6 +204,9 @@ func extractKeyframes(ctx context.Context, ffprobe, input string) (*KeyframeInde
 	if err := cmd.Start(); err != nil {
 		return nil, fmt.Errorf("start ffprobe: %w", err)
 	}
+	// Lee el fichero entero (~200 MB/s del disco): que no le quite disco
+	// ni CPU a una reproducción, ni a Plex o Jellyfin en el mismo disco.
+	procutil.Background(cmd.Process.Pid)
 	idx, parseErr := parseKeyframePackets(out)
 	// Drenar lo que quede para que ffprobe no se bloquee escribiendo.
 	_, _ = io.Copy(io.Discard, out)
@@ -369,7 +435,7 @@ func (s *KeyframeStore) run(key, path string, done chan struct{}) {
 	ctx, cancel := context.WithTimeout(s.ctx, s.timeout)
 	defer cancel()
 	began := time.Now()
-	idx, err := extractKeyframes(ctx, s.ffprobe, path)
+	idx, method, reason, err := extractKeyframesHow(ctx, s.ffprobe, path)
 	if err != nil {
 		if s.ctx.Err() == nil {
 			s.logger.Warn("keyframe indexing failed", "path", path, "error", err)
@@ -381,7 +447,11 @@ func (s *KeyframeStore) run(key, path string, done chan struct{}) {
 	}
 	s.remember(key, idx)
 	s.persist(key, idx)
-	s.logger.Info("keyframes indexed", "path", path, "keyframes", len(idx.Points), "took", time.Since(began).Round(time.Millisecond))
+	attrs := []any{"path", path, "keyframes", len(idx.Points), "took", time.Since(began).Round(time.Millisecond), "method", method}
+	if reason != "" {
+		attrs = append(attrs, "reason", reason)
+	}
+	s.logger.Info("keyframes indexed", attrs...)
 }
 
 // Wait devuelve el índice, lanzándolo si hace falta y esperando como

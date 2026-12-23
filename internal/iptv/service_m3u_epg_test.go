@@ -17,6 +17,42 @@ import (
 // Una biblioteca creada con guía (alta de admin) la baja justo después de
 // los canales, sin esperar a la siguiente pasada del programador.
 func TestRefreshM3U_BajaLaGuiaConfigurada(t *testing.T) {
+	svc, epgHit := guideAfterImportSetup(t)
+	if _, err := svc.RefreshM3U(context.Background(), "lib-epg"); err != nil {
+		t.Fatal(err)
+	}
+	waitGuide(t, epgHit)
+}
+
+// El alta de admin (handler) importa con la biblioteca reservada
+// (TryAcquireRefresh + RunRefreshM3U) y la suelta al acabar. La guía se
+// lanzaba en segundo plano antes de soltarla: si arrancaba antes, veía
+// "actualización en curso" y no se bajaba. En CI con Postgres pasaba.
+func TestRunRefreshM3U_LaGuiaEsperaASoltarLaBiblioteca(t *testing.T) {
+	svc, epgHit := guideAfterImportSetup(t)
+	release, err := svc.TryAcquireRefresh("lib-epg")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.RunRefreshM3U(context.Background(), "lib-epg"); err != nil {
+		t.Fatal(err)
+	}
+	time.Sleep(300 * time.Millisecond) // el handler aún registra la auditoría
+	release()
+	waitGuide(t, epgHit)
+}
+
+func waitGuide(t *testing.T, epgHit chan struct{}) {
+	t.Helper()
+	select {
+	case <-epgHit:
+	case <-time.After(3 * time.Second):
+		t.Fatal("no se bajó la guía tras importar los canales")
+	}
+}
+
+func guideAfterImportSetup(t *testing.T) (*Service, chan struct{}) {
+	t.Helper()
 	unblockLoopback(t)
 	database := testutil.NewTestDB(t)
 	repos := db.NewRepositories(testutil.Driver(), database)
@@ -25,7 +61,7 @@ func TestRefreshM3U_BajaLaGuiaConfigurada(t *testing.T) {
 	m3uSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		fmt.Fprint(w, "#EXTM3U\n#EXTINF:-1 tvg-id=\"La1.TV\",La 1\nhttp://upstream.example/la1.m3u8\n")
 	}))
-	defer m3uSrv.Close()
+	t.Cleanup(m3uSrv.Close)
 	epgHit := make(chan struct{}, 1)
 	epgSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		select {
@@ -34,7 +70,7 @@ func TestRefreshM3U_BajaLaGuiaConfigurada(t *testing.T) {
 		}
 		fmt.Fprint(w, `<?xml version="1.0"?><tv></tv>`)
 	}))
-	defer epgSrv.Close()
+	t.Cleanup(epgSrv.Close)
 
 	now := time.Now()
 	if err := repos.Libraries.Create(ctx, &librarymodel.Library{
@@ -48,13 +84,5 @@ func TestRefreshM3U_BajaLaGuiaConfigurada(t *testing.T) {
 		repos.ChannelWatchHistory,
 		slog.New(slog.NewTextHandler(new(discard), nil)))
 	t.Cleanup(func() { svc.Shutdown() })
-
-	if _, err := svc.RefreshM3U(ctx, "lib-epg"); err != nil {
-		t.Fatal(err)
-	}
-	select {
-	case <-epgHit:
-	case <-time.After(3 * time.Second):
-		t.Fatal("no se bajó la guía tras importar los canales")
-	}
+	return svc, epgHit
 }

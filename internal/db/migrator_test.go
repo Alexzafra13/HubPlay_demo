@@ -64,6 +64,10 @@ func TestParseSQLiteTime(t *testing.T) {
 	if v := parseSQLiteTime("2026-01-15T12:34:56Z"); v == "2026-01-15T12:34:56Z" {
 		t.Errorf("RFC3339 string was not parsed: %v", v)
 	}
+	// Lo que escribe el driver con _time_format=sqlite.
+	if v := parseSQLiteTime("2026-12-21 14:43:24.792582484+00:00"); v == "2026-12-21 14:43:24.792582484+00:00" {
+		t.Errorf("_time_format=sqlite string was not parsed: %v", v)
+	}
 	// Garbage in → garbage out (returned verbatim so the caller
 	// can produce a useful error pointing at the row).
 	if v := parseSQLiteTime("not a time"); v != "not a time" {
