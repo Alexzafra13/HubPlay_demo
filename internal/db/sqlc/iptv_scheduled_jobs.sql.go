@@ -160,6 +160,73 @@ func (q *Queries) ListIPTVScheduledJobsByLibrary(ctx context.Context, libraryID 
 	return items, nil
 }
 
+const listLibrariesMissingEPGSchedule = `-- name: ListLibrariesMissingEPGSchedule :many
+SELECT l.id FROM libraries l
+WHERE l.content_type = 'livetv'
+  AND (COALESCE(l.epg_url, '') <> '' OR l.source_type = 'xtream'
+       OR EXISTS (SELECT 1 FROM library_epg_sources s WHERE s.library_id = l.id))
+  AND NOT EXISTS (SELECT 1 FROM iptv_scheduled_jobs j
+                  WHERE j.library_id = l.id AND j.kind = 'epg_refresh')
+`
+
+func (q *Queries) ListLibrariesMissingEPGSchedule(ctx context.Context) ([]string, error) {
+	rows, err := q.db.QueryContext(ctx, listLibrariesMissingEPGSchedule)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []string{}
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listLibrariesMissingM3USchedule = `-- name: ListLibrariesMissingM3USchedule :many
+
+SELECT l.id FROM libraries l
+WHERE l.content_type = 'livetv' AND l.source_type <> 'm3u_file'
+  AND NOT EXISTS (SELECT 1 FROM iptv_scheduled_jobs j
+                  WHERE j.library_id = l.id AND j.kind = 'm3u_refresh')
+`
+
+// Kinds never configured: without a row nothing refreshes and the guide
+// runs out in a day. An uploaded file has nothing to download, and a
+// library without a guide would only log an error. Turning a job off
+// leaves a row, so that choice is respected.
+func (q *Queries) ListLibrariesMissingM3USchedule(ctx context.Context) ([]string, error) {
+	rows, err := q.db.QueryContext(ctx, listLibrariesMissingM3USchedule)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []string{}
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const recordIPTVScheduledJobRun = `-- name: RecordIPTVScheduledJobRun :exec
 UPDATE iptv_scheduled_jobs SET
     last_run_at      = ?,

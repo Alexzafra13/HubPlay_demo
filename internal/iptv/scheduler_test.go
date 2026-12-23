@@ -3,6 +3,7 @@ package iptv
 import (
 	"context"
 	"errors"
+	"fmt"
 	"sync"
 	"testing"
 	"time"
@@ -432,5 +433,60 @@ func TestScheduler_StopIsSynchronous(t *testing.T) {
 	case <-done:
 	case <-time.After(500 * time.Millisecond):
 		t.Error("Stop did not return within 500 ms")
+	}
+}
+
+// Una lista recién añadida se actualiza sola: sin esto la guía se quedaba
+// vacía al día siguiente hasta que alguien encontraba el interruptor.
+func TestScheduler_TickEnablesUnconfiguredJobs(t *testing.T) {
+	repos, runner, sched := newSchedFixture(t) // lib-a no tiene guía
+	ctx := context.Background()
+	now := time.Now().UTC()
+	for _, lib := range []*librarymodel.Library{
+		{ID: "con-guia", M3UURL: "http://x/l.m3u", EPGURL: "http://x/g.xml"},
+		{ID: "archivo", SourceType: librarymodel.SourceM3UFile},
+		{ID: "apagada", M3UURL: "http://x/l.m3u"},
+		{ID: "pelis", ContentType: "movies"},
+	} {
+		lib.Name, lib.ScanMode, lib.CreatedAt, lib.UpdatedAt = lib.ID, "manual", now, now
+		if lib.ContentType == "" {
+			lib.ContentType = "livetv"
+		}
+		if err := repos.Libraries.Create(ctx, lib); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := repos.IPTVSchedules.Upsert(ctx, &iptvmodel.IPTVScheduledJob{
+		LibraryID: "apagada", Kind: db.IPTVJobKindM3URefresh, IntervalHours: 24,
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	sched.TickOnce(ctx)
+	sched.TickOnce(ctx) // ya no toca: no se repite
+
+	for id, want := range map[string]string{
+		"lib-a":    "m3u_refresh/24 ",
+		"con-guia": "epg_refresh/6 m3u_refresh/24 ",
+		"archivo":  "",
+		"apagada":  "",
+		"pelis":    "",
+	} {
+		jobs, err := repos.IPTVSchedules.ListByLibrary(ctx, id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		got := ""
+		for _, j := range jobs {
+			if j.Enabled {
+				got += fmt.Sprintf("%s/%d ", j.Kind, j.IntervalHours)
+			}
+		}
+		if got != want {
+			t.Errorf("%s: activas %q, quería %q", id, got, want)
+		}
+	}
+	if m3u, epg := runner.counts(); m3u != 2 || epg != 1 {
+		t.Errorf("llamadas: m3u=%d epg=%d, quería 2 y 1", m3u, epg)
 	}
 }

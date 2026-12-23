@@ -118,7 +118,7 @@ func (h *IPTVScheduleHandler) List(w http.ResponseWriter, r *http.Request) {
 		out = append(out, scheduledJobDTO{
 			LibraryID:     libraryID,
 			Kind:          kind,
-			IntervalHours: defaultIntervalFor(kind),
+			IntervalHours: db.DefaultIPTVInterval(kind),
 			Enabled:       false,
 		})
 	}
@@ -285,19 +285,4 @@ func (h *IPTVScheduleHandler) canAccess(r *http.Request, libraryID string) bool 
 
 func isValidJobKind(kind string) bool {
 	return kind == db.IPTVJobKindM3URefresh || kind == db.IPTVJobKindEPGRefresh
-}
-
-// defaultIntervalFor picks a sensible out-of-the-box cadence for each
-// job kind. M3U sources rarely change so 24 h is fine; EPG XML feeds
-// from davidmuma / epg.pw refresh nightly, so 6 h covers mid-day slot
-// shifts without hammering the CDN.
-func defaultIntervalFor(kind string) int {
-	switch kind {
-	case db.IPTVJobKindEPGRefresh:
-		return 6
-	case db.IPTVJobKindM3URefresh:
-		return 24
-	default:
-		return 24
-	}
 }

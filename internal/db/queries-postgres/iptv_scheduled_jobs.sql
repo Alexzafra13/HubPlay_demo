@@ -62,3 +62,22 @@ WHERE library_id = $6 AND kind = $7;
 
 -- name: DeleteIPTVScheduledJob :exec
 DELETE FROM iptv_scheduled_jobs WHERE library_id = $1 AND kind = $2;
+
+-- Kinds never configured: without a row nothing refreshes and the guide
+-- runs out in a day. An uploaded file has nothing to download, and a
+-- library without a guide would only log an error. Turning a job off
+-- leaves a row, so that choice is respected.
+
+-- name: ListLibrariesMissingM3USchedule :many
+SELECT l.id FROM libraries l
+WHERE l.content_type = 'livetv' AND l.source_type <> 'm3u_file'
+  AND NOT EXISTS (SELECT 1 FROM iptv_scheduled_jobs j
+                  WHERE j.library_id = l.id AND j.kind = 'm3u_refresh');
+
+-- name: ListLibrariesMissingEPGSchedule :many
+SELECT l.id FROM libraries l
+WHERE l.content_type = 'livetv'
+  AND (COALESCE(l.epg_url, '') <> '' OR l.source_type = 'xtream'
+       OR EXISTS (SELECT 1 FROM library_epg_sources s WHERE s.library_id = l.id))
+  AND NOT EXISTS (SELECT 1 FROM iptv_scheduled_jobs j
+                  WHERE j.library_id = l.id AND j.kind = 'epg_refresh');

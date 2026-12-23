@@ -73,6 +73,10 @@ La guía (EPG) es opcional en todas; con Xtream se usa la de la cuenta.
 cuántos canales tiene el sintonizador. La contraseña no se vuelve a
 mostrar: al editar, déjala vacía para conservarla.
 
+- **Se actualizan solas:** los canales cada 24 h y la guía cada 6 h. Se
+  cambia o se apaga en la página de la biblioteca (**Gestionar**).
+- **Pluto TV y Samsung TV Plus:** en **Pública** → España, además de
+  TDTChannels. Gratis, con anuncios y solo en español; no son oficiales.
 - **Archivo M3U:** no se actualiza solo. Si tu proveedor te pasa otro,
   súbelo desde **Editar**; se conservan favoritos y orden.
 - **User-Agent:** rellénalo solo si tu proveedor lo pide. Lo que diga la
