@@ -296,8 +296,9 @@ jobs:
         # El server bajo test lo necesita para probe + transcode, y el
         # global-setup para generar los fixtures de media sintéticos.
         # Una descarga colgada se corta a los 30 s y se reintenta: sin eso el
-        # job se quedaba parado aquí hasta el límite de 6 h.
-        timeout-minutes: 8
+        # job se quedaba parado aquí hasta el límite de 6 h. El límite es holgado
+        # porque el espejo de Ubuntu a veces va lento sin colgarse.
+        timeout-minutes: 25
         run: |
           printf 'Acquire::Retries "3";\nAcquire::http::Timeout "30";\nAcquire::https::Timeout "30";\n' | sudo tee /etc/apt/apt.conf.d/99-retries
           sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg
