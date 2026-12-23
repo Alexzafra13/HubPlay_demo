@@ -239,4 +239,22 @@ describe("AdminChannelOrderPanel — varias listas", () => {
       }),
     );
   });
+
+  it("al pasar a otra lista sin salir de la página enseña la nueva", async () => {
+    apiMock.getChannelsForLibraryAdmin.mockImplementation(async (id: string) => [
+      { id: `ch-${id}`, name: `Canal de ${id}`, group_name: null, hidden: false },
+    ]);
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const panel = (id: string) => (
+      <QueryClientProvider client={client}>
+        <MemoryRouter>
+          <AdminChannelOrderPanel libraryId={id} />
+        </MemoryRouter>
+      </QueryClientProvider>
+    );
+    const { rerender } = render(panel("lib-1"));
+    await screen.findByText("Canal de lib-1");
+    rerender(panel("lib-2"));
+    expect(await screen.findByText("Canal de lib-2")).toBeInTheDocument();
+  });
 });
