@@ -622,7 +622,7 @@ paths:
     get:
       tags: [livetv]
       summary: Trailers of new films (in theaters and coming soon) for the breaks of a channel
-      description: From TMDb, whether or not they are in the library. Empty if the channel has options.trailers off.
+      description: From TMDb, whether or not they are in the library. Empty if the channel has options.trailers off. Family films only in kids channels and those with an age limit.
       responses:
         "200":
           description: Premieres
@@ -3943,7 +3943,8 @@ components:
           properties:
             advance_episodes: { type: boolean, description: "Each series goes on where it was; otherwise random episodes" }
             no_repeat_days: { type: integer, minimum: 0, maximum: 90 }
-            trailers: { type: boolean, description: "A break between films with trailers of new ones; on by default in cinema channels" }
+            trailers: { type: boolean, description: "A break between films with trailers; on by default in cinema channels" }
+            long_break: { type: boolean, description: "With trailers: a longer break, like at the cinema (several new films, then the one about to start); on by default in cinema channels" }
             on_the_hour: { type: boolean, description: "Template blocks start at their exact time, with a filler gap before" }
     OnlineProgress:
       type: object

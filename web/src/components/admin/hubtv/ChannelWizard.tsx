@@ -8,7 +8,7 @@ import { GlassSelect } from "@/components/common/GlassSelect";
 import { GlassSwitch } from "@/components/common/GlassToggle";
 import { clockLabel } from "@/components/hubtv/broadcast";
 import { ContentPicker } from "./ContentPicker";
-import { COLORS, TEMPLATES, switchTemplate } from "./presets";
+import { BREAKS, COLORS, TEMPLATES, breakOf, switchTemplate, type Break } from "./presets";
 
 // Crear o editar un canal de HubPlay TV en tres pasos: plantilla,
 // contenido y ajustes. Antes de guardar se puede ver la semana que
@@ -165,7 +165,12 @@ export function ChannelWizard({ initial, onClose }: { initial: HubTVChannel; onC
               <GlassSwitch checked={c.options.on_the_hour} onChange={(v) => setOpt({ on_the_hour: v })} aria-label={t("admin.hubtv.options.onTheHour")} />
             </Field>
             <Field label={t("admin.hubtv.options.trailers")} hint={t("admin.hubtv.options.trailersHint")}>
-              <GlassSwitch checked={c.options.trailers} onChange={(v) => setOpt({ trailers: v })} aria-label={t("admin.hubtv.options.trailers")} />
+              <GlassSelect
+                label={t("admin.hubtv.options.trailers")}
+                value={breakOf(c.options)}
+                onChange={(v) => setOpt(BREAKS[v as Break])}
+                options={Object.keys(BREAKS).map((b) => ({ value: b, label: t(`admin.hubtv.options.breaks.${b}`) }))}
+              />
             </Field>
             <Field label={t("admin.hubtv.enabled")} hint={t("admin.hubtv.enabledHint")}>
               <GlassSwitch checked={c.enabled} onChange={(v) => set({ enabled: v })} aria-label={t("admin.hubtv.enabled")} />

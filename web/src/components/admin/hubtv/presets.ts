@@ -9,11 +9,11 @@ export const TEMPLATES: HubTVTemplate[] = ["cinema", "series", "general", "thema
 export const COLORS = ["#e50914", "#0dbfff", "#14b8a6", "#f59e0b", "#a855f7", "#22c55e"];
 
 const defaults: Record<HubTVTemplate, Pick<HubTVChannel, "name" | "color" | "options">> = {
-  cinema: { name: "HubPlay Cine", color: COLORS[0], options: { advance_episodes: false, no_repeat_days: 14, on_the_hour: true, trailers: true } },
-  series: { name: "HubPlay Series", color: COLORS[1], options: { advance_episodes: true, no_repeat_days: 14, on_the_hour: true, trailers: false } },
-  general: { name: "HubPlay", color: COLORS[2], options: { advance_episodes: true, no_repeat_days: 14, on_the_hour: true, trailers: false } },
-  thematic: { name: "HubPlay Maratón", color: COLORS[4], options: { advance_episodes: true, no_repeat_days: 7, on_the_hour: false, trailers: false } },
-  kids: { name: "HubPlay Kids", color: COLORS[3], options: { advance_episodes: true, no_repeat_days: 7, on_the_hour: true, trailers: false } },
+  cinema: { name: "HubPlay Cine", color: COLORS[0], options: { advance_episodes: false, no_repeat_days: 14, on_the_hour: true, trailers: true, long_break: true } },
+  series: { name: "HubPlay Series", color: COLORS[1], options: { advance_episodes: true, no_repeat_days: 14, on_the_hour: true, trailers: false, long_break: false } },
+  general: { name: "HubPlay", color: COLORS[2], options: { advance_episodes: true, no_repeat_days: 14, on_the_hour: true, trailers: true, long_break: true } },
+  thematic: { name: "HubPlay Maratón", color: COLORS[4], options: { advance_episodes: true, no_repeat_days: 7, on_the_hour: false, trailers: false, long_break: false } },
+  kids: { name: "HubPlay Kids", color: COLORS[3], options: { advance_episodes: true, no_repeat_days: 7, on_the_hour: true, trailers: false, long_break: false } },
 };
 
 /** Un canal nuevo con la plantilla elegida. */
@@ -51,4 +51,17 @@ export function nextNumber(channels: HubTVChannel[]): number {
 export function toggle(list: string[] | undefined, value: string): string[] {
   const l = list ?? [];
   return l.includes(value) ? l.filter((v) => v !== value) : [...l, value];
+}
+
+/** La pausa entre películas, como la elige el admin. */
+export const BREAKS = {
+  none: { trailers: false, long_break: false },
+  short: { trailers: true, long_break: false },
+  cinema: { trailers: true, long_break: true },
+};
+export type Break = keyof typeof BREAKS;
+
+export function breakOf(o: HubTVChannel["options"]): Break {
+  if (!o.trailers) return "none";
+  return o.long_break ? "cinema" : "short";
 }

@@ -79,35 +79,58 @@ function boardOf(promos: HubTVSlot[]): { board: HubTVSlot[]; tonight: boolean } 
  *  cartel de la noche. */
 type GapItem = { promo: HubTVSlot; first: boolean } | { premiere: HubTVPremiere } | { board: HubTVSlot[]; tonight: boolean };
 
-/** Qué toca en cada turno de un hueco. Primera vuelta: lo que viene y,
- *  alternando con las demás promos, estrenos, cada cosa con su tráiler
- *  si da tiempo (`fits`), y el cartel en tercer lugar. Después, las
- *  promos sin tráiler y el cartel. Cada hueco
+/** Un turno de un hueco. */
+export interface GapTurn {
+  turn: number;
+  item?: GapItem;
+  withTrailer: boolean;
+  /** Segundos que un tráiler deja libres para el de lo que viene. */
+  reserve: number;
+  /** En qué turno salió el tráiler de lo que viene. */
+  ownAt?: number;
+}
+
+/** Con menos tiempo que esto ni se prueba un tráiler: duran unos 2 minutos
+ *  y solo se ven los que caben enteros. */
+const MIN_TRAILER_S = 90;
+/** Lo que se guarda al final para el tráiler de lo que viene. */
+const OWN_TRAILER_S = 150;
+
+/** Lo que toca después de `prev`, como en el cine: lo que viene (sin
+ *  tráiler), los estrenos, las demás promos con el suyo y, al final,
+ *  cuando ya no cabe otro, el tráiler de lo que viene (si lo lleva:
+ *  `own`). Un hueco corto empieza por él. Después, las promos sin tráiler
+ *  y el cartel. `left`: segundos que hay para tráileres. Cada hueco
  *  empieza por otro estreno (según su hora), para que quien ve dos
- *  películas seguidas no vea los mismos. Habiendo estrenos, lo que viene
- *  se anuncia sin su tráiler: está a punto de empezar. */
-export function gapItem(turn: number, promos: HubTVSlot[], premieres: HubTVPremiere[], start: string, fits: boolean): { item?: GapItem; withTrailer: boolean } {
-  const n = Math.min(premieres.length, PREMIERES_PER_GAP);
-  const from = Math.floor(new Date(start).getTime() / 60_000);
-  const firstPass: GapItem[] = [];
-  for (let i = 0; i < Math.max(promos.length, n); i++) {
-    if (i < promos.length) firstPass.push({ promo: promos[i], first: i === 0 });
-    if (i < n) firstPass.push({ premiere: premieres[(from + i) % premieres.length] });
+ *  películas seguidas no vea los mismos. */
+export function nextGapTurn(prev: GapTurn | null, promos: HubTVSlot[], premieres: HubTVPremiere[], start: string, left: number, own: boolean): GapTurn {
+  const turn = prev ? prev.turn + 1 : 0;
+  const ownAt = prev?.ownAt;
+  const cards: GapItem[] = promos.map((promo, i) => ({ promo, first: i === 0 }));
+  const pending = own && ownAt === undefined;
+  if (pending && left >= MIN_TRAILER_S && left < OWN_TRAILER_S + MIN_TRAILER_S) {
+    return { turn, item: cards[0], withTrailer: true, reserve: 0, ownAt: turn };
   }
+  const reserve = pending ? OWN_TRAILER_S : 0;
   const board = boardOf(promos);
-  if (board) firstPass.splice(2, 0, board);
-  if (turn < firstPass.length) {
+  if (ownAt === undefined) {
+    const n = Math.min(premieres.length, PREMIERES_PER_GAP);
+    const from = Math.floor(new Date(start).getTime() / 60_000);
+    const films = Array.from({ length: n }, (_, i): GapItem => ({ premiere: premieres[(from + i) % premieres.length] }));
+    const firstPass = [...cards.slice(0, 1), ...films, ...cards.slice(1)];
+    // El cartel, entre medias: con estrenos, tras los dos primeros.
+    if (board) firstPass.splice(n > 0 ? 3 : 2, 0, board);
     const item = firstPass[turn];
-    if ("promo" in item) return { item, withTrailer: fits && !(item.first && n > 0) };
-    if ("board" in item) return { item, withTrailer: false };
-    if (fits) return { item, withTrailer: true };
-    // Ya no da tiempo a un estreno: lo que viene.
-    return promos.length ? { item: { promo: promos[0], first: true }, withTrailer: false } : { withTrailer: false };
+    if (item) {
+      const fits = left - reserve >= MIN_TRAILER_S;
+      // Ya no da tiempo a un estreno: lo que viene.
+      if ("premiere" in item && !fits) return { turn, item: cards[0], withTrailer: false, reserve };
+      return { turn, item, withTrailer: fits && !("board" in item) && !("promo" in item && item.first), reserve };
+    }
   }
-  if (!promos.length) return { withTrailer: false };
-  const i = (turn - firstPass.length) % (promos.length + (board ? 1 : 0));
-  if (board && i === promos.length) return { item: board, withTrailer: false };
-  return { item: { promo: promos[i], first: i === 0 }, withTrailer: false };
+  const loop = board ? [...cards, board] : cards;
+  const i = ownAt === undefined ? turn : turn - ownAt - 1;
+  return { turn, item: loop[i % loop.length], withTrailer: false, reserve, ownAt };
 }
 
 /** "25 de diciembre", la fecha de un estreno. */

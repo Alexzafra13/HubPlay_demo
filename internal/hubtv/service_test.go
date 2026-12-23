@@ -153,7 +153,7 @@ func TestService_CineAntiguoConTraileres(t *testing.T) {
 	}
 	cine, _ := s.Get(ctx, "cine")
 	series, _ := s.Get(ctx, "series")
-	if !cine.Options.Trailers || !cine.Options.OnTheHour || series.Options.Trailers {
+	if !cine.Options.Trailers || !cine.Options.LongBreak || !cine.Options.OnTheHour || series.Options.Trailers {
 		t.Errorf("cine %+v series %+v", cine.Options, series.Options)
 	}
 	cine.Options.Trailers = false

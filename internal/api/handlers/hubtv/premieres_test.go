@@ -35,8 +35,10 @@ func (listCatalog) Catalog(_ context.Context, req provider.CatalogRequest) ([]pr
 	mk := func(id, date string) provider.CatalogTitle {
 		return provider.CatalogTitle{RelatedTitle: provider.RelatedTitle{TMDbID: id, Title: id}, ReleaseDate: date}
 	}
+	luego := mk("luego", "2027-05-07")
+	luego.Family = true
 	if req.Kind == provider.CatalogUpcoming {
-		return []provider.CatalogTitle{mk("viene", "2027-04-02"), mk("sin", "2027-04-09"), mk("luego", "2027-05-07")}, false, nil
+		return []provider.CatalogTitle{mk("viene", "2027-04-02"), mk("sin", "2027-04-09"), luego}, false, nil
 	}
 	return []provider.CatalogTitle{mk("en-cines", "2027-03-05"), mk("viene", "2027-04-02"), mk("reposicion", "1999-01-01")}, false, nil
 }
@@ -70,8 +72,19 @@ func TestPremieres(t *testing.T) {
 	if tmdb.lookups.Load() != n {
 		t.Error("la segunda vez sale de la caché")
 	}
-	// Un canal sin ese ajuste (el infantil) no los pone.
+	// Un canal sin ese ajuste no los pone.
 	if got := get(kids.ID); len(got) != 0 {
+		t.Errorf("sin ajuste: %+v", got)
+	}
+	// Con él, el infantil solo lleva los familiares, y el de cine sigue igual.
+	kids.Options.Trailers = true
+	if _, err := svc.Update(ctx, kids); err != nil {
+		t.Fatal(err)
+	}
+	if got := get(kids.ID); len(got) != 1 || got[0].Title != "luego" {
 		t.Errorf("infantil: %+v", got)
+	}
+	if got := get(cine.ID); len(got) != 3 {
+		t.Errorf("cine: %+v", got)
 	}
 }
