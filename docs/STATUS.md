@@ -37,7 +37,7 @@ lista de pruebas y qué guardar si falla) están en el §0 de
 **Después**, por orden: lo que falle al probar; los PRs de Dependabot;
 "Revisión del proyecto" (abajo).
 
-**Sin probar con lo de verdad** (sí en la nube, con el servidor real):
+**Sin probar en casa** (con sus tests; lo que pide tele o internet no se ve aquí):
 - Canales de HubPlay TV, falta la tele, YouTube y TMDb: "A continuación" la
   última media hora; ningún tráiler cortado ni pantalla gris (uno colgado se
   quita a los 6 s); pausa de cine de 8 min en HubPlay Cine (se elige en
