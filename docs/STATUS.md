@@ -66,8 +66,7 @@ siguiente a su hora. Falta la app en la tele y YouTube y TMDb de verdad.)
   salto se tomaba por una avería de ffmpeg). Arreglado.
 
 **Después**, por orden: lo que falle al probar; el menú de
-calidad; igualar "visto" (app 95 %, servidor
-90 %); Dependabot; partir ficheros grandes de la app; podar este fichero.
+calidad; Dependabot; partir ficheros grandes de la app; podar este fichero.
 
 Las tres decisiones del 2026-12-22, hechas en la rama
 `claude/intelligent-lovelace-z802hn`, **sin PR todavía**. Probadas con dos
