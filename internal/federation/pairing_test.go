@@ -10,6 +10,7 @@ import (
 
 	"hubplay/internal/clock"
 	"hubplay/internal/domain"
+	"hubplay/internal/event"
 )
 
 func newPairingTestManager(t *testing.T) (*Manager, *inMemoryFedRepo) {
@@ -79,27 +80,6 @@ func TestPairing_RevokedFriendCanComeBack(t *testing.T) {
 	}
 }
 
-func TestPairing_RequestFromRevokedFriend(t *testing.T) {
-	mgr, _ := newPairingTestManager(t)
-	ctx := context.Background()
-	first, err := handshake(t, mgr, remoteInfo(t, "A"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := mgr.RevokePeer(ctx, first.ID); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := mgr.HandleIncomingPairingRequest(ctx, "req-1", "tok", remoteInfo(t, "A")); err != nil {
-		t.Fatalf("petición de un amigo desconectado: %v", err)
-	}
-	if _, err := mgr.AcceptPairingRequest(ctx, "req-1", "admin"); err != nil {
-		t.Fatalf("aceptarla: %v", err)
-	}
-	if _, err := mgr.LookupByServerUUID("uuid-friend"); err != nil {
-		t.Errorf("tras aceptar no es amigo: %v", err)
-	}
-}
-
 func TestPairing_NotWithOurselves(t *testing.T) {
 	mgr, repo := newPairingTestManager(t)
 	self := mgr.PublicServerInfo()
@@ -107,42 +87,28 @@ func TestPairing_NotWithOurselves(t *testing.T) {
 	if _, err := handshake(t, mgr, self); !errors.Is(err, domain.ErrValidation) {
 		t.Errorf("invitación propia: err = %v, want ErrValidation", err)
 	}
-	if _, err := mgr.HandleIncomingPairingRequest(context.Background(), "r", "t", self); !errors.Is(err, domain.ErrValidation) {
-		t.Errorf("petición propia: err = %v, want ErrValidation", err)
-	}
 	if len(repo.peers) != 0 {
 		t.Errorf("se guardó como amigo: %+v", repo.peers)
 	}
 }
 
-// Si el amigo no se puede guardar, la petición tiene que seguir pendiente
-// para poder aceptarla otra vez. Antes quedaba "aceptada" sin amigo.
-func TestPairing_FailedAcceptKeepsRequestPending(t *testing.T) {
-	mgr, repo := newPairingTestManager(t)
-	ctx := context.Background()
-	if _, err := mgr.HandleIncomingPairingRequest(ctx, "req-1", "tok", remoteInfo(t, "A")); err != nil {
-		t.Fatal(err)
-	}
-	repo.failInsertPeer = true
-	if _, err := mgr.AcceptPairingRequest(ctx, "req-1", "admin"); err == nil {
-		t.Fatal("aceptar debía fallar")
-	}
-	repo.failInsertPeer = false
-	if _, err := mgr.AcceptPairingRequest(ctx, "req-1", "admin"); err != nil {
-		t.Errorf("segundo intento: %v", err)
-	}
-}
+type busFunc func(event.Event)
 
-// Sin dirección configurada, la petición lleva la que usa el admin: el otro
-// servidor rechaza una vacía.
-func TestSendPairingRequest_FallbackURL(t *testing.T) {
+func (f busFunc) Publish(e event.Event) { f(e) }
+
+// El evento dice quién mandó la invitación: es a quien se avisa.
+func TestPairing_InviteUsedDiceQuienInvito(t *testing.T) {
 	mgr, _ := newPairingTestManager(t)
-	remote := newStubRemote(t)
-	t.Cleanup(remote.srv.Close)
-	if _, err := mgr.SendPairingRequest(context.Background(), remote.srv.URL, "http://mi-casa:8096"); err != nil {
+	var used map[string]any
+	mgr.bus = busFunc(func(e event.Event) {
+		if e.Type == EventInviteUsed {
+			used = e.Data
+		}
+	})
+	if _, err := handshake(t, mgr, remoteInfo(t, "Casa de Pedro")); err != nil {
 		t.Fatal(err)
 	}
-	if got := remote.receivedReq.Requester.AdvertisedURL; got != "http://mi-casa:8096" {
-		t.Errorf("advertised_url = %q", got)
+	if used["user_id"] != "admin" || used["peer_name"] != "Casa de Pedro" {
+		t.Errorf("evento = %v", used)
 	}
 }

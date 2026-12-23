@@ -1,11 +1,10 @@
 import { useTranslation } from "react-i18next";
-import { usePairingRequests, usePeers, useServerIdentity } from "@/api/hooks/federation";
+import { usePeers, useServerIdentity } from "@/api/hooks/federation";
 import { Spinner } from "@/components/common";
 import { IdentityCard } from "./federation/IdentityCard";
 import { InviteFriendCard } from "./federation/InviteFriendCard";
 import { JoinWithLinkCard } from "./federation/JoinWithLinkCard";
 import { PeersTable } from "./federation/PeersTable";
-import { PendingRequestsSection } from "./federation/PendingRequestsSection";
 import { ErrorBanner } from "./federation/_shared";
 import { AdminPageHeader } from "./AdminPageHeader";
 
@@ -25,8 +24,6 @@ export default function FederationAdmin() {
   const identity = useServerIdentity();
   const peers = usePeers();
   const peerCount = peers.data?.length ?? 0;
-  const pairing = usePairingRequests();
-  const hasPending = (pairing.data ?? []).some((r) => r.status === "pending");
 
   return (
     <div className="flex flex-col gap-8">
@@ -36,19 +33,6 @@ export default function FederationAdmin() {
         <InviteFriendCard />
         <JoinWithLinkCard />
       </div>
-
-      {/* Requests sent with the older "request by address" flow (or by
-          peers on older versions): only when there is one to answer. */}
-      {hasPending && (
-        <section className="min-w-0">
-          <SectionHeading>
-            {t("admin.federation.pending.heading", {
-              defaultValue: "Peticiones pendientes",
-            })}
-          </SectionHeading>
-          <PendingRequestsSection />
-        </section>
-      )}
 
       <section className="min-w-0">
         <div className="mb-3 flex items-baseline justify-between gap-3">

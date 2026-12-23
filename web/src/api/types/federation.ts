@@ -45,24 +45,6 @@ export interface FederationInvite {
   https: boolean;
 }
 
-export interface FederationPendingRequest {
-  id: string;
-  /** incoming: nos quieren emparejar; outgoing: lo pedimos nosotros. */
-  direction: "incoming" | "outgoing";
-  peer_server_uuid: string;
-  peer_name: string;
-  peer_base_url: string;
-  peer_public_key: string;
-  peer_avatar_color?: string;
-  peer_avatar_image_url?: string;
-  fingerprint: string;
-  fingerprint_words: string[];
-  created_at: string;
-  expires_at: string;
-  status: "pending" | "accepted" | "declined" | "cancelled" | "expired";
-  responded_at?: string;
-}
-
 // Download y livetv van desactivados por defecto: gastan disco y subida.
 export interface FederationLibraryShare {
   id: string;

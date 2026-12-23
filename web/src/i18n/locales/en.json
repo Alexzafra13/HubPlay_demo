@@ -157,7 +157,7 @@
     "allRead": "All caught up",
     "backHome": "Back to home",
     "emptyAllTitle": "No notifications yet",
-    "emptyAllHint": "When you receive pairing requests or system events, they will appear here.",
+    "emptyAllHint": "This is where you'll see, for example, when a friend connects using your invitation.",
     "emptyUnreadTitle": "All caught up",
     "emptyUnreadHint": "Nothing new to read. We will let you know when something happens.",
     "filter": {
@@ -741,24 +741,6 @@
         "connectedTitle": "Connected with {{name}}",
         "connectedHint": "You can now see each other's servers. Choose which of your libraries {{name}} can see; you can change it any time.",
         "done": "Done"
-      },
-      "pending": {
-        "accept": "Accept",
-        "cancel": "Cancel",
-        "cancelConfirm": "Cancel the request sent to {{name}}?",
-        "decline": "Decline",
-        "declineConfirm": "Decline the request from {{name}}?",
-        "emptyHint": "Requests you send or receive from another server show up here.",
-        "emptyTitle": "No pending requests",
-        "expired": "Expired",
-        "expiresInDays": "expires in {{n}} d",
-        "expiresInHours": "expires in {{n}} h",
-        "heading": "Pending requests",
-        "hideFingerprint": "Hide fingerprint",
-        "incomingHeading": "Received requests",
-        "outgoingHeading": "Sent requests",
-        "showFingerprint": "Show fingerprint",
-        "verifyHint": "Compare these values with the other admin over an encrypted chat or by phone. Accept only if they match exactly."
       }
     },
     "summary": {

@@ -92,15 +92,3 @@ func (m *Manager) ownServerInfo(fallbackURL string) *ServerInfo {
 	}
 	return info
 }
-
-// runInBackground lanza un aviso a otro servidor que no debe hacer
-// esperar al admin. Close lo cancela y espera a que termine.
-func (m *Manager) runInBackground(what string, fn func(ctx context.Context) error) {
-	m.bgWork.Go(func() {
-		ctx, cancel := context.WithTimeout(m.bgCtx, m.cfg.HTTPTimeout)
-		defer cancel()
-		if err := fn(ctx); err != nil {
-			m.logger.Warn("federation: background notice failed", "what", what, "err", err)
-		}
-	})
-}

@@ -130,7 +130,7 @@ func run(configPath string) error {
 
 	// Bandeja de notificaciones única; el bus la empuja en vivo por /me/events.
 	notificationRepo := notification.NewRepository(cfg.Database.Driver, database, clk)
-	notificationService := notification.NewService(notificationRepo, repos.Users, eventBus, clk, logger)
+	notificationService := notification.NewService(notificationRepo, eventBus, clk, logger)
 
 	prober := probe.New()
 
@@ -271,11 +271,9 @@ func run(configPath string) error {
 	restartRequester := config.NewRestartRequester(cancel, logger)
 
 	fedResult := initFederation(ctx, lc, federationInitConfig{
-		DBDriver:        cfg.Database.Driver,
-		BaseURL:         cfg.Server.BaseURL,
-		AvatarsDir:      avatarsDir,
-		Settings:        repos.Settings,
-		SweeperInterval: time.Hour,
+		DBDriver:   cfg.Database.Driver,
+		BaseURL:    cfg.Server.BaseURL,
+		AvatarsDir: avatarsDir,
 	}, database, clk, eventBus, metrics, notificationService, logger)
 	federationManager := fedResult.Manager
 	federationRepo := fedResult.Repo

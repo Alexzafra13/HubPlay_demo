@@ -64,7 +64,7 @@ describe("NotificationsBell", () => {
       data: [
         {
           id: "n1",
-          kind: "federation.pairing_request_received",
+          kind: "federation.invite_used",
           title: "Nueva petición",
           created_at: new Date().toISOString(),
         },
@@ -86,7 +86,7 @@ describe("NotificationsBell", () => {
       data: [
         {
           id: "n1",
-          kind: "federation.pairing_request_received",
+          kind: "federation.invite_used",
           title: "Hola",
           body: "Cuerpo",
           created_at: new Date().toISOString(),
@@ -113,7 +113,7 @@ describe("NotificationsBell", () => {
       data: [
         {
           id: "n1",
-          kind: "federation.pairing_request_accepted",
+          kind: "federation.invite_used",
           title: "Ya emparejado",
           read_at: new Date().toISOString(),
           created_at: new Date().toISOString(),

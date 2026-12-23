@@ -3,7 +3,6 @@ package api
 import (
 	"github.com/go-chi/chi/v5"
 
-	"hubplay/internal/api/handlers"
 	"hubplay/internal/api/handlers/admin"
 	fedhandler "hubplay/internal/api/handlers/federation"
 	"hubplay/internal/api/handlers/me"
@@ -34,26 +33,6 @@ func mountFederationPublic(r chi.Router, deps Dependencies, fedImgSrv *media.Ima
 	// /federation/info.
 	r.Get("/federation/identity/avatar", pubFed.ServeIdentityAvatar)
 	r.Post("/peer/handshake", pubFed.Handshake)
-
-	// Pairing requests "Steam-style" (migration 048). Tres endpoints
-	// públicos en par a /peer/handshake:
-	//   POST /federation/pairing-requests          (A -> B inicial)
-	//   POST /federation/pairing-requests/{id}/callback (B -> A)
-	//   POST /federation/pairing-requests/{id}/cancel   (A -> B)
-	// La autorización va por contenido (request_token + firma Ed25519
-	// cuando aplica), no por JWT del peer — el JWT sólo existe DESPUÉS
-	// del pairing.
-	//
-	// Rate-limit per-IP: 5 req/min/IP, burst 3. Defensa vs flood; el
-	// admin toggle "accept_pairing_requests" + el cap de incoming
-	// pending son las otras dos capas.
-	pairingRL := handlers.NewPairingRequestRateLimiter()
-	r.Group(func(r chi.Router) {
-		r.Use(handlers.IPRateLimitMiddleware(pairingRL))
-		r.Post("/federation/pairing-requests", pubFed.ReceivePairingRequest)
-		r.Post("/federation/pairing-requests/{id}/callback", pubFed.ReceivePairingCallback)
-		r.Post("/federation/pairing-requests/{id}/cancel", pubFed.ReceivePairingCancel)
-	})
 
 	// Streaming (Phase 5). Peer A nos pide spawnar una sesión de stream
 	// sobre uno de nuestros items; servimos los manifests HLS + segmentos
@@ -211,9 +190,6 @@ func mountAdminAuthAndFederation(r chi.Router, deps Dependencies) {
 		r.Get("/", adminFed.ListPeers)
 		r.Get("/identity", adminFed.GetServerIdentity)
 		r.Put("/identity", adminFed.UpdateServerIdentity)
-		// Toggles admin de federation (anti-spam, etc.).
-		r.Get("/settings", adminFed.GetFederationSettings)
-		r.Put("/settings", adminFed.UpdateFederationSettings)
 		// Foto del servidor: upload multipart + delete idempotente.
 		// El serve público vive bajo /federation/identity/avatar
 		// (sin auth).
@@ -225,17 +201,6 @@ func mountAdminAuthAndFederation(r chi.Router, deps Dependencies) {
 		// + accept, inviter key verified automatically.
 		r.Post("/invite-link/inspect", adminFed.InspectInviteLink)
 		r.Post("/invite-link/accept", adminFed.AcceptInviteLink)
-		// Pairing requests Steam-style: 5 admin endpoints
-		// (migration 048). Reemplazan funcionalmente el flow
-		// Invite + AcceptInvite + handshake para admins que
-		// prefieran "0 copy-paste".
-		r.Route("/pairing-requests", func(r chi.Router) {
-			r.Get("/", adminFed.ListPairingRequests)
-			r.Post("/send", adminFed.SendPairingRequest)
-			r.Post("/{id}/accept", adminFed.AcceptPairingRequest)
-			r.Post("/{id}/decline", adminFed.DeclinePairingRequest)
-			r.Delete("/{id}", adminFed.CancelPairingRequest)
-		})
 		r.Get("/{id}", adminFed.GetPeer)
 		r.Post("/{id}/refresh", adminFed.RefreshPeer)
 		r.Delete("/{id}", adminFed.RevokePeer)

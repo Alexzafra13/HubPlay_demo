@@ -98,7 +98,8 @@ qué.
   existe o está desactivada.
 - **Permisos:** las rutas usan `Permissions.Require(…)`, no el rol; tocar la
   cuenta de alguien, `RequireManageAccount` (las de otros admins, solo el
-  propietario). En la web, `useCan`.
+  propietario). Lo que cambia el servidor entero (ajustes, fuentes, canales
+  de HubPlay TV, copias, amigos), `RequireOwner`. En la web, `useCan`.
 - **Subidas:** `can_upload` es para añadir; lo que ya hay en la biblioteca
   (borrar, renombrar, pisar) pide `can_manage_libraries`.
 - **Ajustes que se escriben desde la API:** lista blanca explícita

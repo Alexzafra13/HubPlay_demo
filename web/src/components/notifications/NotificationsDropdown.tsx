@@ -187,17 +187,9 @@ function NotificationIcon({
   let Icon = Inbox;
   let color = "text-text-muted";
   switch (kind) {
-    case "federation.pairing_request_received":
-      Icon = Handshake;
-      color = unread ? "text-accent" : "text-text-muted";
-      break;
-    case "federation.pairing_request_accepted":
+    case "federation.invite_used":
       Icon = Handshake;
       color = unread ? "text-success" : "text-text-muted";
-      break;
-    case "federation.pairing_request_declined":
-      Icon = Handshake;
-      color = unread ? "text-warning" : "text-text-muted";
       break;
   }
   return (

@@ -275,14 +275,15 @@ func (m *Manager) HandleInboundHandshake(ctx context.Context, code string, remot
 	m.publish(EventInviteUsed, map[string]any{
 		"invite_id": inv.ID,
 		"peer_id":   peer.ID,
+		"peer_name": peer.Name,
+		"user_id":   inv.CreatedByUserID,
 	})
 	m.peerLinked(ctx, peer)
 	return peer, m.PublicServerInfo(), nil
 }
 
 // remoteHandshakeError maps the error code in a remote's JSON error
-// body ({"error":{"code":...}}) to the matching domain sentinel. Sirve
-// también para las peticiones de emparejamiento.
+// body ({"error":{"code":...}}) to the matching domain sentinel.
 func remoteHandshakeError(raw []byte) error {
 	var body struct {
 		Error struct {
@@ -303,10 +304,6 @@ func remoteHandshakeError(raw []byte) error {
 		return domain.ErrInviteInvalidFormat
 	case "PEER_ALREADY_PAIRED":
 		return domain.ErrAlreadyExists
-	case "PAIRING_REQUESTS_DISABLED":
-		return domain.ErrPairingRequestsDisabled
-	case "QUOTA_EXCEEDED":
-		return domain.ErrPairingRequestQuotaExceeded
 	}
 	return nil
 }
