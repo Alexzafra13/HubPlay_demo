@@ -165,6 +165,8 @@ Camino a 1.0: `docs/ROADMAP.md` → "Versión 1.0".
    que el vídeo va** (pasan por `jmp2.uk`, ajeno). Un canal nuevo en otro idioma se cuela
    hasta apuntarlo en `public.go`. Repetidos entre las dos: unos 25.
    La lista de Plex no se ofrece (lleva el token de otra persona).
+   Las listas y guías se actualizan solas por defecto (24 h y 6 h), también
+   las que ya había: el programador activa lo que nadie configuró.
 
 7. **Listas IPTV propias (2026-12-22):** M3U (por URL o subiendo el
    archivo), Xtream Codes y HDHomeRun en "Agregar biblioteca", en la lista

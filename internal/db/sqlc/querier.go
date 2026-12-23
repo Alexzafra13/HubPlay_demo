@@ -323,6 +323,12 @@ type Querier interface {
 	// to the UI without a client-side sort.
 	ListItemPeople(ctx context.Context, itemID string) ([]ListItemPeopleRow, error)
 	ListLibraries(ctx context.Context) ([]ListLibrariesRow, error)
+	ListLibrariesMissingEPGSchedule(ctx context.Context) ([]string, error)
+	// Kinds never configured: without a row nothing refreshes and the guide
+	// runs out in a day. An uploaded file has nothing to download, and a
+	// library without a guide would only log an error. Turning a job off
+	// leaves a row, so that choice is respected.
+	ListLibrariesMissingM3USchedule(ctx context.Context) ([]string, error)
 	// Returns library_ids the user_id has explicit grants for. Admin-only
 	// surface (the user's library list goes through ListLibrariesForUser
 	// which applies the profile-inheritance predicate). Callers pass the

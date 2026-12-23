@@ -105,6 +105,48 @@ func (r *IPTVScheduleRepository) Get(ctx context.Context, libraryID, kind string
 	return &j, nil
 }
 
+// DefaultIPTVInterval son las horas entre actualizaciones si nadie las cambia.
+func DefaultIPTVInterval(kind string) int {
+	if kind == IPTVJobKindEPGRefresh {
+		return 6
+	}
+	return 24
+}
+
+// EnableDefaults activa las tareas que nadie ha configurado todavía. Las
+// que el admin apagó tienen fila y no se tocan.
+func (r *IPTVScheduleRepository) EnableDefaults(ctx context.Context) error {
+	for _, kind := range []string{IPTVJobKindM3URefresh, IPTVJobKindEPGRefresh} {
+		ids, err := r.missing(ctx, kind)
+		if err != nil {
+			return fmt.Errorf("list libraries without %s: %w", kind, err)
+		}
+		for _, id := range ids {
+			if err := r.Upsert(ctx, &iptvmodel.IPTVScheduledJob{
+				LibraryID: id, Kind: kind,
+				IntervalHours: DefaultIPTVInterval(kind), Enabled: true,
+			}); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+func (r *IPTVScheduleRepository) missing(ctx context.Context, kind string) ([]string, error) {
+	epg := kind == IPTVJobKindEPGRefresh
+	switch {
+	case r.useSQLite() && epg:
+		return r.sq.ListLibrariesMissingEPGSchedule(ctx)
+	case r.useSQLite():
+		return r.sq.ListLibrariesMissingM3USchedule(ctx)
+	case epg:
+		return r.pq.ListLibrariesMissingEPGSchedule(ctx)
+	default:
+		return r.pq.ListLibrariesMissingM3USchedule(ctx)
+	}
+}
+
 // ListDue returns every enabled job whose next run time has passed.
 // "Never run" rows (last_run_at NULL) are always due — the worker
 // runs them on the first tick so enabling a job gives immediate

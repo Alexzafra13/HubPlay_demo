@@ -141,6 +141,9 @@ func (s *Scheduler) loop(ctx context.Context) {
 // are logged and swallowed — the scheduler must never panic the whole
 // process because an upstream returned 500.
 func (s *Scheduler) tick(ctx context.Context) {
+	if err := s.repo.EnableDefaults(ctx); err != nil {
+		s.logger.Error("enable default iptv jobs", "error", err)
+	}
 	jobs, err := s.repo.ListDue(ctx, s.now())
 	if err != nil {
 		s.logger.Error("list due iptv jobs", "error", err)
