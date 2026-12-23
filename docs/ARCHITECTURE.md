@@ -17,7 +17,7 @@ externos. Clientes: la web y la app de TV Kotlin
 `main.go` cablea a mano (sin framework de DI), en fases:
 foundation (config, logger, clock) → DB (abrir + migrar, copia previa) →
 infra (event bus, keystore, métricas) → servicios y módulos → HTTP.
-Apagado en tres fases: workers → drenar HTTP → servicios en orden LIFO.
+Apagado en tres fases: workers → drenar HTTP (3 s, y se cancela lo que siga abierto) → servicios en orden LIFO.
 Los `build_*.go` agrupan el cableado por área (BD, federación, streaming,
 subidas). `hubplay reset-password <usuario>` (`reset_password.go`) es el único
 subcomando: abre config y BD sin levantar el servidor y nunca crea una BD
