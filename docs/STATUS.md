@@ -67,9 +67,8 @@ siguiente a su hora. Falta la app en la tele y YouTube y TMDb de verdad.)
 
 **Después**, por orden: lo que falle al probar; Dependabot; partir ficheros grandes de la app; podar este fichero.
 
-Las tres decisiones del 2026-12-22, hechas en la rama
-`claude/intelligent-lovelace-z802hn`, **sin PR todavía**. Probadas con dos
-servidores reales actualizados desde la versión de `main`:
+Las tres decisiones del 2026-12-22, ya en `main` (PR #577). Probadas con dos
+servidores reales actualizados desde la versión anterior:
 - Ajustes del sistema, fuentes y canales de HubPlay TV: solo el propietario
   (los demás admins dejan de ver esas secciones, "Red y acceso" incluida).
 - Los canales `rtmp`/`rtsp`/`udp` no se importan y al actualizar la lista se
