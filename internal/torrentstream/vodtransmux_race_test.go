@@ -165,16 +165,16 @@ func TestVODWatchExit_CrashDropsSession(t *testing.T) {
 	exit <- errors.New("exit status 1")
 	deadline := time.Now().Add(2 * time.Second)
 	for {
-		if _, ok := m.PlaylistPath("cr"); !ok {
+		// La sesión sale del mapa antes de borrarse su carpeta: hay que
+		// esperar a las dos cosas.
+		_, live := m.PlaylistPath("cr")
+		if !live && !fileExists(pl) {
 			break
 		}
 		if time.Now().After(deadline) {
-			t.Fatal("crashed transcoder should drop the session")
+			t.Fatalf("crashed transcoder: session live=%v, work dir left=%v", live, fileExists(pl))
 		}
 		time.Sleep(10 * time.Millisecond)
-	}
-	if fileExists(pl) {
-		t.Error("work dir should be removed after crash")
 	}
 }
 
