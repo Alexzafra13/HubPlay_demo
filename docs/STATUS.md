@@ -66,7 +66,7 @@ siguiente a su hora. Falta la app en la tele y YouTube y TMDb de verdad.)
   salto se tomaba por una avería de ffmpeg). Arreglado.
 
 **Después**, por orden: lo que falle al probar; el menú de
-calidad; apagar sin esperar 30 s; igualar "visto" (app 95 %, servidor
+calidad; igualar "visto" (app 95 %, servidor
 90 %); Dependabot; partir ficheros grandes de la app; podar este fichero.
 
 Las tres decisiones del 2026-12-22, hechas en la rama
@@ -307,8 +307,6 @@ Los heredados de audits antiguos están sin verificar.
 - El historial y el aviso de fin llevan la ruta absoluta del servidor.
 
 **Config y operación**
-- Apagar con la web abierta espera los 30 s (SSE abiertos). Decidir cómo
-  cortarlos.
 - `config.Save` guarda la config entera: los `${VAR}` quedan sustituidos.
   Decidir: guardar solo lo tocado.
 - `trusted_proxies` incluye la red de Docker: con userland-proxy se cree
