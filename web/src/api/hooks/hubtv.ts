@@ -1,16 +1,17 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import type { HubTVChannel } from "../types";
+import type { HubTVChannel, HubTVChannelNow } from "../types";
 import { api } from "../client";
 import { queryKeys } from "../queryKeys";
 
 /** Canales de HubPlay TV con lo que echan ahora. Cada minuto, como el
  *  "ahora" de la guía de TV en vivo. */
-export function useHubTVChannels() {
+export function useHubTVChannels<T = HubTVChannelNow[]>(select?: (channels: HubTVChannelNow[]) => T) {
   return useQuery({
     queryKey: queryKeys.hubtvChannels,
     queryFn: () => api.getHubTVChannels(),
     refetchInterval: 60_000,
     staleTime: 30_000,
+    select,
   });
 }
 

@@ -3,6 +3,7 @@ import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 import { MemoryRouter, Routes, Route, useLocation } from "react-router";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import "@/i18n";
+import { mockGuide } from "@/test/guide";
 
 // Mock del data-layer hook: el page sólo consume el shape que
 // useLiveTvData expone, no las llamadas individuales.
@@ -71,8 +72,11 @@ vi.mock("@/components/livetv", async () => {
     HeroSpotlight: ({ label }: { label: string }) => (
       <div data-testid="hero">{label}</div>
     ),
-    EPGGrid: ({ channels }: { channels: { id: string }[] }) => (
-      <div data-testid="epg">{channels.length} ch</div>
+    EPGGrid: ({ channels, header }: { channels: { id: string }[]; header?: React.ReactNode }) => (
+      <>
+        <div data-testid="header">{header}</div>
+        <div data-testid="epg">{channels.length} ch</div>
+      </>
     ),
     DiscoverView: () => <div data-testid="discover" />,
     PlayerOverlay: ({
@@ -89,10 +93,10 @@ vi.mock("@/components/livetv", async () => {
     ProgramDetailModal: ({ isOpen }: { isOpen: boolean }) =>
       isOpen ? <div data-testid="program-modal" /> : null,
     CategoryChips: () => <div data-testid="chips" />,
-    // El hero hook real lee de channels / scheduleByChannel; devolvemos
+    // El hero hook real lee de channels y favoritos; devolvemos
     // un shape constante para no enredarnos con su lógica de fallback.
     useHeroSpotlight: () => ({
-      items: [],
+      channels: [],
       label: "auto-label",
       mode: "auto",
       setMode: vi.fn(),
@@ -148,7 +152,7 @@ function setData(overrides: Partial<{
   channelsLoading: boolean;
   librariesLoading: boolean;
   unhealthyChannels: unknown[];
-  scheduleByChannel: Record<string, unknown>;
+  onAir: { count: number; channel_ids: string[] };
   continueWatching: unknown[];
 }> = {}) {
   dataMock.useLiveTvData.mockReturnValue({
@@ -160,13 +164,16 @@ function setData(overrides: Partial<{
     channelsLoading: false,
     librariesLoading: false,
     unhealthyChannels: [],
-    scheduleByChannel: {},
+    onAir: undefined,
     continueWatching: [],
     ...overrides,
   });
 }
 
+let guideRequests: ReturnType<typeof mockGuide>;
+
 beforeEach(() => {
+  guideRequests = mockGuide();
   dataMock.useLiveTvData.mockReset();
   favsMock.useChannelFavoriteIDs.mockReset();
   favsMock.useAddChannelFavorite.mockReset();
@@ -245,6 +252,35 @@ describe("LiveTV page", () => {
     // La categoría va en un desplegable de la barra de la guía.
     expect(screen.queryByTestId("chips")).not.toBeInTheDocument();
     expect(screen.queryByTestId("discover")).not.toBeInTheDocument();
+  });
+
+  it("el contador «en directo» sale de onAir; sin guía, todos los canales", () => {
+    const counter = () => screen.getByTestId("header").querySelectorAll("b")[1].textContent;
+    setData({ onAir: { count: 1, channel_ids: ["c1"] } });
+    const { unmount } = render(
+      <Wrapper initialURL="/live-tv">
+        <LiveTV />
+      </Wrapper>,
+    );
+    expect(counter()).toBe("1");
+    unmount();
+    setData({ onAir: { count: 0, channel_ids: [] } });
+    render(
+      <Wrapper initialURL="/live-tv">
+        <LiveTV />
+      </Wrapper>,
+    );
+    expect(counter()).toBe("2");
+  });
+
+  it("la página solo pide la guía del canal que enseña arriba", async () => {
+    render(
+      <Wrapper initialURL="/live-tv">
+        <LiveTV />
+      </Wrapper>,
+    );
+    await waitFor(() => expect(guideRequests).toHaveBeenCalled());
+    expect(guideRequests.mock.calls.flatMap(([ids]) => ids)).not.toContain("c2");
   });
 
   it("en el móvil abre en la lista Ahora y recuerda si se elige la guía", () => {

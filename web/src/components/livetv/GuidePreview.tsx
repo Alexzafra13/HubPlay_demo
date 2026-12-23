@@ -5,9 +5,10 @@ import type { Channel, EPGProgram } from "@/api/types";
 import { useNowTick } from "@/hooks/useNowTick";
 import { ChannelLogo } from "./ChannelLogo";
 import { StreamPreview } from "./StreamPreview";
-import { fmtTime } from "./epgHelpers";
+import { fmtTime, getNowPlaying } from "./epgHelpers";
 import { useGuideFocus, type GuideFocusTarget } from "./guideFocus";
 import { channelNumber } from "./channelNumber";
+import { useGuideNow, type Guide } from "./useGuide";
 
 // Ficha de la guía en PC: enseña el programa bajo el ratón (o el elegido)
 // sin cargar nada; el vídeo solo es del canal elegido, no del señalado,
@@ -17,6 +18,7 @@ const PREVIEW_DELAY_MS = 800;
 
 export function GuidePreview({
   fallback,
+  scheduleByChannel,
   allowVideo,
   onPlay,
   isFavorite,
@@ -24,6 +26,8 @@ export function GuidePreview({
 }: {
   /** Lo que se enseña sin nada señalado ni elegido. */
   fallback: GuideFocusTarget | null;
+  /** La guía que ya se tiene (HubPlay TV). */
+  scheduleByChannel?: Guide;
   /** Falso si el canal ya suena en el mini reproductor. */
   allowVideo: boolean;
   onPlay: (channel: Channel) => void;
@@ -35,6 +39,8 @@ export function GuidePreview({
   const pinned = useGuideFocus((s) => s.pinned);
   const now = useNowTick(30_000);
   const shown = hovered ?? pinned ?? fallback;
+  // Un canal señalado sin programa: lo que echa ahora.
+  const guide = useGuideNow(shown && !shown.program ? [shown.channel.id] : [], { known: scheduleByChannel });
   const videoChannel = (pinned ?? fallback)?.channel ?? null;
 
   const [armed, setArmed] = useState(false);
@@ -45,7 +51,8 @@ export function GuidePreview({
   }, []);
 
   if (!shown) return null;
-  const { channel, program } = shown;
+  const { channel } = shown;
+  const program = shown.program ?? getNowPlaying(guide[channel.id]);
   const status = program ? programStatus(program, now) : null;
   const fav = isFavorite(channel.id);
 

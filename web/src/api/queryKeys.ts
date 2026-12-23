@@ -46,6 +46,7 @@ export const queryKeys = {
   /** Prefijo de todo lo de canales: invalidarlo los refresca en todas partes. */
   channels: ["channels"] as const,
   allChannels: ["channels", "all"] as const,
+  channelsOnAir: ["channels", "on-air"] as const,
   channel: (id: string) => ["channels", id] as const,
   channelSchedule: (id: string) => ["channels", id, "schedule"] as const,
   channelFavoriteIDs: ["channel-favorites", "ids"] as const,

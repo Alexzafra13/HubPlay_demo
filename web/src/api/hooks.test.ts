@@ -41,7 +41,7 @@ describe("api/hooks barrel", () => {
     expect(hooks.useAllChannels).toBeTypeOf("function");
     expect(hooks.useAddChannelFavorite).toBeTypeOf("function");
     expect(hooks.useRemoveChannelFavorite).toBeTypeOf("function");
-    expect(hooks.useBulkSchedule).toBeTypeOf("function");
+    expect(hooks.useChannelsOnAir).toBeTypeOf("function");
   });
 
   it("re-exports the three iptv-admin sub-domains", () => {

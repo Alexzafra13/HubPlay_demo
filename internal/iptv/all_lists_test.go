@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"testing"
+	"time"
 
 	"hubplay/internal/db"
 	iptvmodel "hubplay/internal/iptv/model"
@@ -170,4 +171,25 @@ func TestAllLists_CanalesNuevosAlFinal(t *testing.T) {
 	must(t, svc.ReplaceAllChannelsOrder(ctx, append(append([]string{}, order[:3]...), order[4:]...), nil))
 	must(t, svc.ResetChannelOrder(ctx, "u"))
 	wantLineup(t, "24h trae el 8, que ya tiene otro", allNames(t, svc, everything)[9:], "10 Al salir de clase", "11 24h")
+}
+
+func TestAllLists_EnAntena(t *testing.T) {
+	svc, repos := spanishLineup(t)
+	ctx, now := context.Background(), time.Now()
+	onAir := ids(t, repos, [2]string{"tdtchannels", "La 1"}, [2]string{"tdtchannels", "24h"}, [2]string{"plutotv", "NCIS"},
+		// Repetido: en la lista del usuario ya está el de TDT.
+		[2]string{"samsungtvplus", "Real Madrid TV"})
+	for _, id := range onAir {
+		must(t, repos.EPGPrograms.ReplaceForChannel(ctx, id, []*iptvmodel.EPGProgram{
+			{ID: id, ChannelID: id, Title: "x", StartTime: now.Add(-time.Hour), EndTime: now.Add(time.Hour)},
+		}))
+	}
+	must(t, svc.SetChannelVisibility(ctx, "u", onAir[1], true))
+
+	got, err := svc.ChannelsOnAir(ctx, "u", everything)
+	must(t, err)
+	wantLineup(t, "en antena", numbered(got), "1 La 1", "1011 NCIS")
+	got, err = svc.ChannelsOnAir(ctx, "u", func(id string) bool { return id == "plutotv" })
+	must(t, err)
+	wantLineup(t, "solo Pluto", numbered(got), "1011 NCIS")
 }

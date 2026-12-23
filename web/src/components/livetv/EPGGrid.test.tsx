@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, screen } from "@testing-library/react";
+import { mockGuide, renderWithQueries as render } from "@/test/guide";
 import { EPGGrid } from "./EPGGrid";
 import { useGuideFocus } from "./guideFocus";
 import { DESKTOP_LAYOUT } from "./epgLayout";
@@ -66,8 +67,14 @@ describe("EPGGrid", () => {
   beforeEach(() => {
     vi.useFakeTimers();
     vi.setSystemTime(NOW);
+    mockGuide();
+    // jsdom no mide: una pantalla de 10 filas.
+    vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockReturnValue(10 * DESKTOP_LAYOUT.rowHeight);
   });
   afterEach(() => {
+    // La petición de guía a medias se junta por módulo: que no pase al siguiente test.
+    vi.runOnlyPendingTimers();
+    vi.restoreAllMocks();
     vi.useRealTimers();
   });
 
@@ -179,7 +186,7 @@ describe("EPGGrid", () => {
         name: /Telediario en C1/,
       }),
     );
-    expect(onSelect).toHaveBeenCalledWith(ch);
+    expect(onSelect.mock.calls[0][0]).toBe(ch);
   });
 
   it("clicking a programme cell prefers onSelectProgram when provided", () => {
@@ -231,7 +238,7 @@ describe("EPGGrid", () => {
       'button[aria-pressed="false"]',
     ) as HTMLButtonElement;
     fireEvent.click(stickyCell);
-    expect(onSelectChannel).toHaveBeenCalledWith(ch);
+    expect(onSelectChannel.mock.calls[0][0]).toBe(ch);
     expect(onSelectProgram).not.toHaveBeenCalled();
   });
 
@@ -253,7 +260,7 @@ describe("EPGGrid", () => {
     );
     expect(chButton).not.toBeNull();
     fireEvent.click(chButton!);
-    expect(onSelect).toHaveBeenCalledWith(ch);
+    expect(onSelect.mock.calls[0][0]).toBe(ch);
   });
 
   it("activeChannelId sets aria-pressed=true on that row's sticky cell", () => {
@@ -483,5 +490,42 @@ describe("EPGGrid", () => {
     } finally {
       window.matchMedia = realMM;
     }
+  });
+
+  it("pide la guía solo de las filas a la vista, y de otras al bajar o cambiar de día", async () => {
+    const requests = mockGuide();
+    const channels = Array.from({ length: 4000 }, (_, i) => channel(`c${i}`));
+    const { container } = render(<EPGGrid channels={channels} scheduleByChannel={{}} onSelectChannel={vi.fn()} autoScrollToNow={false} />);
+    // Dos vueltas: la primera cambia lo que se ve y la segunda lo pide.
+    const settle = async () => {
+      await act(() => vi.advanceTimersByTimeAsync(300));
+      await act(() => vi.advanceTimersByTimeAsync(10));
+    };
+    await settle();
+    const asked = () => {
+      const calls = requests.mock.calls.splice(0);
+      return { ids: [...new Set(calls.flatMap(([ids]) => ids))], days: new Set(calls.map(([, from]) => new Date(from).getDate())) };
+    };
+    const first = asked();
+    expect(first.ids).toEqual(channels.slice(0, 20).map((c) => c.id));
+    expect([...first.days]).not.toContain(25);
+
+    const scroller = container.querySelector<HTMLElement>(".overflow-auto")!;
+    scroller.scrollTop = 2000 * DESKTOP_LAYOUT.rowHeight;
+    fireEvent.scroll(scroller);
+    await settle();
+    expect(asked().ids).toEqual(channels.slice(2000, 2020).map((c) => c.id));
+
+    fireEvent.click(screen.getByRole("radio", { name: /Mañana|Tomorrow/ }));
+    await settle();
+    expect([...asked().days]).toContain(25);
+  });
+
+  it("mientras llega la guía no dice que el canal no tiene", async () => {
+    mockGuide({ without: ["c1"] });
+    render(<EPGGrid channels={[channel("c1")]} scheduleByChannel={{}} onSelectChannel={vi.fn()} autoScrollToNow={false} />);
+    expect(screen.queryByText(/Sin guía|No guide/i)).toBeNull();
+    await act(() => vi.advanceTimersByTimeAsync(300));
+    expect(screen.getByText(/Sin guía|No guide/i)).toBeInTheDocument();
   });
 });

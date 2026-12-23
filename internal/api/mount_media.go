@@ -274,6 +274,7 @@ func mountIPTVChannels(r chi.Router, deps Dependencies, fedImageDir string) {
 	// para la vista del caller sin afectar otros users o los
 	// admin defaults.
 	r.Get("/me/iptv/channels", iptvHandler.ListAllChannels)
+	r.Get("/me/iptv/channels/on-air", iptvHandler.OnAir)
 	r.Put("/me/iptv/channels/order", iptvHandler.ReplaceChannelOrder)
 	r.Delete("/me/iptv/channels/order", iptvHandler.ResetChannelOrder)
 	r.Put("/me/iptv/channels/{channelId}/visibility", iptvHandler.SetChannelVisibility)

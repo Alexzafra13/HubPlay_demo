@@ -82,6 +82,23 @@ func (s *Service) GetAllChannelsForUser(ctx context.Context, userID string, canS
 	return joinLists(lists...), nil
 }
 
+// ChannelsOnAir son los de GetAllChannelsForUser con programa en antena ahora.
+func (s *Service) ChannelsOnAir(ctx context.Context, userID string, canSee func(libraryID string) bool) ([]*iptvmodel.Channel, error) {
+	channels, err := s.GetAllChannelsForUser(ctx, userID, canSee, false)
+	if err != nil {
+		return nil, err
+	}
+	ids, err := s.epgPrograms.ChannelsOnAir(ctx)
+	if err != nil {
+		return nil, err
+	}
+	onAir := make(map[string]bool, len(ids))
+	for _, id := range ids {
+		onAir[id] = true
+	}
+	return slices.DeleteFunc(channels, func(ch *iptvmodel.Channel) bool { return !onAir[ch.ID] }), nil
+}
+
 // GetAllChannelsForAdmin es lo que ordena el admin con todas las listas a la
 // vez, y cuáles tiene ocultos. Los repetidos no salen, salvo los que haya
 // ocultado: si no, al guardar dejarían de estarlo.

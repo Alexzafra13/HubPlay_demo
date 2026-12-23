@@ -109,6 +109,43 @@ func (q *Queries) InsertEPGProgram(ctx context.Context, arg InsertEPGProgramPara
 	return err
 }
 
+const listChannelIDsOnAir = `-- name: ListChannelIDsOnAir :many
+SELECT id FROM channels
+WHERE EXISTS (
+    SELECT 1 FROM epg_programs p
+    WHERE p.channel_id = channels.id AND p.start_time <= ? AND p.end_time > ?
+)
+`
+
+type ListChannelIDsOnAirParams struct {
+	StartTime time.Time `json:"start_time"`
+	EndTime   time.Time `json:"end_time"`
+}
+
+// One index probe per channel: scanning every programme takes far longer.
+func (q *Queries) ListChannelIDsOnAir(ctx context.Context, arg ListChannelIDsOnAirParams) ([]string, error) {
+	rows, err := q.db.QueryContext(ctx, listChannelIDsOnAir, arg.StartTime, arg.EndTime)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []string{}
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listSchedule = `-- name: ListSchedule :many
 SELECT id, channel_id, title, COALESCE(description, '') AS description,
        COALESCE(category, '') AS category, COALESCE(icon_url, '') AS icon_url,

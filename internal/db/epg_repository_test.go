@@ -135,6 +135,35 @@ func TestEPG_NowPlaying(t *testing.T) {
 	}
 }
 
+func TestEPG_ChannelsOnAir(t *testing.T) {
+	repo, channels, lib := setupEPGTest(t)
+	ctx, now := context.Background(), time.Now()
+	for id, programs := range map[string][]*iptvmodel.EPGProgram{
+		"ch-epg-1": {
+			makeProgram("ya", "ch-epg-1", "Ya", now.Add(-2*time.Hour), now.Add(-time.Hour)),
+			makeProgram("ahora", "ch-epg-1", "Ahora", now.Add(-time.Hour), now.Add(time.Hour)),
+		},
+		// Entre dos programas: tiene guía, pero ahora no echa nada.
+		"ch-epg-2": {
+			makeProgram("antes", "ch-epg-2", "Antes", now.Add(-2*time.Hour), now.Add(-time.Hour)),
+			makeProgram("luego", "ch-epg-2", "Luego", now.Add(time.Hour), now.Add(2*time.Hour)),
+		},
+	} {
+		if err := repo.ReplaceForChannel(ctx, id, programs); err != nil {
+			t.Fatal(err)
+		}
+	}
+	_ = channels.Create(ctx, makeChannel("sin-guia", lib, "Sin guía", 3, true))
+
+	got, err := repo.ChannelsOnAir(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 1 || got[0] != "ch-epg-1" {
+		t.Errorf("en antena = %v, want [ch-epg-1]", got)
+	}
+}
+
 func TestEPG_BulkSchedule(t *testing.T) {
 	repo, _, _ := setupEPGTest(t)
 	ctx := context.Background()

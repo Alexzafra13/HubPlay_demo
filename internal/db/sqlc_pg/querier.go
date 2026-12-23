@@ -271,6 +271,8 @@ type Querier interface {
 	ListChannelFavorites(ctx context.Context, userID string) ([]ListChannelFavoritesRow, error)
 	ListChannelFavoritesWithChannel(ctx context.Context, userID string) ([]ListChannelFavoritesWithChannelRow, error)
 	ListChannelGroups(ctx context.Context, libraryID string) ([]sql.NullString, error)
+	// One index probe per channel: scanning every programme takes far longer.
+	ListChannelIDsOnAir(ctx context.Context, arg ListChannelIDsOnAirParams) ([]string, error)
 	ListChannelOverridesByLibrary(ctx context.Context, libraryID string) ([]ListChannelOverridesByLibraryRow, error)
 	// ListChannelWatchHistoryByUser joins onto active channels in
 	// recency order. Filters applied in SQL so the handler cannot

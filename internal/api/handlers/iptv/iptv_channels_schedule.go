@@ -9,6 +9,8 @@ import (
 	"time"
 
 	"hubplay/internal/api/handlers"
+	"hubplay/internal/auth"
+	"hubplay/internal/domain"
 	iptvmodel "hubplay/internal/iptv/model"
 )
 
@@ -43,6 +45,29 @@ func (h *iptvChannelHandler) Schedule(w http.ResponseWriter, r *http.Request) {
 	}
 
 	handlers.RespondData(w, http.StatusOK, result)
+}
+
+// onAirSample: con unos pocos canales basta para los destacados de la web.
+const onAirSample = 6
+
+// OnAir dice cuántos canales del usuario tienen programa ahora mismo, y los
+// primeros. Es lo que la web enseña sin tener que pedir la guía de todos.
+func (h *iptvChannelHandler) OnAir(w http.ResponseWriter, r *http.Request) {
+	claims := auth.GetClaims(r.Context())
+	if claims == nil {
+		handlers.RespondAppError(w, r.Context(), domain.NewUnauthorized("auth required"))
+		return
+	}
+	channels, err := h.svc.ChannelsOnAir(r.Context(), claims.UserID, libraryAccess(r, h.access, h.logger))
+	if err != nil {
+		handlers.HandleServiceError(w, r, err)
+		return
+	}
+	ids := make([]string, 0, onAirSample)
+	for _, ch := range channels[:min(len(channels), onAirSample)] {
+		ids = append(ids, ch.ID)
+	}
+	handlers.RespondData(w, http.StatusOK, map[string]any{"count": len(channels), "channel_ids": ids})
 }
 
 // bulkScheduleMaxChannels caps how many channels a single request may

@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, screen } from "@testing-library/react";
+import { mockGuide, renderWithQueries as render } from "@/test/guide";
 import { NowList } from "./NowList";
 import type { Channel, EPGProgram } from "@/api/types";
 
@@ -45,13 +46,21 @@ describe("NowList", () => {
   beforeEach(() => {
     vi.useFakeTimers();
     vi.setSystemTime(NOW);
+    mockGuide();
   });
-  afterEach(() => vi.useRealTimers());
+  afterEach(() => {
+    vi.runOnlyPendingTimers();
+    vi.restoreAllMocks();
+    vi.useRealTimers();
+  });
 
   const a = channel("a", 1);
   const b = channel("b", 2);
   const schedule = {
     a: [program("p1", "a", -30, 60), program("p2", "a", 30, 30)],
+    b: [],
+    c: [],
+    d: [],
   };
 
   it("enseña lo que echa, lo que queda y lo siguiente; sin guía, lo que se sabe del canal", () => {
@@ -94,7 +103,22 @@ describe("NowList", () => {
     const details = container.querySelector("details")!;
     expect(details).not.toHaveAttribute("open");
     expect(details.querySelector("summary")).toHaveTextContent(/Sin señal|No signal/);
+    // Sus tarjetas (y su guía) solo al abrirlo.
+    expect(details).not.toHaveTextContent("Canal c");
+    details.open = true;
+    fireEvent(details, new Event("toggle"));
     expect(details).toHaveTextContent("Canal c");
     expect(screen.getByRole("button", { name: "4. Canal d" })).toHaveTextContent(/Inestable|Unstable/);
+  });
+
+  it("con miles de canales enseña y pide 60", async () => {
+    const requests = mockGuide();
+    const many = Array.from({ length: 4000 }, (_, i) => channel(`x${i}`, i + 1));
+    const { container } = render(<NowList channels={many} scheduleByChannel={{}} onPlay={vi.fn()} onInfo={vi.fn()} />);
+    expect(container).not.toHaveTextContent(/Sin guía de programación|No programme guide/);
+    await act(() => vi.advanceTimersByTimeAsync(10));
+    expect(container.querySelectorAll("li")).toHaveLength(60);
+    expect(requests.mock.calls.every(([ids]) => ids.length === 60)).toBe(true);
+    expect(screen.getAllByText(/^x0 a las/).length).toBeGreaterThan(0);
   });
 });

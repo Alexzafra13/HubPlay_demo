@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import type { Channel, EPGProgram } from "@/api/types";
-import { countByCategory, countLiveNow, filterChannels, groupByCategory } from "./channelLists";
+import type { Channel } from "@/api/types";
+import { countByCategory, filterChannels, groupByCategory } from "./channelLists";
 
 const ch = (id: string, extra: Partial<Channel> = {}) =>
   ({ id, name: id, category: "news", group_name: null, health_status: "ok", ...extra }) as Channel;
@@ -28,15 +28,5 @@ describe("channelLists", () => {
   it("agrupa sin perder el orden", () => {
     const more = [...channels, ch("Euronews")];
     expect(ids(groupByCategory(more).get("news")!)).toEqual(["24h", "Euronews"]);
-  });
-
-  it("cuenta los que tienen programa en antena; sin guía, todos", () => {
-    const now = Date.now();
-    const program = {
-      start_time: new Date(now - 60_000).toISOString(),
-      end_time: new Date(now + 60_000).toISOString(),
-    } as EPGProgram;
-    expect(countLiveNow(channels, { "La 1": [program] })).toBe(1);
-    expect(countLiveNow(channels, {})).toBe(3);
   });
 });

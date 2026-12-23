@@ -2,6 +2,7 @@ package iptvhandler
 
 import (
 	"context"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -146,6 +147,21 @@ func TestIPTVHandler_BulkSchedule_FiltersInaccessibleChannels(t *testing.T) {
 	// Only c-ok should reach the service — c-blocked is filtered, c-ghost is unknown.
 	if len(passedIDs) != 1 || passedIDs[0] != "c-ok" {
 		t.Fatalf("bulk filter: got %v want [c-ok]", passedIDs)
+	}
+}
+
+func TestIPTVHandler_OnAir_CuentaLosQueVeYMandaPocos(t *testing.T) {
+	env := newIPTVTestEnv(t)
+	env.access.accessFn = func(_, libraryID string) (bool, error) { return libraryID == "lib-ok", nil }
+	env.svc.onAir = []*iptvmodel.Channel{{ID: "ajeno", LibraryID: "lib-restricted"}}
+	for i := range 40 {
+		env.svc.onAir = append(env.svc.onAir, &iptvmodel.Channel{ID: fmt.Sprint(i), LibraryID: "lib-ok"})
+	}
+
+	rr := env.doAs(http.MethodGet, "/api/v1/me/iptv/channels/on-air", "", iptvUserClaims())
+	want := `{"data":{"channel_ids":["0","1","2","3","4","5"],"count":40}}`
+	if got := strings.TrimSpace(rr.Body.String()); rr.Code != http.StatusOK || got != want {
+		t.Fatalf("got %d %s\nwant %s", rr.Code, got, want)
 	}
 }
 

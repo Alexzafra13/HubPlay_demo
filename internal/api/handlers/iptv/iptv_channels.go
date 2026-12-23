@@ -23,6 +23,7 @@ type channelBrowseOps interface {
 	GetChannelsForUserPersonalisation(ctx context.Context, libraryID, userID string) ([]*iptvmodel.Channel, error)
 	WithoutRepeated(ctx context.Context, libraryID, userID string, canSee func(libraryID string) bool, channels []*iptvmodel.Channel) ([]*iptvmodel.Channel, error)
 	GetAllChannelsForUser(ctx context.Context, userID string, canSee func(libraryID string) bool, includeHidden bool) ([]*iptvmodel.Channel, error)
+	ChannelsOnAir(ctx context.Context, userID string, canSee func(libraryID string) bool) ([]*iptvmodel.Channel, error)
 	GetChannel(ctx context.Context, id string) (*iptvmodel.Channel, error)
 	GetGroups(ctx context.Context, libraryID string) ([]string, error)
 	GetSchedule(ctx context.Context, channelID string, from, to time.Time) ([]*iptvmodel.EPGProgram, error)

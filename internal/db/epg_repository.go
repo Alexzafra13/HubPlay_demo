@@ -141,6 +141,22 @@ func (r *EPGProgramRepository) NowPlaying(ctx context.Context, channelID string)
 	return p, nil
 }
 
+// ChannelsOnAir son los canales con programa en antena ahora mismo.
+func (r *EPGProgramRepository) ChannelsOnAir(ctx context.Context) ([]string, error) {
+	now := timeNow().UTC()
+	var ids []string
+	var err error
+	if r.useSQLite() {
+		ids, err = r.sq.ListChannelIDsOnAir(ctx, sqlc.ListChannelIDsOnAirParams{StartTime: now, EndTime: now})
+	} else {
+		ids, err = r.pq.ListChannelIDsOnAir(ctx, sqlc_pg.ListChannelIDsOnAirParams{StartTime: now, EndTime: now})
+	}
+	if err != nil {
+		return nil, fmt.Errorf("channels on air: %w", err)
+	}
+	return ids, nil
+}
+
 // Schedule returns programs for a channel within a time range.
 //
 // Reads via raw SQL (not sqlc) for the same reason as NowPlaying: the

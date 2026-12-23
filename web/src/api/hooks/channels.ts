@@ -1,4 +1,4 @@
-// Channel queries + favorites + bulk schedule + the watch-rail beacon.
+// Channel queries + favorites + the watch-rail beacon.
 //
 // Why queries and mutations live in the same file (the rest of the
 // `hooks/` directory keeps them in separate modules): every mutation
@@ -22,7 +22,6 @@ import type {
   ChannelOrderRequest,
   ChannelPresetResult,
   ContinueWatchingChannel,
-  EPGProgram,
 } from "../types";
 
 /** Los canales de todas las listas, en el orden del usuario. */
@@ -31,6 +30,16 @@ export function useAllChannels(options?: Partial<UseQueryOptions<Channel[]>>) {
     queryKey: queryKeys.allChannels,
     queryFn: () => api.getAllChannels(),
     ...options,
+  });
+}
+
+/** Para el contador «en directo» y los destacados, sin pedir la guía. */
+export function useChannelsOnAir(enabled: boolean) {
+  return useQuery({
+    queryKey: queryKeys.channelsOnAir,
+    queryFn: () => api.getChannelsOnAir(),
+    staleTime: 5 * 60_000,
+    enabled,
   });
 }
 
@@ -223,25 +232,6 @@ export function useRemoveChannelFavorite() {
     (channelId) => api.removeChannelFavorite(channelId),
     (ids, channelId) => ids.filter((id) => id !== channelId),
   );
-}
-
-// ─── Bulk schedule (EPG payload for the Live TV grid) ──────────────────────
-
-export function useBulkSchedule(
-  channelIds: string[],
-  options?: Partial<UseQueryOptions<Record<string, EPGProgram[]>>>,
-) {
-  // Ordena los ids antes de hashearlos para que el cache acierte
-  // independientemente del orden de los canales en el array de entrada.
-  const cacheKey = channelIds.toSorted().join(",");
-  return useQuery<Record<string, EPGProgram[]>>({
-    queryKey: ["bulk-schedule", cacheKey] as const,
-    queryFn: () => api.getBulkSchedule(channelIds),
-    enabled: channelIds.length > 0,
-    staleTime: 2 * 60 * 1000,
-    refetchInterval: 5 * 60 * 1000,
-    ...options,
-  });
 }
 
 // ─── Continue Watching (livetv rail) ───────────────────────────────────

@@ -13,7 +13,8 @@ import { channelNumber } from "./channelNumber";
 interface RowProps {
   channel: Channel;
   index: number;
-  programs: EPGProgram[];
+  /** undefined: aún no ha llegado. */
+  programs: EPGProgram[] | undefined;
   windowStart: number;
   windowEnd: number;
   now: number;
@@ -72,7 +73,7 @@ export function VirtualizedRows({
               layout={layout}
               channel={channel}
               index={v.index}
-              programs={scheduleByChannel[channel.id] ?? []}
+              programs={scheduleByChannel[channel.id]}
               isActive={channel.id === activeChannelId}
             />
           </div>
@@ -150,7 +151,7 @@ export const ChannelRow = memo(function ChannelRow({
       </button>
 
       <div className="relative shrink-0" style={{ width: timelineWidth, height: rowHeight }} role="gridcell">
-        {programs.length === 0 ? (
+        {programs?.length === 0 ? (
           <div
             className="absolute inset-y-1 right-1 left-1 flex items-center rounded-xl bg-white/[0.02] text-[12px] text-white/35"
             style={{ paddingLeft: 12 }}
@@ -160,7 +161,7 @@ export const ChannelRow = memo(function ChannelRow({
             </span>
           </div>
         ) : (
-          programs.map((p, i) => {
+          programs?.map((p, i) => {
             const start = new Date(p.start_time).getTime();
             const end = new Date(p.end_time).getTime();
             if (end <= windowStart || start >= windowEnd) return null;

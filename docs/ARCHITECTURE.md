@@ -51,7 +51,9 @@ está en `server.trusted_proxies`) → limpieza de `X-Forwarded-Proto` de
 peers no fiables → request id → log → recoverer propio (slog + métrica) →
 cabeceras de seguridad → métricas → CORS (estáticos del YAML + dinámicos
 de BD, comparación exacta) → CSRF (doble cookie, solo si la petición trae
-cookie de sesión). Dentro de `/api/v1`, el grupo protegido añade auth JWT
+cookie de sesión) → gzip (`compress.go`: solo JSON, JS, CSS, SVG, HTML y
+wasm; vídeo, imágenes, listas HLS, SSE y trozos `Range` salen tal cual, y
+no es el de chi porque aquel quita el `sendfile` al vídeo). Dentro de `/api/v1`, el grupo protegido añade auth JWT
 y `EnforcePasswordChange`.
 
 `/metrics` (Prometheus) fuera de `/api/v1`; `/debug/pprof` solo con
@@ -402,6 +404,12 @@ con Vitest; `knip` bloquea código muerto; smokes Playwright en `web/e2e`
   canal, tocar = ver; la "i" abre la ficha; los `health_status: dead`
   plegados al final) o la parrilla, que en el móvil
   acaba sobre la barra de pestañas y lleva "Ahora" flotante.
+- La guía va por partes (`useGuide`): cada vista pide la de los canales que
+  enseña, en tramos fijos de 4 h que valen media hora, y los de un mismo
+  repintado van en una sola petición. La parrilla, las filas y horas a la
+  vista (`useVisibleGuide`); `NowList`, de 60 en 60. Con un canal a pantalla
+  completa solo se pide la suya. El contador "en vivo" y los destacados
+  salen de `GET /me/iptv/channels/on-air` (cuántos emiten y seis de ellos).
 - Tamaños en `epgLayout.ts` (PC y compacto < 640 px). Eventos delegados en
   el contenedor (`data-row`/`data-cell`/`data-s`/`data-e`): pasar el ratón
   solo escribe en el store `guideFocus` y repinta la vista previa, no las

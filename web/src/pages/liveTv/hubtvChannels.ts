@@ -58,9 +58,15 @@ export function toPrograms(channelId: string, slots: HubTVSlot[], continuity: st
 const BACK_MS = 2 * 3_600_000;
 const AHEAD_MS = 22 * 3_600_000;
 
+const NO_CHANNELS: Channel[] = [];
+const toLiveChannels = (list: HubTVChannelNow[]) => list.map(toLiveChannel);
+
 export function useHubTVLive(continuity: string) {
   const { data } = useHubTVChannels();
   const list = useMemo(() => data ?? [], [data]);
+  // Aparte, para que cambiar de programa no cambie la lista de canales: con
+  // ella vuelve a empezar la página de quien la está recorriendo.
+  const { data: channels = NO_CHANNELS } = useHubTVChannels(toLiveChannels);
   // La hora de la guía, redondeada a la hora: la clave no cambia en cada render.
   const hour = Math.floor(useNowTick(10 * 60_000) / 3_600_000) * 3_600_000;
   const guides = useQueries({
@@ -71,7 +77,6 @@ export function useHubTVLive(continuity: string) {
       staleTime: 10 * 60_000,
     })),
   });
-  const channels = useMemo(() => list.map(toLiveChannel), [list]);
   const schedule = useMemo(() => {
     const out: Record<string, EPGProgram[]> = {};
     list.forEach((c, i) => {
