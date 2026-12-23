@@ -135,6 +135,9 @@ qué.
   deduplica ahí.
 - React Compiler activo: sin `useMemo`/`useCallback` manuales; estados
   derivados en render, no en `useEffect`.
+- El compilador se salta en silencio lo que no entiende (con Babel 8, todo
+  componente con valores por defecto) y calcula mal `ref.current++` dentro
+  de una expresión: sumar en una línea aparte.
 - i18n: claves en `es` **y** `en` siempre, cada una en su idioma
   (`i18n/keys.test.ts` lo vigila). `defaultValue` no la sustituye: sale en
   español también con la web en inglés.
