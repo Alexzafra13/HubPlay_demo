@@ -18,14 +18,17 @@ import (
 // filtro dejara la lista vacía (fuente más pequeña que el perfil
 // mínimo), se conserva el perfil más bajo. 0 = sin datos, no filtra.
 // PB-10 (audit 2026-06-10).
-func GenerateMasterPlaylist(itemID, baseURL string, profiles []string, audioStreamIndex, burnSubIndex, sourceHeight int) string {
+func GenerateMasterPlaylist(itemID, baseURL string, profiles []string, audioStreamIndex, burnSubIndex, sourceHeight int, shared bool) string {
 	// Construye el sufijo query una vez. Orden estable para cache keys.
-	params := make([]string, 0, 2)
+	params := make([]string, 0, 3)
 	if audioStreamIndex >= 0 {
 		params = append(params, fmt.Sprintf("audio=%d", audioStreamIndex))
 	}
 	if burnSubIndex >= 0 {
 		params = append(params, fmt.Sprintf("subtitle=%d", burnSubIndex))
+	}
+	if shared {
+		params = append(params, "shared=1")
 	}
 	suffix := ""
 	if len(params) > 0 {

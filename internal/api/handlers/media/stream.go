@@ -104,13 +104,22 @@ func queryIndex(r *http.Request, name string) int {
 // mande con la playlist no encontraría su sesión.
 const capsParam = "caps"
 
-func segmentQuery(audio, subtitle int, capsKey string) string {
+// sharedParam: la conversión vale para todos los que la pidan igual (los
+// canales de HubPlay TV: los ven varios a la vez y por el mismo punto).
+const sharedParam = "shared"
+
+func isShared(r *http.Request) bool { return r.URL.Query().Get(sharedParam) == "1" }
+
+func segmentQuery(audio, subtitle int, capsKey string, shared bool) string {
 	params := []string{capsParam + "=" + capsKey}
 	if audio >= 0 {
 		params = append(params, fmt.Sprintf("audio=%d", audio))
 	}
 	if subtitle >= 0 {
 		params = append(params, fmt.Sprintf("subtitle=%d", subtitle))
+	}
+	if shared {
+		params = append(params, sharedParam+"=1")
 	}
 	return "?" + strings.Join(params, "&")
 }
@@ -183,7 +192,7 @@ func (h *StreamHandler) MasterPlaylist(w http.ResponseWriter, r *http.Request) {
 	audio, subtitle := trackSelection(r)
 
 	sourceHeight := handlers.SourceHeight(r.Context(), h.streams, item.ID)
-	playlist := stream.GenerateMasterPlaylist(item.ID, h.effectiveBaseURL(r.Context()), handlers.MasterPlaylistProfiles, audio, subtitle, sourceHeight)
+	playlist := stream.GenerateMasterPlaylist(item.ID, h.effectiveBaseURL(r.Context()), handlers.MasterPlaylistProfiles, audio, subtitle, sourceHeight, isShared(r))
 	handlers.WritePlaylistHeaders(w)
 	_, _ = fmt.Fprint(w, playlist)
 }
@@ -219,13 +228,14 @@ func (h *StreamHandler) QualityPlaylist(w http.ResponseWriter, r *http.Request) 
 		AudioStreamIndex: audio,
 		BurnSubIndex:     subtitle,
 		Viewer:           claims.SessionID,
+		Shared:           isShared(r),
 	})
 	if err != nil {
 		h.logger.Error("failed to start session", "error", err)
 		handlers.HandleServiceError(w, r, err)
 		return
 	}
-	segmentTpl := fmt.Sprintf("/api/v1/stream/%s/%s/segment%%05d.ts%s", item.ID, quality, segmentQuery(audio, subtitle, caps.Key()))
+	segmentTpl := fmt.Sprintf("/api/v1/stream/%s/%s/segment%%05d.ts%s", item.ID, quality, segmentQuery(audio, subtitle, caps.Key(), isShared(r)))
 	handlers.ServeQualityPlaylist(w, r, ms, item.DurationTicks, segmentTpl)
 }
 

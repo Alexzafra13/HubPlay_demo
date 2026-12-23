@@ -38,9 +38,15 @@ func (h *StreamHandler) Segment(w http.ResponseWriter, r *http.Request) {
 	if capsKey == "" {
 		capsKey = caps.Key()
 	}
-	key := stream.SessionKey(claims.UserID, itemID, quality, audio, subtitle, capsKey)
+	shared := isShared(r)
+	owner := claims.UserID
+	if shared {
+		owner = stream.SharedOwner
+	}
+	key := stream.SessionKey(owner, itemID, quality, audio, subtitle, capsKey)
 	ms, ok := h.manager.GetSession(key)
-	if !ok {
+	// En una compartida, que exista no prueba que este usuario pueda verla.
+	if !ok || shared && !h.manager.Watching(key, claims.UserID, claims.SessionID) {
 		ms = h.resumeSession(w, r, stream.StartSessionRequest{
 			UserID:           claims.UserID,
 			ItemID:           itemID,
@@ -49,6 +55,7 @@ func (h *StreamHandler) Segment(w http.ResponseWriter, r *http.Request) {
 			AudioStreamIndex: audio,
 			BurnSubIndex:     subtitle,
 			Viewer:           claims.SessionID,
+			Shared:           shared,
 		}, segmentFile)
 		if ms == nil {
 			return

@@ -37,6 +37,7 @@ type fakeStreamManager struct {
 	pending        bool  // respuesta de SegmentPending
 	restarts       []int // segmentos pedidos a RestartSessionAt
 	onRestart      func(segmentIndex int)
+	sharedWith     string // quién tiene abiertas las compartidas
 }
 
 // webCaps: la clave de un cliente que no declara capacidades.
@@ -73,6 +74,9 @@ func (m *fakeStreamManager) RestartSessionAt(key string, segmentIndex int, segme
 	}
 	return nil
 }
+
+// Watching: solo el usuario de la primera petición abrió las compartidas.
+func (m *fakeStreamManager) Watching(_, userID, _ string) bool { return userID == m.sharedWith }
 
 func (m *fakeStreamManager) SegmentPending(string, int) bool {
 	m.mu.Lock()

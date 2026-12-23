@@ -28,7 +28,7 @@ func (m *Manager) checkSessionCaps(userID string, decision PlaybackDecision) err
 			continue
 		}
 		active++
-		if ms.UserID == userID {
+		if ms.watchedBy(userID) {
 			userActive++
 		}
 	}
@@ -290,13 +290,14 @@ func (m *Manager) watchEarlyExit(key string, ms *ManagedSession, p *ffmpegProces
 // sin producir ningún segmento. PB-20 (audit 2026-06-10). Separado de
 // watchEarlyExit para poder testearlo de forma determinista.
 func (m *Manager) reapDeadStart(key string, ms *ManagedSession, p *ffmpegProcess) {
-	// Un salto cambia el ffmpeg de la sesión y para el viejo (su done se
-	// cierra): eso no es una muerte. Igual si StopSession ya retiró la
+	// Un salto para el ffmpeg de la sesión y luego pone el nuevo: al entrar
+	// en un canal a mitad de película se daba por muerto entre medias y se
+	// borraba la carpeta donde iba a escribir el nuevo. Igual si StopSession ya retiró la
 	// entrada o la key la ocupa otra sesión nueva.
 	m.mu.Lock()
 	cur, ok := m.sessions[key]
 	m.mu.Unlock()
-	if !ok || cur != ms || ms.process() != p {
+	if p.killed.Load() || !ok || cur != ms || ms.process() != p {
 		return
 	}
 	// Si produjo al menos un segmento fue contenido corto legítimo

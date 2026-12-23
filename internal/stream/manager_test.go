@@ -1152,7 +1152,7 @@ func TestManager_StopSiblingSessions(t *testing.T) {
 	seedSession(t, m, other, "u1", "i2", d)
 	seedSession(t, m, foreign, "u2", "i1", d)
 
-	m.leaveItem("u1", "i1", keep, "")
+	m.leaveItem("u1", "i1", keep, viewerKey("u1", ""))
 
 	if _, ok := m.GetSession(keep); !ok {
 		t.Error("keepKey session must survive")

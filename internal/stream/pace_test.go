@@ -55,9 +55,19 @@ func TestSession_NoConvierteMuyPorDelante(t *testing.T) {
 	go func() { _ = cmd.Wait(); close(p.done) }()
 	s := &Session{OutputDir: t.TempDir()}
 	s.Requested(100)
+	// Los de antes de un salto no cuentan: todavía tiene que hacer los suyos.
 	readySegments(t, s, 100, 100+paceAhead)
-	go s.pace(p, pid, 5*time.Millisecond)
-
+	old := time.Now().Add(-time.Minute)
+	for i := range paceAhead {
+		_ = os.Chtimes(s.SegmentPath(100+i), old, old)
+	}
+	go s.pace(p, pid, 100, 5*time.Millisecond)
+	time.Sleep(50 * time.Millisecond)
+	if processState(t, pid) == "T" {
+		t.Fatal("se paró por segmentos que no son suyos")
+	}
+	time.Sleep(20 * time.Millisecond)
+	readySegments(t, s, 100, 100+paceAhead)
 	eventually(t, "debería esperar", func() bool { return processState(t, pid) == "T" })
 	s.Requested(100 + paceAhead - paceResume + 1)
 	eventually(t, "el reproductor avanzó: debería seguir", func() bool { return processState(t, pid) != "T" })
@@ -68,20 +78,5 @@ func TestSession_NoConvierteMuyPorDelante(t *testing.T) {
 	case <-p.done:
 	default:
 		t.Fatal("en pausa no se puede parar")
-	}
-}
-
-// Tras un salto atrás quedan segmentos de antes más adelante: no cuentan
-// como adelanto, o el nuevo ffmpeg se pararía sin haber hecho el pedido.
-func TestSession_AdelantoSoloDeSegmentosSeguidos(t *testing.T) {
-	s := &Session{OutputDir: t.TempDir()}
-	readySegments(t, s, 200, 300)
-	s.Requested(100)
-	if n := s.readyAhead(paceAhead); n != 0 {
-		t.Errorf("adelanto %d sin el segmento pedido", n)
-	}
-	readySegments(t, s, 100, 103)
-	if n := s.readyAhead(paceAhead); n != 3 {
-		t.Errorf("adelanto %d, quería 3", n)
 	}
 }

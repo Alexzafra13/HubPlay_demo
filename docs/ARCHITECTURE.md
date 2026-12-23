@@ -67,7 +67,7 @@ y `EnforcePasswordChange`.
 | `provider` | Metadatos e imágenes: TMDb y Fanart, detrás de una interfaz con registro. La build oficial puede traer claves de proyecto (`-ldflags`, secretos `TMDB_API_KEY`/`FANART_API_KEY`); la del admin manda |
 | `imaging`, `blurhash` | Miniaturas, blurhash, paleta de colores, trickplay; descarga SSRF-safe y guarda anti decompression-bomb |
 | `probe` | Wrapper de ffprobe |
-| `stream` | Decisión DirectPlay / DirectStream (remux) / Transcode según las capacidades del cliente (`X-Hubplay-Client-Capabilities`), que van en la clave de la sesión y en `?caps=` de cada segmento: dos aparatos distintos no comparten conversión; sesiones HLS con ffmpeg; **remux por segmentos** sobre índice de keyframes (`keyframes.go`, `segplan.go`, `remux.go`); aceleración HW (VAAPI/NVENC/QSV). Detalle: `docs/reference/streaming.md` |
+| `stream` | Decisión DirectPlay / DirectStream (remux) / Transcode según las capacidades del cliente (`X-Hubplay-Client-Capabilities`), que van en la clave de la sesión y en `?caps=` de cada segmento: dos aparatos distintos no comparten conversión, salvo con `?shared=1` (canales de HubPlay TV), donde quienes pidan la misma calidad, audio y capacidades comparten un ffmpeg, sean o no el mismo usuario (cada uno pasa antes por la comprobación de acceso, `Manager.Watching`; se para al irse el último); sesiones HLS con ffmpeg, que se detiene al llevar 5 min de adelanto y sigue al acercarse el reproductor (`pace.go`; en Windows no); **remux por segmentos** sobre índice de keyframes (`keyframes.go`, `segplan.go`, `remux.go`); aceleración HW (VAAPI/NVENC/QSV). Detalle: `docs/reference/streaming.md` |
 | `iptv` | Listas públicas por país (`public.go`: España, TDTChannels por defecto e iptv-org aparte; cada lista engancha sus guías del catálogo), fuentes propias por biblioteca (`source_type`: `m3u`; `m3u_file`, la lista subida, en gzip en `library_playlists`; `xtream`, por `player_api.php` o su lista m3u_plus, con la guía de la cuenta deducida al vuelo; `hdhomerun`, por `lineup.json`, sin prober porque ocuparía los receptores y con su IP de la LAN permitida solo para sus canales; `source.go`), User-Agent y Referer por canal desde la lista (`headers.go`; llegan al proxy y a ffmpeg por el contexto), import reconciliando ids para no perder orden/favoritos, EPG XMLTV, orden de canales (usuario/admin/presets por país), proxy con URLs firmadas HMAC (la IP del upstream se valida al conectar, en el `Control` del dialer), transmux ffmpeg, prober de salud, logos |
 | `federation` | Servidores amigos: identidad Ed25519, emparejado por enlace de invitación (`invite_link.go`), JWT entre servidores, compartir bibliotecas, proxy de catálogo/pósters/streaming (`/peer/*` en el origen, `/me/peers/*` en el consumidor). El catálogo se pide siempre en vivo; `federation_item_cache` guarda las páginas vistas y solo se enseña si el amigo no contesta. El HLS de un amigo y el local comparten `handlers/hls_session.go`. Lo que manda un amigo se reenvía con tipo de contenido inerte. Rate-limit por amigo, salvo manifests/segmentos de una sesión ya creada. Detalle: `docs/reference/federation.md` |
 | `addons` | Cliente genérico del protocolo Stremio: catálogos, fichas y fuentes online. Detalle abajo |
@@ -292,11 +292,15 @@ y `EnforcePasswordChange`.
   siguientes con su tráiler, que la web pone hablando por mensajes con el
   reproductor de YouTube). Para que ese hueco sea corto, las películas de
   antes se eligen entre las que encajan hasta la hora en punto (`packing`).
-  Con `trailers`, entre película y película va otro `filler` de 3 min
-  (`breakLen`: un tráiler entero), que la guía cuenta dentro de la de antes
-  (`WithoutBreaks`). El cliente solo enseña un tráiler si cabe entero: su
-  duración la dice el reproductor de YouTube antes de verse;
-  `/premieres` da los estrenos de TMDb con tráiler, en memoria 6 h.
+  Con `trailers`, entre película y película va otro `filler`, que la guía
+  cuenta dentro de la de antes (`WithoutBreaks`): 3 min (`breakLen`, el
+  tráiler de la siguiente) o, con `long_break`, 8 min como en el cine
+  (`longBreakLen`: dos o tres estrenos y al final el de la siguiente, con su
+  rato guardado). El orden lo pone el cliente: `nextGapTurn` en la web y
+  `HubTvGapPlan.next` en la app, iguales. Solo se enseña un tráiler si cabe
+  entero: su duración la dice el reproductor de YouTube antes de verse.
+  `/premieres` da los estrenos de TMDb con tráiler, en memoria 6 h; en los
+  canales infantiles o con edad máxima, solo los familiares.
   `session` marca la película que abre una cita de la plantilla (15:00,
   22:00): se calcula al servir, no se guarda. Horas de reloj con `time.Date`
   (el día del cambio de hora, sumar a medianoche descuadraba).

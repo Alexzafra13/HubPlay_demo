@@ -45,6 +45,13 @@ describe("resolvePlayerSource", () => {
       masterPlaylistUrl: "/api/v1/stream/peli/master.m3u8?audio=1",
     });
   });
+
+  it("en un canal, la misma conversión para todos", async () => {
+    info("Transcode");
+    expect(await resolvePlayerSource("peli", 1, -1, true)).toMatchObject({
+      masterPlaylistUrl: "/api/v1/stream/peli/master.m3u8?audio=1&shared=1",
+    });
+  });
 });
 
 describe("usePlayback", () => {

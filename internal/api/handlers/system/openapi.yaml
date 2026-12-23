@@ -1985,6 +1985,7 @@ paths:
       summary: HLS master playlist
       parameters:
         - $ref: "#/components/parameters/ClientCapabilitiesHeader"
+        - { name: shared, in: query, schema: { type: string, enum: ["1"] }, description: "HubPlay TV channels: share one conversion with everyone who asks for the same one. Carried over to the variant and segment URLs" }
       responses:
         "200":
           description: HLS master playlist

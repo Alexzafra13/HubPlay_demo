@@ -84,6 +84,8 @@ type ItemVisibility interface {
 type StreamManagerService interface {
 	StartSession(ctx context.Context, req stream.StartSessionRequest) (*stream.ManagedSession, error)
 	GetSession(key string) (*stream.ManagedSession, bool)
+	// Watching: ese aparato ha abierto esa sesión.
+	Watching(key, userID, viewer string) bool
 	// RestartSessionAt re-lanza el ffmpeg detrás de una sesión activa
 	// para que empiece a codificar en `segmentIndex * segmentDuration`.
 	// Lo usa el handler de segmentos cuando el player pide un segmento
