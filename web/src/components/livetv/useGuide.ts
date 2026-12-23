@@ -78,7 +78,9 @@ export function useGuide(
       const guide: Guide = {};
       results.forEach(({ data }, i) => {
         if (!data) return;
-        const programs = (guide[parts[i].id] ??= []);
+        const { id } = parts[i];
+        const programs = guide[id] ?? [];
+        guide[id] = programs;
         // El que cruza de un tramo a otro viene en los dos.
         for (const p of data) if (!programs.some((q) => q.id === p.id)) programs.push(p);
       });
