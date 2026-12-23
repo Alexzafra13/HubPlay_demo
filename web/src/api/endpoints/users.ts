@@ -124,7 +124,11 @@ export function usersApi(h: Http) {
 
     // ─── Notificaciones ───
 
-    listMyNotifications: () => h.get<NotificationsResponse>("/me/notifications"),
+    // Entera: `unread_count` va al lado de `data` y no dentro.
+    listMyNotifications: async () => {
+      const res = await h.request<Response>("GET", "/me/notifications", { raw: true });
+      return (await res.json()) as NotificationsResponse;
+    },
 
     markNotificationRead: (id: string) => h.post(`/me/notifications/${id}/read`),
 
