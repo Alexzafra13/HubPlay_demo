@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useId, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { PLAYER_GLASS_SURFACE } from "./playerGlass";
 
@@ -22,6 +22,7 @@ interface ShortcutGroup {
 
 export function KeyboardHelpOverlay({ onClose }: KeyboardHelpOverlayProps) {
   const { t } = useTranslation();
+  const titleId = useId();
 
   // Escape en captura sobre window: el foco no entra en el overlay al
   // abrirlo con "?", y sin esto Escape llegaba al atajo del reproductor
@@ -128,6 +129,7 @@ export function KeyboardHelpOverlay({ onClose }: KeyboardHelpOverlayProps) {
     <div
       role="dialog"
       aria-modal="true"
+      aria-labelledby={titleId}
       className="absolute inset-0 z-50 flex items-center justify-center bg-black/50"
       onClick={(e) => {
         e.stopPropagation();
@@ -141,7 +143,7 @@ export function KeyboardHelpOverlay({ onClose }: KeyboardHelpOverlayProps) {
         onKeyDown={(e) => e.stopPropagation()}
       >
         <div className="mb-4 flex items-center justify-between">
-          <h2 className="text-lg font-semibold text-white">
+          <h2 id={titleId} className="text-lg font-semibold text-white">
             {t("player.shortcuts.title", {
               defaultValue: "Atajos de teclado",
             })}

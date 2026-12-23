@@ -174,6 +174,10 @@ export function useHls({
     // to either codepath cannot drift out of sync silently.
     destroyHlsInstance(hlsRef, video);
 
+    const playWhenReady = () => {
+      video.play().catch(() => {});
+    };
+
     const useHlsPlayback =
       playbackMethod === "transcode" || playbackMethod === "direct_stream";
 
@@ -377,26 +381,14 @@ export function useHls({
       } else if (video.canPlayType("application/vnd.apple.mpegurl")) {
         // HLS nativo (Safari/iOS).
         video.src = masterPlaylistUrl;
-        video.addEventListener(
-          "loadedmetadata",
-          () => {
-            video.play().catch(() => {});
-          },
-          { once: true },
-        );
+        video.addEventListener("loadedmetadata", playWhenReady, { once: true });
       } else {
         setError(tRef.current("player.errors.hlsUnsupported"));
       }
     } else if (playbackMethod === "direct_play" && directUrl) {
       // Auth is handled via HTTP-only cookies for same-origin requests.
       video.src = directUrl;
-      video.addEventListener(
-        "loadedmetadata",
-        () => {
-          video.play().catch(() => {});
-        },
-        { once: true },
-      );
+      video.addEventListener("loadedmetadata", playWhenReady, { once: true });
     } else {
       setError(tRef.current("player.errors.noSource"));
     }
@@ -435,6 +427,7 @@ export function useHls({
     video.addEventListener("error", onVideoError);
 
     return () => {
+      video.removeEventListener("loadedmetadata", playWhenReady);
       video.removeEventListener("error", onVideoError);
       destroyHlsInstance(hlsRef, video);
       video.removeEventListener("timeupdate", settledListener);

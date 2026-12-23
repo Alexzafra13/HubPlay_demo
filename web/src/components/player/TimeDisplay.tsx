@@ -50,15 +50,13 @@ const TimeDisplay: FC<TimeDisplayProps> = ({ currentTime, duration }) => {
   const [mode, setMode] = useState<TimeMode>(readTimeMode);
 
   const toggleMode = () => {
-    setMode((m) => {
-      const next: TimeMode = m === "total" ? "remaining" : "total";
-      try {
-        window.localStorage.setItem(TIME_MODE_KEY, next);
-      } catch {
-        // Storage lleno/privado: el toggle sigue funcionando en sesión.
-      }
-      return next;
-    });
+    const next: TimeMode = mode === "total" ? "remaining" : "total";
+    setMode(next);
+    try {
+      window.localStorage.setItem(TIME_MODE_KEY, next);
+    } catch {
+      // Storage lleno/privado: el toggle sigue funcionando en sesión.
+    }
   };
 
   // Current wall-clock — refreshed every 30s so the "ends at" badge

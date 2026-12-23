@@ -123,7 +123,7 @@ export function ChannelPlayer({ channel }: ChannelPlayerProps) {
             <button
               type="button"
               onClick={reload}
-              className="px-5 py-2 rounded-lg bg-accent/20 text-sm font-medium text-accent hover:bg-accent/30 transition-all"
+              className="px-5 py-2 rounded-lg bg-accent/20 text-sm font-medium text-accent hover:bg-accent/30 transition-colors"
             >
               {t("common.retry")}
             </button>

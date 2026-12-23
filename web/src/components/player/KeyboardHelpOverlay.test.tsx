@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, afterEach } from "vitest";
-import { render } from "@testing-library/react";
+import { render, screen } from "@testing-library/react";
 import { KeyboardHelpOverlay } from "./KeyboardHelpOverlay";
 
 describe("KeyboardHelpOverlay", () => {
@@ -20,5 +20,10 @@ describe("KeyboardHelpOverlay", () => {
 
     expect(onClose).toHaveBeenCalledOnce();
     expect(playerKeydown).not.toHaveBeenCalled();
+  });
+
+  it("el diálogo tiene nombre para los lectores de pantalla", () => {
+    render(<KeyboardHelpOverlay onClose={vi.fn()} />);
+    expect(screen.getByRole("dialog")).toHaveAccessibleName(/atajos|shortcuts/i);
   });
 });
