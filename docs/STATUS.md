@@ -70,7 +70,8 @@ calidad; apagar sin esperar 30 s; igualar "visto" (app 95 %, servidor
 90 %); Dependabot; partir ficheros grandes de la app; podar este fichero.
 
 Las tres decisiones del 2026-12-22, hechas en la rama
-`claude/intelligent-lovelace-z802hn`, **sin PR todavía**:
+`claude/intelligent-lovelace-z802hn`, **sin PR todavía**. Probadas con dos
+servidores reales actualizados desde la versión de `main`:
 - Ajustes del sistema, fuentes y canales de HubPlay TV: solo el propietario
   (los demás admins dejan de ver esas secciones, "Red y acceso" incluida).
 - Los canales `rtmp`/`rtsp`/`udp` no se importan y al actualizar la lista se
