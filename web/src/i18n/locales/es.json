@@ -1738,8 +1738,6 @@
       "hwTranscoding": "Transcodificación por hardware",
       "accelEnabled": "Aceleración {{accel}}: se activa al reiniciar el servidor",
       "softwareDefault": "Codificación por software (predeterminado)",
-      "scanNow": "Comenzar a escanear bibliotecas ahora",
-      "scanDescription": "Esto comenzará a indexar tus archivos en segundo plano.",
       "finishSetup": "Finalizar configuración",
       "generatedPasswordTitle": "Tu contraseña de admin",
       "generatedPasswordHint": "Cópiala ahora a tu gestor de contraseñas. Solo se mostrará una vez. Si la pierdes, tendrás que restablecerla desde la línea de comandos del servidor."

@@ -27,7 +27,7 @@ func TestCompleteSetup_WritesYAMLWith0600(t *testing.T) {
 
 	cfg := &config.Config{}
 	svc := NewService(cfg, cfgPath, slog.New(slog.NewTextHandler(io.Discard, nil)))
-	if err := svc.CompleteSetup(false); err != nil {
+	if err := svc.CompleteSetup(); err != nil {
 		t.Fatalf("CompleteSetup: %v", err)
 	}
 

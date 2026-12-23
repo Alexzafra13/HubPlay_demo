@@ -267,7 +267,7 @@ type SetupService interface {
 	NeedsSetup(ctx context.Context) bool
 	BrowseDirectories(path string) (*setup.BrowseResult, error)
 	DetectCapabilities() *setup.SystemCapabilities
-	CompleteSetup(startScan bool) error
+	CompleteSetup() error
 }
 
 // ─── Provider interfaces ────────────────────────────────────────────────────

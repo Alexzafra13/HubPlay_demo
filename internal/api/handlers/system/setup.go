@@ -289,10 +289,6 @@ func (h *SetupHandler) Capabilities(w http.ResponseWriter, r *http.Request) {
 	handlers.RespondData(w, http.StatusOK, caps)
 }
 
-type completeRequest struct {
-	StartScan bool `json:"start_scan"`
-}
-
 // DatabaseProfiles surfaces the same one-click DB profiles the admin
 // panel uses (today: the docker-compose-bundled Postgres) so the
 // wizard step 0 can hide the raw DSN field behind a toggle. Read-only,
@@ -369,13 +365,7 @@ func (h *SetupHandler) Complete(w http.ResponseWriter, r *http.Request) {
 	if !h.requireSetupActive(w, r) {
 		return
 	}
-	var req completeRequest
-	if err := handlers.DecodeJSON(w, r, &req); err != nil {
-		handlers.RespondError(w, r, http.StatusBadRequest, "INVALID_JSON", "invalid or malformed JSON body")
-		return
-	}
-
-	if err := h.setup.CompleteSetup(req.StartScan); err != nil {
+	if err := h.setup.CompleteSetup(); err != nil {
 		h.logger.Error("failed to complete setup", "error", err)
 		handlers.RespondError(w, r, http.StatusInternalServerError, "INTERNAL_ERROR", "failed to complete setup")
 		return

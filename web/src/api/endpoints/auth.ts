@@ -51,7 +51,7 @@ export function authApi(h: Http) {
 
     setupSettings: (settings: Record<string, unknown>) => h.post("/setup/settings", settings),
 
-    setupComplete: (startScan = true) => h.post("/setup/complete", { start_scan: startScan }),
+    setupComplete: () => h.post("/setup/complete"),
 
     getSystemCapabilities: () => h.get<SystemCapabilities>("/setup/capabilities"),
 

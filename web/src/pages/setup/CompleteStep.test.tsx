@@ -61,49 +61,22 @@ describe("CompleteStep", () => {
     expect(screen.getByText("/mnt/shows")).toBeInTheDocument();
   });
 
-  it("shows 'none added' when no libraries were configured (and hides the scan checkbox)", () => {
+  it("shows 'none added' when no libraries were configured", () => {
     render(<CompleteStep setupData={{}} />);
     expect(screen.getByText(/None added/i)).toBeInTheDocument();
+  });
+
+  // Había una casilla «escanear ahora» que no hacía nada: el escaneo ya
+  // arranca al crear cada biblioteca.
+  it("no ofrece escanear: ya está en marcha", () => {
+    render(
+      <CompleteStep
+        setupData={{
+          libraries: [{ localId: "m", name: "M", contentType: "movies", path: "/m" }],
+        }}
+      />,
+    );
     expect(screen.queryByRole("checkbox")).toBeNull();
-  });
-
-  it("shows the scan checkbox, checked by default, when there are libraries", () => {
-    render(
-      <CompleteStep
-        setupData={{
-          libraries: [{ localId: "m", name: "M", contentType: "movies", path: "/m" }],
-        }}
-      />,
-    );
-    const checkbox = screen.getByRole("checkbox");
-    expect(checkbox).toBeChecked();
-  });
-
-  it("clicking Finish fires the complete mutation with the scan flag", () => {
-    render(
-      <CompleteStep
-        setupData={{
-          libraries: [{ localId: "m", name: "M", contentType: "movies", path: "/m" }],
-        }}
-      />,
-    );
-    finish();
-    expect(mutateMock).toHaveBeenCalledTimes(1);
-    // First arg is the scan-on-finish flag (true by default when libraries exist).
-    expect(mutateMock.mock.calls[0][0]).toBe(true);
-  });
-
-  it("unchecking the scan box forwards false to the mutation", () => {
-    render(
-      <CompleteStep
-        setupData={{
-          libraries: [{ localId: "m", name: "M", contentType: "movies", path: "/m" }],
-        }}
-      />,
-    );
-    fireEvent.click(screen.getByRole("checkbox"));
-    finish();
-    expect(mutateMock.mock.calls[0][0]).toBe(false);
   });
 
   it("navigates to / on successful finish", () => {

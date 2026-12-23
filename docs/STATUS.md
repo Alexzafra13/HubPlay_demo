@@ -217,9 +217,6 @@ Los heredados de audits antiguos están sin verificar.
 - Un nombre de canal con coma se corta (se toma lo de tras la última).
 - Tests que faltan: trickplay TryLock.
 
-- Asistente de instalación: la casilla «escanear ahora» no hace nada, el
-  escaneo ya arranca al crear cada biblioteca. Quitarla o respetarla.
-
 **Biblioteca**
 - Carpeta vaciada del todo: sus items no pasan a "no disponible" (a
   sabiendas: no se distingue de un NAS desmontado).

@@ -129,8 +129,8 @@ export function useSetupSettings() {
 
 export function useSetupComplete() {
   const queryClient = useQueryClient();
-  return useMutation<void, Error, boolean | undefined>({
-    mutationFn: (startScan) => api.setupComplete(startScan),
+  return useMutation<void, Error, void>({
+    mutationFn: () => api.setupComplete(),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: queryKeys.setupStatus });
       queryClient.invalidateQueries({ queryKey: queryKeys.libraries });
