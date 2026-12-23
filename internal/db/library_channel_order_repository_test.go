@@ -35,10 +35,10 @@ func TestLibraryChannelOrder_UpsertListDelete(t *testing.T) {
 		t.Errorf("expected 0 rows, got %d", len(rows))
 	}
 
-	if err := repo.Upsert(ctx, "lib-1", "ch-a", 99, false); err != nil {
+	if err := repo.Upsert(ctx, "lib-1", iptvmodel.LibraryChannelOrderEntry{ChannelID: "ch-a", Position: 99, Hidden: false}); err != nil {
 		t.Fatalf("upsert ch-a: %v", err)
 	}
-	if err := repo.Upsert(ctx, "lib-1", "ch-b", 50, true); err != nil {
+	if err := repo.Upsert(ctx, "lib-1", iptvmodel.LibraryChannelOrderEntry{ChannelID: "ch-b", Position: 50, Hidden: true}); err != nil {
 		t.Fatalf("upsert ch-b: %v", err)
 	}
 
@@ -56,7 +56,7 @@ func TestLibraryChannelOrder_UpsertListDelete(t *testing.T) {
 		t.Errorf("row 1 unexpected: %+v", rows[1])
 	}
 
-	if err := repo.Upsert(ctx, "lib-1", "ch-a", 1, true); err != nil {
+	if err := repo.Upsert(ctx, "lib-1", iptvmodel.LibraryChannelOrderEntry{ChannelID: "ch-a", Position: 1, Hidden: true}); err != nil {
 		t.Fatalf("upsert ch-a (replace): %v", err)
 	}
 	rows, _ = repo.List(ctx, "lib-1")
@@ -103,19 +103,19 @@ func TestLibraryChannelOrder_ReplaceAllReplaces(t *testing.T) {
 	ctx := context.Background()
 
 	// Seed two rows we expect to be wiped by ReplaceAll.
-	if err := repo.Upsert(ctx, "lib-1", "ch-a", 99, false); err != nil {
+	if err := repo.Upsert(ctx, "lib-1", iptvmodel.LibraryChannelOrderEntry{ChannelID: "ch-a", Position: 99, Hidden: false}); err != nil {
 		t.Fatal(err)
 	}
-	if err := repo.Upsert(ctx, "lib-1", "ch-c", 50, true); err != nil {
+	if err := repo.Upsert(ctx, "lib-1", iptvmodel.LibraryChannelOrderEntry{ChannelID: "ch-c", Position: 50, Hidden: true}); err != nil {
 		t.Fatal(err)
 	}
 
 	// Replace with: ch-b first (visible), ch-a second (hidden).
 	newEntries := []iptvmodel.LibraryChannelOrderEntry{
-		{ChannelID: "ch-b", Hidden: false},
-		{ChannelID: "ch-a", Hidden: true},
+		{ChannelID: "ch-b", Position: 1, Joint: true},
+		{ChannelID: "ch-a", Position: 2, Hidden: true},
 	}
-	if err := repo.ReplaceAll(ctx, "lib-1", newEntries); err != nil {
+	if err := repo.ReplaceAll(ctx, map[string][]iptvmodel.LibraryChannelOrderEntry{"lib-1": newEntries}); err != nil {
 		t.Fatalf("ReplaceAll: %v", err)
 	}
 
@@ -126,15 +126,15 @@ func TestLibraryChannelOrder_ReplaceAllReplaces(t *testing.T) {
 	if len(rows) != 2 {
 		t.Fatalf("after ReplaceAll: %d rows, want 2 (ch-c should be wiped)", len(rows))
 	}
-	if rows[0].ChannelID != "ch-b" || rows[0].Position != 1 || rows[0].Hidden {
+	if rows[0].ChannelID != "ch-b" || rows[0].Position != 1 || !rows[0].Joint || rows[0].Hidden {
 		t.Errorf("row 0: %+v want ch-b/1/false", rows[0])
 	}
-	if rows[1].ChannelID != "ch-a" || rows[1].Position != 2 || !rows[1].Hidden {
+	if rows[1].ChannelID != "ch-a" || rows[1].Position != 2 || rows[1].Joint || !rows[1].Hidden {
 		t.Errorf("row 1: %+v want ch-a/2/true", rows[1])
 	}
 
 	// ReplaceAll with empty entries should clear everything.
-	if err := repo.ReplaceAll(ctx, "lib-1", nil); err != nil {
+	if err := repo.ReplaceAll(ctx, map[string][]iptvmodel.LibraryChannelOrderEntry{"lib-1": nil}); err != nil {
 		t.Fatalf("ReplaceAll(empty): %v", err)
 	}
 	rows, _ = repo.List(ctx, "lib-1")

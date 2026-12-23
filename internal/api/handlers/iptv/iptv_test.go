@@ -528,6 +528,20 @@ func (s *iptvFakeService) WithoutRepeated(_ context.Context, _, _ string, _ func
 	return channels, nil
 }
 
+func (s *iptvFakeService) GetAllChannelsForUser(context.Context, string, func(string) bool, bool) ([]*iptvmodel.Channel, error) {
+	return nil, nil
+}
+
+func (s *iptvFakeService) GetAllChannelsForAdmin(context.Context) ([]*iptvmodel.Channel, map[string]bool, error) {
+	return nil, nil, nil
+}
+
+func (s *iptvFakeService) ReplaceAllChannelsOrder(context.Context, []string, map[string]bool) error {
+	return nil
+}
+
+func (s *iptvFakeService) ResetAllChannelsOrder(context.Context) error { return nil }
+
 func (s *iptvFakeService) ListChannelOverrides(_ context.Context, userID string) ([]iptvmodel.UserChannelOrderEntry, error) {
 	return nil, nil
 }
@@ -548,16 +562,12 @@ func (s *iptvFakeService) ResetChannelOrder(_ context.Context, userID string) er
 // per-user counterparts. Real coverage lives in the iptv service
 // tests against a real DB.
 
-func (s *iptvFakeService) GetChannelsForLibraryAdmin(ctx context.Context, libraryID string, includeHidden bool) ([]*iptvmodel.Channel, []iptvmodel.LibraryChannelOrderEntry, error) {
+func (s *iptvFakeService) GetChannelsForLibraryAdmin(ctx context.Context, libraryID string) ([]*iptvmodel.Channel, []iptvmodel.LibraryChannelOrderEntry, error) {
 	chans, err := s.GetChannels(ctx, libraryID, false)
 	if err != nil {
 		return nil, nil, err
 	}
 	return chans, nil, nil
-}
-
-func (s *iptvFakeService) ListLibraryChannelOverrides(_ context.Context, _ string) ([]iptvmodel.LibraryChannelOrderEntry, error) {
-	return nil, nil
 }
 
 func (s *iptvFakeService) ReplaceLibraryChannelOrder(_ context.Context, _ string, _ []string, _ map[string]bool) error {

@@ -10,17 +10,19 @@ import (
 
 	"hubplay/internal/api/handlers"
 	"hubplay/internal/auth"
+	"hubplay/internal/domain"
 	"hubplay/internal/iptv"
 	iptvmodel "hubplay/internal/iptv/model"
 )
 
 // channelBrowseOps es el contrato mínimo para el surface de canales
-// (listado, detalle, groups, schedule, streaming). 11 de ~50 métodos.
+// (listado, detalle, groups, schedule, streaming).
 type channelBrowseOps interface {
 	GetChannels(ctx context.Context, libraryID string, activeOnly bool) ([]*iptvmodel.Channel, error)
 	GetChannelsForUser(ctx context.Context, libraryID, userID string, activeOnly bool) ([]*iptvmodel.Channel, error)
 	GetChannelsForUserPersonalisation(ctx context.Context, libraryID, userID string) ([]*iptvmodel.Channel, error)
 	WithoutRepeated(ctx context.Context, libraryID, userID string, canSee func(libraryID string) bool, channels []*iptvmodel.Channel) ([]*iptvmodel.Channel, error)
+	GetAllChannelsForUser(ctx context.Context, userID string, canSee func(libraryID string) bool, includeHidden bool) ([]*iptvmodel.Channel, error)
 	GetChannel(ctx context.Context, id string) (*iptvmodel.Channel, error)
 	GetGroups(ctx context.Context, libraryID string) ([]string, error)
 	GetSchedule(ctx context.Context, channelID string, from, to time.Time) ([]*iptvmodel.EPGProgram, error)
@@ -92,34 +94,44 @@ func (h *iptvChannelHandler) ListChannels(w http.ResponseWriter, r *http.Request
 		return
 	}
 
-	// When include_hidden=true, surface the user's overrides so the
-	// panel can mark each row visually. Cheap one-query lookup keyed
-	// by user_id; small N (only rows the user has touched).
-	hiddenSet := map[string]bool{}
-	positionSet := map[string]int{}
+	handlers.RespondData(w, http.StatusOK, h.channelList(r.Context(), channels, userID, includeHidden))
+}
+
+// ListAllChannels son los canales de todas las listas que ve el usuario, en
+// un solo orden. `?include_hidden=true` como en ListChannels.
+func (h *iptvChannelHandler) ListAllChannels(w http.ResponseWriter, r *http.Request) {
+	claims := auth.GetClaims(r.Context())
+	if claims == nil {
+		handlers.RespondAppError(w, r.Context(), domain.NewUnauthorized("auth required"))
+		return
+	}
+	includeHidden := r.URL.Query().Get("include_hidden") == "true"
+	channels, err := h.svc.GetAllChannelsForUser(r.Context(), claims.UserID, libraryAccess(r, h.access, h.logger), includeHidden)
+	if err != nil {
+		handlers.HandleServiceError(w, r, err)
+		return
+	}
+	handlers.RespondData(w, http.StatusOK, h.channelList(r.Context(), channels, claims.UserID, includeHidden))
+}
+
+// channelList son los canales tal como se mandan. Con includeHidden llevan
+// además lo que el usuario ha cambiado en cada uno.
+func (h *iptvChannelHandler) channelList(ctx context.Context, channels []*iptvmodel.Channel, userID string, includeHidden bool) []channelDTO {
+	own := map[string]iptvmodel.UserChannelOrderEntry{}
 	if includeHidden && userID != "" {
-		overrides, _ := h.svc.ListChannelOverrides(r.Context(), userID)
+		overrides, _ := h.svc.ListChannelOverrides(ctx, userID)
 		for _, o := range overrides {
-			if o.Hidden {
-				hiddenSet[o.ChannelID] = true
-			}
-			positionSet[o.ChannelID] = o.Position
+			own[o.ChannelID] = o
 		}
 	}
-
 	result := make([]channelDTO, 0, len(channels))
 	for _, ch := range channels {
 		dto := toChannelDTO(ch, "/api/v1/channels/"+ch.ID+"/stream")
-		if hiddenSet[ch.ID] {
-			dto.Hidden = true
-		}
-		if pos, ok := positionSet[ch.ID]; ok {
-			dto.UserPosition = pos
-		}
+		dto.Hidden = own[ch.ID].Hidden
+		dto.UserPosition = own[ch.ID].Position
 		result = append(result, dto)
 	}
-
-	handlers.RespondData(w, http.StatusOK, result)
+	return result
 }
 
 // GetChannel returns a single channel.

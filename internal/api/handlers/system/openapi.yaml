@@ -3496,13 +3496,39 @@ paths:
                           properties:
                             last_watched_at: { type: string, format: date-time }
 
+  /me/iptv/channels:
+    get:
+      tags: [livetv, user-data]
+      summary: Channels of every list the caller can see, in one order
+      description: |
+        Every enabled Live TV library merged, without repeated channels.
+        Channels the caller (or the admin) ordered across lists come first;
+        the rest follow list by list. Numbers never repeat in that case.
+      parameters:
+        - name: include_hidden
+          in: query
+          description: Also the channels the caller has hidden and the failing ones
+          schema: { type: boolean, default: false }
+      responses:
+        "200":
+          description: Channels in the caller's order
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items: { $ref: "#/components/schemas/Channel" }
+
   /me/iptv/channels/order:
     put:
       tags: [livetv, user-data]
       summary: Replace the caller's channel order and hidden channels
       description: |
         Replaces the order of the libraries the channels belong to; the
-        caller's order in other libraries is kept. Channels of those
+        caller's order in other libraries is kept. Channels of several
+        libraries are ordered together, across lists. Channels of those
         libraries in neither list go back to the admin's position. Other devices get `user.channel.order.updated`
         on `/me/events`.
       requestBody:

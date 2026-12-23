@@ -3,135 +3,84 @@ package iptv
 import (
 	"context"
 	"fmt"
-	"sort"
+	"slices"
 
 	iptvmodel "hubplay/internal/iptv/model"
 )
 
-// GetChannelsForLibraryAdmin returns the curation view used by the
-// admin panel at /admin/libraries/{id}: raw channel rows ordered by
-// the admin overlay (so the operator sees the current default), but
-// `includeHidden=true` skips the admin-hidden filter so the panel
-// can render an editable list with a visibility toggle per row.
-//
-// `includeHidden=false` is equivalent to "what every non-admin user
-// sees before their own overlay" — useful for previews.
-func (c *ChannelOrderOps) GetChannelsForLibraryAdmin(ctx context.Context, libraryID string, includeHidden bool) ([]*iptvmodel.Channel, []iptvmodel.LibraryChannelOrderEntry, error) {
-	channels, err := c.listChannels(ctx, libraryID, false)
+// GetChannelsForLibraryAdmin es la lista que ordena el admin: todos los
+// canales de la biblioteca, con los que ha ocultado, y las filas de su orden.
+func (c *ChannelOrderOps) GetChannelsForLibraryAdmin(ctx context.Context, libraryID string) ([]*iptvmodel.Channel, []iptvmodel.LibraryChannelOrderEntry, error) {
+	source, err := c.listSource(ctx, libraryID)
 	if err != nil {
 		return nil, nil, err
 	}
-	// Logo overlay también para el admin: el panel de curación muestra
-	// el logo efectivo (con override aplicado) para que el operador vea
-	// el estado real, no el M3U bruto.
-	if c.logoOverrides != nil {
-		logoRows, lErr := c.logoOverrides.ListByLibrary(ctx, libraryID)
-		if lErr != nil {
-			return nil, nil, fmt.Errorf("load channel logo overrides: %w", lErr)
-		}
-		channels = applyLogoOverlay(channels, logoRows)
-	}
-	var rows []iptvmodel.LibraryChannelOrderEntry
-	if c.libraryChannelOrder != nil {
-		rows, err = c.libraryChannelOrder.List(ctx, libraryID)
-		if err != nil {
-			return nil, nil, fmt.Errorf("load library channel order: %w", err)
-		}
-	}
-	if includeHidden {
-		// Apply position from overlay but keep hidden rows in the
-		// list so the panel can render the eye-off toggle next to
-		// them. We can't reuse applyAdminOverlay (it filters
-		// hidden); inline the position merge.
-		byID := make(map[string]iptvmodel.LibraryChannelOrderEntry, len(rows))
-		for _, o := range rows {
-			byID[o.ChannelID] = o
-		}
-		out := make([]*iptvmodel.Channel, 0, len(channels))
-		for _, ch := range channels {
-			cp := *ch
-			if o, has := byID[ch.ID]; has {
-				cp.Number = o.Position
-			}
-			out = append(out, &cp)
-		}
-		sort.SliceStable(out, func(i, j int) bool { return out[i].Number < out[j].Number })
-		out, err = c.inListRange(ctx, libraryID, out)
-		return out, rows, err
-	}
-	channels, err = c.inListRange(ctx, libraryID, applyAdminOverlay(channels, rows))
-	return channels, rows, err
+	return c.adminChannels(ctx, libraryID, source, false)
 }
 
 // ── Library admin curation writes ─────────────────────────────────
 
-// ListLibraryChannelOverrides returns the admin override rows for a
-// library. Used by the curation panel to compute which channels
-// have been touched vs. which still inherit the M3U order.
-func (c *ChannelOrderOps) ListLibraryChannelOverrides(ctx context.Context, libraryID string) ([]iptvmodel.LibraryChannelOrderEntry, error) {
-	if c.libraryChannelOrder == nil {
-		return nil, nil
-	}
-	return c.libraryChannelOrder.List(ctx, libraryID)
-}
-
-// ReplaceLibraryChannelOrder is the admin panel's "Save order"
-// entry point: it receives the full reordered list of channel IDs
-// and persists position = index+1 for each, in a single
-// transaction. `hiddenIDs` is the set of channels the admin marked
-// hidden — applied as a hard constraint downstream of the user
-// overlay.
-//
-// Channels NOT present in `orderedIDs` lose their override row and
-// fall back to channels.number from the M3U import.
+// ReplaceLibraryChannelOrder guarda el orden y los ocultos de una
+// biblioteca para todos. Los canales que no vengan vuelven al número de la
+// lista M3U.
 func (c *ChannelOrderOps) ReplaceLibraryChannelOrder(ctx context.Context, libraryID string, orderedIDs []string, hiddenIDs map[string]bool) error {
-	if c.libraryChannelOrder == nil {
-		return fmt.Errorf("library channel order repo not wired")
-	}
 	entries := make([]iptvmodel.LibraryChannelOrderEntry, 0, len(orderedIDs))
-	for _, id := range orderedIDs {
-		entries = append(entries, iptvmodel.LibraryChannelOrderEntry{
-			ChannelID: id,
-			Hidden:    hiddenIDs[id],
-		})
+	for i, id := range orderedIDs {
+		entries = append(entries, iptvmodel.LibraryChannelOrderEntry{ChannelID: id, Position: i + 1, Hidden: hiddenIDs[id]})
 	}
-	return c.libraryChannelOrder.ReplaceAll(ctx, libraryID, entries)
+	return c.saveLibraryOrder(ctx, libraryID, entries)
 }
 
-// SetLibraryChannelVisibility flips a single channel's hidden state
-// at the admin level (hard constraint). Same surgical-edit pattern
-// as the per-user counterpart: avoids re-uploading the full
-// reordered list when the admin just wants to hide one channel.
-func (c *ChannelOrderOps) SetLibraryChannelVisibility(ctx context.Context, libraryID, channelID string, hidden bool) error {
-	if c.libraryChannelOrder == nil {
-		return fmt.Errorf("library channel order repo not wired")
-	}
-	ch, err := c.channels.GetByID(ctx, channelID)
+// saveLibraryOrder guarda entries, ya en orden. Si la biblioteca está
+// mezclada con otras, se reparten los huecos que ya ocupaba.
+func (c *ChannelOrderOps) saveLibraryOrder(ctx context.Context, libraryID string, entries []iptvmodel.LibraryChannelOrderEntry) error {
+	current, _, err := c.GetChannelsForLibraryAdmin(ctx, libraryID)
 	if err != nil {
-		return fmt.Errorf("get channel: %w", err)
+		return err
 	}
-	if ch.LibraryID != libraryID {
+	ids := make([]string, len(entries))
+	for i, e := range entries {
+		ids[i] = e.ChannelID
+	}
+	for i, slot := range listSlots(current, ids) {
+		entries[i].Position, entries[i].Joint = slot.position, slot.joint
+	}
+	return c.libraryChannelOrder.ReplaceAll(ctx, map[string][]iptvmodel.LibraryChannelOrderEntry{libraryID: entries})
+}
+
+// SetLibraryChannelVisibility oculta o muestra un canal a todos sin moverlo
+// de su sitio.
+func (c *ChannelOrderOps) SetLibraryChannelVisibility(ctx context.Context, libraryID, channelID string, hidden bool) error {
+	current, _, err := c.GetChannelsForLibraryAdmin(ctx, libraryID)
+	if err != nil {
+		return err
+	}
+	i := slices.IndexFunc(current, func(ch *iptvmodel.Channel) bool { return ch.ID == channelID })
+	if i < 0 {
 		return fmt.Errorf("channel %s does not belong to library %s", channelID, libraryID)
 	}
-	rows, err := c.libraryChannelOrder.List(ctx, libraryID)
-	if err != nil {
-		return fmt.Errorf("list library channel order: %w", err)
-	}
-	position := ch.Number
-	for _, o := range rows {
-		if o.ChannelID == channelID {
-			position = o.Position
-			break
-		}
-	}
-	return c.libraryChannelOrder.Upsert(ctx, libraryID, channelID, position, hidden)
+	return c.libraryChannelOrder.Upsert(ctx, libraryID, iptvmodel.LibraryChannelOrderEntry{
+		ChannelID: channelID, Position: current[i].Number, Joint: current[i].Joint, Hidden: hidden,
+	})
 }
 
-// ResetLibraryChannelOrder wipes every admin override for a library
-// — channels fall back to channels.number from the M3U import.
+// ResetLibraryChannelOrder deja la biblioteca en el orden de su lista M3U y
+// sin nada oculto. Si está mezclada con otras, sigue en sus mismos huecos.
 func (c *ChannelOrderOps) ResetLibraryChannelOrder(ctx context.Context, libraryID string) error {
-	if c.libraryChannelOrder == nil {
-		return nil
+	rows, err := c.libraryChannelOrder.List(ctx, libraryID)
+	if err != nil {
+		return err
 	}
-	return c.libraryChannelOrder.Reset(ctx, libraryID)
+	if !slices.ContainsFunc(rows, func(r iptvmodel.LibraryChannelOrderEntry) bool { return r.Joint }) {
+		return c.libraryChannelOrder.Reset(ctx, libraryID)
+	}
+	channels, err := c.channels.ListByLibrary(ctx, libraryID, false)
+	if err != nil {
+		return err
+	}
+	ids := make([]string, len(channels))
+	for i, ch := range channels {
+		ids[i] = ch.ID
+	}
+	return c.ReplaceLibraryChannelOrder(ctx, libraryID, ids, nil)
 }

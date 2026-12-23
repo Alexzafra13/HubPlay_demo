@@ -5,7 +5,6 @@ import (
 	"database/sql"
 	"fmt"
 	iptvmodel "hubplay/internal/iptv/model"
-	"strings"
 )
 
 // LibraryChannelOrderRepository wraps the `library_channel_order`
@@ -30,27 +29,28 @@ func NewLibraryChannelOrderRepository(driver string, database *sql.DB) *LibraryC
 // inside a transaction (see ReplaceAll); single Upsert is exposed for
 // surgical edits like the per-channel "hide" toggle on the admin
 // channel list.
-func (r *LibraryChannelOrderRepository) Upsert(ctx context.Context, libraryID, channelID string, position int, hidden bool) error {
+func (r *LibraryChannelOrderRepository) Upsert(ctx context.Context, libraryID string, e iptvmodel.LibraryChannelOrderEntry) error {
 	now := timeNow().UTC()
 	query := RewritePlaceholders(r.driver, `
-		INSERT INTO library_channel_order (library_id, channel_id, position, hidden, updated_at)
-		VALUES (?, ?, ?, ?, ?)
+		INSERT INTO library_channel_order (library_id, channel_id, position, joint, hidden, updated_at)
+		VALUES (?, ?, ?, ?, ?, ?)
 		ON CONFLICT(library_id, channel_id) DO UPDATE SET
 			position   = excluded.position,
+			joint      = excluded.joint,
 			hidden     = excluded.hidden,
 			updated_at = excluded.updated_at`)
-	var hiddenArg any
-	if IsPostgres(r.driver) {
-		hiddenArg = hidden
-	} else if hidden {
-		hiddenArg = int64(1)
-	} else {
-		hiddenArg = int64(0)
-	}
-	if _, err := r.db.ExecContext(ctx, query, libraryID, channelID, position, hiddenArg, now); err != nil {
+	if _, err := r.db.ExecContext(ctx, query, libraryID, e.ChannelID, e.Position, boolToInt64(e.Joint), r.hidden(e.Hidden), now); err != nil {
 		return fmt.Errorf("upsert library_channel_order: %w", err)
 	}
 	return nil
+}
+
+// hidden es BOOLEAN en Postgres e INTEGER 0/1 en SQLite.
+func (r *LibraryChannelOrderRepository) hidden(b bool) any {
+	if IsPostgres(r.driver) {
+		return b
+	}
+	return boolToInt64(b)
 }
 
 // Delete removes a single override. After this call the channel
@@ -83,7 +83,7 @@ func (r *LibraryChannelOrderRepository) Reset(ctx context.Context, libraryID str
 // number.
 func (r *LibraryChannelOrderRepository) List(ctx context.Context, libraryID string) ([]iptvmodel.LibraryChannelOrderEntry, error) {
 	query := RewritePlaceholders(r.driver, `
-		SELECT library_id, channel_id, position, hidden, updated_at
+		SELECT library_id, channel_id, position, joint, hidden, updated_at
 		FROM library_channel_order
 		WHERE library_id = ?
 		ORDER BY position ASC, channel_id ASC`)
@@ -95,25 +95,17 @@ func (r *LibraryChannelOrderRepository) List(ctx context.Context, libraryID stri
 	out := []iptvmodel.LibraryChannelOrderEntry{}
 	for rows.Next() {
 		var e iptvmodel.LibraryChannelOrderEntry
-		if IsPostgres(r.driver) {
-			if err := rows.Scan(&e.LibraryID, &e.ChannelID, &e.Position, &e.Hidden, &e.UpdatedAt); err != nil {
-				return nil, fmt.Errorf("scan library_channel_order: %w", err)
-			}
-		} else {
-			var hiddenInt int64
-			if err := rows.Scan(&e.LibraryID, &e.ChannelID, &e.Position, &hiddenInt, &e.UpdatedAt); err != nil {
-				return nil, fmt.Errorf("scan library_channel_order: %w", err)
-			}
-			e.Hidden = hiddenInt != 0
+		if err := rows.Scan(&e.LibraryID, &e.ChannelID, &e.Position, &e.Joint, &e.Hidden, &e.UpdatedAt); err != nil {
+			return nil, fmt.Errorf("scan library_channel_order: %w", err)
 		}
 		out = append(out, e)
 	}
 	return out, rows.Err()
 }
 
-// ReplaceAll wipes every override for a library and re-installs the
-// provided ordering atomically.
-func (r *LibraryChannelOrderRepository) ReplaceAll(ctx context.Context, libraryID string, entries []iptvmodel.LibraryChannelOrderEntry) error {
+// ReplaceAll cambia de una vez el orden de las bibliotecas de byLibrary por
+// el que trae cada una.
+func (r *LibraryChannelOrderRepository) ReplaceAll(ctx context.Context, byLibrary map[string][]iptvmodel.LibraryChannelOrderEntry) error {
 	tx, err := r.db.BeginTx(ctx, nil)
 	if err != nil {
 		return fmt.Errorf("begin tx: %w", err)
@@ -122,39 +114,18 @@ func (r *LibraryChannelOrderRepository) ReplaceAll(ctx context.Context, libraryI
 
 	delQ := RewritePlaceholders(r.driver,
 		`DELETE FROM library_channel_order WHERE library_id = ?`)
-	if _, err := tx.ExecContext(ctx, delQ, libraryID); err != nil {
-		return fmt.Errorf("clear library_channel_order: %w", err)
-	}
-
-	if len(entries) == 0 {
-		return tx.Commit()
-	}
-
-	placeholders := make([]string, 0, len(entries))
-	args := make([]any, 0, len(entries)*5)
 	now := timeNow().UTC()
-	for i, e := range entries {
-		placeholders = append(placeholders, "(?, ?, ?, ?, ?)")
-		var hiddenArg any
-		if IsPostgres(r.driver) {
-			hiddenArg = e.Hidden
-		} else if e.Hidden {
-			hiddenArg = int64(1)
-		} else {
-			hiddenArg = int64(0)
+	for libraryID, entries := range byLibrary {
+		if _, err := tx.ExecContext(ctx, delQ, libraryID); err != nil {
+			return fmt.Errorf("clear library_channel_order: %w", err)
 		}
-		// Explicit positions (channel-order presets keep real dial
-		// numbers, gaps included); otherwise position = index+1.
-		pos := e.Position
-		if pos <= 0 {
-			pos = i + 1
+		rows := make([][]any, 0, len(entries))
+		for _, e := range entries {
+			rows = append(rows, []any{libraryID, e.ChannelID, e.Position, boolToInt64(e.Joint), r.hidden(e.Hidden), now})
 		}
-		args = append(args, libraryID, e.ChannelID, pos, hiddenArg, now)
-	}
-	insQ := RewritePlaceholders(r.driver,
-		"INSERT INTO library_channel_order (library_id, channel_id, position, hidden, updated_at) VALUES "+strings.Join(placeholders, ", "))
-	if _, err := tx.ExecContext(ctx, insQ, args...); err != nil {
-		return fmt.Errorf("insert library_channel_order batch: %w", err)
+		if err := insertRows(ctx, tx, r.driver, "library_channel_order (library_id, channel_id, position, joint, hidden, updated_at)", rows); err != nil {
+			return fmt.Errorf("insert library_channel_order batch: %w", err)
+		}
 	}
 	return tx.Commit()
 }

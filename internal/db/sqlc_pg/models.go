@@ -394,6 +394,7 @@ type LibraryChannelOrder struct {
 	Position  int32     `json:"position"`
 	Hidden    bool      `json:"hidden"`
 	UpdatedAt time.Time `json:"updated_at"`
+	Joint     int32     `json:"joint"`
 }
 
 type LibraryEpgSource struct {
@@ -630,6 +631,7 @@ type UserChannelOrder struct {
 	Position  int32     `json:"position"`
 	Hidden    bool      `json:"hidden"`
 	UpdatedAt time.Time `json:"updated_at"`
+	Joint     int32     `json:"joint"`
 }
 
 type UserDatum struct {

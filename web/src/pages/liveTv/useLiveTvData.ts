@@ -4,7 +4,7 @@
 // fetch fan-out, URL-backed filter state, overlay player, favourites,
 // hero spotlight). The fetch fan-out across N libraries is the most
 // substantial slice — it owns four parallel queries (libraries,
-// channels per library, unhealthy per library, bulk schedule) and the
+// channels, unhealthy per library, bulk schedule) and the
 // associated flatten + filter logic. Lifting it into its own hook
 // gives the page a much smaller "data orchestration" surface and
 // opens the door to a per-page test harness without booting the
@@ -19,6 +19,7 @@ import { useQueries } from "@tanstack/react-query";
 
 import {
   queryKeys,
+  useAllChannels,
   useBulkSchedule,
   useContinueWatchingChannels,
   useLibraries,
@@ -61,27 +62,15 @@ export function useLiveTvData(): LiveTvData {
     [libraries],
   );
 
-  // Parallel channel fetches — one query per library. useQueries
-  // returns the same shape as useQuery for each entry; we flatten
-  // .data into a single Channel[]. Cache keys match useChannels so a
-  // library scan invalidation hits both hooks.
-  const channelQueries = useQueries({
-    queries: liveTvLibraries.map((lib) => ({
-      queryKey: queryKeys.channels(lib.id),
-      queryFn: () => api.getChannels(lib.id),
-    })),
+  // El servidor ya las une: el orden puede mezclar canales de varias listas.
+  const { data: rawChannels, isLoading: channelsLoading } = useAllChannels({
+    enabled: liveTvLibraries.length > 0,
   });
-  const channelsLoading =
-    liveTvLibraries.length > 0 && channelQueries.some((q) => q.isLoading);
-  const rawChannels = useMemo<Channel[]>(
-    () => channelQueries.flatMap((q) => q.data ?? []),
-    [channelQueries],
-  );
 
   // Inactive channels 404 on playback — hide them rather than leave
   // dead clicks in the mosaic.
   const channels = useMemo(
-    () => rawChannels.filter((c) => c.is_active !== false),
+    () => (rawChannels ?? []).filter((c) => c.is_active !== false),
     [rawChannels],
   );
 

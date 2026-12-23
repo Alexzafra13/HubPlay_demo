@@ -103,7 +103,7 @@ export function LivetvAdminPanel({
         queryKey: queryKeys.unhealthyChannels(libraryId),
       });
       queryClient.invalidateQueries({
-        queryKey: queryKeys.channels(libraryId),
+        queryKey: queryKeys.channels,
       });
       // The summary is what the badge dot + stats strip read from
       // when the unhealthy tab isn't open, so it must invalidate

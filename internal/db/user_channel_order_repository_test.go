@@ -39,10 +39,10 @@ func TestUserChannelOrder_UpsertListDelete(t *testing.T) {
 	}
 
 	// Upsert two overrides — one visible, one hidden.
-	if err := repo.Upsert(ctx, "u-1", "ch-a", 99, false); err != nil {
+	if err := repo.Upsert(ctx, "u-1", iptvmodel.UserChannelOrderEntry{ChannelID: "ch-a", Position: 99, Hidden: false}); err != nil {
 		t.Fatalf("upsert ch-a: %v", err)
 	}
-	if err := repo.Upsert(ctx, "u-1", "ch-b", 50, true); err != nil {
+	if err := repo.Upsert(ctx, "u-1", iptvmodel.UserChannelOrderEntry{ChannelID: "ch-b", Position: 50, Hidden: true}); err != nil {
 		t.Fatalf("upsert ch-b: %v", err)
 	}
 
@@ -62,7 +62,7 @@ func TestUserChannelOrder_UpsertListDelete(t *testing.T) {
 	}
 
 	// Upsert again on ch-a flips hidden + changes position (UPSERT path).
-	if err := repo.Upsert(ctx, "u-1", "ch-a", 1, true); err != nil {
+	if err := repo.Upsert(ctx, "u-1", iptvmodel.UserChannelOrderEntry{ChannelID: "ch-a", Position: 1, Hidden: true}); err != nil {
 		t.Fatalf("upsert ch-a (replace): %v", err)
 	}
 	rows, _ = repo.List(ctx, "u-1")
@@ -111,13 +111,13 @@ func TestUserChannelOrder_ReplaceAllReplaces(t *testing.T) {
 	ctx := context.Background()
 
 	// Seed initial state.
-	_ = repo.Upsert(ctx, "u-1", "ch-a", 1, false)
+	_ = repo.Upsert(ctx, "u-1", iptvmodel.UserChannelOrderEntry{ChannelID: "ch-a", Position: 1, Hidden: false})
 
 	// Replace with fresh ordering: c, a (b is dropped from override —
 	// it falls back to admin defaults).
 	if err := repo.ReplaceAll(ctx, "u-1", []iptvmodel.UserChannelOrderEntry{
-		{ChannelID: "ch-c", Hidden: false},
-		{ChannelID: "ch-a", Hidden: true},
+		{ChannelID: "ch-c", Position: 1, Joint: true},
+		{ChannelID: "ch-a", Position: 2, Hidden: true},
 	}); err != nil {
 		t.Fatalf("replace: %v", err)
 	}
@@ -126,11 +126,10 @@ func TestUserChannelOrder_ReplaceAllReplaces(t *testing.T) {
 	if len(rows) != 2 {
 		t.Fatalf("expected 2 override rows, got %d", len(rows))
 	}
-	// ReplaceAll assigns position = index + 1.
-	if rows[0].ChannelID != "ch-c" || rows[0].Position != 1 {
+	if rows[0].ChannelID != "ch-c" || rows[0].Position != 1 || !rows[0].Joint {
 		t.Errorf("row 0 = %+v, want ch-c@1", rows[0])
 	}
-	if rows[1].ChannelID != "ch-a" || rows[1].Position != 2 || !rows[1].Hidden {
+	if rows[1].ChannelID != "ch-a" || rows[1].Position != 2 || rows[1].Joint || !rows[1].Hidden {
 		t.Errorf("row 1 = %+v, want ch-a@2 hidden", rows[1])
 	}
 }
@@ -152,6 +151,9 @@ func TestUserChannelOrder_ReplaceAllNoTocaLasOtrasListas(t *testing.T) {
 	ctx := context.Background()
 	save := func(entries ...iptvmodel.UserChannelOrderEntry) {
 		t.Helper()
+		for i := range entries {
+			entries[i].Position = i + 1
+		}
 		if err := repo.ReplaceAll(ctx, "u-1", entries); err != nil {
 			t.Fatal(err)
 		}

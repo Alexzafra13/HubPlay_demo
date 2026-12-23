@@ -100,6 +100,11 @@ En **Bibliotecas → Gestionar → Canales**:
   país que más canales reconoce. Si falta un canal, su número se queda libre.
 - El orden que pongas (estándar o a mano) **se conserva al actualizar los
   canales** de la lista M3U.
+- **Todas las listas**, en el desplegable de arriba (sale si tienes más de
+  una), ordena juntos los canales de todas: puedes poner uno de Pluto entre
+  los de la TDT. Lo que ordenes luego en una sola lista cambia esos canales
+  entre sí, sin mover los demás. Cada usuario tiene lo mismo para su orden
+  en **TV en vivo → Personalizar**.
 - **Logos de canales** busca en iptv-org los logos que falten.
 
 ## Direcciones antiguas

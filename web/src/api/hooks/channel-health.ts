@@ -65,7 +65,7 @@ export function useResetChannelHealth(libraryId: string) {
       queryClient.invalidateQueries({
         queryKey: queryKeys.unhealthyChannels(libraryId),
       });
-      queryClient.invalidateQueries({ queryKey: queryKeys.channels(libraryId) });
+      queryClient.invalidateQueries({ queryKey: queryKeys.channels });
       queryClient.invalidateQueries({
         queryKey: queryKeys.channelHealthSummary(libraryId),
       });
@@ -81,7 +81,7 @@ export function useDisableChannel(libraryId: string) {
       queryClient.invalidateQueries({
         queryKey: queryKeys.unhealthyChannels(libraryId),
       });
-      queryClient.invalidateQueries({ queryKey: queryKeys.channels(libraryId) });
+      queryClient.invalidateQueries({ queryKey: queryKeys.channels });
       queryClient.invalidateQueries({
         queryKey: queryKeys.channelHealthSummary(libraryId),
       });
@@ -121,7 +121,7 @@ export function usePatchChannel(libraryId: string) {
       queryClient.invalidateQueries({
         queryKey: queryKeys.channelsWithoutEPG(libraryId),
       });
-      queryClient.invalidateQueries({ queryKey: queryKeys.channels(libraryId) });
+      queryClient.invalidateQueries({ queryKey: queryKeys.channels });
       // The summary's without-EPG count drops when a tvg_id patch lands
       // an orphan back into a programme — invalidate so the badge in
       // the panel header agrees with the list emptying out.

@@ -93,3 +93,11 @@ func TestApplyOrderOverlay_DoesNotMutateInput(t *testing.T) {
 		t.Errorf("input channel was mutated: Number = %d, want 10", channels[0].Number)
 	}
 }
+
+func applyAdminOverlay(channels []*iptvmodel.Channel, rows []iptvmodel.LibraryChannelOrderEntry) []*iptvmodel.Channel {
+	return withoutHidden(place(PublicSource{}, channels, adminPlacements(rows)), adminPlacements(rows))
+}
+
+func applyOrderOverlay(channels []*iptvmodel.Channel, rows []iptvmodel.UserChannelOrderEntry) []*iptvmodel.Channel {
+	return withoutHidden(place(PublicSource{}, channels, userPlacements(rows)), userPlacements(rows))
+}

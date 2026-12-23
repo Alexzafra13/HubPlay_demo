@@ -105,7 +105,7 @@ func planPresetOrder(preset ChannelOrderPreset, current []*iptvmodel.Channel) ([
 // it to pre-select the country that fits the playlist best, whatever
 // its language.
 func (c *ChannelOrderOps) PreviewChannelOrderPresets(ctx context.Context, libraryID string) ([]ChannelPresetResult, error) {
-	current, _, err := c.GetChannelsForLibraryAdmin(ctx, libraryID, true)
+	current, _, err := c.GetChannelsForLibraryAdmin(ctx, libraryID)
 	if err != nil {
 		return nil, err
 	}
@@ -126,10 +126,7 @@ func (c *ChannelOrderOps) ApplyChannelOrderPreset(ctx context.Context, libraryID
 	if !ok {
 		return ChannelPresetResult{}, domain.NewValidationError(map[string]string{"preset": "unknown channel order preset"})
 	}
-	if c.libraryChannelOrder == nil {
-		return ChannelPresetResult{}, fmt.Errorf("library channel order repo not wired")
-	}
-	current, rows, err := c.GetChannelsForLibraryAdmin(ctx, libraryID, true)
+	current, rows, err := c.GetChannelsForLibraryAdmin(ctx, libraryID)
 	if err != nil {
 		return ChannelPresetResult{}, err
 	}
@@ -146,7 +143,7 @@ func (c *ChannelOrderOps) ApplyChannelOrderPreset(ctx context.Context, libraryID
 	for i := range entries {
 		entries[i].Hidden = hidden[entries[i].ChannelID]
 	}
-	if err := c.libraryChannelOrder.ReplaceAll(ctx, libraryID, entries); err != nil {
+	if err := c.saveLibraryOrder(ctx, libraryID, entries); err != nil {
 		return ChannelPresetResult{}, fmt.Errorf("save preset order: %w", err)
 	}
 	res.Applied = true

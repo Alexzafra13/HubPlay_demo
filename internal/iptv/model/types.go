@@ -36,6 +36,7 @@ type Channel struct {
 	LibraryID           string
 	Name                string
 	Number              int
+	Joint               bool // Number cuenta entre todas las listas (orden conjunto)
 	GroupName           string
 	LogoURL             string
 	StreamURL           string
@@ -120,6 +121,7 @@ type LibraryChannelOrderEntry struct {
 	LibraryID string
 	ChannelID string
 	Position  int
+	Joint     bool // Position cuenta entre todas las listas
 	Hidden    bool
 	UpdatedAt time.Time
 }
@@ -148,6 +150,7 @@ type UserChannelOrderEntry struct {
 	UserID    string
 	ChannelID string
 	Position  int
+	Joint     bool // Position cuenta entre todas las listas
 	Hidden    bool
 	UpdatedAt time.Time
 }

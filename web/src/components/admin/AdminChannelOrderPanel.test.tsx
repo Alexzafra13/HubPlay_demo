@@ -16,6 +16,7 @@ import { MemoryRouter } from "react-router";
 import "@/i18n";
 
 const apiMock = vi.hoisted(() => ({
+  getLibraries: vi.fn(),
   getChannelsForLibraryAdmin: vi.fn(),
   replaceLibraryChannelOrder: vi.fn(),
   resetLibraryChannelOrder: vi.fn(),
@@ -39,6 +40,7 @@ function wrap(node: React.ReactElement) {
 }
 
 beforeEach(() => {
+  apiMock.getLibraries.mockResolvedValue([{ id: "lib-1", name: "TDT", content_type: "livetv" }]);
   apiMock.getChannelsForLibraryAdmin.mockReset();
   apiMock.replaceLibraryChannelOrder.mockReset();
   apiMock.resetLibraryChannelOrder.mockReset();
@@ -204,5 +206,37 @@ describe("AdminChannelOrderPanel", () => {
     fireEvent.click(screen.getByRole("button", { name: /guardar orden|save order/i }));
     expect(await screen.findByText("sin permiso")).toBeInTheDocument();
     expect(apiMock.replaceLibraryChannelOrder.mock.calls[0][1].hidden_channel_ids).toEqual(["ch-a"]);
+  });
+});
+
+describe("AdminChannelOrderPanel — varias listas", () => {
+  it("con «Todas las listas» ordena juntos los canales de todas y dice de cuál es cada uno", async () => {
+    apiMock.getLibraries.mockResolvedValue([
+      { id: "lib-1", name: "TDT", content_type: "livetv" },
+      { id: "lib-2", name: "Pluto", content_type: "livetv" },
+      { id: "lib-3", name: "Cine", content_type: "movies" },
+    ]);
+    apiMock.getChannelsForLibraryAdmin.mockImplementation(async (id: string) => [
+      { id: "ch-a", library_id: "lib-1", name: "La 1", group_name: "Generalistas", hidden: false },
+      ...(id === "all" ? [{ id: "ch-b", library_id: "lib-2", name: "NCIS", group_name: null, hidden: true }] : []),
+    ]);
+    render(wrap(<AdminChannelOrderPanel libraryId="lib-1" />));
+    expect(await screen.findAllByTestId("customize-row")).toHaveLength(1);
+
+    fireEvent.click(screen.getByRole("button", { name: /qué ordenar|what to order/i }));
+    fireEvent.click(await screen.findByRole("menuitemradio", { name: /todas las listas|all lists/i }));
+    await waitFor(() => expect(screen.getAllByTestId("customize-row")).toHaveLength(2));
+    const rows = screen.getAllByTestId("customize-row");
+    expect(rows[0]).toHaveTextContent("TDT · Generalistas");
+    expect(rows[1]).toHaveTextContent("Pluto");
+
+    fireEvent.click(within(rows[1]).getByRole("button", { name: /mover al principio|move to top/i }));
+    fireEvent.click(screen.getByRole("button", { name: /guardar orden|save order/i }));
+    await waitFor(() =>
+      expect(apiMock.replaceLibraryChannelOrder).toHaveBeenCalledWith("all", {
+        ordered_channel_ids: ["ch-b", "ch-a"],
+        hidden_channel_ids: ["ch-b"],
+      }),
+    );
   });
 });

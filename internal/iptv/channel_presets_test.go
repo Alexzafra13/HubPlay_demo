@@ -183,7 +183,7 @@ func TestApplyChannelOrderPreset_PersistsAndKeepsHidden(t *testing.T) {
 		t.Fatalf("expected 3 matches applied: %+v", res)
 	}
 
-	chans, rows, err := svc.GetChannelsForLibraryAdmin(ctx, libID, true)
+	chans, rows, err := svc.GetChannelsForLibraryAdmin(ctx, libID)
 	if err != nil {
 		t.Fatal(err)
 	}

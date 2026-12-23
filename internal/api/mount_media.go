@@ -273,6 +273,7 @@ func mountIPTVChannels(r chi.Router, deps Dependencies, fedImageDir string) {
 	// Per-user channel personalisation: reorder + hide channels
 	// para la vista del caller sin afectar otros users o los
 	// admin defaults.
+	r.Get("/me/iptv/channels", iptvHandler.ListAllChannels)
 	r.Put("/me/iptv/channels/order", iptvHandler.ReplaceChannelOrder)
 	r.Delete("/me/iptv/channels/order", iptvHandler.ResetChannelOrder)
 	r.Put("/me/iptv/channels/{channelId}/visibility", iptvHandler.SetChannelVisibility)
@@ -342,6 +343,9 @@ func mountIPTVChannels(r chi.Router, deps Dependencies, fedImageDir string) {
 		r.Get("/libraries/{id}/channels/admin-view", iptvHandler.ListLibraryChannelsAdmin)
 		r.Put("/libraries/{id}/channels/order", iptvHandler.ReplaceLibraryChannelOrder)
 		r.Delete("/libraries/{id}/channels/order", iptvHandler.ResetLibraryChannelOrder)
+		r.Get("/iptv/channels/admin-view", iptvHandler.ListAllChannelsAdmin)
+		r.Put("/iptv/channels/order", iptvHandler.ReplaceAllChannelsOrder)
+		r.Delete("/iptv/channels/order", iptvHandler.ResetAllChannelsOrder)
 		r.Get("/libraries/{id}/channels/order/presets", iptvHandler.ListChannelOrderPresets)
 		r.Post("/libraries/{id}/channels/order/preset", iptvHandler.ApplyChannelOrderPreset)
 		r.Put("/libraries/{id}/channels/{channelId}/admin-visibility", iptvHandler.SetLibraryChannelVisibility)

@@ -13,6 +13,7 @@ import { useTranslation } from "react-i18next";
 
 import {
   useAdminChannelsForOrder,
+  useLibraries,
   useRefreshLogosFromIPTVOrg,
   useReplaceLibraryChannelOrder,
   useResetLibraryChannelOrder,
@@ -24,15 +25,51 @@ import {
   ChannelOrderEditor,
   type DraftChannel,
 } from "@/components/livetv/ChannelOrderEditor";
+import { ALL_LISTS } from "@/api/types";
+import { GlassSelect } from "@/components/common/GlassSelect";
+import { draftChannel } from "@/components/livetv/draftChannel";
 import { ChannelLogoEditor } from "./ChannelLogoEditor";
 import { ChannelPresetBar } from "./ChannelPresetBar";
 
-interface Props {
-  libraryId: string;
+/** Con más de una lista de TV se puede ordenar esta o todas juntas. */
+export function AdminChannelOrderPanel({ libraryId }: { libraryId: string }) {
+  const { t } = useTranslation();
+  const { data: libraries } = useLibraries();
+  const lists = (libraries ?? []).filter((l) => l.content_type === "livetv");
+  const [scope, setScope] = useState(libraryId);
+
+  return (
+    <>
+      {lists.length > 1 && (
+        <GlassSelect
+          value={scope}
+          onChange={setScope}
+          label={t("admin.livetv.channelOrder.scope")}
+          className="mb-4 w-full sm:w-72"
+          options={[
+            { value: libraryId, label: t("admin.livetv.channelOrder.onlyThisList") },
+            { value: ALL_LISTS, label: t("livetv.customize.allLists") },
+          ]}
+        />
+      )}
+      <ChannelOrderForm
+        key={scope}
+        libraryId={scope}
+        listNames={scope === ALL_LISTS ? new Map(lists.map((l) => [l.id, l.name])) : undefined}
+      />
+    </>
+  );
 }
 
-export function AdminChannelOrderPanel({ libraryId }: Props) {
+interface Props {
+  /** Una biblioteca o ALL_LISTS. */
+  libraryId: string;
+  listNames?: Map<string, string>;
+}
+
+function ChannelOrderForm({ libraryId, listNames }: Props) {
   const { t } = useTranslation();
+  const allLists = libraryId === ALL_LISTS;
   const channelsQ = useAdminChannelsForOrder(libraryId);
   const replaceOrder = useReplaceLibraryChannelOrder();
   const resetOrder = useResetLibraryChannelOrder();
@@ -56,12 +93,7 @@ export function AdminChannelOrderPanel({ libraryId }: Props) {
     setSeededFor(libraryId);
     setSeededData(channelsQ.data);
     setDraft(
-      channelsQ.data.map((c) => ({
-        id: c.id,
-        name: c.name,
-        group_name: c.group_name,
-        hidden: !!c.hidden,
-      })),
+      channelsQ.data.map((c) => draftChannel(c, listNames)),
     );
     setDirty(false);
     if (seededFor !== libraryId) setSavedMessage(null);
@@ -142,10 +174,7 @@ export function AdminChannelOrderPanel({ libraryId }: Props) {
   }, [draft, libraryId, replaceOrder, t]);
 
   const handleReset = useCallback(() => {
-    const msg = t("admin.livetv.channelOrder.resetConfirm", {
-      defaultValue:
-        "¿Restaurar el orden original del M3U? Tus reordenaciones y canales ocultos se perderán.",
-    });
+    const msg = t(allLists ? "admin.livetv.channelOrder.resetAllConfirm" : "admin.livetv.channelOrder.resetConfirm");
     if (!confirm(msg)) return;
     resetOrder.mutate(libraryId, {
       onSuccess: () =>
@@ -155,7 +184,7 @@ export function AdminChannelOrderPanel({ libraryId }: Props) {
           ),
         ),
     });
-  }, [libraryId, reseed, resetOrder, t]);
+  }, [allLists, libraryId, reseed, resetOrder, t]);
 
   const hint = useMemo(
     () =>
@@ -238,53 +267,55 @@ export function AdminChannelOrderPanel({ libraryId }: Props) {
     <>
       {/* Herramientas: acciones de un clic que reescriben logos u orden
           de toda la lista. Lado a lado en escritorio, apiladas en móvil. */}
-      <div className="mb-4 grid min-w-0 gap-3 lg:grid-cols-2">
-        <ChannelPresetBar libraryId={libraryId} onApplied={reseed} />
+      {!allLists && (
+        <div className="mb-4 grid min-w-0 gap-3 lg:grid-cols-2">
+          <ChannelPresetBar libraryId={libraryId} onApplied={reseed} />
 
-        <section className="flex min-w-0 flex-col gap-3 rounded-(--radius-md) border border-border bg-bg-elevated/40 p-3">
-          <div className="min-w-0">
-            <h3 className="text-sm font-semibold text-text-primary">
-              {t("admin.livetv.channelOrder.iptvOrgTitle", {
-                defaultValue: "Logos de canales",
+          <section className="flex min-w-0 flex-col gap-3 rounded-(--radius-md) border border-border bg-bg-elevated/40 p-3">
+            <div className="min-w-0">
+              <h3 className="text-sm font-semibold text-text-primary">
+                {t("admin.livetv.channelOrder.iptvOrgTitle", {
+                  defaultValue: "Logos de canales",
+                })}
+              </h3>
+              <p className="mt-0.5 text-xs text-text-muted">
+                {t("admin.livetv.channelOrder.iptvOrgHint", {
+                  defaultValue:
+                    "Busca logos en la base pública de iptv-org para los canales que no tengan tvg-logo en el M3U.",
+                })}
+              </p>
+            </div>
+            <Button
+              variant="secondary"
+              size="sm"
+              className="mt-auto self-start"
+              onClick={handleIPTVOrgRefresh}
+              disabled={refreshLogos.isPending}
+            >
+              {refreshLogos.isPending ? (
+                <Spinner size="sm" />
+              ) : (
+                <Sparkles className="size-3.5" />
+              )}
+              {t("admin.livetv.channelOrder.iptvOrgButton", {
+                defaultValue: "Buscar logos en iptv-org",
               })}
-            </h3>
-            <p className="mt-0.5 text-xs text-text-muted">
-              {t("admin.livetv.channelOrder.iptvOrgHint", {
-                defaultValue:
-                  "Busca logos en la base pública de iptv-org para los canales que no tengan tvg-logo en el M3U.",
-              })}
-            </p>
-          </div>
-          <Button
-            variant="secondary"
-            size="sm"
-            className="mt-auto self-start"
-            onClick={handleIPTVOrgRefresh}
-            disabled={refreshLogos.isPending}
-          >
-            {refreshLogos.isPending ? (
-              <Spinner size="sm" />
-            ) : (
-              <Sparkles className="size-3.5" />
+            </Button>
+            {iptvOrgMessage && (
+              <p role="status" className="text-xs text-success">
+                {iptvOrgMessage}
+              </p>
             )}
-            {t("admin.livetv.channelOrder.iptvOrgButton", {
-              defaultValue: "Buscar logos en iptv-org",
-            })}
-          </Button>
-          {iptvOrgMessage && (
-            <p role="status" className="text-xs text-success">
-              {iptvOrgMessage}
-            </p>
-          )}
-          {refreshLogos.isError && (
-            <p role="alert" className="text-xs text-error">
-              {t("admin.livetv.channelOrder.iptvOrgError", {
-                defaultValue: "No se ha podido contactar con iptv-org. Inténtalo de nuevo.",
-              })}
-            </p>
-          )}
-        </section>
-      </div>
+            {refreshLogos.isError && (
+              <p role="alert" className="text-xs text-error">
+                {t("admin.livetv.channelOrder.iptvOrgError", {
+                  defaultValue: "No se ha podido contactar con iptv-org. Inténtalo de nuevo.",
+                })}
+              </p>
+            )}
+          </section>
+        </div>
+      )}
 
       <MutationError of={[replaceOrder, resetOrder]} className="mb-3" />
       <ChannelOrderEditor

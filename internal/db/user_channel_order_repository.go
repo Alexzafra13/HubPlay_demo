@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"fmt"
 	iptvmodel "hubplay/internal/iptv/model"
+	"slices"
 	"strings"
 )
 
@@ -26,37 +27,28 @@ func NewUserChannelOrderRepository(driver string, database *sql.DB) *UserChannel
 // endpoint composes a full ordering as a series of upserts inside a
 // transaction (see ReplaceAll below) — single Upsert is exposed for
 // surgical edits like the per-channel "hide" toggle.
-//
-// hidden is a bool on Postgres (BOOLEAN column) and an INTEGER on
-// SQLite (the CHECK constraint enforces 0/1). The bool→int coerce
-// happens here so callers can use the same shape across dialects.
-func (r *UserChannelOrderRepository) Upsert(ctx context.Context, userID, channelID string, position int, hidden bool) error {
+func (r *UserChannelOrderRepository) Upsert(ctx context.Context, userID string, e iptvmodel.UserChannelOrderEntry) error {
 	now := timeNow().UTC()
 	query := RewritePlaceholders(r.driver, `
-		INSERT INTO user_channel_order (user_id, channel_id, position, hidden, updated_at)
-		VALUES (?, ?, ?, ?, ?)
+		INSERT INTO user_channel_order (user_id, channel_id, position, joint, hidden, updated_at)
+		VALUES (?, ?, ?, ?, ?, ?)
 		ON CONFLICT(user_id, channel_id) DO UPDATE SET
 			position   = excluded.position,
+			joint      = excluded.joint,
 			hidden     = excluded.hidden,
 			updated_at = excluded.updated_at`)
-	var hiddenArg any
-	if IsPostgres(r.driver) {
-		hiddenArg = hidden
-	} else {
-		// SQLite stores BOOLEAN as INTEGER with a CHECK(hidden IN (0, 1))
-		// constraint; pass an int explicitly so the driver doesn't have
-		// to coerce the bool itself (modernc.org/sqlite would, but
-		// we'd rather be explicit and match the constraint shape).
-		if hidden {
-			hiddenArg = int64(1)
-		} else {
-			hiddenArg = int64(0)
-		}
-	}
-	if _, err := r.db.ExecContext(ctx, query, userID, channelID, position, hiddenArg, now); err != nil {
+	if _, err := r.db.ExecContext(ctx, query, userID, e.ChannelID, e.Position, boolToInt64(e.Joint), r.hidden(e.Hidden), now); err != nil {
 		return fmt.Errorf("upsert user_channel_order: %w", err)
 	}
 	return nil
+}
+
+// hidden es BOOLEAN en Postgres e INTEGER 0/1 en SQLite.
+func (r *UserChannelOrderRepository) hidden(b bool) any {
+	if IsPostgres(r.driver) {
+		return b
+	}
+	return boolToInt64(b)
 }
 
 // Delete removes a single override. After this call the user sees
@@ -88,7 +80,7 @@ func (r *UserChannelOrderRepository) Reset(ctx context.Context, userID string) e
 // defaults.
 func (r *UserChannelOrderRepository) List(ctx context.Context, userID string) ([]iptvmodel.UserChannelOrderEntry, error) {
 	query := RewritePlaceholders(r.driver, `
-		SELECT user_id, channel_id, position, hidden, updated_at
+		SELECT user_id, channel_id, position, joint, hidden, updated_at
 		FROM user_channel_order
 		WHERE user_id = ?
 		ORDER BY position ASC, channel_id ASC`)
@@ -100,17 +92,8 @@ func (r *UserChannelOrderRepository) List(ctx context.Context, userID string) ([
 	out := []iptvmodel.UserChannelOrderEntry{}
 	for rows.Next() {
 		var e iptvmodel.UserChannelOrderEntry
-		if IsPostgres(r.driver) {
-			if err := rows.Scan(&e.UserID, &e.ChannelID, &e.Position, &e.Hidden, &e.UpdatedAt); err != nil {
-				return nil, fmt.Errorf("scan user_channel_order: %w", err)
-			}
-		} else {
-			// SQLite: hidden comes back as int64.
-			var hiddenInt int64
-			if err := rows.Scan(&e.UserID, &e.ChannelID, &e.Position, &hiddenInt, &e.UpdatedAt); err != nil {
-				return nil, fmt.Errorf("scan user_channel_order: %w", err)
-			}
-			e.Hidden = hiddenInt != 0
+		if err := rows.Scan(&e.UserID, &e.ChannelID, &e.Position, &e.Joint, &e.Hidden, &e.UpdatedAt); err != nil {
+			return nil, fmt.Errorf("scan user_channel_order: %w", err)
 		}
 		out = append(out, e)
 	}
@@ -150,28 +133,26 @@ func (r *UserChannelOrderRepository) ReplaceAll(ctx context.Context, userID stri
 		return fmt.Errorf("clear user_channel_order: %w", err)
 	}
 
-	// Build a single multi-row INSERT — N round trips would dominate
-	// the latency for a 500-channel list. Each tuple gets its own
-	// 5-placeholder block.
-	placeholders := make([]string, 0, len(entries))
-	args := make([]any, 0, len(entries)*5)
 	now := timeNow().UTC()
-	for i, e := range entries {
-		placeholders = append(placeholders, "(?, ?, ?, ?, ?)")
-		var hiddenArg any
-		if IsPostgres(r.driver) {
-			hiddenArg = e.Hidden
-		} else if e.Hidden {
-			hiddenArg = int64(1)
-		} else {
-			hiddenArg = int64(0)
-		}
-		args = append(args, userID, e.ChannelID, i+1, hiddenArg, now)
+	rows := make([][]any, 0, len(entries))
+	for _, e := range entries {
+		rows = append(rows, []any{userID, e.ChannelID, e.Position, boolToInt64(e.Joint), r.hidden(e.Hidden), now})
 	}
-	insQ := RewritePlaceholders(r.driver,
-		"INSERT INTO user_channel_order (user_id, channel_id, position, hidden, updated_at) VALUES "+strings.Join(placeholders, ", "))
-	if _, err := tx.ExecContext(ctx, insQ, args...); err != nil {
+	if err := insertRows(ctx, tx, r.driver, "user_channel_order (user_id, channel_id, position, joint, hidden, updated_at)", rows); err != nil {
 		return fmt.Errorf("insert user_channel_order batch: %w", err)
 	}
 	return tx.Commit()
+}
+
+// insertRows mete muchas filas con pocas sentencias: una por fila tardaría
+// demasiado y una sola para todas pasa del máximo de parámetros.
+func insertRows(ctx context.Context, tx *sql.Tx, driver, into string, rows [][]any) error {
+	for batch := range slices.Chunk(rows, 1000) {
+		tuple := "(?" + strings.Repeat(", ?", len(batch[0])-1) + ")"
+		query := "INSERT INTO " + into + " VALUES " + tuple + strings.Repeat(", "+tuple, len(batch)-1)
+		if _, err := tx.ExecContext(ctx, rewritePlaceholders(driver, query), slices.Concat(batch...)...); err != nil {
+			return err
+		}
+	}
+	return nil
 }

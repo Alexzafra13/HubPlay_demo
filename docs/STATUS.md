@@ -69,9 +69,9 @@ proyecto" (abajo).
   "Restaurar", que las devuelve todas a la vez).
 - Desactivar y activar listas de TV (Bibliotecas → ⋯): que desaparezca y
   vuelva también en la tele.
-- **Por decidir:** ordenar en una sola lista los canales de varias fuentes.
-  Hoy cada fuente se ordena aparte y salen una detrás de otra. Pide servidor
-  (orden común), web (opción "Todas") y app (respetar ese orden).
+- "Todas las listas" al ordenar canales (admin y personal): mezclar canales
+  de varias listas y verlo igual en la web y en la tele. **La app nueva
+  necesita este servidor: actualizar primero el servidor.**
 - Servidores amigos (los dos al día): se conectan solo por enlace y la
   campana avisa a quien invitó; biblioteca entera, saltos en el vídeo, y
   volver tras desconectarse (en los dos lados, y compartir de nuevo).
