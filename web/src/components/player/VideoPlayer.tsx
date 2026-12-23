@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState, useCallback } from "react";
 import type { FC } from "react";
 import { useTranslation } from "react-i18next";
-import { api } from "@/api/client";
 import { usePlayerStore } from "@/store/player";
 import { useHls } from "@/hooks/useHls";
 import { useControlsVisibility } from "@/hooks/useControlsVisibility";
@@ -15,11 +14,13 @@ import { usePlayerOverlays } from "@/hooks/usePlayerOverlays";
 import { useSubtitleOverlay } from "@/hooks/useSubtitleOverlay";
 import { usePlayerActions } from "@/hooks/usePlayerActions";
 import { useFullscreenSync } from "@/hooks/useFullscreenSync";
+import { useSkipTide } from "@/hooks/useSkipTide";
 import { useStartPositionSeek } from "@/hooks/useStartPositionSeek";
 import { useStreamSessionCleanup } from "@/hooks/useStreamSessionCleanup";
 import { useTapSeekGestures } from "@/hooks/useTapSeekGestures";
 import { useVideoElementSync } from "@/hooks/useVideoElementSync";
 import { PlayerControls } from "./PlayerControls";
+import { PlayerVideo } from "./PlayerVideo";
 import { SeekTide } from "./SeekTide";
 import { UpNextOverlay } from "./UpNextOverlay";
 import { KeyboardHelpOverlay } from "./KeyboardHelpOverlay";
@@ -145,7 +146,7 @@ const VideoPlayer: FC<VideoPlayerProps> = ({
     masterPlaylistUrl,
     directUrl,
     playbackMethod,
-      startPosition,
+    startPosition,
   });
 
   // Rompe el ciclo useVideoPlaybackEvents ↔ useControlsVisibility: se
@@ -227,49 +228,7 @@ const VideoPlayer: FC<VideoPlayerProps> = ({
 
   useStreamSessionCleanup(itemId, peerId);
 
-  // ─── Saltos ±10s + marea visual (sello HubPlay) ──────────────────────────
-  // El total ACUMULA mientras la marea siga viva (pulsos < 900ms):
-  // tres toques rápidos leen "−30 s", no tres animaciones sueltas.
-  const [tide, setTide] = useState<{
-    dir: "back" | "fwd";
-    total: number;
-    seq: number;
-  } | null>(null);
-  const tideTimerRef = useRef<number | null>(null);
-
-  const skipBy = useCallback(
-    (delta: number) => {
-      const video = videoRef.current;
-      if (!video) return;
-      const max = Number.isFinite(video.duration)
-        ? video.duration
-        : Number.POSITIVE_INFINITY;
-      handleSeek(Math.min(Math.max(0, video.currentTime + delta), max));
-      const dir: "back" | "fwd" = delta < 0 ? "back" : "fwd";
-      setTide((prev) =>
-        prev && prev.dir === dir
-          ? { dir, total: prev.total + Math.abs(delta), seq: prev.seq + 1 }
-          : { dir, total: Math.abs(delta), seq: (prev?.seq ?? 0) + 1 },
-      );
-      if (tideTimerRef.current !== null) {
-        window.clearTimeout(tideTimerRef.current);
-      }
-      tideTimerRef.current = window.setTimeout(() => {
-        tideTimerRef.current = null;
-        setTide(null);
-      }, 900);
-    },
-    [videoRef, handleSeek],
-  );
-
-  useEffect(
-    () => () => {
-      if (tideTimerRef.current !== null) {
-        window.clearTimeout(tideTimerRef.current);
-      }
-    },
-    [],
-  );
+  const { tide, skipBy } = useSkipTide({ videoRef, onSeek: handleSeek });
 
   // Doble-tap en los tercios laterales (móvil) → saltar. El tap simple
   // conserva el toggle de controles; en desktop el click no cambia.
@@ -392,54 +351,17 @@ const VideoPlayer: FC<VideoPlayerProps> = ({
         if (e.key === " " || e.key === "Enter") handleSurfaceTap();
       }}
     >
-      {/* Video element. External subtitles ride as a child <track>:
-          the browser decodes the WebVTT and renders cues natively, so
-          we don't have to plumb anything through hls.js. The label
-          prefix ("External:") is the discriminator used by the
-          textTracks effect above to enable the right one when a new
-          pick lands. crossOrigin is left unset because the endpoint
-          is same-origin (cookie auth flows automatically). */}
-      <video
-        ref={videoRef}
-        className="absolute inset-0 size-full object-contain"
-        playsInline
-        // PiP sí (atajo `p`); se ocultan descargar y reproducción remota.
-        controlsList="nodownload noremoteplayback"
-        onClick={(e) => e.stopPropagation()}
-        onDoubleClick={(e) => {
-          e.stopPropagation();
-          handleToggleFullscreen();
-        }}
-      >
-        {peerId &&
-          peerStreamSessionId &&
-          activeFederatedSubIndex !== null &&
-          federatedSubs[activeFederatedSubIndex] && (
-            <track
-              key={`fed:${federatedSubs[activeFederatedSubIndex].index}`}
-              kind="subtitles"
-              srcLang={federatedSubs[activeFederatedSubIndex].language}
-              label={`Federated:${federatedSubs[activeFederatedSubIndex].language || activeFederatedSubIndex}`}
-              src={api.federatedSubtitleURL(
-                peerId,
-                peerStreamSessionId,
-                federatedSubs[activeFederatedSubIndex].index,
-              )}
-            />
-          )}
-        {activeLocalSubIndex !== null && (
-          <track
-            key={`local:${activeLocalSubIndex}`}
-            kind="subtitles"
-            srcLang={
-              subtitleStreams?.find((s) => s.index === activeLocalSubIndex)
-                ?.language ?? ""
-            }
-            label={`Local:${activeLocalSubIndex}`}
-            src={api.subtitleTrackURL(itemId, activeLocalSubIndex)}
-          />
-        )}
-      </video>
+      <PlayerVideo
+        videoRef={videoRef}
+        itemId={itemId}
+        peerId={peerId}
+        peerStreamSessionId={peerStreamSessionId}
+        federatedSubs={federatedSubs}
+        activeFederatedSubIndex={activeFederatedSubIndex}
+        activeLocalSubIndex={activeLocalSubIndex}
+        subtitleStreams={subtitleStreams}
+        onToggleFullscreen={handleToggleFullscreen}
+      />
 
       <BackdropLoadingOverlay
         firstFrameReady={firstFrameReady}

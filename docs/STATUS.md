@@ -183,12 +183,12 @@ Claridad, lo siguiente si se sigue por ahí (funciona, sin prisa):
 - Funciones largas: `run()` de `cmd/hubplay` (351 líneas),
   `BuildFFmpegArgs` (235), `mountAdminSystem` (228), `ContinueWatching`,
   `runRefreshEPG`, `mkvCues`, `ItemRepository.List`.
-- Web cerca de 600: `VideoPlayer`, `FolderBrowser` (subidas),
+- Web cerca de 600: `FolderBrowser` (subidas),
   `ItemDetail`. `liquid-glass` es copiado: no tocar.
 - React Doctor: quedan 27 errores y 179 avisos en la web. Reproductor
   repasado: los de limpieza de efectos (`useHls`, `useLiveHls`,
-  `useSourceAttach`) son falsas alarmas. Quedan ahí `VideoPlayer` y
-  `PlayerControls` (más de 300 líneas) y los diálogos sin foco atrapado.
+  `useSourceAttach`) son falsas alarmas. Quedan ahí los diálogos sin foco
+  atrapado.
   Sin mirar: administración y `liquid-glass`.
 - Babel se queda en la 7 hasta que el compilador de React soporte la 8.
 - 35 `time.Sleep` en tests (la convención pide no usarlos).
