@@ -2,7 +2,6 @@ import { useTranslation } from "react-i18next";
 
 import { AdminCard } from "@/components/admin/AdminCard";
 import { CorsOriginsPanel } from "@/components/admin/CorsOriginsPanel";
-import { useCan } from "@/hooks/useCan";
 import { AdminPageHeader } from "../AdminPageHeader";
 import { ConnectionFacts } from "./ServerFacts";
 import { SystemSettingsSection } from "./SystemSettingsSection";
@@ -12,7 +11,6 @@ import { SystemSettingsSection } from "./SystemSettingsSection";
 // setups, which external web apps may call the API.
 export default function NetworkSettings() {
   const { t } = useTranslation();
-  const isOwner = useCan("is_owner");
   return (
     <div>
       <AdminPageHeader section="network" />
@@ -26,7 +24,7 @@ export default function NetworkSettings() {
         >
           <ConnectionFacts />
         </AdminCard>
-        {isOwner && <CorsOriginsPanel />}
+        <CorsOriginsPanel />
       </div>
     </div>
   );

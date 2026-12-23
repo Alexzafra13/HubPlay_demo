@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { X } from "lucide-react";
-import { useAuthStore } from "@/store/auth";
+import { useCan } from "@/hooks/useCan";
 import { NoSources } from "./NoSources";
 import type { OnlineSource } from "./useOnlineSource";
 
@@ -38,7 +38,7 @@ export function OnlineSourceStatus({
 
 function StatusMessage({ source }: { source: OnlineSource }) {
   const { t } = useTranslation();
-  const isAdmin = useAuthStore((s) => s.user?.role === "admin");
+  const canAddSources = useCan("is_owner");
   const { phase, setPhase, streams, heavy, retry, convertAnyway } = source;
   const retryLabel = t("common.retry", { defaultValue: "Reintentar" });
 
@@ -47,7 +47,7 @@ function StatusMessage({ source }: { source: OnlineSource }) {
       return <p className="text-sm text-white/60">{t("online.searching", { defaultValue: "Buscando fuentes…" })}</p>;
     case "none": {
       const limited = streams?.limited ?? [];
-      if (limited.length === 0) return <NoSources streams={streams} isAdmin={isAdmin} onRetry={retry} />;
+      if (limited.length === 0) return <NoSources streams={streams} canAddSources={canAddSources} onRetry={retry} />;
       return (
         <Message
           text={t("online.limited", {

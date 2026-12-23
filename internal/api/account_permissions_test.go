@@ -137,3 +137,31 @@ func TestImages_CambiarPidePermiso(t *testing.T) {
 		t.Error("owner blocked")
 	}
 }
+
+// Los ajustes del sistema, las fuentes y los canales de HubPlay TV son del
+// propietario: bastaba con ser admin, sin ningún permiso concreto.
+func TestSystem_AjustesSoloDelPropietario(t *testing.T) {
+	app := newStreamTestApp(t)
+	ownerTok := app.setupUser(t)
+	app.createUser(t, ownerTok, map[string]string{"username": "helper", "password": "password123", "role": "admin"})
+	helperTok, _ := app.login(t, "helper", "password123")
+
+	for _, c := range [][2]string{
+		{"GET", "/admin/system/settings"}, {"PUT", "/admin/system/settings"}, {"DELETE", "/admin/system/settings/base_url"},
+		{"GET", "/admin/system/addons"}, {"POST", "/admin/system/addons"}, {"DELETE", "/admin/system/addons"},
+		{"GET", "/admin/system/addons/torrents"}, {"PUT", "/admin/system/addons/torrents"},
+		{"GET", "/admin/system/addons/languages"}, {"PUT", "/admin/system/addons/languages"},
+		{"GET", "/admin/hubtv/channels"}, {"POST", "/admin/hubtv/channels"}, {"PUT", "/admin/hubtv/channels/x"},
+		{"DELETE", "/admin/hubtv/channels/x"}, {"POST", "/admin/hubtv/preview"},
+	} {
+		if got := app.status(t, c[0], "/api/v1"+c[1], map[string]any{}, helperTok); got != http.StatusForbidden {
+			t.Errorf("%s %s: status %d, want 403", c[0], c[1], got)
+		}
+		if got := app.status(t, c[0], "/api/v1"+c[1], map[string]any{}, ownerTok); got == http.StatusForbidden {
+			t.Errorf("%s %s: owner blocked", c[0], c[1])
+		}
+	}
+	if got := app.status(t, "GET", "/api/v1/admin/system/stats", nil, helperTok); got != http.StatusOK {
+		t.Errorf("stats: status %d, want 200", got)
+	}
+}

@@ -62,7 +62,9 @@ describe("AdminLayout con permisos", () => {
     // La TV en vivo está en Bibliotecas: basta uno de los dos permisos.
     expect(screen.getByRole("link", { name: "Libraries" })).toBeInTheDocument();
     expect(screen.queryByRole("link", { name: "Users" })).toBeNull();
-    expect(screen.queryByRole("link", { name: "Database" })).toBeNull();
+    for (const name of ["Database", "Sources", "HubPlay TV", "Playback", "Network & access"]) {
+      expect(screen.queryByRole("link", { name })).toBeNull();
+    }
   });
 
   it("entrar por la dirección a una sección sin permiso lo explica", () => {
@@ -75,6 +77,8 @@ describe("AdminLayout con permisos", () => {
   it("al owner se le enseña lo que es solo suyo", () => {
     me.data = admin({ is_owner: true });
     renderAt("/admin/dashboard");
-    expect(screen.getByRole("link", { name: "Database" })).toBeInTheDocument();
+    for (const name of ["Database", "Sources", "HubPlay TV", "Playback", "Network & access"]) {
+      expect(screen.getByRole("link", { name })).toBeInTheDocument();
+    }
   });
 });

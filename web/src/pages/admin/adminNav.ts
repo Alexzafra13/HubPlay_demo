@@ -114,6 +114,7 @@ export const ADMIN_NAV: AdminNavGroup[] = [
         label: "Fuentes",
         descriptionKey: "admin.nav.sourcesDesc",
         description: "Add-ons de streaming: pega la URL de su manifest.json.",
+        needs: ["is_owner"],
       },
       {
         id: "hubtv",
@@ -123,6 +124,7 @@ export const ADMIN_NAV: AdminNavGroup[] = [
         label: "HubPlay TV",
         descriptionKey: "admin.nav.hubtvDesc",
         description: "Canales de TV hechos con tu biblioteca, que ve todo el mundo en TV en vivo.",
+        needs: ["is_owner"],
       },
     ],
   },
@@ -175,6 +177,7 @@ export const ADMIN_NAV: AdminNavGroup[] = [
         label: "Reproducción",
         descriptionKey: "admin.nav.playbackDesc",
         description: "Transcodificación, aceleración por hardware y límites.",
+        needs: ["is_owner"],
       },
       {
         id: "network",
@@ -184,6 +187,7 @@ export const ADMIN_NAV: AdminNavGroup[] = [
         label: "Red y acceso",
         descriptionKey: "admin.nav.networkDesc",
         description: "Cómo se llega al servidor desde fuera.",
+        needs: ["is_owner"],
       },
       {
         id: "database",
