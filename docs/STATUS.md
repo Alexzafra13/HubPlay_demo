@@ -185,6 +185,10 @@ Claridad, lo siguiente si se sigue por ahí (funciona, sin prisa):
   `runRefreshEPG`, `mkvCues`, `ItemRepository.List`.
 - Web cerca de 600: `VideoPlayer`, `FolderBrowser` (subidas),
   `ItemDetail`. `liquid-glass` es copiado: no tocar.
+- React Doctor vuelve a dar informe (llevaba tiempo sin leerse): 28 errores
+  y 186 avisos en la web, sin revisar uno a uno; muchos son de
+  `liquid-glass` o de rendimiento. Empezar por los de limpieza de efectos
+  (`useHls`, `useLiveHls`, `useSourceAttach`).
 - 35 `time.Sleep` en tests (la convención pide no usarlos).
 - `TestValidatePeerURL_AcceptsPublicHTTPS` necesita DNS: falla en la nube,
   pasa en CI.

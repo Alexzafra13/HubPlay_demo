@@ -124,19 +124,20 @@ jobs:
     steps:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
         with:
-          # Necesario para que `--diff main` calcule sólo los cambios de
-          # la PR en runs de pull_request — el push a main usa el snapshot
-          # completo igualmente.
+          # Para calcular solo los cambios de la PR hace falta el historial.
           fetch-depth: 0
 
       - name: Run React Doctor
-        uses: millionco/react-doctor@a64093c8a14255dc2108d834d56f4d21b9d9ac60 # main 2026-06-10
+        uses: millionco/react-doctor@695e46eee203a5d1855020191aa7e9c010a1250e # v2.4.0
         continue-on-error: true
         with:
-          # En pull_request: comenta inline en los hunks introducidos.
-          # En push a main: sólo el score en el summary del run.
-          diff: ${{ github.event_name == 'pull_request' && github.base_ref || '' }}
-          github-token: ${{ secrets.GITHUB_TOKEN }}
+          # Fijada junto a la acción: con "latest" la herramienta cambió el
+          # formato de su informe y la acción dejó de entenderlo.
+          version: "0.9.23"
+          # En la PR solo comenta si hay algo que arreglar. En push a main,
+          # el score sale en el summary del run.
+          comment-on-clean: "false"
+          commit-status: "false" # pediría permiso statuses: write
 
   test:
     name: Test Backend
