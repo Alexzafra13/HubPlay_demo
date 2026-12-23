@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"hubplay/internal/config"
+	"hubplay/internal/stream"
 )
 
 type DirEntry struct {
@@ -104,26 +105,13 @@ func (s *Service) DetectCapabilities() *SystemCapabilities {
 	caps.FFmpegPath = ffmpegPath
 	caps.FFmpegFound = true
 
-	// hwaccels: leemos sólo stdout (stderr trae el version banner).
-	out, err := exec.Command("ffmpeg", "-hwaccels").Output()
+	accels, err := stream.AvailableHWAccels()
 	if err != nil {
 		s.logger.Warn("failed to query ffmpeg hardware accelerators", "error", err)
 		return caps
 	}
-
-	lines := strings.Split(string(out), "\n")
-	pastHeader := false
-	for _, line := range lines {
-		line = strings.TrimSpace(line)
-		if line == "" {
-			continue
-		}
-		if !pastHeader {
-			// la primera línea no vacía es el header "Hardware acceleration methods:"
-			pastHeader = true
-			continue
-		}
-		caps.HWAccels = append(caps.HWAccels, line)
+	for _, a := range accels {
+		caps.HWAccels = append(caps.HWAccels, string(a))
 	}
 
 	return caps

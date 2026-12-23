@@ -76,6 +76,7 @@ func mountSetupWizard(r chi.Router, deps Dependencies) {
 		Libraries: deps.Catalog.Libraries,
 		Users:     deps.Auth.Users,
 		Providers: deps.Providers.Repo,
+		Settings:  deps.Admin.Settings,
 		Config:    deps.Server.Config,
 		Restart:   deps.Server.RestartRequester,
 		Logger:    deps.Infra.Logger,

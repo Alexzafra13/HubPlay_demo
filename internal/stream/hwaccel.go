@@ -46,17 +46,13 @@ func DetectHWAccel(preferred, device string, logger *slog.Logger) HWAccelResult 
 		device = DefaultVAAPIDevice
 	}
 
-	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-	defer cancel()
-
-	out, err := exec.CommandContext(ctx, "ffmpeg", "-hide_banner", "-hwaccels").Output()
+	available, err := AvailableHWAccels()
 	if err != nil {
 		logger.Warn("failed to detect hwaccels", "error", err)
 		result.FallbackReason = "ffmpeg -hwaccels failed: " + err.Error()
 		return result
 	}
 
-	available := parseHWAccels(string(out))
 	result.Available = available
 
 	if len(available) == 0 {
@@ -87,6 +83,19 @@ func DetectHWAccel(preferred, device string, logger *slog.Logger) HWAccelResult 
 	}
 
 	return result
+}
+
+// AvailableHWAccels lista los aceleradores que trae este ffmpeg y HubPlay
+// sabe usar, con nuestros nombres (`cuda` es nvenc). Que funcionen en esta
+// máquina solo lo sabe DetectHWAccel, que los prueba.
+func AvailableHWAccels() ([]HWAccelType, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	out, err := exec.CommandContext(ctx, "ffmpeg", "-hide_banner", "-hwaccels").Output()
+	if err != nil {
+		return nil, err
+	}
+	return parseHWAccels(string(out)), nil
 }
 
 func parseHWAccels(output string) []HWAccelType {

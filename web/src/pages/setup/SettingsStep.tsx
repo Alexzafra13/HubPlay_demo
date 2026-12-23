@@ -42,7 +42,8 @@ export default function SettingsStep({
       settings.tmdb_api_key = tmdbApiKey.trim();
     }
 
-    if (hwAccel) {
+    // Vacío también si antes se guardó una: es volver a software.
+    if (hwAccel || initialData?.hwAccel) {
       settings.hw_accel = hwAccel;
     }
 

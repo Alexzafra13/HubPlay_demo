@@ -403,6 +403,26 @@ func isAllowedSettingKey(key string) bool {
 // normalised value (e.g. trimmed URL, lower-cased bool) ready to
 // persist, or an error describing exactly what was wrong so the UI
 // can surface it inline next to the input.
+// SaveHWAccelChoice guarda la aceleración elegida en el asistente de
+// instalación, en las mismas claves que el panel. Vacío o "none" es
+// software: vuelve al valor de fábrica. Se aplica al reiniciar.
+func SaveHWAccelChoice(ctx context.Context, store settingsStore, accel string) error {
+	if accel == "" || accel == "none" {
+		if err := store.Delete(ctx, settingHWAccelEnabled); err != nil {
+			return err
+		}
+		return store.Delete(ctx, settingHWAccelPreferred)
+	}
+	preferred, err := validateSettingValue(settingHWAccelPreferred, accel)
+	if err != nil {
+		return domain.NewValidation(map[string]string{"hw_accel": err.Error()})
+	}
+	if err := store.Set(ctx, settingHWAccelPreferred, preferred); err != nil {
+		return err
+	}
+	return store.Set(ctx, settingHWAccelEnabled, "true")
+}
+
 func validateSettingValue(key, value string) (string, error) {
 	value = strings.TrimSpace(value)
 	switch key {

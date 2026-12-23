@@ -64,6 +64,18 @@ func (s *setupFakeService) CompleteSetup(startScan bool) error {
 
 var _ handlers.SetupService = (*setupFakeService)(nil)
 
+// settingsFake es app_settings en memoria.
+type settingsFake map[string]string
+
+func (s settingsFake) Get(_ context.Context, key string) (string, error) {
+	if v, ok := s[key]; ok {
+		return v, nil
+	}
+	return "", domain.ErrNotFound
+}
+func (s settingsFake) Set(_ context.Context, key, value string) error { s[key] = value; return nil }
+func (s settingsFake) Delete(_ context.Context, key string) error     { delete(s, key); return nil }
+
 // ─── Env ────────────────────────────────────────────────────────────────────
 
 type setupTestEnv struct {
@@ -73,6 +85,7 @@ type setupTestEnv struct {
 	libs      *libFakeService
 	users     *userFakeService
 	providers *providersFakeRepo
+	settings  settingsFake
 	handler   *SetupHandler
 	router    chi.Router
 }
@@ -86,6 +99,7 @@ func newSetupTestEnv(t *testing.T) *setupTestEnv {
 		libs:      &libFakeService{},
 		users:     &userFakeService{},
 		providers: &providersFakeRepo{getByName: map[string]*providermodel.ProviderConfig{}},
+		settings:  settingsFake{},
 	}
 	env.handler = NewSetupHandler(SetupHandlerConfig{
 		Setup:     env.setup,
@@ -93,6 +107,7 @@ func newSetupTestEnv(t *testing.T) *setupTestEnv {
 		Libraries: env.libs,
 		Users:     env.users,
 		Providers: env.providers,
+		Settings:  env.settings,
 		Config:    &config.Config{},
 		Logger:    testutil.NopLogger(),
 	})
@@ -330,6 +345,37 @@ func TestSetupHandler_UpdateSettings_PersistsTMDBKey(t *testing.T) {
 	cfg := env.providers.upserted[0]
 	if cfg.Name != "tmdb" || cfg.APIKey != "my-key" {
 		t.Errorf("upserted: %+v", cfg)
+	}
+}
+
+// La elección del asistente solo se escribía en el log: el servidor seguía
+// convirtiendo por software. Son las claves que lee el arranque.
+func TestSetupHandler_UpdateSettings_GuardaAceleracion(t *testing.T) {
+	t.Parallel()
+	env := newSetupTestEnv(t)
+	put := func(body string, want int) {
+		t.Helper()
+		if rr := env.do(http.MethodPut, "/api/v1/setup/settings", body); rr.Code != want {
+			t.Fatalf("%s: status %d, want %d", body, rr.Code, want)
+		}
+	}
+
+	put(`{"hw_accel":"vaapi"}`, http.StatusOK)
+	if env.settings["hardware_acceleration.enabled"] != "true" || env.settings["hardware_acceleration.preferred"] != "vaapi" {
+		t.Fatalf("no se guardó: %v", env.settings)
+	}
+
+	// Sin el campo no se toca; un nombre que HubPlay no usa se rechaza.
+	put(`{"tmdb_api_key":"k"}`, http.StatusOK)
+	put(`{"hw_accel":"vulkan"}`, http.StatusBadRequest)
+	if env.settings["hardware_acceleration.preferred"] != "vaapi" {
+		t.Fatalf("se perdió la elección: %v", env.settings)
+	}
+
+	// Volver atrás y elegir software la quita.
+	put(`{"hw_accel":""}`, http.StatusOK)
+	if len(env.settings) != 0 {
+		t.Fatalf("la elección anterior sigue: %v", env.settings)
 	}
 }
 

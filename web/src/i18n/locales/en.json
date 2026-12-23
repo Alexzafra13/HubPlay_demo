@@ -1736,7 +1736,7 @@
       "tmdbMetadata": "TMDb Metadata",
       "apiKeyConfigured": "API key configured",
       "hwTranscoding": "Hardware Transcoding",
-      "accelEnabled": "{{accel}} acceleration enabled",
+      "accelEnabled": "{{accel}} acceleration: turns on when the server restarts",
       "softwareDefault": "Software encoding (default)",
       "scanNow": "Start scanning libraries now",
       "scanDescription": "This will begin indexing your media files in the background.",

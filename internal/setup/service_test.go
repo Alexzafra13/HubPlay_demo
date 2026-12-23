@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"testing"
 
 	"hubplay/internal/config"
@@ -76,5 +77,25 @@ func TestSaveDatabaseConfig_AnclaSQLiteAlDirDelConfig(t *testing.T) {
 				t.Errorf("el path persistido debe ser absoluto, got %q", cfg.Database.Path)
 			}
 		})
+	}
+}
+
+// Se ofrecían los nombres de ffmpeg (cuda, vulkan, drm...): ninguno de esos
+// vale como ajuste. Tienen que salir los de HubPlay.
+func TestDetectCapabilities_SoloAceleradoresDeHubPlay(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("el ffmpeg falso es un script de sh")
+	}
+	dir := t.TempDir()
+	script := "#!/bin/sh\nprintf 'Hardware acceleration methods:\\nvdpau\\ncuda\\nvaapi\\ndrm\\nvulkan\\n\\n'\n"
+	if err := os.WriteFile(filepath.Join(dir, "ffmpeg"), []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
+
+	svc := NewService(&config.Config{}, "", slog.New(slog.DiscardHandler))
+	got := svc.DetectCapabilities().HWAccels
+	if !slices.Equal(got, []string{"nvenc", "vaapi"}) {
+		t.Fatalf("hw_accels = %v", got)
 	}
 }
