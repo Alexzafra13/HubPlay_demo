@@ -4,7 +4,6 @@ import type {
   FederationInvite,
   FederationLibraryShare,
   FederationPeer,
-  FederationPendingRequest,
   FederationRemoteItem,
   FederationRemoteItemsResponse,
   FederationRemoteLibrary,
@@ -41,11 +40,6 @@ export function federationApi(h: Http) {
     revokePeer: (id: string) => h.del(`/admin/peers/${id}`),
     refreshPeer: (id: string) => h.post<FederationPeer>(`/admin/peers/${id}/refresh`),
 
-    listPairingRequests: () => h.get<FederationPendingRequest[]>("/admin/peers/pairing-requests"),
-    acceptPairingRequest: (id: string) =>
-      h.post<FederationPeer>(`/admin/peers/pairing-requests/${id}/accept`),
-    declinePairingRequest: (id: string) => h.post(`/admin/peers/pairing-requests/${id}/decline`),
-    cancelPairingRequest: (id: string) => h.del(`/admin/peers/pairing-requests/${id}`),
 
     /** Quién envía la invitación; el servidor comprueba su clave. */
     inspectInviteLink: (link: string) =>

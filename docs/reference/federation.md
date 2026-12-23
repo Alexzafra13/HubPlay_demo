@@ -24,8 +24,9 @@ If the link is tapped instead of pasted it opens `/join` on A, a public page
 that explains where to paste it. The `#fragment` (code + key hash) never
 reaches a web server, so it doesn't end up in access logs.
 
-The older flows (URL + code + manual fingerprint, and "pairing requests" by
-URL) remain in the API for compatibility; the admin UI only offers the link.
+Whoever sent the link gets a notification when the friend connects. The older
+flow (URL + code + manual fingerprint) remains in the API; the admin UI only
+offers the link. "Pairing requests" by URL were removed (migration 069).
 
 ### Browsing remote content
 1. User on Server A sees a "Federated Servers" section in the sidebar

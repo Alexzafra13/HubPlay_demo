@@ -40,10 +40,6 @@ type Querier interface {
 	CountItemsByLibrary(ctx context.Context, libraryID string) (int64, error)
 	CountSessionsByUser(ctx context.Context, userID string) (int64, error)
 	CountSharedItems(ctx context.Context, arg CountSharedItemsParams) (int64, error)
-	// El admin badge cuenta esto: cuantas peticiones entrantes hay
-	// todavia sin responder. Las salientes propias no cuentan
-	// (el admin las inicio, ya las "sabe").
-	CountUnreadIncomingPendingRequests(ctx context.Context) (int64, error)
 	// Lo consulta el badge del header cada vez que llega un evento de
 	// notification.created por SSE. El indice parcial sobre read_at IS NULL
 	// (migration 049) hace que esto sea O(1) incluso con miles de leidas
@@ -130,15 +126,6 @@ type Querier interface {
 	DeleteSessionsByAccount(ctx context.Context, arg DeleteSessionsByAccountParams) error
 	DeleteSharesByPeer(ctx context.Context, peerID string) error
 	DeleteUser(ctx context.Context, id string) (int64, error)
-	// Barrido periodico: marca como 'expired' las pendientes que han
-	// pasado su TTL. Lo invoca un job (lo wireamos en Phase 5) o se
-	// puede llamar a mano en testing.
-	ExpirePendingRequests(ctx context.Context, expiresAt time.Time) (int64, error)
-	// Lookup para el lado receptor: si A reenvia la peticion antes
-	// de que B la acepte/declino, devolvemos el id existente en vez
-	// de duplicar (el indice unico parcial sobre status='pending' lo
-	// haria fallar igualmente, esto solo es mas legible).
-	GetActivePendingRequestByPeer(ctx context.Context, arg GetActivePendingRequestByPeerParams) (FederationPendingRequest, error)
 	GetCachedItem(ctx context.Context, arg GetCachedItemParams) (GetCachedItemRow, error)
 	GetChannelByID(ctx context.Context, id string) (GetChannelByIDRow, error)
 	GetChannelOverride(ctx context.Context, arg GetChannelOverrideParams) (ChannelOverride, error)
@@ -166,7 +153,6 @@ type Querier interface {
 	GetNowPlaying(ctx context.Context, arg GetNowPlayingParams) (GetNowPlayingRow, error)
 	GetPeerByID(ctx context.Context, id string) (FederationPeer, error)
 	GetPeerByServerUUID(ctx context.Context, serverUuid string) (FederationPeer, error)
-	GetPendingRequestByID(ctx context.Context, id string) (FederationPendingRequest, error)
 	GetPersonByID(ctx context.Context, id string) (GetPersonByIDRow, error)
 	// People (cast + crew) and the join table that links them to items.
 	//
@@ -278,10 +264,6 @@ type Querier interface {
 	// peers
 	// ============================================================
 	InsertPeer(ctx context.Context, arg InsertPeerParams) error
-	// ============================================================
-	// pending requests (pairing-request inbox, migration 048)
-	// ============================================================
-	InsertPendingRequest(ctx context.Context, arg InsertPendingRequestParams) error
 	InsertServerIdentity(ctx context.Context, arg InsertServerIdentityParams) error
 	IsChannelFavorite(ctx context.Context, arg IsChannelFavoriteParams) (int64, error)
 	LinkItemValue(ctx context.Context, arg LinkItemValueParams) error
@@ -289,11 +271,6 @@ type Querier interface {
 	ListActiveInvites(ctx context.Context, expiresAt time.Time) ([]FederationInvite, error)
 	ListActiveProviders(ctx context.Context) ([]Provider, error)
 	ListActiveSigningKeys(ctx context.Context) ([]JwtSigningKey, error)
-	// Returns every admin (role='admin', household head) so a feature
-	// can fan-out a notification to all of them at once. Used by the
-	// notification service when federation receives a pairing request
-	// and every admin in the install should see the badge.
-	ListAdminIDs(ctx context.Context) ([]string, error)
 	ListAllPaths(ctx context.Context) ([]LibraryPath, error)
 	ListChannelFavorites(ctx context.Context, userID string) ([]ListChannelFavoritesRow, error)
 	ListChannelFavoritesWithChannel(ctx context.Context, userID string) ([]ListChannelFavoritesWithChannelRow, error)
@@ -373,11 +350,6 @@ type Querier interface {
 	ListNotificationsForUser(ctx context.Context, arg ListNotificationsForUserParams) ([]Notification, error)
 	ListPathsByLibrary(ctx context.Context, libraryID string) ([]string, error)
 	ListPeers(ctx context.Context) ([]FederationPeer, error)
-	// Listado para el panel admin: ambas direcciones, mas recientes
-	// arriba. Devuelve TODOS los estados terminales (accepted/declined/
-	// cancelled/expired) tambien porque el admin quiere ver el historial
-	// corto - el frontend lo separa en "Activas" vs "Resueltas".
-	ListPendingRequests(ctx context.Context, limit int64) ([]FederationPendingRequest, error)
 	ListProviders(ctx context.Context) ([]Provider, error)
 	ListProvidersByType(ctx context.Context, type_ string) ([]Provider, error)
 	// Most recently added items across every library shared with `peerID`
@@ -405,10 +377,6 @@ type Querier interface {
 	// execrows: el handler distingue "ya estaba leida o no existia" de
 	// "marcada ahora" para no devolver 404 espurio.
 	MarkNotificationRead(ctx context.Context, arg MarkNotificationReadParams) (int64, error)
-	// Transicion de pending al estado terminal. execrows = el manager
-	// detecta la condicion "no encontrado o ya respondida" sin tener
-	// que hacer un GET previo (race-free).
-	MarkPendingRequestResponded(ctx context.Context, arg MarkPendingRequestRespondedParams) (int64, error)
 	MarkPlayed(ctx context.Context, arg MarkPlayedParams) error
 	// Sin borrar la fila: tambien guarda el favorito.
 	MarkUnplayed(ctx context.Context, arg MarkUnplayedParams) error

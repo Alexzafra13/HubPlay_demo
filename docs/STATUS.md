@@ -65,10 +65,18 @@ siguiente a su hora. Falta la app en la tele y YouTube y TMDb de verdad.)
 - Entrar a un canal a mitad de película podía dar error al convertir (el
   salto se tomaba por una avería de ffmpeg). Arreglado.
 
-**Después**, por orden: lo que falle al probar; las tres decisiones ya
-tomadas (buscar "Decidido el 2026-12-22"); encadenar temporadas; el menú de
+**Después**, por orden: lo que falle al probar; encadenar temporadas; el menú de
 calidad; apagar sin esperar 30 s; igualar "visto" (app 95 %, servidor
 90 %); Dependabot; partir ficheros grandes de la app; podar este fichero.
+
+Las tres decisiones del 2026-12-22, hechas en la rama
+`claude/intelligent-lovelace-z802hn`, **sin PR todavía**:
+- Ajustes del sistema, fuentes y canales de HubPlay TV: solo el propietario
+  (los demás admins dejan de ver esas secciones, "Red y acceso" incluida).
+- Los canales `rtmp`/`rtsp`/`udp` no se importan y al actualizar la lista se
+  dice cuántos se han saltado.
+- Fuera las peticiones de emparejamiento (migración 069): quedan los enlaces
+  de invitación. La campana avisa a quien invitó cuando su amigo se conecta.
 
 Lo que nota quien lo usa, por probar en el servidor:
 - La web ya dice qué sabe reproducir: HEVC sin convertir donde se pueda, y
@@ -256,8 +264,6 @@ Los heredados de audits antiguos están sin verificar.
   `HTTP(S)_PROXY` el dialer vería la IP del proxy. Decidir.
 - Upstream IPTV finito que ffmpeg procesa entero → 502.
 - IPTV con QSV no fija `-b:v`: desde ffmpeg 7 eso es CQP, no VBR.
-- Los canales `rtmp`/`rtsp`/`udp` de una lista se importan y no se pueden
-  ver. Decidido el 2026-12-22: no importarlos, y decir cuántos se saltan.
 - Un nombre de canal con coma se corta (se toma lo de tras la última).
 - Tests que faltan: trickplay TryLock.
 
@@ -284,9 +290,6 @@ Los heredados de audits antiguos están sin verificar.
   (F-12). La URL del amigo se comprueba y luego se conecta (DNS rebinding).
 - Quien es desconectado no se entera: sigue viendo al amigo como conectado
   hasta que lo desconecta también. Avisarle o detectarlo por el 401.
-- Peticiones de emparejamiento: la web ya no las envía, solo las acepta.
-  Decidido el 2026-12-22: quitarlas y quedarse con los enlaces de
-  invitación.
 
 **Torrent**
 - Dos pestañas del mismo navegador con el mismo título cuentan como un
@@ -318,9 +321,6 @@ Los heredados de audits antiguos están sin verificar.
 - `auth.bootstrap` cierra sesión si el refresco falla por red. Decidir.
 - TV en directo: "canal anterior" falla con el canal fuera del filtro.
 - Fase 2 del rediseño del admin. Páginas grandes sin tests.
-- Cualquier admin, sin permiso concreto, puede cambiar los ajustes del
-  sistema, las fuentes (add-ons) y los canales de HubPlay TV. Decidido el
-  2026-12-22: solo el propietario.
 
 **Otros:** `CODEOWNERS`; activar el aviso privado de vulnerabilidades
 en GitHub (lo cita `SECURITY.md`).

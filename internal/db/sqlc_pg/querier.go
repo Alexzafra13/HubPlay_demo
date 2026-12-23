@@ -40,7 +40,6 @@ type Querier interface {
 	CountItemsByLibrary(ctx context.Context, libraryID string) (int64, error)
 	CountSessionsByUser(ctx context.Context, userID string) (int64, error)
 	CountSharedItems(ctx context.Context, arg CountSharedItemsParams) (int64, error)
-	CountUnreadIncomingPendingRequests(ctx context.Context) (int64, error)
 	CountUnreadNotificationsForUser(ctx context.Context, userID string) (int64, error)
 	CountUsers(ctx context.Context) (int64, error)
 	// IPTV channels per library.
@@ -121,8 +120,6 @@ type Querier interface {
 	DeleteSessionsByAccount(ctx context.Context, arg DeleteSessionsByAccountParams) error
 	DeleteSharesByPeer(ctx context.Context, peerID string) error
 	DeleteUser(ctx context.Context, id string) (int64, error)
-	ExpirePendingRequests(ctx context.Context, expiresAt time.Time) (int64, error)
-	GetActivePendingRequestByPeer(ctx context.Context, arg GetActivePendingRequestByPeerParams) (FederationPendingRequest, error)
 	GetCachedItem(ctx context.Context, arg GetCachedItemParams) (GetCachedItemRow, error)
 	GetChannelByID(ctx context.Context, id string) (GetChannelByIDRow, error)
 	GetChannelOverride(ctx context.Context, arg GetChannelOverrideParams) (ChannelOverride, error)
@@ -150,7 +147,6 @@ type Querier interface {
 	GetNowPlaying(ctx context.Context, arg GetNowPlayingParams) (GetNowPlayingRow, error)
 	GetPeerByID(ctx context.Context, id string) (FederationPeer, error)
 	GetPeerByServerUUID(ctx context.Context, serverUuid string) (FederationPeer, error)
-	GetPendingRequestByID(ctx context.Context, id string) (FederationPendingRequest, error)
 	GetPersonByID(ctx context.Context, id string) (GetPersonByIDRow, error)
 	// People (cast + crew) and the join table that links them to items.
 	//
@@ -262,10 +258,6 @@ type Querier interface {
 	// peers
 	// ============================================================
 	InsertPeer(ctx context.Context, arg InsertPeerParams) error
-	// ============================================================
-	// pending requests (pairing-request inbox, migration 048)
-	// ============================================================
-	InsertPendingRequest(ctx context.Context, arg InsertPendingRequestParams) error
 	InsertServerIdentity(ctx context.Context, arg InsertServerIdentityParams) error
 	IsChannelFavorite(ctx context.Context, arg IsChannelFavoriteParams) (int32, error)
 	// Postgres: INSERT OR IGNORE -> ON CONFLICT DO NOTHING. La PK
@@ -275,8 +267,6 @@ type Querier interface {
 	ListActiveInvites(ctx context.Context, expiresAt time.Time) ([]FederationInvite, error)
 	ListActiveProviders(ctx context.Context) ([]Provider, error)
 	ListActiveSigningKeys(ctx context.Context) ([]JwtSigningKey, error)
-	// Fan-out destination for cross-admin notifications.
-	ListAdminIDs(ctx context.Context) ([]string, error)
 	ListAllPaths(ctx context.Context) ([]LibraryPath, error)
 	ListChannelFavorites(ctx context.Context, userID string) ([]ListChannelFavoritesRow, error)
 	ListChannelFavoritesWithChannel(ctx context.Context, userID string) ([]ListChannelFavoritesWithChannelRow, error)
@@ -353,7 +343,6 @@ type Querier interface {
 	ListNotificationsForUser(ctx context.Context, arg ListNotificationsForUserParams) ([]Notification, error)
 	ListPathsByLibrary(ctx context.Context, libraryID string) ([]string, error)
 	ListPeers(ctx context.Context) ([]FederationPeer, error)
-	ListPendingRequests(ctx context.Context, limit int32) ([]FederationPendingRequest, error)
 	ListProviders(ctx context.Context) ([]Provider, error)
 	ListProvidersByType(ctx context.Context, type_ string) ([]Provider, error)
 	// Most recently added items across every library shared with `peerID`
@@ -379,7 +368,6 @@ type Querier interface {
 	MarkAllNotificationsReadForUser(ctx context.Context, arg MarkAllNotificationsReadForUserParams) (int64, error)
 	MarkInviteUsed(ctx context.Context, arg MarkInviteUsedParams) (int64, error)
 	MarkNotificationRead(ctx context.Context, arg MarkNotificationReadParams) (int64, error)
-	MarkPendingRequestResponded(ctx context.Context, arg MarkPendingRequestRespondedParams) (int64, error)
 	MarkPlayed(ctx context.Context, arg MarkPlayedParams) error
 	// Sin borrar la fila: tambien guarda el favorito.
 	MarkUnplayed(ctx context.Context, arg MarkUnplayedParams) error

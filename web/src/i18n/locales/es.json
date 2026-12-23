@@ -157,7 +157,7 @@
     "allRead": "Todo al día",
     "backHome": "Volver al inicio",
     "emptyAllTitle": "Aún no tienes notificaciones",
-    "emptyAllHint": "Cuando recibas peticiones de emparejamiento o eventos del sistema, las verás listadas aquí.",
+    "emptyAllHint": "Aquí verás, por ejemplo, cuándo un amigo se conecta con tu invitación.",
     "emptyUnreadTitle": "Todo al día",
     "emptyUnreadHint": "No hay nada nuevo. Cuando ocurra algo importante aparecerá aquí.",
     "filter": {
@@ -741,24 +741,6 @@
         "connectedTitle": "Conectado con {{name}}",
         "connectedHint": "Ya veis vuestros servidores. Elige qué bibliotecas tuyas puede ver {{name}}; lo puedes cambiar cuando quieras.",
         "done": "Hecho"
-      },
-      "pending": {
-        "accept": "Aceptar",
-        "cancel": "Cancelar",
-        "cancelConfirm": "¿Cancelar la petición enviada a {{name}}?",
-        "decline": "Rechazar",
-        "declineConfirm": "¿Rechazar la petición de {{name}}?",
-        "emptyHint": "Cuando envíes una petición o recibas una de otro servidor aparecerá aquí.",
-        "emptyTitle": "No hay peticiones pendientes",
-        "expired": "Caducada",
-        "expiresInDays": "caduca en {{n}} d",
-        "expiresInHours": "caduca en {{n}} h",
-        "heading": "Peticiones pendientes",
-        "hideFingerprint": "Ocultar huella",
-        "incomingHeading": "Peticiones recibidas",
-        "outgoingHeading": "Peticiones enviadas",
-        "showFingerprint": "Ver huella",
-        "verifyHint": "Compara estos valores con el otro administrador por un chat cifrado o por teléfono. Acepta solo si coinciden exactamente."
       }
     },
     "summary": {
