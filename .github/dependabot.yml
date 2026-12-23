@@ -57,6 +57,10 @@ updates:
         update-types: [version-update:semver-major]
       - dependency-name: tailwindcss
         update-types: [version-update:semver-major]
+      # Con Babel 8 el compilador de React 1.0 se salta componentes en
+      # silencio. Quitar cuando lo soporte (lo vigila reactCompiler.test.tsx).
+      - dependency-name: "@babel/core"
+        update-types: [version-update:semver-major]
 
   - package-ecosystem: github-actions
     directory: /

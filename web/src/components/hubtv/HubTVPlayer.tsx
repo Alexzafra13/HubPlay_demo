@@ -229,7 +229,10 @@ function ChannelScreen({
   });
   useEffect(() => {
     if (!lost) return;
-    const wait = RECONNECT_MS[Math.min(attempts.current++, RECONNECT_MS.length - 1)];
+    // Sumar aparte: con `current++` dentro de la expresión, el compilador
+    // de React usa el valor ya sumado.
+    const wait = RECONNECT_MS[Math.min(attempts.current, RECONNECT_MS.length - 1)];
+    attempts.current += 1;
     const id = setTimeout(() => reconnect(), wait);
     return () => clearTimeout(id);
   }, [lost, errorUpdatedAt]);
