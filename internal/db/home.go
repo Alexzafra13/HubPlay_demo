@@ -183,7 +183,7 @@ SELECT
 	CASE WHEN cf.channel_id IS NOT NULL THEN 1 ELSE 0 END AS is_fav,
 	CASE WHEN ep.id IS NOT NULL          THEN 1 ELSE 0 END AS has_now
 FROM channels c
-JOIN libraries l ON l.id = c.library_id
+JOIN libraries l ON l.id = c.library_id AND l.disabled = 0
 LEFT JOIN epg_programs ep
 	ON ep.id = (
 		-- Como mucho UN programa por canal. Las guías con entradas

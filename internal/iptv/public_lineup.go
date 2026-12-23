@@ -123,7 +123,7 @@ func (s *Service) WithoutRepeated(ctx context.Context, libraryID, userID string,
 	taken := make(map[string]bool)
 	for _, other := range libs {
 		list := findPublicList(other.M3UURL)
-		if list.country != own.country || list.rank >= own.rank || !canSee(other.ID) {
+		if list.country != own.country || list.rank >= own.rank || other.Disabled || !canSee(other.ID) {
 			continue
 		}
 		// Sin usuario: lo que él oculte en la otra lista no debe hacer que

@@ -37,7 +37,7 @@ SELECT id, name, content_type, scan_mode, COALESCE(scan_interval, '6h') AS scan_
        COALESCE(m3u_url, '') AS m3u_url, COALESCE(epg_url, '') AS epg_url,
        COALESCE(refresh_interval, '24h') AS refresh_interval,
        language_filter, tls_insecure,
-       source_type, source_url, source_username, source_password, xtream_format, source_user_agent,
+       source_type, source_url, source_username, source_password, xtream_format, source_user_agent, disabled,
        created_at, updated_at
 FROM libraries
 WHERE id = $1
@@ -60,6 +60,7 @@ type GetLibraryByIDRow struct {
 	SourcePassword  string    `json:"source_password"`
 	XtreamFormat    string    `json:"xtream_format"`
 	SourceUserAgent string    `json:"source_user_agent"`
+	Disabled        int32     `json:"disabled"`
 	CreatedAt       time.Time `json:"created_at"`
 	UpdatedAt       time.Time `json:"updated_at"`
 }
@@ -84,6 +85,7 @@ func (q *Queries) GetLibraryByID(ctx context.Context, id string) (GetLibraryByID
 		&i.SourcePassword,
 		&i.XtreamFormat,
 		&i.SourceUserAgent,
+		&i.Disabled,
 		&i.CreatedAt,
 		&i.UpdatedAt,
 	)
@@ -231,7 +233,7 @@ SELECT id, name, content_type, scan_mode, COALESCE(scan_interval, '6h') AS scan_
        COALESCE(m3u_url, '') AS m3u_url, COALESCE(epg_url, '') AS epg_url,
        COALESCE(refresh_interval, '24h') AS refresh_interval,
        language_filter, tls_insecure,
-       source_type, source_url, source_username, source_password, xtream_format, source_user_agent,
+       source_type, source_url, source_username, source_password, xtream_format, source_user_agent, disabled,
        created_at, updated_at
 FROM libraries
 ORDER BY name
@@ -254,6 +256,7 @@ type ListLibrariesRow struct {
 	SourcePassword  string    `json:"source_password"`
 	XtreamFormat    string    `json:"xtream_format"`
 	SourceUserAgent string    `json:"source_user_agent"`
+	Disabled        int32     `json:"disabled"`
 	CreatedAt       time.Time `json:"created_at"`
 	UpdatedAt       time.Time `json:"updated_at"`
 }
@@ -284,6 +287,7 @@ func (q *Queries) ListLibraries(ctx context.Context) ([]ListLibrariesRow, error)
 			&i.SourcePassword,
 			&i.XtreamFormat,
 			&i.SourceUserAgent,
+			&i.Disabled,
 			&i.CreatedAt,
 			&i.UpdatedAt,
 		); err != nil {
@@ -377,8 +381,8 @@ const updateLibrary = `-- name: UpdateLibrary :execrows
 UPDATE libraries SET name = $1, content_type = $2, scan_mode = $3, scan_interval = $4,
        m3u_url = $5, epg_url = $6, refresh_interval = $7, language_filter = $8,
        tls_insecure = $9, source_type = $10, source_url = $11, source_username = $12,
-       source_password = $13, xtream_format = $14, source_user_agent = $15, updated_at = $16
-WHERE id = $17
+       source_password = $13, xtream_format = $14, source_user_agent = $15, disabled = $16, updated_at = $17
+WHERE id = $18
 `
 
 type UpdateLibraryParams struct {
@@ -397,6 +401,7 @@ type UpdateLibraryParams struct {
 	SourcePassword  string         `json:"source_password"`
 	XtreamFormat    string         `json:"xtream_format"`
 	SourceUserAgent string         `json:"source_user_agent"`
+	Disabled        int32          `json:"disabled"`
 	UpdatedAt       time.Time      `json:"updated_at"`
 	ID              string         `json:"id"`
 }
@@ -418,6 +423,7 @@ func (q *Queries) UpdateLibrary(ctx context.Context, arg UpdateLibraryParams) (i
 		arg.SourcePassword,
 		arg.XtreamFormat,
 		arg.SourceUserAgent,
+		arg.Disabled,
 		arg.UpdatedAt,
 		arg.ID,
 	)

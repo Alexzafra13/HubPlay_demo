@@ -37,6 +37,7 @@ SELECT library_id, kind, interval_hours, enabled,
        last_duration_ms, created_at, updated_at
 FROM iptv_scheduled_jobs
 WHERE enabled = 1
+  AND library_id NOT IN (SELECT id FROM libraries WHERE disabled = 1)
 ORDER BY last_run_at ASC NULLS FIRST;
 
 -- Preserves last_* fields by design: only the configuration

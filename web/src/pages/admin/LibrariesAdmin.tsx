@@ -4,7 +4,7 @@ import { useNavigate } from "react-router";
 import {
   useAdminStorageDisks,
   useDeleteLibrary,
-  useLibraries,
+  useAllLibraries,
   useScanProgress,
 } from "@/api/hooks";
 import { ScanProgressBanner } from "@/components/admin/ScanProgressBanner";
@@ -25,7 +25,7 @@ import { GlassPanel } from "@/components/common/GlassPanel";
 export default function LibrariesAdmin() {
   const { t } = useTranslation();
   const navigate = useNavigate();
-  const { data: libraries, isLoading, error } = useLibraries();
+  const { data: libraries, isLoading, error } = useAllLibraries();
   const deleteLibrary = useDeleteLibrary();
   const scans = useScanProgress();
   const canManage = useCan("can_manage_libraries");

@@ -17,7 +17,7 @@ SELECT id, name, content_type, scan_mode, COALESCE(scan_interval, '6h') AS scan_
        COALESCE(m3u_url, '') AS m3u_url, COALESCE(epg_url, '') AS epg_url,
        COALESCE(refresh_interval, '24h') AS refresh_interval,
        language_filter, tls_insecure,
-       source_type, source_url, source_username, source_password, xtream_format, source_user_agent,
+       source_type, source_url, source_username, source_password, xtream_format, source_user_agent, disabled,
        created_at, updated_at
 FROM libraries
 WHERE id = ?;
@@ -27,7 +27,7 @@ SELECT id, name, content_type, scan_mode, COALESCE(scan_interval, '6h') AS scan_
        COALESCE(m3u_url, '') AS m3u_url, COALESCE(epg_url, '') AS epg_url,
        COALESCE(refresh_interval, '24h') AS refresh_interval,
        language_filter, tls_insecure,
-       source_type, source_url, source_username, source_password, xtream_format, source_user_agent,
+       source_type, source_url, source_username, source_password, xtream_format, source_user_agent, disabled,
        created_at, updated_at
 FROM libraries
 ORDER BY name;
@@ -36,7 +36,7 @@ ORDER BY name;
 UPDATE libraries SET name = ?, content_type = ?, scan_mode = ?, scan_interval = ?,
        m3u_url = ?, epg_url = ?, refresh_interval = ?, language_filter = ?,
        tls_insecure = ?, source_type = ?, source_url = ?, source_username = ?,
-       source_password = ?, xtream_format = ?, source_user_agent = ?, updated_at = ?
+       source_password = ?, xtream_format = ?, source_user_agent = ?, disabled = ?, updated_at = ?
 WHERE id = ?;
 
 -- name: DeleteLibrary :execrows

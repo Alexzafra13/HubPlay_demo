@@ -302,6 +302,7 @@ func (r *LibraryRepository) Update(ctx context.Context, lib *librarymodel.Librar
 			SourcePassword:  lib.SourcePassword,
 			XtreamFormat:    lib.XtreamFormat,
 			SourceUserAgent: lib.SourceUserAgent,
+			Disabled:        boolToInt64(lib.Disabled),
 			UpdatedAt:       lib.UpdatedAt,
 			ID:              lib.ID,
 		})
@@ -341,6 +342,7 @@ func (r *LibraryRepository) Update(ctx context.Context, lib *librarymodel.Librar
 		SourcePassword:  lib.SourcePassword,
 		XtreamFormat:    lib.XtreamFormat,
 		SourceUserAgent: lib.SourceUserAgent,
+		Disabled:        int32(boolToInt64(lib.Disabled)),
 		UpdatedAt:       lib.UpdatedAt,
 		ID:              lib.ID,
 	})

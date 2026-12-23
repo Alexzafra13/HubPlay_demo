@@ -29,6 +29,7 @@ export const queryKeys = {
   uploadBrowse: (libraryID: string, path: string) =>
     ["uploads", "browse", libraryID, path] as const,
   libraries: ["libraries"] as const,
+  allLibraries: ["libraries", "all"] as const,
   library: (id: string) => ["libraries", id] as const,
   items: (params?: Record<string, unknown>) => ["items", params] as const,
   item: (id: string) => ["items", id] as const,

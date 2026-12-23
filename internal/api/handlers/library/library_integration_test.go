@@ -265,6 +265,53 @@ func TestIntegration_Update_Persists(t *testing.T) {
 	}
 }
 
+// Desactivar esconde la lista de TV también al admin (la app de la tele pide
+// las bibliotecas con su cuenta), salvo a la pantalla que la vuelve a activar.
+func TestIntegration_DesactivarListaDeTV(t *testing.T) {
+	env := newLibIntegEnv(t)
+	tv, err := env.svc.Create(context.Background(), library.CreateRequest{
+		Name: "Tele", ContentType: "livetv", M3UURL: "http://tele.example/lista.m3u",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	env.createUser("u-2", "user", "")
+	if err := env.svc.GrantAccess(context.Background(), "u-2", tv.ID); err != nil {
+		t.Fatal(err)
+	}
+	put := func(id, body string) int {
+		return env.do(http.MethodPut, "/api/v1/libraries/"+id, body, adminClaims()).Code
+	}
+	want := func(when string, claims *auth.Claims, path string, n int) {
+		t.Helper()
+		rr := env.do(http.MethodGet, path, "", claims)
+		if libs := libDecodeData(t, rr).([]any); len(libs) != n {
+			t.Errorf("%s: %s da %d bibliotecas, quería %d", when, path, len(libs), n)
+		}
+	}
+	const list, all = "/api/v1/libraries", "/api/v1/libraries?include_disabled=true"
+
+	if code := put(tv.ID, `{"disabled":true}`); code != http.StatusOK {
+		t.Fatalf("desactivar: %d", code)
+	}
+	if code := put(tv.ID, `{"name":"Tele 2"}`); code != http.StatusOK { // editar otra cosa no la activa
+		t.Fatalf("renombrar: %d", code)
+	}
+	for _, claims := range []*auth.Claims{adminClaims(), userClaims()} {
+		want("desactivada", claims, list, 0)
+		want("desactivada", claims, all, 1)
+	}
+	if code := put(tv.ID, `{"disabled":false}`); code != http.StatusOK {
+		t.Fatalf("activar: %d", code)
+	}
+	want("activada", adminClaims(), list, 1)
+	want("activada", userClaims(), list, 1)
+
+	if code := put(env.createLibrary("Pelis", "movies").ID, `{"disabled":true}`); code != http.StatusBadRequest {
+		t.Errorf("desactivar películas: %d, quería 400", code)
+	}
+}
+
 func TestIntegration_Delete_RemovesFromDB(t *testing.T) {
 	env := newLibIntegEnv(t)
 	lib := env.createLibrary("Borrame", "movies")

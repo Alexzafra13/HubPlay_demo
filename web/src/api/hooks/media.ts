@@ -17,6 +17,7 @@ import {
 import type { UseQueryOptions } from "@tanstack/react-query";
 import { api } from "../client";
 import { queryKeys } from "../queryKeys";
+import { invalidateLiveTvLibrary } from "./livetv-cache";
 import type {
   CreateLibraryRequest,
   ItemDetail,
@@ -35,6 +36,14 @@ export function useLibraries(options?: Partial<UseQueryOptions<Library[]>>) {
     queryKey: queryKeys.libraries,
     queryFn: () => api.getLibraries(),
     ...options,
+  });
+}
+
+/** Para la administración: también las listas de TV desactivadas. */
+export function useAllLibraries() {
+  return useQuery<Library[]>({
+    queryKey: queryKeys.allLibraries,
+    queryFn: () => api.getAllLibraries(),
   });
 }
 
@@ -406,6 +415,21 @@ export function useUpdateLibrary() {
     onSuccess: (_data, { id }) => {
       queryClient.invalidateQueries({ queryKey: queryKeys.library(id) });
       queryClient.invalidateQueries({ queryKey: queryKeys.libraries });
+    },
+  });
+}
+
+/** Esconde o vuelve a enseñar una lista de TV. */
+export function useSetLibraryDisabled() {
+  const queryClient = useQueryClient();
+  return useMutation<Library, Error, { id: string; disabled: boolean }>({
+    mutationFn: ({ id, disabled }) => api.updateLibrary(id, { disabled }),
+    onSuccess: (_data, { id }) => {
+      // Sus canales salen también en favoritos, "seguir viendo" y el Inicio.
+      invalidateLiveTvLibrary(queryClient, id);
+      queryClient.invalidateQueries({ queryKey: queryKeys.channelFavorites });
+      queryClient.invalidateQueries({ queryKey: queryKeys.continueWatchingChannels });
+      queryClient.invalidateQueries({ queryKey: queryKeys.homeLiveNow });
     },
   });
 }

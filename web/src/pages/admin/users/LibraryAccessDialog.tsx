@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Trans, useTranslation } from "react-i18next";
 import type { User } from "@/api/types";
-import { useLibraries, useSetUserLibraryAccess, useUserLibraryAccess } from "@/api/hooks";
+import { useAllLibraries, useSetUserLibraryAccess, useUserLibraryAccess } from "@/api/hooks";
 import { Button, Modal, Skeleton } from "@/components/common";
 import { LibraryAccessCheckboxes } from "../LibraryAccessCheckboxes";
 
@@ -15,7 +15,7 @@ interface Props {
 // principal (owner_id), que es a quien se guardan.
 export function LibraryAccessDialog({ user, users, onClose }: Props) {
   const { t } = useTranslation();
-  const { data: libraries = [] } = useLibraries();
+  const { data: libraries = [] } = useAllLibraries();
   const { data: access, isFetching, error } = useUserLibraryAccess(user.id);
   const save = useSetUserLibraryAccess();
 

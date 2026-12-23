@@ -1478,6 +1478,9 @@ paths:
     get:
       tags: [browse]
       summary: List libraries the calling user can access
+      description: Disabled live TV lists are left out unless asked for.
+      parameters:
+        - { name: include_disabled, in: query, schema: { type: boolean, default: false } }
       responses:
         "200":
           description: Libraries
@@ -4113,6 +4116,7 @@ components:
           type: string
           enum: [m3u, m3u_file, xtream, hdhomerun]
           description: "Solo livetv. La direccion de la fuente (m3u_url, base_url, tuner_url, username) solo la reciben los admin; la clave de Xtream no se devuelve nunca"
+        disabled: { type: boolean, description: "Solo livetv. Lista escondida para todos; se cambia con PUT /libraries/{id}" }
 
     PaginatedItemsEnvelope:
       type: object

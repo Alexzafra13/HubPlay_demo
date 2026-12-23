@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { MemoryRouter } from "react-router";
 import "@/i18n";
 import type { Library } from "@/api/types";
@@ -7,6 +7,7 @@ import type { Library } from "@/api/types";
 const me = vi.hoisted(() => ({ data: {} as Record<string, boolean> }));
 const scan = vi.hoisted(() => vi.fn());
 const refresh = vi.hoisted(() => vi.fn());
+const setDisabled = vi.hoisted(() => vi.fn());
 vi.mock("@/api/hooks", () => {
   const idle = () => ({ mutate: vi.fn(), isPending: false });
   return {
@@ -15,6 +16,7 @@ vi.mock("@/api/hooks", () => {
     useRefreshLibraryImages: idle,
     useRefreshM3U: () => ({ mutate: refresh, isPending: false }),
     useRefreshEPG: idle,
+    useSetLibraryDisabled: () => ({ mutate: setDisabled, isPending: false }),
   };
 });
 
@@ -63,6 +65,19 @@ describe("LibraryCard", () => {
     expect(onShowMessage.mock.lastCall?.[0].text).toMatch(/12 channels imported\. 3 channels can't be played/);
     onSuccess({ channels_imported: 12, unplayable: 0 });
     expect(onShowMessage.mock.lastCall?.[0].text).toBe("12 channels imported");
+  });
+
+  it("una lista de TV se desactiva desde el menú y se activa con un botón", () => {
+    me.data = { can_manage_libraries: true, can_manage_iptv: true };
+    show(tv);
+    openMenu();
+    fireEvent.click(screen.getByRole("menuitem", { name: /turn off/i }));
+    expect(setDisabled.mock.calls[0][0]).toEqual({ id: "l2", disabled: true });
+    cleanup();
+    show({ ...tv, disabled: true });
+    expect(screen.getByText("Off")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Turn on" }));
+    expect(setDisabled.mock.calls[1][0]).toEqual({ id: "l2", disabled: false });
   });
 
   it("con permiso solo para la TV en vivo no se ofrece escanear, editar ni borrar", () => {

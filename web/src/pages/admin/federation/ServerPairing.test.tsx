@@ -15,7 +15,7 @@ const apiMock = vi.hoisted(() => ({
   generateInvite: vi.fn(),
   inspectInviteLink: vi.fn(),
   acceptInviteLink: vi.fn(),
-  getLibraries: vi.fn(),
+  getAllLibraries: vi.fn(),
   listPeerShares: vi.fn(),
 }));
 vi.mock("@/api/client", () => ({ api: apiMock }));
@@ -52,7 +52,7 @@ const invite = (over: Partial<Record<string, unknown>> = {}) => ({
 beforeEach(() => {
   Object.values(apiMock).forEach((m) => m.mockReset());
   apiMock.listInvites.mockResolvedValue([]);
-  apiMock.getLibraries.mockResolvedValue([]);
+  apiMock.getAllLibraries.mockResolvedValue([]);
   apiMock.listPeerShares.mockResolvedValue([]);
 });
 

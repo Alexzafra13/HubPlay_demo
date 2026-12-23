@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
-import { useCreateUser, useLibraries, useMe } from "@/api/hooks";
+import { useCreateUser, useAllLibraries, useMe } from "@/api/hooks";
 import { Button, Input, Modal } from "@/components/common";
 import { LibraryAccessCheckboxes } from "../LibraryAccessCheckboxes";
 import type { UserDialog } from "./UserDialogs";
@@ -15,7 +15,7 @@ interface Props {
 export function AddUserDialog({ onClose, onPassword }: Props) {
   const { t } = useTranslation();
   const createUser = useCreateUser();
-  const { data: libraries = [] } = useLibraries();
+  const { data: libraries = [] } = useAllLibraries();
 
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");

@@ -35,6 +35,8 @@ export interface Library extends Omit<IPTVSource, "password"> {
   language_filter: string[];
   /** Ignora el certificado al bajar M3U/EPG (no afecta al proxy de streams). */
   tls_insecure: boolean;
+  /** Lista de TV escondida: solo la ve la administración. */
+  disabled?: boolean;
 }
 
 export interface CreateLibraryRequest extends IPTVSource {
@@ -55,6 +57,7 @@ export interface UpdateLibraryRequest extends IPTVSource {
   epg_url?: string;
   language_filter?: string[];
   tls_insecure?: boolean;
+  disabled?: boolean;
 }
 
 // slow: conecta pero no responde en 12 s; suele funcionar igualmente.

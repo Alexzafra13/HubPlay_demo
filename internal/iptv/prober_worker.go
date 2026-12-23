@@ -234,7 +234,7 @@ func (w *ProberWorker) runOnce(parent context.Context) {
 		if ctx.Err() != nil {
 			return
 		}
-		if lib.ContentType != "livetv" || !probeable(lib) {
+		if lib.ContentType != "livetv" || lib.Disabled || !probeable(lib) {
 			continue
 		}
 		summary, err := w.ProbeNow(ctx, lib.ID)

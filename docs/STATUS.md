@@ -67,6 +67,8 @@ proyecto" (abajo).
 - Ordenar canales en el móvil: "Guardar" queda por encima de la barra de
   pestañas; guardar una lista ya no borra el orden de las otras (sí lo hace
   "Restaurar", que las devuelve todas a la vez).
+- Desactivar y activar listas de TV (Bibliotecas → ⋯): que desaparezca y
+  vuelva también en la tele.
 - **Por decidir:** ordenar en una sola lista los canales de varias fuentes.
   Hoy cada fuente se ordena aparte y salen una detrás de otra. Pide servidor
   (orden común), web (opción "Todas") y app (respetar ese orden).
