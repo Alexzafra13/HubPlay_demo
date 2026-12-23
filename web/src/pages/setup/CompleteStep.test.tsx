@@ -132,6 +132,8 @@ describe("CompleteStep", () => {
     );
     // The copy includes the accel name in uppercase.
     expect(screen.getByText(/VAAPI/)).toBeInTheDocument();
+    // El servidor la prueba al arrancar: hasta entonces no está activa.
+    expect(screen.getByText(/restarts/)).toBeInTheDocument();
   });
 
   it("without hw_accel settings: shows the software default message", () => {

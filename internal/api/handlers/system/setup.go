@@ -35,6 +35,13 @@ type setupUserCounter interface {
 	Count(ctx context.Context) (int, error)
 }
 
+// setupSettingsStore guarda los ajustes que el arranque lee de la BD.
+type setupSettingsStore interface {
+	Get(ctx context.Context, key string) (string, error)
+	Set(ctx context.Context, key, value string) error
+	Delete(ctx context.Context, key string) error
+}
+
 type SetupHandler struct {
 	setup     handlers.SetupService
 	dbSaver   SetupDatabaseSaver
@@ -42,6 +49,7 @@ type SetupHandler struct {
 	libs      setupLibraryOps
 	users     setupUserCounter
 	providers handlers.ProviderRepository
+	settings  setupSettingsStore
 	config    *config.Config
 	restart   *config.RestartRequester
 	logger    *slog.Logger
@@ -58,6 +66,7 @@ type SetupHandlerConfig struct {
 	Libraries setupLibraryOps
 	Users     setupUserCounter
 	Providers handlers.ProviderRepository
+	Settings  setupSettingsStore
 	Config    *config.Config
 	Restart   *config.RestartRequester
 	Logger    *slog.Logger
@@ -71,6 +80,7 @@ func NewSetupHandler(cfg SetupHandlerConfig) *SetupHandler {
 		libs:      cfg.Libraries,
 		users:     cfg.Users,
 		providers: cfg.Providers,
+		settings:  cfg.Settings,
 		config:    cfg.Config,
 		restart:   cfg.Restart,
 		logger:    cfg.Logger,
@@ -213,7 +223,8 @@ func (h *SetupHandler) CreateLibraries(w http.ResponseWriter, r *http.Request) {
 type updateSettingsRequest struct {
 	TMDbAPIKey         string `json:"tmdb_api_key"`
 	TranscodingEnabled bool   `json:"transcoding_enabled"`
-	HWAccel            string `json:"hw_accel"`
+	// nil = no se ha tocado; vacío = software.
+	HWAccel *string `json:"hw_accel"`
 }
 
 // UpdateSettings updates server settings during setup.
@@ -225,6 +236,13 @@ func (h *SetupHandler) UpdateSettings(w http.ResponseWriter, r *http.Request) {
 	if err := handlers.DecodeJSON(w, r, &req); err != nil {
 		handlers.RespondError(w, r, http.StatusBadRequest, "INVALID_JSON", "invalid or malformed JSON body")
 		return
+	}
+
+	if req.HWAccel != nil {
+		if err := admin.SaveHWAccelChoice(r.Context(), h.settings, *req.HWAccel); err != nil {
+			handlers.HandleServiceError(w, r, err)
+			return
+		}
 	}
 
 	// Persist TMDB API key if provided
@@ -254,7 +272,7 @@ func (h *SetupHandler) UpdateSettings(w http.ResponseWriter, r *http.Request) {
 	h.logger.Info("setup: settings updated",
 		"tmdb_api_key_set", req.TMDbAPIKey != "",
 		"transcoding_enabled", req.TranscodingEnabled,
-		"hw_accel", req.HWAccel,
+		"hw_accel_set", req.HWAccel != nil,
 	)
 
 	handlers.RespondJSON(w, http.StatusOK, map[string]any{

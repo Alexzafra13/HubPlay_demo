@@ -163,6 +163,20 @@ describe("SettingsStep", () => {
     expect(payload).toEqual({ hw_accel: "vaapi" });
   });
 
+  it("al volver y elegir software, quita la aceleración ya guardada", () => {
+    capabilitiesState.data = {
+      ffmpeg_path: "/usr/bin/ffmpeg",
+      ffmpeg_found: true,
+      hw_accels: ["vaapi"],
+    };
+    render(
+      <SettingsStep onNext={vi.fn()} onBack={vi.fn()} initialData={{ hwAccel: "vaapi" }} />,
+    );
+    fireEvent.click(screen.getAllByRole("radio")[0]);
+    saveAndContinue();
+    expect(mutateMock.mock.calls[0][0]).toEqual({ hw_accel: "" });
+  });
+
   it("hydrates from initialData", () => {
     render(
       <SettingsStep
