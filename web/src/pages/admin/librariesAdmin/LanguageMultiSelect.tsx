@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from "react";
+import { useState } from "react";
 import { useTranslation } from "react-i18next";
 
 /**
@@ -50,8 +50,7 @@ export function LanguageMultiSelect({ value, onChange }: Props) {
     onChange([...next].toSorted());
   }
 
-  function handleAddCustom(e: FormEvent) {
-    e.preventDefault();
+  function addCustom() {
     const code = custom.trim().toLowerCase();
     if (!/^[a-z]{2,3}$/.test(code)) return;
     if (!selected.has(code)) onChange([...selected, code].toSorted());
@@ -102,11 +101,17 @@ export function LanguageMultiSelect({ value, onChange }: Props) {
               ],
         )}
       </div>
-      <form onSubmit={handleAddCustom} className="flex items-center gap-2">
+      {/* Sin <form> propio: va dentro del de la biblioteca y lo enviaba. */}
+      <div className="flex items-center gap-2">
         <input
           type="text"
           value={custom}
           onChange={(e) => setCustom(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key !== "Enter") return;
+            e.preventDefault();
+            addCustom();
+          }}
           placeholder={t("admin.libraries.languageFilterCustom", {
             defaultValue: "Otro código (ej. zh)",
           })}
@@ -114,12 +119,13 @@ export function LanguageMultiSelect({ value, onChange }: Props) {
           className="px-2 py-1 text-xs rounded border border-border bg-bg-base text-text-primary w-32"
         />
         <button
-          type="submit"
+          type="button"
+          onClick={addCustom}
           className="px-2 py-1 text-xs rounded border border-border text-text-muted hover:text-text-primary"
         >
           {t("common.add", { defaultValue: "Añadir" })}
         </button>
-      </form>
+      </div>
       <p className="text-[11px] text-text-muted">
         {selected.size === 0
           ? t("admin.libraries.languageFilterEmpty", {

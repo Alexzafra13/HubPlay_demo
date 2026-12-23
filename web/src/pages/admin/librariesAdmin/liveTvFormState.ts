@@ -226,7 +226,9 @@ export function resolveLiveTvForm(
       playlist,
       epg_url: epg || undefined,
       language_filter:
-        state.languageFilter.length > 0 ? state.languageFilter : undefined,
+        state.liveSource !== "public" && state.languageFilter.length > 0
+          ? state.languageFilter
+          : undefined,
       tls_insecure: state.tlsInsecure || undefined,
     },
   };

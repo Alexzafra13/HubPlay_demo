@@ -68,4 +68,28 @@ describe("LiveTvFormFields", () => {
     expect(screen.getByLabelText("Usuario")).toHaveValue("pepe");
     expect(screen.getByLabelText("Contraseña")).toHaveValue("clave");
   });
+
+  it("las listas públicas no preguntan otra vez el idioma; las propias sí", () => {
+    render(<Harness />);
+    expect(screen.queryByRole("button", { name: /Español/ })).toBeNull();
+    fireEvent.click(screen.getByRole("tab", { name: "M3U" }));
+    expect(screen.getByRole("button", { name: /Español/ })).toBeInTheDocument();
+  });
+
+  it("añadir otro idioma no envía el formulario de la biblioteca", () => {
+    const onSubmit = vi.fn((e: { preventDefault: () => void }) => e.preventDefault());
+    render(
+      <form onSubmit={onSubmit}>
+        <Harness />
+      </form>,
+    );
+    fireEvent.click(screen.getByRole("tab", { name: "M3U" }));
+    const code = screen.getByPlaceholderText(/zh/);
+    fireEvent.change(code, { target: { value: "zh" } });
+    fireEvent.click(screen.getByRole("button", { name: "Añadir" }));
+    fireEvent.change(code, { target: { value: "ja" } });
+    fireEvent.keyDown(code, { key: "Enter" });
+    expect(state().languageFilter).toEqual(["ja", "zh"]);
+    expect(onSubmit).not.toHaveBeenCalled();
+  });
 });

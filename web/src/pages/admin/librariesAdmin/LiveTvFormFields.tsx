@@ -239,10 +239,14 @@ export function LiveTvFormFields({
         onChange={(epgURL) => patch({ epgURL })}
       />
 
-      <LanguageMultiSelect
-        value={value.languageFilter}
-        onChange={(v) => patch({ languageFilter: v })}
-      />
+      {/* Las públicas ya se eligen por país o idioma, y no lo dicen canal a
+          canal: filtrar otra vez las dejaba vacías. */}
+      {value.liveSource !== "public" && (
+        <LanguageMultiSelect
+          value={value.languageFilter}
+          onChange={(v) => patch({ languageFilter: v })}
+        />
+      )}
       <TLSInsecureToggle
         value={value.tlsInsecure}
         onChange={(v) => patch({ tlsInsecure: v })}

@@ -42,6 +42,14 @@ describe("resolveLiveTvForm", () => {
     expect(r.ok && r.payload.epg_url).toBe("https://mia/epg.xml");
   });
 
+  it("el idioma marcado para una lista propia no se manda con una pública", () => {
+    const own = { ...spain, languageFilter: ["es"], m3uURL: "http://x/l.m3u" };
+    const pub = resolveLiveTvForm(own, t);
+    expect(pub.ok && pub.payload.language_filter).toBeUndefined();
+    const mine = resolveLiveTvForm({ ...own, liveSource: "m3u" }, t);
+    expect(mine.ok && mine.payload.language_filter).toEqual(["es"]);
+  });
+
   it("sin listas del país cae en iptv-org", () => {
     const r = resolveLiveTvForm({ ...makeInitialLiveTvFormState(), country: "fr" }, t);
     expect(r.ok && r.payload).toMatchObject({
