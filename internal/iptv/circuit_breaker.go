@@ -177,8 +177,14 @@ func (b *channelBreaker) RecordSuccess(channelID string) {
 // closed→open transition the cooldown starts at breakerInitialCooldown;
 // on every half-open→open re-trip it doubles up to breakerMaxCooldown.
 func (b *channelBreaker) RecordFailure(channelID string) {
+	b.recordFailure(channelID)
+}
+
+// recordFailure es RecordFailure y además dice si este fallo ha abierto el
+// circuito.
+func (b *channelBreaker) recordFailure(channelID string) (opened bool) {
 	if channelID == "" {
-		return
+		return false
 	}
 	b.mu.Lock()
 	defer b.mu.Unlock()
@@ -201,6 +207,7 @@ func (b *channelBreaker) RecordFailure(channelID string) {
 				"failures", e.failures,
 				"cooldown", e.cooldown,
 			)
+			return true
 		}
 	case breakerHalfOpen:
 		// Trial failed — back to open with a longer cooldown.
@@ -220,6 +227,7 @@ func (b *channelBreaker) RecordFailure(channelID string) {
 			"channel", channelID,
 			"cooldown", e.cooldown,
 		)
+		return true
 	case breakerOpen:
 		// Already open. The Allow gate normally prevents reaching
 		// here; the rare path is a caller that bypassed Allow (for
@@ -227,6 +235,7 @@ func (b *channelBreaker) RecordFailure(channelID string) {
 		// lastChange so eviction doesn't sweep it as idle.
 		e.lastChange = now
 	}
+	return false
 }
 
 // State returns a human label and the remaining cooldown for the

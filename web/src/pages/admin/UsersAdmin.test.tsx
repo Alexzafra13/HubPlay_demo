@@ -9,7 +9,7 @@
 //   - When isMobile, the kebab opens the actions menu.
 //   - Profile-row actions (`+ Perfil`) are hidden on profile rows.
 
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, beforeAll } from "vitest";
 import {
   render,
   screen,
@@ -19,7 +19,7 @@ import {
 } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter } from "react-router";
-import "@/i18n";
+import i18n from "@/i18n";
 
 // Mock the hooks layer at the api boundary. The component reaches
 // for ~10 hooks; we only care about getting initial data through
@@ -35,6 +35,7 @@ const apiMock = vi.hoisted(() => ({
   setUserRole: vi.fn(),
   setUserActive: vi.fn(),
   setUserAccess: vi.fn(),
+  setUserUpload: vi.fn(),
   setUserDisplayName: vi.fn(),
   setUserAvatarColor: vi.fn(),
   createProfile: vi.fn(),
@@ -75,6 +76,8 @@ const PARENT_ADMIN = {
   is_active: true,
   has_pin: false,
   is_primary: true,
+  is_owner: true,
+  can_manage_users: true,
   created_at: "2026-05-01T00:00:00Z",
 };
 const PARENT_USER = {
@@ -107,6 +110,8 @@ function wrap(node: React.ReactElement) {
     </QueryClientProvider>
   );
 }
+
+beforeAll(() => i18n.changeLanguage("es"));
 
 beforeEach(() => {
   for (const k of Object.keys(apiMock) as (keyof typeof apiMock)[]) {
@@ -157,6 +162,32 @@ beforeEach(() => {
 });
 
 describe("UsersAdmin (mobile)", () => {
+  const openMenu = (name: string) =>
+    fireEvent.click(within(screen.getByText(name).closest("li")!).getByRole("button", { name: /acciones|actions/i }));
+
+  it("da permiso y espacio para subir", async () => {
+    apiMock.setUserUpload.mockResolvedValue(undefined);
+    render(wrap(<UsersAdmin />));
+    await screen.findByText("bob");
+    openMenu("bob");
+    fireEvent.click(screen.getByRole("menuitem", { name: /subidas|uploads/i }));
+    fireEvent.click(screen.getByRole("checkbox"));
+    fireEvent.change(screen.getByRole("spinbutton"), { target: { value: "2.5" } });
+    fireEvent.click(screen.getByRole("button", { name: /guardar|save/i }));
+    await waitFor(() => expect(apiMock.setUserUpload).toHaveBeenCalledWith("u2", true, 2.5 * 1024 ** 3));
+  });
+
+  it("a un admin secundario no le ofrece tocar las cuentas de otros admins", async () => {
+    apiMock.getMe.mockResolvedValue({ ...PARENT_ADMIN, id: "u9", is_owner: false, is_primary: false });
+    render(wrap(<UsersAdmin />));
+    await screen.findByText("bob");
+    const alice = within(screen.getByText("alice").closest("li")!);
+    await waitFor(() => expect(within(screen.getByText("bob").closest("li")!).getByRole("button", { name: /acciones|actions/i })).toBeInTheDocument());
+    expect(alice.queryByRole("button", { name: /acciones|actions/i })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: /agregar usuario|add user/i }));
+    expect(screen.queryByLabelText(/^(rol|role)$/i, { selector: "#user-role" })).toBeNull();
+  });
+
   it("renders cards instead of a table on mobile", async () => {
     render(wrap(<UsersAdmin />));
     await waitFor(() => expect(screen.getByText("alice")).toBeInTheDocument());
@@ -366,11 +397,11 @@ describe("UsersAdmin (mobile)", () => {
     const nameInput = await screen.findByLabelText(/^nombre$|^name$/i);
     expect((nameInput as HTMLInputElement).value).toMatch(/Bob/);
 
-    // Switch to the "Personalizada" tab so the M3U URL input replaces
-    // the public-iptv-org picker. The shared livetv subform defaults
+    // Switch to the "M3U" tab so the M3U URL input replaces the
+    // public-iptv-org picker. The shared livetv subform defaults
     // to "Público" on open.
     fireEvent.click(
-      screen.getByRole("tab", { name: /personalizada|custom/i }),
+      screen.getByRole("tab", { name: "M3U" }),
     );
 
     const m3uInput = await screen.findByLabelText(/url m3u|m3u url/i);
@@ -443,7 +474,7 @@ describe("UsersAdmin (mobile)", () => {
       screen.getByRole("menuitem", { name: /lista iptv personal|personal iptv/i }),
     );
     fireEvent.click(
-      screen.getByRole("tab", { name: /personalizada|custom/i }),
+      screen.getByRole("tab", { name: "M3U" }),
     );
 
     const m3uInput = await screen.findByLabelText(/url m3u|m3u url/i);

@@ -191,6 +191,7 @@ func (h *Handler) Download(w http.ResponseWriter, r *http.Request) {
 		// ahí, en el scratch.
 		ScratchDir: h.dl.Spare(root),
 		Info:       info,
+		LibraryID:  libID,
 	}, func(derr error) {
 		if derr != nil {
 			return

@@ -78,6 +78,7 @@ func (h *iptvChannelHandler) BulkSchedule(w http.ResponseWriter, r *http.Request
 		return
 	}
 
+	canAccess := libraryAccess(r, h.access, h.logger)
 	allowed := make([]string, 0, len(bq.ChannelIDs))
 	for _, id := range bq.ChannelIDs {
 		if id == "" {
@@ -87,7 +88,7 @@ func (h *iptvChannelHandler) BulkSchedule(w http.ResponseWriter, r *http.Request
 		if err != nil {
 			continue // canal desconocido — skip sin 500
 		}
-		if canAccessLibrary(r, h.access, h.logger, ch.LibraryID) {
+		if canAccess(ch.LibraryID) {
 			allowed = append(allowed, id)
 		}
 	}

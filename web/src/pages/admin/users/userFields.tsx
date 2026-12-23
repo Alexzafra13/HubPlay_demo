@@ -3,11 +3,13 @@ import { useTranslation } from "react-i18next";
 import { ChevronDown, ChevronRight, User as UserIcon } from "lucide-react";
 import type { User } from "@/api/types";
 import {
+  useMe,
   useSetUserAccess,
   useSetUserActive,
   useSetUserContentRating,
   useSetUserRole,
 } from "@/api/hooks";
+import { MutationError } from "@/components/common";
 import { GlassSelect } from "@/components/common/GlassSelect";
 
 // El servidor compara por nivel, así que cada opción MPAA cubre también
@@ -56,11 +58,14 @@ function describeAccess(user: User, t: TFunction): string {
 interface FieldProps {
   user: User;
   isSelf: boolean;
+  /** La cuenta es de otro admin y no se puede tocar. */
+  locked: boolean;
   className?: string;
 }
 
 export function RoleSelect({ user, isSelf, className = "" }: FieldProps) {
   const { t } = useTranslation();
+  const { data: me } = useMe();
   const setRole = useSetUserRole();
   if (user.parent_user_id) return <Dash />;
 
@@ -78,21 +83,24 @@ export function RoleSelect({ user, isSelf, className = "" }: FieldProps) {
   }
 
   return (
-    <GlassSelect
-      value={user.role}
-      onChange={(v) => change(v as "user" | "admin")}
-      disabled={isSelf || user.is_primary}
-      className={`${selectClass} ${className}`}
-      label={t("admin.users.role")}
-      options={[
-        { value: "user", label: t("admin.users.roleUser") },
-        { value: "admin", label: t("admin.users.roleAdmin") },
-      ]}
-    />
+    <>
+      <GlassSelect
+        value={user.role}
+        onChange={(v) => change(v as "user" | "admin")}
+        disabled={isSelf || user.is_primary || !me?.is_owner}
+        className={`${selectClass} ${className}`}
+        label={t("admin.users.role")}
+        options={[
+          { value: "user", label: t("admin.users.roleUser") },
+          { value: "admin", label: t("admin.users.roleAdmin") },
+        ]}
+      />
+      <MutationError of={[setRole]} className="mt-1" />
+    </>
   );
 }
 
-export function RatingSelect({ user, className = "" }: FieldProps) {
+export function RatingSelect({ user, locked, className = "" }: FieldProps) {
   const { t } = useTranslation();
   const setRating = useSetUserContentRating();
   // Los admins lo ven todo.
@@ -100,20 +108,24 @@ export function RatingSelect({ user, className = "" }: FieldProps) {
 
   const current = user.max_content_rating ?? "";
   return (
-    <GlassSelect
-      value={TV_TO_MPAA[current] ?? current}
-      onChange={(v) => setRating.mutate({ userId: user.id, rating: v })}
-      className={`${selectClass} ${className}`}
-      label={t("admin.users.rating", { defaultValue: "Edad máxima" })}
-      options={RATING_OPTIONS.map((o) => ({
-        value: o.value,
-        label: t(o.key, { defaultValue: o.label }),
-      }))}
-    />
+    <>
+      <GlassSelect
+        value={TV_TO_MPAA[current] ?? current}
+        disabled={locked}
+        onChange={(v) => setRating.mutate({ userId: user.id, rating: v })}
+        className={`${selectClass} ${className}`}
+        label={t("admin.users.rating", { defaultValue: "Edad máxima" })}
+        options={RATING_OPTIONS.map((o) => ({
+          value: o.value,
+          label: t(o.key, { defaultValue: o.label }),
+        }))}
+      />
+      <MutationError of={[setRating]} className="mt-1" />
+    </>
   );
 }
 
-export function AccessSelect({ user, className = "" }: FieldProps) {
+export function AccessSelect({ user, locked, className = "" }: FieldProps) {
   const { t } = useTranslation();
   const setAccess = useSetUserAccess();
   // Los perfiles heredan el acceso de su cuenta.
@@ -121,27 +133,31 @@ export function AccessSelect({ user, className = "" }: FieldProps) {
 
   const current = describeAccess(user, t);
   return (
-    <GlassSelect
-      // -1 es el estado actual; elegirlo otra vez no hace nada.
-      value={user.access_expires_at ? "-1" : "0"}
-      onChange={(v) => {
-        const days = Number(v);
-        if (days >= 0) setAccess.mutate({ userId: user.id, durationDays: days });
-      }}
-      className={`${selectClass} ${className}`}
-      label={t("admin.users.access", { defaultValue: "Acceso" })}
-      options={[
-        ...(user.access_expires_at ? [{ value: "-1", label: current }] : []),
-        ...ACCESS_OPTIONS.map((o) => ({
-          value: String(o.value),
-          label: t(o.key, { defaultValue: o.label }),
-        })),
-      ]}
-    />
+    <>
+      <GlassSelect
+        // -1 es el estado actual; elegirlo otra vez no hace nada.
+        value={user.access_expires_at ? "-1" : "0"}
+        disabled={locked}
+        onChange={(v) => {
+          const days = Number(v);
+          if (days >= 0) setAccess.mutate({ userId: user.id, durationDays: days });
+        }}
+        className={`${selectClass} ${className}`}
+        label={t("admin.users.access", { defaultValue: "Acceso" })}
+        options={[
+          ...(user.access_expires_at ? [{ value: "-1", label: current }] : []),
+          ...ACCESS_OPTIONS.map((o) => ({
+            value: String(o.value),
+            label: t(o.key, { defaultValue: o.label }),
+          })),
+        ]}
+      />
+      <MutationError of={[setAccess]} className="mt-1" />
+    </>
   );
 }
 
-export function ActiveToggle({ user, isSelf }: FieldProps) {
+export function ActiveToggle({ user, isSelf, locked }: FieldProps) {
   const { t } = useTranslation();
   const setActive = useSetUserActive();
   const inactive = user.is_active === false;
@@ -150,24 +166,27 @@ export function ActiveToggle({ user, isSelf }: FieldProps) {
     : t("admin.users.statusActive", { defaultValue: "Activo" });
   const tone = inactive ? "bg-error/15 text-error" : "bg-success/15 text-success";
 
-  if (isSelf || user.is_primary || user.parent_user_id) {
+  if (isSelf || locked || user.is_primary || user.parent_user_id) {
     return <span className={`inline-block rounded-full px-2 py-0.5 text-[11px] font-medium ${tone}`}>{label}</span>;
   }
   return (
-    <button
-      type="button"
-      onClick={() => setActive.mutate({ userId: user.id, isActive: inactive })}
-      className={`rounded-full px-2 py-0.5 text-[11px] font-medium transition-colors ${tone} ${
-        inactive ? "hover:bg-error/25" : "hover:bg-success/25"
-      }`}
-      title={
-        inactive
-          ? t("admin.users.activateHint", { defaultValue: "Click para reactivar" })
-          : t("admin.users.deactivateHint", { defaultValue: "Click para desactivar" })
-      }
-    >
-      {label}
-    </button>
+    <>
+      <button
+        type="button"
+        onClick={() => setActive.mutate({ userId: user.id, isActive: inactive })}
+        className={`rounded-full px-2 py-0.5 text-[11px] font-medium transition-colors ${tone} ${
+          inactive ? "hover:bg-error/25" : "hover:bg-success/25"
+        }`}
+        title={
+          inactive
+            ? t("admin.users.activateHint", { defaultValue: "Click para reactivar" })
+            : t("admin.users.deactivateHint", { defaultValue: "Click para desactivar" })
+        }
+      >
+        {label}
+      </button>
+      <MutationError of={[setActive]} className="mt-1" />
+    </>
   );
 }
 

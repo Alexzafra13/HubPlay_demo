@@ -111,10 +111,8 @@ func (s *AccountService) ResetPassword(ctx context.Context, userID string) (stri
 	if err := s.users.SetPassword(ctx, userID, string(hash), true); err != nil {
 		return "", err
 	}
-	if _, err := s.sessions.DeleteAllByUser(ctx, userID); err != nil {
-		// Logged pero no fatal — la clave ya rotó, el peor caso es
-		// que el refresh viejo sobreviva el JWT TTL hasta el próximo
-		// intento de refresh.
+	if err := s.sessions.DeleteByAccount(ctx, userID, ""); err != nil {
+		// La clave ya cambió: el peor caso es que una sesión vieja siga.
 		s.logger.Warn("reset password: invalidate sessions failed", "user_id", userID, "error", err)
 	}
 	s.logger.Info("admin reset password", "user_id", userID)
@@ -151,32 +149,13 @@ func (s *AccountService) ChangePassword(ctx context.Context, userID, current, ne
 	if err := s.users.SetPassword(ctx, userID, string(hash), false); err != nil {
 		return err
 	}
-	// Cambiar la clave cierra las demás sesiones: si alguien tenía una
-	// sesión robada, su refresh token deja de valer al momento (el access
-	// token vivo caduca solo, como mucho en AccessTokenTTL). La sesión del
-	// que llama se conserva.
-	s.revokeOtherSessions(ctx, userID, keepSessionID)
+	// Cierra las demás sesiones, también las de sus perfiles: se entró en
+	// ellas con esta clave. La del que llama se conserva.
+	if err := s.sessions.DeleteByAccount(ctx, userID, keepSessionID); err != nil {
+		s.logger.Warn("change password: revoke sessions failed", "user_id", userID, "error", err)
+	}
 	s.logger.Info("password changed", "user_id", userID)
 	return nil
-}
-
-// revokeOtherSessions borra todas las sesiones del usuario salvo
-// keepSessionID ("" = las borra todas). Los fallos se loguean: la clave ya
-// está cambiada y no tiene sentido devolver error.
-func (s *AccountService) revokeOtherSessions(ctx context.Context, userID, keepSessionID string) {
-	rows, err := s.sessions.ListByUser(ctx, userID)
-	if err != nil {
-		s.logger.Warn("change password: list sessions failed", "user_id", userID, "error", err)
-		return
-	}
-	for _, row := range rows {
-		if keepSessionID != "" && row.ID == keepSessionID {
-			continue
-		}
-		if err := s.sessions.DeleteByID(ctx, row.ID); err != nil {
-			s.logger.Warn("change password: revoke session failed", "session_id", row.ID, "error", err)
-		}
-	}
 }
 
 // passwordAlphabet es el charset readable para claves admin-generadas.

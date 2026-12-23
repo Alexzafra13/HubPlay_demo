@@ -106,7 +106,10 @@ type fakeScheduleRunner struct {
 	repo  *fakeScheduleRepo
 }
 
-func (r *fakeScheduleRunner) RunNow(_ context.Context, libraryID, kind string) error {
+func (r *fakeScheduleRunner) RunNow(ctx context.Context, libraryID, kind string) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
 	r.mu.Lock()
 	r.calls = append(r.calls, struct{ LibraryID, Kind string }{libraryID, kind})
 	err := r.err
@@ -345,6 +348,17 @@ func TestSchedule_RunNow_HappyPath(t *testing.T) {
 	row, _ := env.repo.Get(ctx, "lib-a", db.IPTVJobKindM3URefresh)
 	if row.LastStatus != "ok" {
 		t.Errorf("last_status not updated: %q", row.LastStatus)
+	}
+}
+
+func TestSchedule_RunNow_SigueSiElNavegadorSeVa(t *testing.T) {
+	env := newScheduleTestEnv(t)
+	ctx, cancel := context.WithCancel(auth.WithClaims(context.Background(), &auth.Claims{UserID: "u-admin", Role: "admin"}))
+	cancel()
+	env.router.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest(http.MethodPost,
+		"/api/v1/libraries/lib-a/schedule/"+db.IPTVJobKindEPGRefresh+"/run", nil).WithContext(ctx))
+	if len(env.runner.calls) != 1 {
+		t.Errorf("ejecuciones = %d, want 1", len(env.runner.calls))
 	}
 }
 

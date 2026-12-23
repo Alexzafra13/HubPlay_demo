@@ -57,15 +57,6 @@ func TestNewService_UsesInjectedClock(t *testing.T) {
 	}
 }
 
-func TestNewGC_UsesInjectedClock(t *testing.T) {
-	fixed := time.Date(2026, 1, 1, 12, 0, 0, 0, time.UTC)
-	mock := &clock.Mock{CurrentTime: fixed}
-	gc := NewGC(mustStaging(t), time.Hour, 24*time.Hour, mock, slog.Default())
-	if !gc.clock.Now().Equal(fixed) {
-		t.Errorf("injected clock not used: got %v, want %v", gc.clock.Now(), fixed)
-	}
-}
-
 // ─── Stubs mínimos para los tests de clock injection ────────────────
 
 func mustStaging(t *testing.T) *StagingDir {

@@ -38,6 +38,7 @@ type Module struct {
 	// olor Y) — hay que llamarlos en shutdown para no leakearlos.
 	segmentDetectorUnsub      func()
 	segmentFingerprinterUnsub func()
+	creditsDetectorStop       func()
 
 	// fsWatcherStarted indica si el FSWatcher arrancó OK. Si fue
 	// fail-soft (sin inotify / equivalente), no hay nada que parar
@@ -58,6 +59,7 @@ type Deps struct {
 	Images            *db.ImageRepository
 	Chapters          *db.ChapterRepository
 	EpisodeSegments   *db.EpisodeSegmentRepository
+	MovieCredits      *db.MovieCreditsRepository
 	People            *db.PeopleRepository
 	ItemValues        *db.ItemValueRepository
 	Studios           *db.StudioRepository
@@ -155,6 +157,11 @@ func New(ctx context.Context, deps Deps) (*Module, error) {
 	}
 	segFingerprinterUnsub := segFingerprinter.Start(ctx)
 
+	// Dónde empiezan los créditos de las películas (para HubPlay TV).
+	creditsDetectorStop := NewCreditsDetector(
+		deps.Items, deps.Chapters, deps.MovieCredits, deps.EventBus, deps.Logger,
+	).Start(ctx)
+
 	// FSWatcher: complemento reactivo al scheduler (15min tick) — un
 	// fichero copiado a una librería dispara scan en ~2s. Fail-soft
 	// si no hay inotify / equivalente en la plataforma.
@@ -178,6 +185,7 @@ func New(ctx context.Context, deps Deps) (*Module, error) {
 		FSWatcher:                 fsWatcher,
 		segmentDetectorUnsub:      segDetectorUnsub,
 		segmentFingerprinterUnsub: segFingerprinterUnsub,
+		creditsDetectorStop:       creditsDetectorStop,
 		fsWatcherStarted:          fsWatcherStarted,
 	}, nil
 }
@@ -240,6 +248,10 @@ func (m *Module) RegisterWith(lc LifecycleRegistrar) {
 	})
 	lc.AddService("segment fingerprinter", func(context.Context) error {
 		m.segmentFingerprinterUnsub()
+		return nil
+	})
+	lc.AddWorker("credits detector", func(context.Context) error {
+		m.creditsDetectorStop()
 		return nil
 	})
 	lc.AddService("library service", func(context.Context) error {

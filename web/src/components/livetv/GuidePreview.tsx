@@ -7,6 +7,7 @@ import { ChannelLogo } from "./ChannelLogo";
 import { StreamPreview } from "./StreamPreview";
 import { fmtTime } from "./epgHelpers";
 import { useGuideFocus, type GuideFocusTarget } from "./guideFocus";
+import { channelNumber } from "./channelNumber";
 
 // Ficha de la guía en PC: enseña el programa bajo el ratón (o el elegido)
 // sin cargar nada; el vídeo solo es del canal elegido, no del señalado,
@@ -66,12 +67,12 @@ export function GuidePreview({
             : undefined,
         }}
       >
-        {videoChannel && armed && allowVideo && (
+        {videoChannel && armed && allowVideo && videoChannel.stream_url && (
           <StreamPreview key={videoChannel.id} streamUrl={videoChannel.stream_url} />
         )}
         <span className="pointer-events-none absolute inset-0 bg-gradient-to-r from-transparent via-transparent to-[#0c1015]" />
         <span className="pointer-events-none absolute top-3 left-3 rounded-full bg-black/55 px-2.5 py-1 text-[11.5px] font-medium text-white backdrop-blur-md">
-          {videoChannel?.number} · {videoChannel?.name}
+          {videoChannel && channelNumber(videoChannel)} · {videoChannel?.name}
         </span>
         <span className="pointer-events-none absolute inset-0 flex items-center justify-center">
           <span className="flex size-14 items-center justify-center rounded-full bg-black/40 text-white ring-1 ring-white/25 backdrop-blur-md transition group-hover:scale-110 group-hover:bg-accent/85">
@@ -92,7 +93,7 @@ export function GuidePreview({
             className="size-7 rounded-lg ring-1 ring-white/10"
             textClassName="text-[9px] font-bold"
           />
-          <span className="font-mono tabular-nums text-white/45">{channel.number}</span>
+          <span className="font-mono tabular-nums text-white/45">{channelNumber(channel)}</span>
           <span className="truncate font-semibold text-white/85">{channel.name}</span>
         </div>
 

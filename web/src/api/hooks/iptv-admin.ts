@@ -15,9 +15,11 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { UseQueryOptions } from "@tanstack/react-query";
 import { api } from "../client";
 import { queryKeys } from "../queryKeys";
+import { invalidateLiveTvLibrary } from "./livetv-cache";
 import {
   ApiError,
   type ImportPublicIPTVResponse,
+  type PreflightRequest,
   type PreflightResult,
   type PublicCountry,
 } from "../types";
@@ -58,7 +60,7 @@ export function usePreflightM3U() {
   return useMutation<
     PreflightResult,
     Error,
-    { m3u_url: string; tls_insecure: boolean }
+    PreflightRequest
   >({
     mutationFn: (input) => api.preflightM3U(input),
   });
@@ -71,6 +73,12 @@ export function usePreflightM3U() {
 // forever. Slightly looser than the backend so a clean failure event
 // wins the race against the local timeout.
 const REFRESH_M3U_TIMEOUT_MS = 11 * 60 * 1000;
+
+/** Lo que contesta una importación: unplayable = saltados por no ser http. */
+export interface PlaylistImport {
+  channels_imported: number;
+  unplayable: number;
+}
 
 /**
  * useRefreshM3U — kicks off an async M3U import and resolves when the
@@ -91,7 +99,7 @@ const REFRESH_M3U_TIMEOUT_MS = 11 * 60 * 1000;
  */
 export function useRefreshM3U() {
   const queryClient = useQueryClient();
-  return useMutation<{ channels_imported: number }, Error, string>({
+  return useMutation<PlaylistImport, Error, string>({
     mutationFn: async (libraryId) => {
       // Open the SSE stream BEFORE issuing the POST so we don't miss
       // the completion event for a fast import (small playlist that
@@ -102,7 +110,7 @@ export function useRefreshM3U() {
       });
 
       try {
-        return await new Promise<{ channels_imported: number }>(
+        return await new Promise<PlaylistImport>(
           (resolve, reject) => {
             let settled = false;
             const cleanup = () => {
@@ -134,11 +142,11 @@ export function useRefreshM3U() {
               if (settled) return;
               try {
                 const evt = JSON.parse(e.data) as {
-                  data?: { library_id?: string; channels_count?: number };
+                  data?: { library_id?: string; channels_count?: number; unplayable?: number };
                 };
                 if (evt.data?.library_id !== libraryId) return;
                 cleanup();
-                resolve({ channels_imported: evt.data.channels_count ?? 0 });
+                resolve({ channels_imported: evt.data.channels_count ?? 0, unplayable: evt.data.unplayable ?? 0 });
               } catch {
                 /* malformed event payload — ignore and keep waiting */
               }
@@ -200,12 +208,7 @@ export function useRefreshM3U() {
         }
       }
     },
-    onSuccess: (_data, libraryId) => {
-      queryClient.invalidateQueries({ queryKey: queryKeys.libraries });
-      queryClient.invalidateQueries({ queryKey: queryKeys.library(libraryId) });
-      queryClient.invalidateQueries({ queryKey: queryKeys.channels(libraryId) });
-      queryClient.invalidateQueries({ queryKey: ["bulk-schedule"] });
-    },
+    onSuccess: (_data, libraryId) => invalidateLiveTvLibrary(queryClient, libraryId),
   });
 }
 
@@ -213,22 +216,6 @@ export function useRefreshEPG() {
   const queryClient = useQueryClient();
   return useMutation<{ programs_imported: number }, Error, string>({
     mutationFn: (libraryId) => api.refreshEPG(libraryId),
-    onSuccess: (_data, libraryId) => {
-      // EPG refresh touches every channel's schedule; just invalidate the
-      // whole bulk-schedule keyspace rather than cherry-picking.
-      queryClient.invalidateQueries({ queryKey: ["bulk-schedule"] });
-      queryClient.invalidateQueries({ queryKey: ["channels"] });
-      // Per-source status (last_refreshed_at / last_status / program count)
-      // is written by the backend during the refresh — the admin panel
-      // otherwise stays on "nunca refrescada" until a manual reload.
-      queryClient.invalidateQueries({
-        queryKey: queryKeys.libraryEPGSources(libraryId),
-      });
-      // A successful refresh may have turned orphans into matched
-      // channels; refresh the "canales sin guía" list too.
-      queryClient.invalidateQueries({
-        queryKey: queryKeys.channelsWithoutEPG(libraryId),
-      });
-    },
+    onSuccess: (_data, libraryId) => invalidateLiveTvLibrary(queryClient, libraryId),
   });
 }

@@ -235,3 +235,123 @@ func TestStartFileDownload_FallaYReintenta(t *testing.T) {
 		t.Errorf("una terminada no se reintenta: %v", err)
 	}
 }
+
+// failedMove: una descarga ya bajada que no se pudo pasar a la biblioteca.
+func failedMove(t *testing.T, m *Manager, lib string) DownloadJob {
+	t.Helper()
+	m.downloadTick = 20 * time.Millisecond
+	spare := SpareDir(lib)
+	m.purged[spare] = true
+	uri := packTorrent(t, spare)
+	blocker := filepath.Join(lib, "Serie")
+	if err := os.WriteFile(blocker, []byte("x"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	done := make(chan error, 1)
+	job := m.StartFileDownload(uri, FileTarget{Spec: FileSpec{Index: 1}, Dest: filepath.Join(blocker, "S01E02"), ScratchDir: spare, LibraryID: "lib"},
+		func(err error) { done <- err })
+	go verifyWhenReady(m)
+	if err := <-done; err == nil {
+		t.Fatal("tenía que fallar")
+	}
+	return job
+}
+
+// Quitar de la lista una descarga fallida borra lo bajado: antes quedaban
+// gigas en el disco. Sin quitarla, se guarda un día para reintentar.
+func TestRemoveDownload_BorraLoBajado(t *testing.T) {
+	for name, remove := range map[string]func(*Manager, string){
+		"a mano":    func(m *Manager, id string) { _, _ = m.RemoveDownload(id) },
+		"al vencer": func(m *Manager, _ string) { m.pruneDownloads(time.Now().Add(staleAfter + time.Hour)) },
+	} {
+		t.Run(name, func(t *testing.T) {
+			m := newTestManager(t, Options{AllowPrivateUpstreams: true})
+			lib := t.TempDir()
+			job := failedMove(t, m, lib)
+			data := filepath.Join(SpareDir(lib), "Serie.S01")
+			m.pruneDownloads(time.Now().Add(time.Hour))
+			if _, err := os.Stat(data); err != nil || len(m.Downloads()) != 1 {
+				t.Fatalf("a la hora aún se puede reintentar: %v", err)
+			}
+			remove(m, job.ID)
+			if _, err := os.Stat(data); !os.IsNotExist(err) {
+				t.Errorf("lo bajado sigue en el disco: %v", err)
+			}
+		})
+	}
+}
+
+// Si ya está en la biblioteca se dice antes de bajar nada.
+func TestStartFileDownload_YaEstaAntesDeBajar(t *testing.T) {
+	m := newTestManager(t, Options{AllowPrivateUpstreams: true})
+	lib := t.TempDir()
+	if err := os.WriteFile(filepath.Join(lib, "Serie.mkv"), []byte("x"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	done := make(chan error, 1)
+	m.StartFileDownload(packTorrent(t, t.TempDir()), FileTarget{Spec: FileSpec{Index: 1}, Dest: filepath.Join(lib, "Serie")}, func(err error) { done <- err })
+	select { // sin pares: si intentase bajarlo no acabaría
+	case err := <-done:
+		if !errors.Is(err, ErrExists) {
+			t.Fatal(err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("se puso a bajarlo")
+	}
+}
+
+// El espacio se mira en el disco donde baja, contando lo que les falta a
+// las otras descargas de ese disco.
+func TestStartFileDownload_EspacioDelDiscoDondeBaja(t *testing.T) {
+	m := newTestManager(t, Options{AllowPrivateUpstreams: true})
+	spare := SpareDir(t.TempDir())
+	free := uint64(diskMargin + 80<<10)
+	prev := freeDisk
+	freeDisk = func(d string) (uint64, error) {
+		if d == spare {
+			return free, nil
+		}
+		return 0, nil // el del sistema, lleno: no es donde baja
+	}
+	t.Cleanup(func() { freeDisk = prev })
+	start := func(idx int) chan error {
+		done := make(chan error, 1)
+		uri := packTorrent(t, t.TempDir())
+		m.StartFileDownload(uri, FileTarget{Spec: FileSpec{Index: idx}, Dest: filepath.Join(t.TempDir(), "x"), ScratchDir: spare}, func(err error) { done <- err })
+		return done
+	}
+	first := start(1) // 64 KB: cabe
+	select {
+	case err := <-first:
+		t.Fatalf("cabía en su disco: %v", err)
+	case <-time.After(500 * time.Millisecond):
+	}
+	select { // 32 KB: solos cabrían, con los 64 pendientes no
+	case err := <-start(0):
+		if !errors.Is(err, ErrNoSpace) {
+			t.Fatal(err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("aceptó dos que no caben juntas")
+	}
+}
+
+// Una descarga larga no es un resto de antes aunque su carpeta sea vieja.
+func TestPurgeOlder_MiraLoDeDentro(t *testing.T) {
+	dir := t.TempDir()
+	old := time.Now().Add(-48 * time.Hour)
+	for _, n := range []string{"viva", "resto"} {
+		f := filepath.Join(dir, n, "p.mkv")
+		_ = os.MkdirAll(filepath.Dir(f), 0o755)
+		_ = os.WriteFile(f, []byte("x"), 0o644)
+		_ = os.Chtimes(filepath.Dir(f), old, old)
+		if n == "resto" {
+			_ = os.Chtimes(f, old, old)
+		}
+	}
+	purgeOlder(dir, time.Now().Add(-staleAfter))
+	left, _ := os.ReadDir(dir)
+	if len(left) != 1 || left[0].Name() != "viva" {
+		t.Errorf("quedan %v", left)
+	}
+}

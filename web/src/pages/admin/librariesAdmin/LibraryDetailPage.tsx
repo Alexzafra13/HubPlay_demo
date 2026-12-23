@@ -31,7 +31,9 @@ import {
 } from "@/api/hooks";
 import { Spinner, EmptyState, Button } from "@/components/common";
 import { LivetvAdminPanel } from "@/components/admin/LivetvAdminPanel";
+import { hasBuiltInGuide } from "@/components/admin/livetv/health";
 import type { Library } from "@/api/types";
+import { importSummary } from "./helpers";
 
 export default function LibraryDetailPage() {
   const { t } = useTranslation();
@@ -109,7 +111,7 @@ export default function LibraryDetailPage() {
       </header>
 
       {isLivetv ? (
-        <LivetvAdminPanel libraryId={library.id} totalChannels={count} />
+        <LivetvAdminPanel library={library} />
       ) : (
         <EmptyState
           title={t("admin.libraries.detailNotAvailable", {
@@ -136,7 +138,7 @@ function LivetvHeaderActions({ library }: { library: Library }) {
   const refreshM3U = useRefreshM3U();
   const refreshEPG = useRefreshEPG();
   const { data: sources = [] } = useLibraryEPGSources(library.id);
-  const hasGuide = sources.length > 0 || !!library.epg_url;
+  const hasGuide = sources.length > 0 || hasBuiltInGuide(library);
   const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null);
 
   return (
@@ -152,10 +154,7 @@ function LivetvHeaderActions({ library }: { library: Library }) {
               onSuccess: (data) =>
                 setMessage({
                   ok: true,
-                  text: t("admin.libraries.refreshM3USuccess", {
-                    defaultValue: "{{count}} canales importados",
-                    count: data.channels_imported,
-                  }),
+                  text: importSummary(data, t),
                 }),
               onError: () =>
                 setMessage({

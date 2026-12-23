@@ -209,11 +209,13 @@ type CreateRequest struct {
 	Paths       []string `json:"paths"`
 	ScanMode    string   `json:"scan_mode"` // auto, manual
 
-	// IPTV-only (content_type == "livetv"). `M3UURL` is required for livetv;
+	// IPTV-only (content_type == "livetv"). `M3UURL` is required when the
+	// source type is m3u;
 	// `EPGURL` is optional — if omitted, RefreshM3U will try to auto-discover
 	// an XMLTV URL from the playlist's `#EXTM3U url-tvg=...` header.
 	M3UURL string `json:"m3u_url,omitempty"`
 	EPGURL string `json:"epg_url,omitempty"`
+	SourceFields
 
 	// LanguageFilter is the set of ISO 639-1 lowercase codes (e.g.
 	// ["es", "en"]) the M3U import should keep. Empty / nil means
@@ -253,6 +255,7 @@ func (s *Service) Create(ctx context.Context, req CreateRequest) (*librarymodel.
 		LanguageFilter: normaliseLanguageFilter(req.LanguageFilter),
 		TLSInsecure:    req.TLSInsecure,
 	}
+	req.ApplyTo(lib)
 
 	if err := s.libraries.Create(ctx, lib); err != nil {
 		return nil, fmt.Errorf("creating library: %w", err)
@@ -260,24 +263,14 @@ func (s *Service) Create(ctx context.Context, req CreateRequest) (*librarymodel.
 
 	s.logger.Info("library created", "library_id", lib.ID, "name", lib.Name, "type", lib.ContentType)
 
-	// Auto-scan the new library (like Jellyfin does on library creation).
-	// Inherits bgCtx so Shutdown can cancel in-flight scans; the WaitGroup
-	// lets Shutdown wait for the goroutine before returning.
-	//
-	// livetv libraries skip this — there are no filesystem paths to scan.
-	// The admin UI triggers the first `iptv/refresh-m3u` right after creation
-	// to populate channels, so nothing is lost by not scanning here.
+	// Primer escaneo, por el mismo camino que los demás: si no quedaba
+	// marcado y el watcher, que ve la carpeta nueva, lanzaba otro a la vez y
+	// cada fichero entraba dos veces. Las de TV no tienen carpetas: sus
+	// canales los trae `iptv/refresh-m3u`.
 	if lib.ScanMode != "manual" && lib.ContentType != "livetv" {
-		log := s.logger.With("library_id", lib.ID)
-		s.bgWG.Add(1)
-		go func() {
-			defer s.bgWG.Done()
-			scanCtx, cancel := s.scanContext()
-			defer cancel()
-			if _, err := s.scanner.ScanLibrary(scanCtx, lib); err != nil {
-				log.Error("auto-scan after creation failed", "error", err)
-			}
-		}()
+		if err := s.Scan(ctx, lib.ID); err != nil {
+			s.logger.Error("first scan failed to start", "library_id", lib.ID, "error", err)
+		}
 	}
 
 	return lib, nil
@@ -318,6 +311,7 @@ func (s *Service) CreatePersonalIPTV(ctx context.Context, ownerUserID string, re
 		LanguageFilter: normaliseLanguageFilter(req.LanguageFilter),
 		TLSInsecure:    req.TLSInsecure,
 	}
+	req.ApplyTo(lib)
 
 	if err := s.libraries.CreateWithGrant(ctx, lib, ownerUserID); err != nil {
 		return nil, fmt.Errorf("creating personal iptv library: %w", err)
@@ -353,6 +347,7 @@ type UpdateRequest struct {
 	// when the key isn't in the payload, matching that semantic.
 	M3UURL *string `json:"m3u_url,omitempty"`
 	EPGURL *string `json:"epg_url,omitempty"`
+	SourceUpdate
 
 	// LanguageFilter follows the same "nil = leave as-is, present-and-
 	// empty = clear all" semantic. *[]string lets a PATCH request opt
@@ -389,6 +384,14 @@ func (s *Service) Update(ctx context.Context, id string, req UpdateRequest) (*li
 			})
 		}
 		lib.M3UURL = *req.M3UURL
+	}
+	if !req.empty() {
+		req.merge(lib).ApplyTo(lib)
+		fields := make(map[string]string)
+		validateSource(lib, fields)
+		if len(fields) > 0 {
+			return nil, domain.NewValidationError(fields)
+		}
 	}
 	if req.EPGURL != nil {
 		if *req.EPGURL != "" && !validateHTTPURL(*req.EPGURL) {
@@ -565,7 +568,7 @@ func validateCreateRequest(req CreateRequest) error {
 	}
 	// `livetv` is accepted here so the generic Create endpoint can be used
 	// for IPTV libraries (public country playlists via iptv-org or fully
-	// custom M3U URLs). Validation differs: livetv requires `m3u_url`;
+	// custom M3U URLs). Validation differs: livetv requires a source;
 	// everything else requires at least one filesystem path.
 	validTypes := map[string]bool{
 		"movies": true,
@@ -577,11 +580,9 @@ func validateCreateRequest(req CreateRequest) error {
 		fields["content_type"] = "must be movies, shows, music, or livetv"
 	}
 	if req.ContentType == "livetv" {
-		if req.M3UURL == "" {
-			fields["m3u_url"] = "is required for livetv libraries"
-		} else if !validateHTTPURL(req.M3UURL) {
-			fields["m3u_url"] = "must be a valid http:// or https:// URL"
-		}
+		lib := &librarymodel.Library{M3UURL: req.M3UURL}
+		req.ApplyTo(lib)
+		validateSource(lib, fields)
 		if strings.TrimSpace(req.EPGURL) != "" && !validateHTTPURL(req.EPGURL) {
 			fields["epg_url"] = "must be a valid http:// or https:// URL"
 		}

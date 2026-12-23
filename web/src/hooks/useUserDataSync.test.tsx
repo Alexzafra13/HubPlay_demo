@@ -99,6 +99,16 @@ describe("useUserDataSync", () => {
     expect(calls).toContainEqual({ queryKey: queryKeys.continueWatching });
   });
 
+  it("pasado el 90 % también refresca A continuación", () => {
+    const { wrapper, invalidateSpy } = makeWrapper();
+    renderHook(() => useUserDataSync(), { wrapper });
+    findInstance("user.progress.updated")!.emit(
+      "user.progress.updated",
+      JSON.stringify({ type: "user.progress.updated", data: { item_id: "it-7", completed: true } }),
+    );
+    expect(invalidateSpy.mock.calls.map((c) => c[0])).toContainEqual({ queryKey: queryKeys.nextUp });
+  });
+
   it("invalidates item + continue-watching + next-up on user.played.toggled", () => {
     const { wrapper, invalidateSpy, queryClient } = makeWrapper();
     queryClient.setQueryData(queryKeys.item("it-9"), { id: "it-9" });

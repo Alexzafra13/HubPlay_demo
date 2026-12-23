@@ -10,6 +10,7 @@ import (
 
 	"hubplay/internal/api/handlers"
 	"hubplay/internal/iptv"
+	iptvmodel "hubplay/internal/iptv/model"
 )
 
 // Stream proxies a live IPTV stream to the client.
@@ -74,7 +75,7 @@ func (h *iptvChannelHandler) Stream(w http.ResponseWriter, r *http.Request) {
 	// El wrapper distingue "nada escrito" (→ 502 real) de "stream a
 	// medias" (→ solo loguear, las cabeceras ya volaron).
 	cw := &countingResponseWriter{ResponseWriter: w}
-	if err := h.proxy.ProxyStream(r.Context(), cw, channelID, ch.StreamURL); err != nil {
+	if err := h.proxy.ProxyStream(upstreamContext(r, ch), cw, channelID, ch.StreamURL); err != nil {
 		h.logger.Error("stream proxy error", "channel", channelID, "error", err)
 		if !cw.wrote {
 			handlers.RespondError(w, r, http.StatusBadGateway, "UPSTREAM_ERROR",
@@ -160,7 +161,7 @@ func (h *iptvChannelHandler) HLSManifest(w http.ResponseWriter, r *http.Request)
 		return
 	}
 
-	sess, err := h.transmux.GetOrStart(r.Context(), channelID, ch.StreamURL)
+	sess, err := h.transmux.GetOrStart(upstreamContext(r, ch), channelID, ch.StreamURL)
 	if err != nil {
 		var coe *iptv.CircuitOpenError
 		switch {
@@ -277,6 +278,11 @@ func (h *iptvChannelHandler) HLSSegment(w http.ResponseWriter, r *http.Request) 
 	http.ServeFile(w, r, sess.SegmentPath(segment))
 }
 
+// upstreamContext lleva al proxy y a ffmpeg las cabeceras que pide el canal.
+func upstreamContext(r *http.Request, ch *iptvmodel.Channel) context.Context {
+	return iptv.WithStreamHeaders(r.Context(), iptv.StreamHeaders{UserAgent: ch.UserAgent, Referrer: ch.Referrer})
+}
+
 // ProxyURL proxies an HLS segment or sub-playlist for a channel.
 func (h *iptvChannelHandler) ProxyURL(w http.ResponseWriter, r *http.Request) {
 	channelID := handlers.RequireParam(w, r, "channelId")
@@ -313,7 +319,7 @@ func (h *iptvChannelHandler) ProxyURL(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if err := h.proxy.ProxyURL(r.Context(), w, channelID, rawURL); err != nil {
+	if err := h.proxy.ProxyURL(upstreamContext(r, ch), w, channelID, rawURL); err != nil {
 		// El cliente cortó (cambio de canal, cerrar el reproductor): normal.
 		if errors.Is(err, context.Canceled) {
 			h.logger.Debug("proxy URL: cliente desconectado", "channel", channelID)

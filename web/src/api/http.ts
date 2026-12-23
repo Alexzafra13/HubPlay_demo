@@ -1,6 +1,6 @@
 import type { ApiErrorBody, AuthResponse } from "./types";
 import { ApiError } from "./types";
-import { getClientCapabilitiesHeader } from "./clientCapabilities";
+import { CAPABILITIES_HEADER, getClientCapabilitiesHeader } from "./clientCapabilities";
 
 const USER_KEY = "hubplay_user";
 
@@ -28,6 +28,8 @@ interface RequestOptions {
   signal?: AbortSignal;
   /** Espera a las cabeceras más de lo normal (arrancar un torrent). */
   timeoutMs?: number;
+  /** Capacidades a declarar en vez de las del navegador. */
+  capabilities?: string | null;
 }
 
 type Extra = Omit<RequestOptions, "body">;
@@ -124,7 +126,7 @@ export class Http {
   }
 
   async request<T>(method: string, path: string, options: RequestOptions = {}): Promise<T> {
-    const { params, body, keepalive, raw, retry = true, signal, timeoutMs } = options;
+    const { params, body, keepalive, raw, retry = true, signal, timeoutMs, capabilities = getClientCapabilitiesHeader() } = options;
 
     let url = this.url(path);
     if (params) {
@@ -144,8 +146,7 @@ export class Http {
       body === undefined ? undefined : isFormData ? body : JSON.stringify(body);
 
     // Para que el servidor elija entre direct play, remux o transcode.
-    const caps = getClientCapabilitiesHeader();
-    if (caps) headers["X-Hubplay-Client-Capabilities"] = caps;
+    if (capabilities) headers[CAPABILITIES_HEADER] = capabilities;
 
     // CSRF de doble envío: la cookie la pone el servidor.
     if (method !== "GET" && method !== "HEAD") {

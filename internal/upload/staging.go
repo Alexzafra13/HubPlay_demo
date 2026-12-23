@@ -98,33 +98,27 @@ func (s *StagingDir) ResolveFinalPath(userID, uploadID, sanitizedName string) (s
 	return full, nil
 }
 
-// RemoveUpload borra el directorio entero del upload (incluido el
-// blob de tusd, su `.info`, y cualquier fichero intermedio). Es
-// best-effort: si falla, el caller recibe el error pero el upload
-// ya está cerrado lógicamente — un orphan en disco no rompe nada
-// hasta el siguiente GC manual.
+// RemoveUpload borra la carpeta de la subida y el `.info` que tusd deja en
+// la raíz de staging.
 func (s *StagingDir) RemoveUpload(userID, uploadID string) error {
 	if !safeIDSegment(userID) || !safeIDSegment(uploadID) {
 		return fmt.Errorf("%w: id segment", ErrUnsafePath)
 	}
-	dir := filepath.Join(s.root, userID, uploadID)
-	if err := s.ensureInside(dir); err != nil {
-		return err
-	}
-	return os.RemoveAll(dir)
+	return errors.Join(
+		os.RemoveAll(filepath.Join(s.root, userID, uploadID)),
+		os.RemoveAll(s.infoPath(uploadID)),
+	)
 }
 
-// MoveTo mueve un fichero del staging a `targetPath` de forma atómica
-// si los dos paths están en el mismo filesystem (rename), o copia +
-// borra si están en filesystems distintos (volumen separado para la
-// librería frente al de uploads, caso común en NAS).
-//
-// targetPath se valida que (a) sea absoluto y (b) NO esté dentro del
-// staging dir — un upload no puede aterrizar dentro de su propio
-// staging. La existencia previa del fichero destino se respeta:
-// devuelve ErrTargetExists para que el caller añada un sufijo y
-// reintente sin pisar nada.
-func (s *StagingDir) MoveTo(sourcePath, targetPath string) error {
+func (s *StagingDir) infoPath(uploadID string) string {
+	return filepath.Join(s.root, uploadID+".info")
+}
+
+// MoveTo mueve un fichero de staging a la biblioteca: rename si están en el
+// mismo disco, copia y borrado si no (lo normal en un NAS). Sin replace, un
+// destino que ya existe da ErrTargetExists; con él, se sustituye de golpe: si
+// la copia falla, el fichero que había sigue en su sitio.
+func (s *StagingDir) MoveTo(sourcePath, targetPath string, replace bool) error {
 	if !filepath.IsAbs(sourcePath) || !filepath.IsAbs(targetPath) {
 		return errors.New("both paths must be absolute")
 	}
@@ -139,8 +133,10 @@ func (s *StagingDir) MoveTo(sourcePath, targetPath string) error {
 		return errors.New("target lives inside staging dir")
 	}
 
-	if _, err := os.Stat(targetPath); err == nil {
-		return ErrTargetExists
+	if !replace {
+		if _, err := os.Stat(targetPath); err == nil {
+			return ErrTargetExists
+		}
 	}
 
 	if err := os.MkdirAll(filepath.Dir(targetPath), 0o755); err != nil {
@@ -212,8 +208,9 @@ func isCrossDevice(err error) bool {
 	return errors.Is(err, errNotSameDevice)
 }
 
-// copyFile copia byte a byte. No usa io.Copy directo para que el caller
-// pueda ver el error de cada fase por separado en el log.
+// copyFile copia a un temporal oculto y lo renombra al final: copiando con el
+// nombre definitivo, el escáner veía la película a medias y un reinicio la
+// dejaba truncada.
 func copyFile(src, dst string) error {
 	in, err := os.Open(src)
 	if err != nil {
@@ -221,20 +218,23 @@ func copyFile(src, dst string) error {
 	}
 	defer in.Close() //nolint:errcheck
 
-	out, err := os.OpenFile(dst, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o640)
+	out, err := os.CreateTemp(filepath.Dir(dst), ".hubplay-*.part")
 	if err != nil {
 		return fmt.Errorf("create dst: %w", err)
 	}
-	defer out.Close() //nolint:errcheck
+	defer os.Remove(out.Name()) //nolint:errcheck // ya renombrado, no hace nada
+	defer out.Close()           //nolint:errcheck
 
 	// 1 MiB buffer en vez del default 32 KiB de io.Copy — para
 	// uploads de varios GB recorta ~30x el ratio syscalls/byte.
 	buf := make([]byte, 1<<20)
 	if _, err := io.CopyBuffer(out, in, buf); err != nil {
-		_ = os.Remove(dst)
 		return fmt.Errorf("copy: %w", err)
 	}
-	return out.Sync()
+	if err := errors.Join(out.Chmod(0o640), out.Sync(), out.Close()); err != nil {
+		return fmt.Errorf("finish copy: %w", err)
+	}
+	return os.Rename(out.Name(), dst)
 }
 
 // RandomID devuelve un identificador hex aleatorio para uploads

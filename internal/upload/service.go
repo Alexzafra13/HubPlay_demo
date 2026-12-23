@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	authmodel "hubplay/internal/auth/model"
@@ -94,6 +95,9 @@ type Service struct {
 	prober  Prober
 	logger  *slog.Logger
 	clock   clock.Clock
+	// claimed: destinos que otra subida está escribiendo ahora mismo. Copiar
+	// entre discos tarda, y dos con el mismo nombre elegían el mismo hueco.
+	claimed sync.Map
 }
 
 // NewService entra en pánico con una dependencia nil (fallo de arranque,
@@ -126,11 +130,14 @@ type PreCreateInput struct {
 	Size          int64
 	LibraryIDHint string
 	Subpath       string // carpeta dentro de la biblioteca; "" = raíz
+	Overwrite     bool   // pisar un fichero con el mismo nombre
 }
 
-// PreCreateResult lleva el nombre saneado con el que se guardará.
+// PreCreateResult lleva el nombre saneado con el que se guardará y si puede
+// pisar al que haya.
 type PreCreateResult struct {
 	SanitizedName string
+	Overwrite     bool
 }
 
 // PreCreate valida la subida y reserva su cuota. Las comprobaciones baratas
@@ -143,7 +150,7 @@ func (s *Service) PreCreate(ctx context.Context, in PreCreateInput) (PreCreateRe
 	switch {
 	case !user.IsActive:
 		return PreCreateResult{}, errors.New("user is not active")
-	case !user.CanUpload:
+	case !user.Can(authmodel.PermUpload):
 		return PreCreateResult{}, errors.New("user lacks upload permission")
 	case in.Size <= 0:
 		return PreCreateResult{}, errors.New("upload size must be positive")
@@ -161,6 +168,11 @@ func (s *Service) PreCreate(ctx context.Context, in PreCreateInput) (PreCreateRe
 	if _, err := CleanSubpath(in.Subpath); err != nil {
 		return PreCreateResult{}, err
 	}
+	// Se repite en Finish, pero sin biblioteca donde dejarlo es mejor
+	// decirlo ahora que después de subir 50 GB.
+	if _, err := s.picker.PickDestination(ctx, in.UserID, in.LibraryIDHint, allowedExtensions[ExtensionLower(name)]); err != nil {
+		return PreCreateResult{}, fmt.Errorf("pick library: %w", err)
+	}
 
 	// Atómica en el repo: falla también si le quitaron can_upload entre
 	// la lectura de arriba y aquí.
@@ -170,7 +182,11 @@ func (s *Service) PreCreate(ctx context.Context, in PreCreateInput) (PreCreateRe
 
 	s.logger.Info("upload pre-create accepted",
 		"user_id", in.UserID, "upload_id", in.UploadID, "sanitized_name", name, "size", in.Size)
-	return PreCreateResult{SanitizedName: name}, nil
+	return PreCreateResult{
+		SanitizedName: name,
+		// Pisar es borrar lo que hay: pide lo mismo que borrar un fichero.
+		Overwrite: in.Overwrite && user.Can(authmodel.PermManageLibraries),
+	}, nil
 }
 
 // PreCreateRollback devuelve la cuota si algo falla entre PreCreate y la
@@ -282,17 +298,14 @@ func (s *Service) place(in FinishInput, libraryRoot string) (string, error) {
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return "", fmt.Errorf("create target dir: %w", err)
 	}
-	var target string
-	if in.Overwrite {
-		// MoveTo nunca pisa: se borra antes el existente.
-		target = filepath.Join(dir, in.SanitizedName)
-		if err := os.Remove(target); err != nil && !errors.Is(err, os.ErrNotExist) {
-			return "", fmt.Errorf("remove for overwrite: %w", err)
+	target := filepath.Join(dir, in.SanitizedName)
+	if !in.Overwrite {
+		if target, err = s.claimFreeTarget(dir, in.SanitizedName); err != nil {
+			return "", fmt.Errorf("resolve target: %w", err)
 		}
-	} else if target, err = freeTargetPath(dir, in.SanitizedName); err != nil {
-		return "", fmt.Errorf("resolve target: %w", err)
+		defer s.claimed.Delete(target)
 	}
-	if err := s.staging.MoveTo(in.SourcePath, target); err != nil {
+	if err := s.staging.MoveTo(in.SourcePath, target, in.Overwrite); err != nil {
 		return "", fmt.Errorf("move: %w", err)
 	}
 	return target, nil
@@ -381,23 +394,23 @@ func sniffKind(path string) (MediaKind, string, error) {
 	return DetectKind(io.LimitReader(f, SniffLength))
 }
 
-// freeTargetPath devuelve dir/name o, si existe, dir/name-N.ext con el
-// primer N libre.
-func freeTargetPath(dir, name string) (string, error) {
-	abs, err := filepath.Abs(dir)
-	if err != nil {
-		return "", fmt.Errorf("abs library path: %w", err)
-	}
+// claimFreeTarget devuelve dir/name o, si está ocupado, dir/name-N.ext con el
+// primer N libre, y lo deja reservado para esta subida.
+func (s *Service) claimFreeTarget(dir, name string) (string, error) {
 	ext := filepath.Ext(name)
 	stem := strings.TrimSuffix(name, ext)
 	for i := 0; i < 1000; i++ {
-		candidate := filepath.Join(abs, name)
+		candidate := filepath.Join(dir, name)
 		if i > 0 {
-			candidate = filepath.Join(abs, stem+"-"+strconv.Itoa(i)+ext)
+			candidate = filepath.Join(dir, stem+"-"+strconv.Itoa(i)+ext)
+		}
+		if _, busy := s.claimed.LoadOrStore(candidate, struct{}{}); busy {
+			continue
 		}
 		if _, err := os.Stat(candidate); errors.Is(err, os.ErrNotExist) {
 			return candidate, nil
 		}
+		s.claimed.Delete(candidate)
 	}
 	return "", fmt.Errorf("could not find free slot for %q after 1000 attempts", name)
 }

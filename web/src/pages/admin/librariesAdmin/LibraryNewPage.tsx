@@ -88,12 +88,11 @@ export default function LibraryNewPage() {
         setValidationError(resolved.error);
         return;
       }
+      const { source, playlist, ...rest } = resolved.payload;
       createLibrary.mutate(
         {
-          name: name.trim(),
-          content_type: "livetv",
-          paths: [],
-          ...resolved.payload,
+          data: { name: name.trim(), content_type: "livetv", paths: [], ...source, ...rest },
+          playlist,
         },
         {
           onSuccess: (lib) => {
@@ -116,7 +115,7 @@ export default function LibraryNewPage() {
       return;
     }
     createLibrary.mutate(
-      { name: name.trim(), content_type: type, paths: [path.trim()] },
+      { data: { name: name.trim(), content_type: type, paths: [path.trim()] } },
       { onSuccess: () => void navigate("/admin/libraries") },
     );
   }
@@ -267,7 +266,7 @@ export default function LibraryNewPage() {
             <SideTip title={t("admin.libraries.tipLiveTitle", { defaultValue: "Fuente IPTV" })}>
               {t("admin.libraries.tipLiveBody", {
                 defaultValue:
-                  "Pública usa listas gratuitas (TDTChannels en España, iptv-org en el resto). Personalizada acepta tu propio M3U.",
+                  "Pública usa listas gratuitas (TDTChannels en España, iptv-org en el resto). Con las demás conectas la tuya: una lista M3U, una cuenta Xtream Codes o un sintonizador HDHomeRun.",
               })}
             </SideTip>
           )}

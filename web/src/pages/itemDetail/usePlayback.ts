@@ -15,7 +15,7 @@ const PLAYBACK_METHOD_MAP: Record<string, PlaybackMethod> = {
   Transcode: "transcode",
 };
 
-interface PlayerSourceInfo {
+export interface PlayerSourceInfo {
   playbackMethod: PlaybackMethod;
   masterPlaylistUrl: string | null;
   directUrl: string | null;
@@ -47,15 +47,20 @@ interface PlayerSourceInfo {
 // The query string carries:
 //   - ?audio=N for the user's preferred-language pick (-1 = file default)
 //   - ?subtitle=N for an active PGS / DVDSUB / ASS burn-in (-1 = off)
+//   - ?shared=1 en un canal de HubPlay TV: la misma conversión para todos
 //
 // Both go through the master playlist so the manager session key
 // and the per-variant URLs hls.js fetches all agree on the same
 // session — without this, an ABR switch would lose the burn-in (or
 // the dub) silently.
-async function resolvePlayerSource(itemId: string, audioStreamIndex: number, burnSubtitleIndex: number): Promise<PlayerSourceInfo> {
+export async function resolvePlayerSource(itemId: string, audioStreamIndex: number, burnSubtitleIndex: number, shared = false): Promise<PlayerSourceInfo> {
   const info = await api.getStreamInfo(itemId);
-  const rawMethod = (info as Record<string, unknown>).method as string ?? "";
-  let method: PlaybackMethod = PLAYBACK_METHOD_MAP[rawMethod] ?? "transcode";
+  let method: PlaybackMethod = PLAYBACK_METHOD_MAP[info.method] ?? "transcode";
+  // El fichero tal cual suena con su pista por defecto y el navegador no sabe
+  // cambiarla: un MP4 dual sonaba en inglés aunque se eligiera español.
+  if (method === "direct_play" && audioStreamIndex >= 0 && audioStreamIndex !== info.default_audio) {
+    method = "direct_stream";
+  }
   // Burn-in requires a transcode session (overlay needs decoded
   // frames). Force the method so a DirectPlay-eligible file still
   // routes through the master playlist when the user has picked a
@@ -67,6 +72,7 @@ async function resolvePlayerSource(itemId: string, audioStreamIndex: number, bur
   const params: string[] = [];
   if (audioStreamIndex >= 0) params.push(`audio=${audioStreamIndex}`);
   if (burnSubtitleIndex >= 0) params.push(`subtitle=${burnSubtitleIndex}`);
+  if (shared) params.push("shared=1");
   const query = params.length > 0 ? `?${params.join("&")}` : "";
   return {
     playbackMethod: method,
@@ -83,7 +89,7 @@ async function resolvePlayerSource(itemId: string, audioStreamIndex: number, bur
 // global preference. Returns -1 when there's no preference, when the
 // item has no audio streams matching it, or when the source isn't
 // (yet) loaded.
-async function resolveAudioStreamIndex(itemId: string, preferredLang: string): Promise<number> {
+export async function resolveAudioStreamIndex(itemId: string, preferredLang: string): Promise<number> {
   if (!preferredLang) return -1;
   try {
     const item = await api.getItem(itemId);
@@ -341,55 +347,35 @@ export function usePlayback({
     playerInfoRef.current = playerInfo;
   }, [playerInfo]);
 
-  const switchAudioStream = useCallback(
-    async (streamIndex: number, resumeAtSeconds: number) => {
+  // Cambiar de pista es volver a abrir el mismo vídeo en el mismo punto. Si
+  // falla se queda la que sonaba, en vez de echar al usuario a la ficha.
+  const switchTracks = useCallback(
+    async (audio: number, burnSubtitle: number, resumeAtSeconds: number) => {
       if (!playingItemId) return;
       try {
-        // Re-resolve the source with the new audio index. Reusing
-        // resolvePlayerSource keeps the URL-shaping logic in one
-        // place — we just bake in the picked index instead of
-        // re-doing pickAudioStreamIndex against the user's
-        // language preference. Burn-in subtitle pick (if any)
-        // survives the swap.
-        const currentBurnSub = playerInfoRef.current?.burnSubtitleIndex ?? -1;
-        const source = await resolvePlayerSource(playingItemId, streamIndex, currentBurnSub);
-        setPlayerInfo({
-          ...source,
-          // Threaded through to VideoPlayer's startPosition so the
-          // canplay handler seeks back to the playhead the user
-          // was at. The seek-reset effect on masterPlaylistUrl
-          // change guarantees the gate fires again instead of
-          // staying latched from the first play.
-          startPosition: resumeAtSeconds,
-        });
+        const source = await resolvePlayerSource(playingItemId, audio, burnSubtitle);
+        const wasHls = !!playerInfoRef.current?.masterPlaylistUrl;
+        setPlayerInfo({ ...source, startPosition: resumeAtSeconds });
+        // Entre variantes HLS el servidor para la anterior; al pasar al
+        // fichero tal cual no se entera, y seguía convirtiendo 5 minutos.
+        if (wasHls && !source.masterPlaylistUrl) await cleanupSession(playingItemId);
       } catch {
-        // Audio switch failures are best-effort: leave the existing
-        // playerInfo in place so the user keeps their current dub
-        // rather than getting bumped back to the detail page.
+        // Ver arriba.
       }
     },
     [playingItemId],
   );
 
+  const switchAudioStream = useCallback(
+    (streamIndex: number, resumeAtSeconds: number) =>
+      switchTracks(streamIndex, playerInfoRef.current?.burnSubtitleIndex ?? -1, resumeAtSeconds),
+    [switchTracks],
+  );
+
   const switchBurnSubtitle = useCallback(
-    async (subtitleIndex: number, resumeAtSeconds: number) => {
-      if (!playingItemId) return;
-      try {
-        // Mirror switchAudioStream: preserve the active audio dub
-        // through the swap so the user only changes the one axis
-        // they touched. -1 clears the burn-in (player goes back to
-        // off-subs or a native HLS sub track).
-        const currentAudio = playerInfoRef.current?.audioStreamIndex ?? -1;
-        const source = await resolvePlayerSource(playingItemId, currentAudio, subtitleIndex);
-        setPlayerInfo({
-          ...source,
-          startPosition: resumeAtSeconds,
-        });
-      } catch {
-        // Same best-effort posture as the audio swap.
-      }
-    },
-    [playingItemId],
+    (subtitleIndex: number, resumeAtSeconds: number) =>
+      switchTracks(playerInfoRef.current?.audioStreamIndex ?? -1, subtitleIndex, resumeAtSeconds),
+    [switchTracks],
   );
 
   const handlePlayerEnded = useCallback(() => {

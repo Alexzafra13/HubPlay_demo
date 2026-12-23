@@ -12,7 +12,7 @@ import (
 )
 
 const countItemsByLibrary = `-- name: CountItemsByLibrary :one
-SELECT COUNT(*) AS cnt FROM items WHERE library_id = $1
+SELECT COUNT(*) AS cnt FROM items WHERE library_id = $1 AND is_available
 `
 
 func (q *Queries) CountItemsByLibrary(ctx context.Context, libraryID string) (int64, error) {
@@ -235,7 +235,7 @@ SELECT id, library_id, parent_id, type, title, sort_title, original_title,
        year, path, size, duration_ticks, container, season_number, episode_number,
        community_rating, added_at, updated_at, is_available
 FROM items
-WHERE parent_id = $1
+WHERE parent_id = $1 AND is_available
 ORDER BY COALESCE(season_number, 0), COALESCE(episode_number, 0), sort_title
 `
 
@@ -302,10 +302,25 @@ func (q *Queries) GetItemChildren(ctx context.Context, parentID sql.NullString) 
 	return items, nil
 }
 
+const moveItem = `-- name: MoveItem :exec
+UPDATE items SET path = $1, parent_id = $2 WHERE id = $3
+`
+
+type MoveItemParams struct {
+	Path     sql.NullString `json:"path"`
+	ParentID sql.NullString `json:"parent_id"`
+	ID       string         `json:"id"`
+}
+
+func (q *Queries) MoveItem(ctx context.Context, arg MoveItemParams) error {
+	_, err := q.db.ExecContext(ctx, moveItem, arg.Path, arg.ParentID, arg.ID)
+	return err
+}
+
 const sumItemSizesByLibrary = `-- name: SumItemSizesByLibrary :many
 SELECT library_id, COALESCE(SUM(size), 0)::BIGINT AS total_bytes, COUNT(*)::BIGINT AS file_count
 FROM items
-WHERE size > 0
+WHERE size > 0 AND is_available
 GROUP BY library_id
 `
 

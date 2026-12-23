@@ -46,6 +46,7 @@ const UsersAdmin = lazyWithRetry(() => import("@/pages/admin/UsersAdmin"));
 const ProvidersAdmin = lazyWithRetry(() => import("@/pages/admin/ProvidersAdmin"));
 const FederationAdmin = lazyWithRetry(() => import("@/pages/admin/FederationAdmin"));
 const SourcesAdmin = lazyWithRetry(() => import("@/pages/admin/SourcesAdmin"));
+const HubTVAdmin = lazyWithRetry(() => import("@/pages/admin/HubTVAdmin"));
 const PeersPage = lazyWithRetry(() => import("@/pages/PeersPage"));
 const PeerLibrariesPage = lazyWithRetry(() => import("@/pages/PeerLibrariesPage"));
 const PeerLibraryItemsPage = lazyWithRetry(() => import("@/pages/PeerLibraryItemsPage"));
@@ -239,6 +240,7 @@ export function App() {
                     federation surface inline. */}
                 <Route path="federation" element={<FederationAdmin />} />
                 <Route path="sources" element={<SourcesAdmin />} />
+                <Route path="hubtv" element={<HubTVAdmin />} />
                 {/* System lost its three sub-tabs (status / activity /
                     advanced) — rendered as a single Settings-style
                     page now. Activity in particular was empty

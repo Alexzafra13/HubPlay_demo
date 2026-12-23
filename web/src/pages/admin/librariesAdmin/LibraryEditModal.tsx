@@ -6,7 +6,7 @@
 // Lives in a Sheet, not a Modal, because editing a row is a
 // contextual action — the user wants to keep the row list visible
 // while they tweak. The folder picker is still a step inside the
-// SAME sheet (view: 'form' | 'browse') so a leaked overlay remains
+// SAME sheet (`browsing`) so a leaked overlay remains
 // structurally impossible.
 
 import { useEffect, useState } from "react";
@@ -14,11 +14,23 @@ import type { FormEvent } from "react";
 import { useTranslation } from "react-i18next";
 import { Button, Input, Sheet } from "@/components/common";
 import { FolderBrowserContent } from "@/components/setup/FolderBrowser";
-import { useUpdateLibrary, usePrefetchBrowseLibraryDirectories } from "@/api/hooks";
-import type { Library } from "@/api/types";
+import { useRefreshM3U, useUpdateLibrary, usePrefetchBrowseLibraryDirectories } from "@/api/hooks";
+import type { IPTVSource, IPTVSourceType, Library } from "@/api/types";
+import { SOURCE_OPTIONS } from "./constants";
 import { LanguageMultiSelect } from "./LanguageMultiSelect";
+import { EMPTY_SOURCE_FIELDS, resolveSource } from "./liveTvFormState";
+import { LibraryPathsField } from "./LibraryPathsField";
 import { PreflightButton } from "./PreflightButton";
+import { EpgField, SourceFields, SourceTabs } from "./SourceFields";
 import { TLSInsecureToggle } from "./TLSInsecureToggle";
+
+/** La contraseña no se recibe: si viene una escrita, cuenta como cambio. */
+function sourceChanged(lib: Library, { password, ...source }: IPTVSource): boolean {
+  return (
+    !!password ||
+    (Object.keys(source) as (keyof typeof source)[]).some((k) => (source[k] ?? "") !== (lib[k] ?? ""))
+  );
+}
 
 interface LibraryEditModalProps {
   target: Library | null;
@@ -28,14 +40,17 @@ interface LibraryEditModalProps {
 export function LibraryEditModal({ target, onClose }: LibraryEditModalProps) {
   const { t } = useTranslation();
   const updateLibrary = useUpdateLibrary();
+  const refreshM3U = useRefreshM3U();
 
   const [name, setName] = useState("");
-  const [path, setPath] = useState("");
-  const [m3uURL, setM3UURL] = useState("");
+  const [paths, setPaths] = useState<string[]>([""]);
+  const [sourceType, setSourceType] = useState<IPTVSourceType>("m3u");
+  const [fields, setFields] = useState(EMPTY_SOURCE_FIELDS);
   const [epgURL, setEPGURL] = useState("");
   const [languageFilter, setLanguageFilter] = useState<string[]>([]);
   const [tlsInsecure, setTLSInsecure] = useState(false);
-  const [view, setView] = useState<"form" | "browse">("form");
+  // Con el explorador abierto, la fila de carpeta que se está eligiendo.
+  const [browsing, setBrowsing] = useState<number | null>(null);
 
   // Hydrate from target on each open. `target` is the source of
   // truth; local state mirrors it while the modal is shown.
@@ -48,12 +63,21 @@ export function LibraryEditModal({ target, onClose }: LibraryEditModalProps) {
   /* eslint-disable react-hooks/set-state-in-effect */
   useEffect(() => {
     if (!target) {
-      setView("form");
+      setBrowsing(null);
       return;
     }
     setName(target.name);
-    setPath((target.paths ?? [])[0] ?? "");
-    setM3UURL(target.m3u_url ?? "");
+    setPaths(target.paths?.length ? target.paths : [""]);
+    setSourceType(target.source_type ?? "m3u");
+    setFields({
+      ...EMPTY_SOURCE_FIELDS,
+      m3uURL: target.m3u_url ?? "",
+      baseURL: target.base_url ?? "",
+      username: target.username ?? "",
+      xtreamFormat: target.xtream_format ?? "api",
+      tunerURL: target.tuner_url ?? "",
+      userAgent: target.user_agent ?? "",
+    });
     setEPGURL(target.epg_url ?? "");
     setLanguageFilter(target.language_filter ?? []);
     setTLSInsecure(target.tls_insecure ?? false);
@@ -66,32 +90,44 @@ export function LibraryEditModal({ target, onClose }: LibraryEditModalProps) {
     void prefetchBrowse();
   }, [target, prefetchBrowse]);
 
+  // Lo ya guardado (contraseña, archivo) vale si no se cambia de tipo.
+  const saved = target?.source_type ?? "m3u";
+  const source = resolveSource(sourceType, fields, t, saved);
+
   function submit() {
     if (!target || !name.trim()) return;
 
     if (target.content_type === "livetv") {
-      if (!m3uURL.trim()) return;
+      if (!source.ok) return;
       updateLibrary.mutate(
         {
           id: target.id,
           data: {
             name: name.trim(),
-            m3u_url: m3uURL.trim(),
+            ...source.source,
             epg_url: epgURL.trim(),
             language_filter: languageFilter,
             tls_insecure: tlsInsecure,
           },
+          playlist: source.playlist,
         },
-        { onSuccess: onClose },
+        {
+          onSuccess: () => {
+            // Con otra fuente los canales de antes ya no valen.
+            if (source.playlist || sourceChanged(target, source.source)) refreshM3U.mutate(target.id);
+            onClose();
+          },
+        },
       );
       return;
     }
 
-    if (!path.trim()) return;
+    const folders = paths.map((p) => p.trim()).filter(Boolean);
+    if (folders.length === 0) return;
     updateLibrary.mutate(
       {
         id: target.id,
-        data: { name: name.trim(), paths: [path.trim()] },
+        data: { name: name.trim(), paths: folders },
       },
       { onSuccess: onClose },
     );
@@ -107,18 +143,18 @@ export function LibraryEditModal({ target, onClose }: LibraryEditModalProps) {
       isOpen={target !== null}
       onClose={onClose}
       title={
-        view === "browse"
+        browsing !== null
           ? t("admin.libraries.browseFolders")
           : t("admin.libraries.editLibrary")
       }
       description={
-        view === "form" && target
+        browsing === null && target
           ? `${target.content_type} · ${target.id.slice(0, 8)}`
           : undefined
       }
       size="lg"
       footer={
-        view === "form" ? (
+        browsing === null ? (
           <>
             <Button variant="secondary" onClick={onClose}>
               {t("common.cancel")}
@@ -133,14 +169,14 @@ export function LibraryEditModal({ target, onClose }: LibraryEditModalProps) {
         ) : null
       }
     >
-      {view === "browse" ? (
+      {browsing !== null ? (
         <FolderBrowserContent
           useAdmin
           onSelect={(picked) => {
-            setPath(picked);
-            setView("form");
+            setPaths((prev) => prev.map((p, i) => (i === browsing ? picked : p)));
+            setBrowsing(null);
           }}
-          onCancel={() => setView("form")}
+          onCancel={() => setBrowsing(null)}
         />
       ) : (
         <form onSubmit={handleSubmit} className="flex flex-col gap-5">
@@ -154,26 +190,15 @@ export function LibraryEditModal({ target, onClose }: LibraryEditModalProps) {
 
           {target?.content_type === "livetv" ? (
             <>
-              <Input
-                label={t("admin.libraries.m3uUrl", { defaultValue: "URL M3U" })}
-                placeholder="https://ejemplo.com/playlist.m3u"
-                value={m3uURL}
-                onChange={(e) => setM3UURL(e.target.value)}
-                required
+              <SourceTabs value={sourceType} options={SOURCE_OPTIONS} onChange={setSourceType} />
+              <SourceFields
+                type={sourceType}
+                value={fields}
+                onChange={(p) => setFields((prev) => ({ ...prev, ...p }))}
+                onTypeChange={setSourceType}
+                saved={saved}
               />
-              <div className="flex flex-col gap-1">
-                <Input
-                  label={t("admin.libraries.epgUrl", { defaultValue: "URL EPG (opcional)" })}
-                  placeholder="https://ejemplo.com/epg.xml"
-                  value={epgURL}
-                  onChange={(e) => setEPGURL(e.target.value)}
-                />
-                <p className="text-[11px] leading-snug text-text-muted">
-                  {t("admin.libraries.epgURLHint", {
-                    defaultValue: "Si el M3U trae url-tvg en su cabecera, se auto-detecta.",
-                  })}
-                </p>
-              </div>
+              <EpgField type={sourceType} value={epgURL} onChange={setEPGURL} />
 
               <LanguageMultiSelect
                 value={languageFilter}
@@ -185,29 +210,16 @@ export function LibraryEditModal({ target, onClose }: LibraryEditModalProps) {
                 onChange={setTLSInsecure}
               />
 
-              <PreflightButton m3uURL={m3uURL} tlsInsecure={tlsInsecure} />
+              {sourceType !== "m3u_file" && (
+                <PreflightButton
+                  source={source.ok ? source.source : null}
+                  tlsInsecure={tlsInsecure}
+                  libraryId={target.id}
+                />
+              )}
             </>
           ) : (
-            <div className="flex flex-col gap-2">
-              <div className="flex items-end gap-2">
-                <div className="flex-1">
-                  <Input
-                    label={t("admin.libraries.path")}
-                    placeholder={t("admin.libraries.pathPlaceholder")}
-                    value={path}
-                    onChange={(e) => setPath(e.target.value)}
-                    required
-                  />
-                </div>
-                <Button
-                  type="button"
-                  variant="secondary"
-                  onClick={() => setView("browse")}
-                >
-                  {t("common.browse")}
-                </Button>
-              </div>
-            </div>
+            <LibraryPathsField paths={paths} onChange={setPaths} onBrowse={setBrowsing} />
           )}
 
           {updateLibrary.error && (

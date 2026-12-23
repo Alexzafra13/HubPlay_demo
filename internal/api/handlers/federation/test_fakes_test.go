@@ -37,6 +37,7 @@ type fakeStreamManager struct {
 	startSessionCalls int
 	sessions          map[string]*stream.ManagedSession
 	stopped           map[string]bool
+	onRestart         func(segment int)
 }
 
 func newFakeStreamManager() *fakeStreamManager {
@@ -63,11 +64,16 @@ func (m *fakeStreamManager) GetSession(key string) (*stream.ManagedSession, bool
 	return s, ok
 }
 
-func (m *fakeStreamManager) RestartSessionAt(_ string, _ int, _ float64) error {
+func (m *fakeStreamManager) RestartSessionAt(_ string, segment int, _ float64) error {
+	if m.onRestart != nil {
+		m.onRestart(segment)
+	}
 	return nil
 }
 
 func (m *fakeStreamManager) SegmentPending(string, int) bool { return false }
+
+func (m *fakeStreamManager) Watching(string, string, string) bool { return true }
 
 func (m *fakeStreamManager) StopSession(key string) {
 	m.mu.Lock()
@@ -75,7 +81,7 @@ func (m *fakeStreamManager) StopSession(key string) {
 	m.stopped[key] = true
 }
 
-func (m *fakeStreamManager) StopSessionsByItem(userID, itemID string) int {
+func (m *fakeStreamManager) StopSessionsByItem(userID, itemID, _ string) int {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	prefix := userID + ":" + itemID + ":"

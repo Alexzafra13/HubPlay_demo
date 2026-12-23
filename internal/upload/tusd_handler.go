@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/http"
 	"path/filepath"
+	"strconv"
 	"time"
 
 	"github.com/tus/tusd/v2/pkg/filestore"
@@ -78,7 +79,16 @@ func NewTusdHandler(svc *Service, basePath string) (*TusdHandler, error) {
 //	DELETE {basePath}{id}        → cancelar
 //	OPTIONS                       → capability
 func (t *TusdHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	// Un trozo de 8 MiB por una línea lenta tarda más que el WriteTimeout
+	// del servidor: sin esto la respuesta se cortaba con los bytes ya dentro.
+	_ = http.NewResponseController(w).SetWriteDeadline(time.Time{})
 	t.handler.ServeHTTP(w, r)
+}
+
+// reject corta la petición con ese código. Tiene que ser un error de tusd:
+// con cualquier otro responde 500 y el navegador reintenta en vano.
+func reject(status int, code, msg string) error {
+	return tushandler.NewError(code, msg, status)
 }
 
 // preCreate corre antes de que tusd cree el upload en disco. Extrae
@@ -90,47 +100,37 @@ func (t *TusdHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 // persistida en el .info de tusd, así que el callback de complete
 // la encuentra sin tener que consultar otra estructura.
 func (t *TusdHandler) preCreate(hook tushandler.HookEvent) (tushandler.HTTPResponse, tushandler.FileInfoChanges, error) {
-	none := tushandler.FileInfoChanges{}
-
+	fail := func(err error) (tushandler.HTTPResponse, tushandler.FileInfoChanges, error) {
+		return tushandler.HTTPResponse{}, tushandler.FileInfoChanges{}, err
+	}
 	claims := auth.GetClaims(hook.Context)
 	if claims == nil || claims.UserID == "" {
-		return tushandler.HTTPResponse{
-			StatusCode: http.StatusUnauthorized,
-			Body:       "authentication required",
-		}, none, fmt.Errorf("unauthenticated upload attempt")
+		return fail(reject(http.StatusUnauthorized, "UNAUTHORIZED", "authentication required"))
 	}
-
+	// tusd genera el id después de este hook: aquí llega vacío, así que lo
+	// ponemos nosotros porque la carpeta de la subida lleva su nombre.
+	uploadID := RandomID()
 	md := hook.Upload.MetaData
 	in := PreCreateInput{
 		UserID:        claims.UserID,
-		UploadID:      hook.Upload.ID,
+		UploadID:      uploadID,
 		OriginalName:  md["filename"],
 		Size:          hook.Upload.Size,
 		LibraryIDHint: md["library_id"],
 		Subpath:       md["subpath"],
+		Overwrite:     md["overwrite"] == "true",
 	}
-
 	res, err := t.svc.PreCreate(hook.Context, in)
 	if err != nil {
-		// 403 cubre cuota / permisos / extensión / nombre. tusd lo
-		// propaga al cliente como respuesta del POST de creación.
-		return tushandler.HTTPResponse{
-			StatusCode: http.StatusForbidden,
-			Body:       err.Error(),
-		}, none, err
+		return fail(reject(http.StatusForbidden, "UPLOAD_REJECTED", err.Error()))
 	}
 
-	// Apuntamos el binPath de tusd dentro de nuestro layout. Sin esto
-	// tusd escribiría en `<root>/<id>` plano y la pipeline tendría que
-	// adivinar dónde lo dejó.
-	uploadDir, err := t.svc.staging.UploadDir(claims.UserID, hook.Upload.ID)
+	// Sin esto tusd escribiría en `<root>/<id>` plano y la pipeline tendría
+	// que adivinar dónde lo dejó.
+	uploadDir, err := t.svc.staging.UploadDir(claims.UserID, uploadID)
 	if err != nil {
-		// Rollback: liberamos la cuota recién reservada.
 		t.svc.PreCreateRollback(hook.Context, claims.UserID, in.Size)
-		return tushandler.HTTPResponse{
-			StatusCode: http.StatusInternalServerError,
-			Body:       "could not allocate upload directory",
-		}, none, err
+		return fail(err)
 	}
 	binPath := filepath.Join(uploadDir, res.SanitizedName)
 
@@ -141,6 +141,7 @@ func (t *TusdHandler) preCreate(hook tushandler.HookEvent) (tushandler.HTTPRespo
 	// que el consumer del CompleteUploads no tenga que volver a inferir.
 	now := t.svc.clock.Now().UTC().Format(time.RFC3339Nano)
 	return tushandler.HTTPResponse{}, tushandler.FileInfoChanges{
+		ID: uploadID,
 		Storage: map[string]string{
 			"Type": "filestore",
 			"Path": binPath,
@@ -150,21 +151,22 @@ func (t *TusdHandler) preCreate(hook tushandler.HookEvent) (tushandler.HTTPRespo
 			"sanitized_name": res.SanitizedName,
 			"library_id":     md["library_id"],
 			"subpath":        md["subpath"],
-			"overwrite":      md["overwrite"],
+			"overwrite":      strconv.FormatBool(res.Overwrite),
 			"user_id":        claims.UserID,
 			"started_at":     now,
 		},
 	}, nil
 }
 
-// preTerminate solo exige sesión: el id del upload es aleatorio (128 bits)
-// y no se puede enumerar.
+// preTerminate: el id es aleatorio y no hace falta mirar de quién es. Con
+// todos los bytes dentro ya no se cancela: Finish está con el fichero, y
+// entre los dos devolvían la cuota dos veces.
 func (t *TusdHandler) preTerminate(hook tushandler.HookEvent) (tushandler.HTTPResponse, error) {
-	if claims := auth.GetClaims(hook.Context); claims == nil {
-		return tushandler.HTTPResponse{
-			StatusCode: http.StatusUnauthorized,
-			Body:       "authentication required",
-		}, fmt.Errorf("unauthenticated terminate")
+	if auth.GetClaims(hook.Context) == nil {
+		return tushandler.HTTPResponse{}, reject(http.StatusUnauthorized, "UNAUTHORIZED", "authentication required")
+	}
+	if hook.Upload.Offset >= hook.Upload.Size {
+		return tushandler.HTTPResponse{}, reject(http.StatusConflict, "UPLOAD_COMPLETE", "upload already complete")
 	}
 	return tushandler.HTTPResponse{}, nil
 }
@@ -180,45 +182,36 @@ func (t *TusdHandler) consumeCompletes() {
 
 func (t *TusdHandler) runFinish(evt tushandler.HookEvent) {
 	// La petición HTTP ya terminó: el pipeline va con su propio contexto.
-	t.svc.Finish(context.Background(), finishInputFromHook(evt, t.svc.staging.Root()))
+	t.svc.Finish(context.Background(), finishInput(evt.Upload, t.svc.staging.Root()))
 }
 
 // consumeTerminations drena el canal de DELETE: el cliente abortó.
 func (t *TusdHandler) consumeTerminations() {
 	for evt := range t.handler.TerminatedUploads {
 		go func() {
-			in := finishInputFromHook(evt, t.svc.staging.Root())
+			in := finishInput(evt.Upload, t.svc.staging.Root())
 			t.svc.Aborted(context.Background(), in)
 		}()
 	}
 }
 
-// finishInputFromHook saca de la metadata del .info lo que guardó preCreate.
-// Sin Storage["Path"] cae a la ruta por defecto de filestore.
-func finishInputFromHook(evt tushandler.HookEvent, stagingRoot string) FinishInput {
-	md := evt.Upload.MetaData
+// finishInput saca de la metadata del .info lo que guardó preCreate.
+func finishInput(info tushandler.FileInfo, stagingRoot string) FinishInput {
+	md := info.MetaData
 	started, _ := time.Parse(time.RFC3339Nano, md["started_at"])
-	if started.IsZero() {
-		started = time.Now().UTC()
-	}
-
-	binPath := ""
-	if evt.Upload.Storage != nil {
-		binPath = evt.Upload.Storage["Path"]
-	}
+	binPath := info.Storage["Path"]
 	if binPath == "" {
-		binPath = filepath.Join(stagingRoot, evt.Upload.ID)
+		binPath = filepath.Join(stagingRoot, info.ID)
 	}
-
 	return FinishInput{
 		UserID:        md["user_id"],
-		UploadID:      evt.Upload.ID,
+		UploadID:      info.ID,
 		OriginalName:  md["filename"],
 		SanitizedName: md["sanitized_name"],
 		LibraryIDHint: md["library_id"],
 		Subpath:       md["subpath"],
-		Overwrite:     md["overwrite"] == "true", // solo si el usuario lo confirmó
-		Size:          evt.Upload.Size,
+		Overwrite:     md["overwrite"] == "true",
+		Size:          info.Size,
 		SourcePath:    binPath,
 		StartedAt:     started,
 	}

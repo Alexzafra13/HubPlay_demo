@@ -114,7 +114,7 @@ export function IdentifyDialog({ isOpen, onClose, item }: IdentifyDialogProps) {
               type="text"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              className="mt-1 w-full rounded-(--radius-md) border border-border bg-bg-card px-3 py-2 text-sm text-text focus:border-accent focus:outline-none focus:ring-1 focus:ring-accent/30"
+              className="mt-1 w-full rounded-(--radius-md) border border-border bg-bg-card px-3 py-2 text-sm text-text-primary focus:border-accent focus:outline-none focus:ring-1 focus:ring-accent/30"
             />
           </div>
           <div className="w-24">
@@ -132,7 +132,7 @@ export function IdentifyDialog({ isOpen, onClose, item }: IdentifyDialogProps) {
               placeholder="—"
               min={1900}
               max={2100}
-              className="mt-1 w-full rounded-(--radius-md) border border-border bg-bg-card px-3 py-2 text-sm text-text focus:border-accent focus:outline-none focus:ring-1 focus:ring-accent/30"
+              className="mt-1 w-full rounded-(--radius-md) border border-border bg-bg-card px-3 py-2 text-sm text-text-primary focus:border-accent focus:outline-none focus:ring-1 focus:ring-accent/30"
             />
           </div>
           <Button type="submit" variant="primary" disabled={!query.trim()}>
@@ -159,7 +159,7 @@ export function IdentifyDialog({ isOpen, onClose, item }: IdentifyDialogProps) {
           )}
 
           {hasSearched && candidatesQ.isError && (
-            <div className="flex items-start gap-2 rounded-(--radius-md) border border-danger/30 bg-danger/10 px-3 py-2 text-sm text-danger">
+            <div className="flex items-start gap-2 rounded-(--radius-md) border border-error/30 bg-error/10 px-3 py-2 text-sm text-error">
               <AlertCircle className="size-4 shrink-0" />
               <span>
                 {t("identify.errorSearch", {
@@ -200,7 +200,7 @@ export function IdentifyDialog({ isOpen, onClose, item }: IdentifyDialogProps) {
         </div>
 
         {apply.isError && (
-          <div className="flex items-start gap-2 rounded-(--radius-md) border border-danger/30 bg-danger/10 px-3 py-2 text-sm text-danger">
+          <div className="flex items-start gap-2 rounded-(--radius-md) border border-error/30 bg-error/10 px-3 py-2 text-sm text-error">
             <AlertCircle className="size-4 shrink-0" />
             <span>
               {t("identify.errorApply", {
@@ -267,7 +267,7 @@ function CandidateCard({ candidate, selected, onSelect }: CandidateCardProps) {
         </div>
         <div className="flex min-w-0 flex-1 flex-col">
           <div className="flex items-baseline gap-1.5">
-            <span className="truncate text-sm font-medium text-text">
+            <span className="truncate text-sm font-medium text-text-primary">
               {candidate.title}
             </span>
             {candidate.year > 0 && (

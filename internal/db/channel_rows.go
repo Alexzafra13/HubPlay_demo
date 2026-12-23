@@ -22,6 +22,8 @@ func channelToSqliteCreateParams(ch *iptvmodel.Channel) sqlc.CreateChannelParams
 		Country:   nullableString(ch.Country),
 		IsActive:  ch.IsActive,
 		AddedAt:   ch.AddedAt,
+		UserAgent: ch.UserAgent,
+		Referrer:  ch.Referrer,
 	}
 }
 
@@ -39,6 +41,8 @@ func channelToPgCreateParams(ch *iptvmodel.Channel) sqlc_pg.CreateChannelParams 
 		Country:   nullableString(ch.Country),
 		IsActive:  ch.IsActive,
 		AddedAt:   ch.AddedAt,
+		UserAgent: ch.UserAgent,
+		Referrer:  ch.Referrer,
 	}
 }
 
@@ -56,6 +60,8 @@ func channelFromSqliteGetRow(r sqlc.GetChannelByIDRow) iptvmodel.Channel {
 		Country:   r.Country,
 		IsActive:  r.IsActive,
 		AddedAt:   r.AddedAt,
+		UserAgent: r.UserAgent,
+		Referrer:  r.Referrer,
 	}
 }
 
@@ -73,6 +79,8 @@ func channelFromPgGetRow(r sqlc_pg.GetChannelByIDRow) iptvmodel.Channel {
 		Country:   r.Country,
 		IsActive:  r.IsActive,
 		AddedAt:   r.AddedAt,
+		UserAgent: r.UserAgent,
+		Referrer:  r.Referrer,
 	}
 }
 
@@ -90,6 +98,8 @@ func channelFromSqliteListRow(r sqlc.ListChannelsByLibraryRow) iptvmodel.Channel
 		Country:   r.Country,
 		IsActive:  r.IsActive,
 		AddedAt:   r.AddedAt,
+		UserAgent: r.UserAgent,
+		Referrer:  r.Referrer,
 	}
 }
 
@@ -107,6 +117,8 @@ func channelFromPgListRow(r sqlc_pg.ListChannelsByLibraryRow) iptvmodel.Channel 
 		Country:   r.Country,
 		IsActive:  r.IsActive,
 		AddedAt:   r.AddedAt,
+		UserAgent: r.UserAgent,
+		Referrer:  r.Referrer,
 	}
 }
 
@@ -124,6 +136,8 @@ func channelFromSqliteActiveRow(r sqlc.ListActiveChannelsByLibraryRow) iptvmodel
 		Country:   r.Country,
 		IsActive:  r.IsActive,
 		AddedAt:   r.AddedAt,
+		UserAgent: r.UserAgent,
+		Referrer:  r.Referrer,
 	}
 }
 
@@ -141,6 +155,8 @@ func channelFromPgActiveRow(r sqlc_pg.ListActiveChannelsByLibraryRow) iptvmodel.
 		Country:   r.Country,
 		IsActive:  r.IsActive,
 		AddedAt:   r.AddedAt,
+		UserAgent: r.UserAgent,
+		Referrer:  r.Referrer,
 	}
 }
 

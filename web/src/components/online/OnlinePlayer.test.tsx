@@ -5,7 +5,8 @@ import { MemoryRouter } from "react-router";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 
 import i18n from "@/i18n";
-import { OnlinePlayer, STALL_MS, TORRENT_STALL_MS } from "./OnlinePlayer";
+import { OnlinePlayer } from "./OnlinePlayer";
+import { STALL_MS, TORRENT_STALL_MS } from "./onlinePhase";
 import { api } from "@/api/client";
 import { ApiError } from "@/api/types";
 
@@ -268,6 +269,17 @@ describe("OnlinePlayer", () => {
     expect(api.addonStop).not.toHaveBeenCalled();
   });
 
+  it("al cerrar un torrent en directo también lo suelta", async () => {
+    const [first] = cands;
+    vi.mocked(api.getOnlineStreams).mockResolvedValue(streamList([{ ...first, torrent: true }]));
+    vi.mocked(api.addonPlay).mockResolvedValue({ mode: "direct", url: `/api/v1/addons/stream/${first.key}` });
+    const { container, unmount } = renderPlayer();
+    await waitFor(() => expect(container.querySelector("video")?.getAttribute("src")).toContain("/addons/stream/"));
+    vi.mocked(api.addonStop).mockClear();
+    unmount();
+    expect(api.addonStop).toHaveBeenCalledWith(first.key);
+  });
+
   it("avisa si la fuente no tiene audio en el idioma elegido", async () => {
     vi.mocked(api.getOnlineStreams).mockResolvedValue(streamList(cands.slice(0, 1)));
     vi.mocked(api.addonPlay).mockResolvedValue({
@@ -343,6 +355,43 @@ describe("OnlinePlayer", () => {
       vi.advanceTimersByTime(STALL_MS + 10);
     });
     expect(screen.getByTestId("online-video")).toHaveAttribute("src", "/s/b");
+  });
+
+  it("si a mitad deja de llegar, pasa a la siguiente donde iba; en pausa no", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    vi.mocked(api.getOnlineStreams).mockResolvedValue(streamList(cands.slice(0, 2)));
+    vi.mocked(api.addonPlay).mockImplementation((key) => Promise.resolve({ mode: "direct", url: `/s/${key}` }));
+    renderPlayer();
+    const video = await screen.findByTestId<HTMLVideoElement>("online-video");
+    await waitFor(() => expect(video).toHaveAttribute("src", "/s/a"));
+    fireEvent(video, new Event("loadeddata"));
+    video.currentTime = 1200;
+    const wait = (ms: number) => act(async () => void vi.advanceTimersByTime(ms));
+
+    fireEvent(video, new Event("waiting"));
+    fireEvent(video, new Event("pause"));
+    await wait(STALL_MS + 10);
+    expect(video).toHaveAttribute("src", "/s/a");
+
+    fireEvent(video, new Event("waiting"));
+    await wait(STALL_MS + 10);
+    await waitFor(() => expect(video).toHaveAttribute("src", "/s/b"));
+    expect(vi.mocked(api.addonPlay).mock.calls.at(-1)?.[1]).toEqual(expect.objectContaining({ start: 1200, why: "atasco" }));
+  });
+
+  it("salto atrás a un trozo borrado por falta de disco: la misma fuente desde ahí", async () => {
+    vi.mocked(api.getOnlineStreams).mockResolvedValue(streamList(cands.slice(0, 2)));
+    vi.mocked(api.addonPlay).mockResolvedValue({ mode: "hls", url: "/api/v1/addons/hls/a/index.m3u8", duration: 7200, start: 100 });
+    renderPlayer();
+    await waitFor(() => expect(hlsMock.instances).toHaveLength(1));
+    screen.getByTestId<HTMLVideoElement>("online-video").currentTime = 50;
+    act(() =>
+      (hlsMock.instances[0] as unknown as { emit: (d: unknown) => void }).emit({
+        fatal: false, type: "networkError", response: { code: 410 },
+      }),
+    );
+    await waitFor(() => expect(api.addonPlay).toHaveBeenCalledTimes(2));
+    expect(vi.mocked(api.addonPlay).mock.calls[1].slice(0, 2)).toEqual(["a", expect.objectContaining({ start: 150, why: "salto" })]);
   });
 
   it("un torrent tiene más margen para arrancar y se pide esperando más", async () => {
@@ -552,5 +601,33 @@ describe("OnlinePlayer", () => {
     );
     fireEvent(video, new Event("ended"));
     expect(onEnded).toHaveBeenCalledWith("torrentio|1080p|Castellano");
+  });
+
+  it("al cerrar guarda dónde iba, antes de soltar el vídeo", async () => {
+    vi.mocked(api.getOnlineStreams).mockResolvedValue(streamList(cands.slice(0, 1)));
+    vi.mocked(api.addonPlay).mockResolvedValue({ mode: "direct", url: "/s/a" });
+    let position = 95;
+    // Como el navegador: load() deja la posición en 0 al momento, sin "pause".
+    vi.mocked(HTMLMediaElement.prototype.load).mockImplementation(() => {
+      position = 0;
+    });
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const { unmount } = render(
+      <QueryClientProvider client={qc}>
+        <MemoryRouter>
+          <OnlinePlayer
+            type="movie"
+            id="tt1"
+            title="Peli"
+            onClose={() => {}}
+            progress={{ type: "movie", title_id: "tt1", episode_id: "", title: "Peli" }}
+          />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+    await waitFor(() => expect(screen.getByTestId("online-video")).toHaveAttribute("src", "/s/a"));
+    Object.defineProperty(screen.getByTestId("online-video"), "currentTime", { configurable: true, get: () => position });
+    unmount();
+    expect(api.putOnlineProgress).toHaveBeenCalledWith(expect.objectContaining({ title_id: "tt1", position: 95 }), true);
   });
 });

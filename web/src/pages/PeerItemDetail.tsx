@@ -5,7 +5,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { api } from "@/api/client";
 import {
   useMyPeers,
-  usePeerItems,
+  usePeerItem,
   usePeerLibraries,
 } from "@/api/hooks/federation";
 import { Spinner, EmptyState } from "@/components/common";
@@ -18,7 +18,6 @@ import { PeerSeriesEpisodes } from "./peerItemDetail/PeerSeriesEpisodes";
 import { queryKeys } from "@/api/queryKeys";
 import type {
   FederationRemoteItem,
-  FederationRemoteItemsResponse,
   MediaItem,
   PeerItemProgress,
   PeerProgressItem,
@@ -66,32 +65,13 @@ export default function PeerItemDetail() {
 
   const peers = useMyPeers();
   const libraries = usePeerLibraries(peerId);
-  // Pull the first page of items for this library; if the item the
-  // user clicked is in a later page, we fall back to walking the
-  // React Query cache (the previous page they came from will still
-  // be hot). Accepting offset=0 here is the common case -- catalogs
-  // typically fit a single page in the federation v1 size window.
-  const items = usePeerItems(peerId, libraryId, 0, 50);
+  // Se pide el elemento, no una página de la biblioteca: desde el buscador,
+  // "Seguir viendo" o un enlace no se sabe en cuál está.
+  const itemQuery = usePeerItem(peerId, libraryId, itemId);
+  const item = itemQuery.data;
 
   const peer = peers.data?.find((p) => p.id === peerId);
   const library = libraries.data?.find((l) => l.id === libraryId);
-
-  // findItem walks every cached items page for this (peer, library)
-  // pair y devuelve el primer match. Map en lugar de find anidado en
-  // loop — react-doctor/js-index-maps lo prefiere y mantiene O(N+M)
-  // sin saltarse páginas.
-  const item = useMemo<FederationRemoteItem | undefined>(() => {
-    const cached = queryClient.getQueriesData<FederationRemoteItemsResponse>({
-      queryKey: ["me", "peers", peerId, "libraries", libraryId, "items"],
-    });
-    const byId = new Map<string, FederationRemoteItem>();
-    for (const [, value] of cached) {
-      if (!value) continue;
-      for (const it of value.items) byId.set(it.id, it);
-    }
-    for (const it of items.data?.items ?? []) byId.set(it.id, it);
-    return byId.get(itemId);
-  }, [queryClient, peerId, libraryId, itemId, items.data]);
 
   // ─── Player overlay state ────────────────────────────────────────
 
@@ -295,7 +275,7 @@ export default function PeerItemDetail() {
 
   // ─── Render ──────────────────────────────────────────────────────
 
-  if (items.isLoading && !item) {
+  if (itemQuery.isLoading) {
     return (
       <div className="flex min-h-[60vh] items-center justify-center">
         <Spinner size="lg" />
@@ -344,7 +324,6 @@ export default function PeerItemDetail() {
           peerId={peerId}
           peerStreamSessionId={playerInfo.peerSessionId}
           peerItem={playerInfo.peerItem}
-          sessionToken=""
           masterPlaylistUrl={playerInfo.masterUrl}
           directUrl={null}
           playbackMethod={playerInfo.method}

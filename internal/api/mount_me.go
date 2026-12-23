@@ -127,7 +127,6 @@ func mountHome(r chi.Router, deps Dependencies) {
 		deps.Catalog.Items,
 		deps.Catalog.Images,
 		deps.Catalog.Metadata,
-		deps.Auth.Users,
 		deps.Infra.Logger,
 	)
 	r.Get("/me/home/layout", homeHandler.GetLayout)
@@ -156,6 +155,14 @@ func mountOnline(r chi.Router, deps Dependencies) {
 	r.Get("/addons/list", h.List)
 	r.Get("/addons/meta/{type}/{id}", h.Meta)
 	r.Get("/addons/image/{key}", h.Image)
+	var vod online.VOD
+	if deps.Catalog.AddonsVOD != nil {
+		vod = deps.Catalog.AddonsVOD
+	}
+	p := online.NewPlayer(deps.Catalog.Addons, vod, deps.Auth.Users, deps.Infra.Logger)
+	if deps.Catalog.AddonsTorrents != nil {
+		p.SetTorrents(online.Engine(deps.Catalog.AddonsTorrents))
+	}
 	// Descargar a la biblioteca: con el motor de los add-ons y bibliotecas.
 	if sw := deps.Catalog.AddonsTorrents; sw != nil && deps.Catalog.Libraries != nil {
 		h.SetDownloads(online.DownloadDeps{
@@ -169,7 +176,7 @@ func mountOnline(r chi.Router, deps Dependencies) {
 			Library:  torrentLibraryTarget{svc: deps.Catalog.Libraries},
 			Children: deps.Catalog.Items,
 			Spare:    torrentstream.SpareDir,
-			Inspect:  inspector(deps.Catalog.AddonsVOD, sw),
+			Inspect:  inspector(deps.Catalog.AddonsVOD, p),
 		})
 		r.Post("/addons/download", h.Download)
 		r.Post("/addons/download/check", h.CheckDownload)
@@ -178,14 +185,6 @@ func mountOnline(r chi.Router, deps Dependencies) {
 		r.Post("/addons/downloads/{id}/retry", h.RetryDownload)
 	}
 
-	var vod online.VOD
-	if deps.Catalog.AddonsVOD != nil {
-		vod = deps.Catalog.AddonsVOD
-	}
-	p := online.NewPlayer(deps.Catalog.Addons, vod, deps.Auth.Users, deps.Infra.Logger)
-	if deps.Catalog.AddonsTorrents != nil {
-		p.SetTorrents(online.Engine(deps.Catalog.AddonsTorrents))
-	}
 	r.Get("/addons/streams/{type}/{id}", p.Streams)
 	r.Get("/addons/play/{key}", p.Play)
 	r.Get("/addons/stream/{key}", p.Stream)
@@ -204,9 +203,9 @@ func mountOnline(r chi.Router, deps Dependencies) {
 }
 
 // inspector: comprobar el fichero antes de descargarlo; sin ffmpeg, nil.
-func inspector(vod *torrentstream.VODTransmux, sw *torrentstream.Switch) func(context.Context, addons.TorrentRef) (torrentstream.MediaInfo, error) {
+func inspector(vod *torrentstream.VODTransmux, p *online.Player) func(context.Context, addons.TorrentRef) (torrentstream.MediaInfo, error) {
 	if vod == nil {
 		return nil
 	}
-	return online.Inspector(online.Engine(sw), vod)
+	return p.Inspector(vod)
 }

@@ -15,7 +15,6 @@ import (
 	"time"
 
 	"hubplay/internal/api/handlers"
-	"hubplay/internal/auth"
 	"hubplay/internal/imaging"
 	librarymodel "hubplay/internal/library/model"
 	"hubplay/internal/provider"
@@ -25,7 +24,7 @@ import (
 // handler needs.
 type CollectionRepository interface {
 	GetByID(ctx context.Context, id string) (*librarymodel.Collection, error)
-	List(ctx context.Context) ([]*librarymodel.CollectionListEntry, error)
+	List(ctx context.Context, userID string) ([]*librarymodel.CollectionListEntry, error)
 	ListItemsForCollection(ctx context.Context, collectionID, userID string) ([]*librarymodel.CollectionItem, error)
 }
 
@@ -93,7 +92,7 @@ const collectionImagesSubdir = "collection-images"
 //	GET /api/v1/collections
 //	{ "data": { "collections": [ {id,name,poster_url,backdrop_url,item_count}, ... ] } }
 func (h *CollectionHandler) List(w http.ResponseWriter, r *http.Request) {
-	rows, err := h.collections.List(r.Context())
+	rows, err := h.collections.List(r.Context(), viewerID(r))
 	if err != nil {
 		handlers.HandleServiceError(w, r, err) // cancelado por el cliente: sin 500
 
@@ -161,11 +160,7 @@ func (h *CollectionHandler) Get(w http.ResponseWriter, r *http.Request) {
 		handlers.RespondError(w, r, http.StatusNotFound, "NOT_FOUND", "collection not found")
 		return
 	}
-	userID := ""
-	if c := auth.GetClaims(r.Context()); c != nil {
-		userID = c.UserID
-	}
-	items, err := h.collections.ListItemsForCollection(r.Context(), col.ID, userID)
+	items, err := h.collections.ListItemsForCollection(r.Context(), col.ID, viewerID(r))
 	if err != nil {
 		h.logger.Error("list collection items", "collection_id", id, "error", err)
 		handlers.RespondError(w, r, http.StatusInternalServerError, "INTERNAL_ERROR", "list items failed")

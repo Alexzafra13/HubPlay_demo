@@ -26,9 +26,6 @@ package iptv
 //   - Concurrency is bounded by a semaphore so a 500-channel library
 //     does not open 500 connections in parallel against a CDN that
 //     would tarpit or rate-limit us.
-//   - Non-HTTP schemes (rtmp, rtsp, udp) are reported as "ok" without
-//     probing. We have no way to validate them cheaply and the proxy
-//     will catch real breakage when a user tunes in.
 
 import (
 	"context"
@@ -149,17 +146,12 @@ schedule:
 			defer wg.Done()
 			defer func() { <-sem }()
 
-			outcome := p.probeOne(ctx, ch.StreamURL)
+			outcome := p.probeOne(WithStreamHeaders(ctx, StreamHeaders{ch.UserAgent, ch.Referrer}), ch.StreamURL)
 
 			mu.Lock()
 			switch outcome.kind {
 			case probeKindOK:
 				summary.OK++
-				p.reporter.RecordProbeSuccess(ctx, ch.ID)
-			case probeKindSkip:
-				summary.Skipped++
-				// Skipped (non-HTTP) channels are reported as
-				// success — see file header comment.
 				p.reporter.RecordProbeSuccess(ctx, ch.ID)
 			case probeKindFail:
 				summary.Failed++
@@ -184,7 +176,7 @@ schedule:
 // ProbeSummary is the per-run report from ProbeChannels.
 type ProbeSummary struct {
 	Total   int // channels in the input list
-	OK      int // probe succeeded (HTTP 2xx + valid magic, or non-HTTP scheme)
+	OK      int // probe succeeded (HTTP 2xx + valid magic)
 	Failed  int // probe failed (HTTP error, bad magic, timeout)
 	Skipped int // ctx cancelled before this channel was probed
 }
@@ -194,7 +186,6 @@ type probeKind int
 const (
 	probeKindOK probeKind = iota
 	probeKindFail
-	probeKindSkip
 )
 
 type probeOutcome struct {
@@ -212,14 +203,6 @@ func (p *Prober) probeOne(parent context.Context, streamURL string) probeOutcome
 		return probeOutcome{kind: probeKindFail, err: fmt.Errorf("empty stream url")}
 	}
 
-	// Non-HTTP schemes (rtmp://, rtsp://, udp://) cannot be probed
-	// with net/http. Treat as "skip / pass" so we don't penalise
-	// channels we can't validate cheaply.
-	lower := strings.ToLower(streamURL)
-	if !strings.HasPrefix(lower, "http://") && !strings.HasPrefix(lower, "https://") {
-		return probeOutcome{kind: probeKindSkip}
-	}
-
 	ctx, cancel := context.WithTimeout(parent, p.timeout)
 	defer cancel()
 
@@ -234,6 +217,7 @@ func (p *Prober) probeOne(parent context.Context, streamURL string) probeOutcome
 	// (some Pluto / Samsung TV streams) don't 403.
 	req.Header.Set("User-Agent", "VLC/3.0.20 LibVLC/3.0.20")
 	req.Header.Set("Accept", "*/*")
+	streamHeaders(ctx).apply(req)
 
 	resp, err := p.client.Do(req)
 	if err != nil {
@@ -247,21 +231,20 @@ func (p *Prober) probeOne(parent context.Context, streamURL string) probeOutcome
 		return probeOutcome{kind: probeKindFail, err: fmt.Errorf("HTTP %d", resp.StatusCode)}
 	}
 
-	// For HLS playlists, validate the magic. For TS segments and
-	// other binary streams, a 2xx with non-empty body is enough —
-	// we can't cheaply validate every container.
+	if !looksLikeHLS(streamURL, resp.Header.Get("Content-Type")) {
+		// Un directo manda a su ritmo: con que llegue algo, funciona.
+		// Esperar los 64 KB daba por caídas las radios (128 kbit/s).
+		if _, err := io.ReadFull(resp.Body, make([]byte, 1)); err != nil {
+			return probeOutcome{kind: probeKindFail, err: fmt.Errorf("read body: %w", err)}
+		}
+		return probeOutcome{kind: probeKindOK}
+	}
 	body, err := io.ReadAll(io.LimitReader(resp.Body, proberMaxBody))
 	if err != nil {
 		return probeOutcome{kind: probeKindFail, err: fmt.Errorf("read body: %w", err)}
 	}
-	if len(body) == 0 {
-		return probeOutcome{kind: probeKindFail, err: fmt.Errorf("empty response body")}
-	}
-
-	if looksLikeHLS(streamURL, resp.Header.Get("Content-Type")) {
-		if !hasHLSMagic(body) {
-			return probeOutcome{kind: probeKindFail, err: fmt.Errorf("invalid HLS manifest")}
-		}
+	if !hasHLSMagic(body) {
+		return probeOutcome{kind: probeKindFail, err: fmt.Errorf("invalid HLS manifest")}
 	}
 
 	return probeOutcome{kind: probeKindOK}

@@ -3,6 +3,7 @@ package upload
 import (
 	"errors"
 	"os"
+	"path/filepath"
 	"testing"
 )
 
@@ -17,5 +18,35 @@ func TestIsCrossDevice(t *testing.T) {
 	}
 	if isCrossDevice(errors.New("other")) {
 		t.Error("plain error taken as cross-device")
+	}
+}
+
+// Pisar un fichero entre discos: si la copia falla, el que había sigue
+// entero y no queda ningún trozo en la biblioteca.
+func TestCopyFile_SiFallaNoTocaElDestino(t *testing.T) {
+	lib := t.TempDir()
+	dst := filepath.Join(lib, "Peli.mkv")
+	if err := os.WriteFile(dst, []byte("prev"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := copyFile(t.TempDir(), dst); err == nil { // leer un directorio falla
+		t.Fatal("copying a directory succeeded")
+	}
+	if got, _ := os.ReadFile(dst); string(got) != "prev" {
+		t.Errorf("destination = %q", got)
+	}
+	if left, _ := os.ReadDir(lib); len(left) != 1 {
+		t.Errorf("leftovers in library: %v", left)
+	}
+
+	src := filepath.Join(t.TempDir(), "new.mkv")
+	if err := os.WriteFile(src, []byte("new"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := copyFile(src, dst); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := os.ReadFile(dst); string(got) != "new" {
+		t.Errorf("destination = %q", got)
 	}
 }

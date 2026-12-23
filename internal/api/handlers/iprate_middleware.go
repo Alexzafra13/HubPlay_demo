@@ -9,8 +9,7 @@ import (
 
 // IPRateLimitMiddleware aplica un token-bucket por IP cliente al
 // endpoint envuelto. Pensado para endpoints PUBLICOS sin auth donde
-// un atacante en internet puede martillear (e.g. el inbox de pairing
-// requests recibe POSTs de servidores remotos sin auth previa).
+// un atacante en internet puede martillear (el login).
 //
 // Reutiliza federation.RateLimiter usando la IP como bucket key —
 // el patrón es idéntico al per-peer limit que ya teníamos.
@@ -35,14 +34,6 @@ func IPRateLimitMiddleware(limiter *federation.RateLimiter) func(http.Handler) h
 			next.ServeHTTP(w, r)
 		})
 	}
-}
-
-// NewPairingRequestRateLimiter es un constructor de conveniencia con
-// limites razonables para el endpoint publico de pairing requests:
-// 5 requests/min por IP, burst 3. Suficiente para flow legitimo
-// (admin pulsa "enviar" un par de veces); duro para un bot.
-func NewPairingRequestRateLimiter() *federation.RateLimiter {
-	return federation.NewRateLimiter(clock.New(), 5, 3)
 }
 
 // NewAuthRateLimiter limita los endpoints publicos de auth (login,

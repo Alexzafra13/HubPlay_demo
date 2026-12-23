@@ -16,7 +16,7 @@ import { languageLabel } from "@/components/player/audioTracks";
 import { GlassSwitch } from "@/components/common/GlassToggle";
 import { GlassSelect } from "@/components/common/GlassSelect";
 import type { AddonSource } from "@/api/types";
-import { Button, EmptyState, Input, Spinner } from "@/components/common";
+import { Button, EmptyState, Input, MutationError, Spinner } from "@/components/common";
 
 // AddonsPanel — "Añadir fuente de streaming": se pega la URL del
 // manifest.json y el servidor la valida pidiéndolo antes de guardar.
@@ -116,6 +116,7 @@ function TorrentsNetwork() {
           ]}
         />
       </div>
+      <MutationError of={[setUpload]} />
     </div>
   );
 }
@@ -225,10 +226,10 @@ export function AddonsPanel() {
     }
   }
 
-  async function handleDelete(src: AddonSource) {
+  function handleDelete(src: AddonSource) {
     const name = src.name || hostOf(src.manifest_url);
     if (!confirm(t("admin.addons.deleteConfirm", { name, defaultValue: `¿Quitar ${name}?` }))) return;
-    await del.mutateAsync(src.manifest_url);
+    del.mutate(src.manifest_url);
   }
 
   return (
@@ -271,7 +272,7 @@ export function AddonsPanel() {
                 ) : (
                   <button
                     type="button"
-                    onClick={() => void handleDelete(src)}
+                    onClick={() => handleDelete(src)}
                     disabled={del.isPending}
                     aria-label={t("admin.addons.remove", {
                       name: src.name,
@@ -285,6 +286,7 @@ export function AddonsPanel() {
               </li>
             ))}
           </ul>
+          <MutationError of={[del]} />
 
           <form onSubmit={handleAdd} className="flex min-w-0 flex-col gap-2 sm:flex-row">
             <div className="min-w-0 sm:flex-1">

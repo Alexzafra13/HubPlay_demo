@@ -154,21 +154,3 @@ func (r *EpisodeSegmentRepository) ListByItem(ctx context.Context, itemID string
 	}
 	return out, nil
 }
-
-// DeleteByItem removes every segment for the item across all sources.
-// Useful when the item is being deleted manually outside the FK
-// cascade (the FK already wipes these rows when the items row goes
-// away, but explicit cleanup matters for re-detect flows that want
-// a clean slate).
-func (r *EpisodeSegmentRepository) DeleteByItem(ctx context.Context, itemID string) error {
-	var err error
-	if r.useSQLite() {
-		err = r.sq.DeleteEpisodeSegmentsByItem(ctx, itemID)
-	} else {
-		err = r.pq.DeleteEpisodeSegmentsByItem(ctx, itemID)
-	}
-	if err != nil {
-		return fmt.Errorf("delete segments: %w", err)
-	}
-	return nil
-}

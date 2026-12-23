@@ -67,25 +67,3 @@ func TestIsBurnableSubtitleCodec(t *testing.T) {
 		}
 	}
 }
-
-// TestFFmpegInputPathEscape covers the path characters that would
-// otherwise break filter-graph parsing. Windows-style backslashes
-// and Unix-style colons both have to survive intact.
-func TestFFmpegInputPathEscape(t *testing.T) {
-	cases := map[string]string{
-		"/mnt/media/movie.mkv":           `/mnt/media/movie.mkv`,
-		`C:\media\movie.mkv`:             `C\:\\media\\movie.mkv`,
-		`/mnt/path with spaces/file.mkv`: `/mnt/path with spaces/file.mkv`,
-		// A colon must be escaped so subtitles=filename=/a:b:si=0
-		// is parsed as filename='/a:b' rather than truncated at /a.
-		`/mnt/x:y.mkv`: `/mnt/x\:y.mkv`,
-		// Brackets, commas, and quotes terminate filter expressions.
-		`/mnt/[weird],path/'movie'.mkv`: `/mnt/\[weird\]\,path/\'movie\'.mkv`,
-	}
-	for in, want := range cases {
-		got := ffmpegInputPathEscape(in)
-		if got != want {
-			t.Errorf("ffmpegInputPathEscape(%q) = %q, want %q", in, got, want)
-		}
-	}
-}

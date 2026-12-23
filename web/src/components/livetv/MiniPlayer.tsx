@@ -1,6 +1,7 @@
 import { useTranslation } from "react-i18next";
 import { useLiveTvPlayer } from "@/store/liveTvPlayer";
 import { ChannelPlayer } from "./ChannelPlayer";
+import { channelNumber } from "./channelNumber";
 
 /**
  * MiniPlayer — corner-pinned live-TV pip that survives navigation.
@@ -67,7 +68,7 @@ export function MiniPlayer() {
             {channel.name}
           </div>
           <div className="truncate font-mono text-[10px] uppercase tracking-wider text-tv-fg-3">
-            CH {channel.number}
+            CH {channelNumber(channel)}
           </div>
         </div>
         <button

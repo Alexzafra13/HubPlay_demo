@@ -120,31 +120,24 @@ var outOfScopeExact = map[string]string{
 	"GET /auth/device/events": "device-code SSE channel for in-app pair flow",
 
 	// ── Federation admin (admin) ──────────────────────────────────────
-	"GET /admin/peers":                                "federation pairing admin",
-	"GET /admin/peers/identity":                       "federation pairing admin",
-	"PUT /admin/peers/identity":                       "federation pairing admin",
-	"POST /admin/peers/identity/avatar":               "federation pairing admin",
-	"DELETE /admin/peers/identity/avatar":             "federation pairing admin",
-	"GET /admin/peers/settings":                       "federation toggles admin",
-	"PUT /admin/peers/settings":                       "federation toggles admin",
-	"GET /admin/system/storage/disks":                 "admin disk usage + per-library size",
-	"POST /admin/peers/probe":                         "federation pairing admin",
-	"POST /admin/peers/accept":                        "federation pairing admin",
-	"POST /admin/peers/invite-link/inspect":           "admin federation: preview invite link (key verified)",
-	"POST /admin/peers/invite-link/accept":            "admin federation: pair via invite link",
-	"GET /admin/peers/{id}":                           "federation pairing admin",
-	"POST /admin/peers/{id}/refresh":                  "federation pairing admin",
-	"DELETE /admin/peers/{id}":                        "federation pairing admin",
-	"GET /admin/peers/pairing-requests":               "federation pairing-requests admin",
-	"POST /admin/peers/pairing-requests/send":         "federation pairing-requests admin",
-	"POST /admin/peers/pairing-requests/{id}/accept":  "federation pairing-requests admin",
-	"POST /admin/peers/pairing-requests/{id}/decline": "federation pairing-requests admin",
-	"DELETE /admin/peers/pairing-requests/{id}":       "federation pairing-requests admin",
-	"GET /admin/peers/invites":                        "federation pairing admin",
-	"POST /admin/peers/invites":                       "federation pairing admin",
-	"GET /admin/peers/{id}/shares":                    "federation pairing admin",
-	"POST /admin/peers/{id}/shares":                   "federation pairing admin",
-	"DELETE /admin/peers/{id}/shares/{shareID}":       "federation pairing admin",
+	"GET /admin/peers":                          "federation pairing admin",
+	"GET /admin/peers/identity":                 "federation pairing admin",
+	"PUT /admin/peers/identity":                 "federation pairing admin",
+	"POST /admin/peers/identity/avatar":         "federation pairing admin",
+	"DELETE /admin/peers/identity/avatar":       "federation pairing admin",
+	"GET /admin/system/storage/disks":           "admin disk usage + per-library size",
+	"POST /admin/peers/probe":                   "federation pairing admin",
+	"POST /admin/peers/accept":                  "federation pairing admin",
+	"POST /admin/peers/invite-link/inspect":     "admin federation: preview invite link (key verified)",
+	"POST /admin/peers/invite-link/accept":      "admin federation: pair via invite link",
+	"GET /admin/peers/{id}":                     "federation pairing admin",
+	"POST /admin/peers/{id}/refresh":            "federation pairing admin",
+	"DELETE /admin/peers/{id}":                  "federation pairing admin",
+	"GET /admin/peers/invites":                  "federation pairing admin",
+	"POST /admin/peers/invites":                 "federation pairing admin",
+	"GET /admin/peers/{id}/shares":              "federation pairing admin",
+	"POST /admin/peers/{id}/shares":             "federation pairing admin",
+	"DELETE /admin/peers/{id}/shares/{shareID}": "federation pairing admin",
 
 	// ── User management admin ─────────────────────────────────────────
 	"POST /users/{id}/reset-password":  "admin password reset",
@@ -159,8 +152,6 @@ var outOfScopeExact = map[string]string{
 	"POST /me/notifications/{id}/read": "mark notification read",
 	"POST /me/notifications/read-all":  "mark all notifications read",
 	"GET /users/{id}/avatar":           "avatar serving — public per-user image",
-	"GET /me/profiles":                 "profile selector listing",
-	"POST /auth/switch-profile":        "profile switch",
 
 	// ── System / settings admin ───────────────────────────────────────
 	"GET /admin/system/stats":             "admin observability",
@@ -234,20 +225,15 @@ var outOfScopeExact = map[string]string{
 	// uses to reorder / hide channels for their own account. No third-
 	// party consumer drives them; the React Live TV "Personalise" panel
 	// is the only client.
-	"PUT /me/iptv/channels/order":                  "user channel ordering",
-	"DELETE /me/iptv/channels/order":               "user channel ordering reset",
-	"PUT /me/iptv/channels/{channelId}/visibility": "user channel hide/show",
 
 	// ── Peer-to-peer federation (server-to-server) ────────────────────
 	"GET /federation/info":                                        "p2p server info",
 	"GET /federation/identity/avatar":                             "p2p server avatar bytes",
 	"POST /peer/handshake":                                        "p2p pairing",
-	"POST /federation/pairing-requests":                           "p2p pairing-request inbox (initial)",
-	"POST /federation/pairing-requests/{id}/callback":             "p2p pairing-request callback (B -> A)",
-	"POST /federation/pairing-requests/{id}/cancel":               "p2p pairing-request cancel (A -> B)",
 	"GET /peer/ping":                                              "p2p liveness",
 	"GET /peer/libraries":                                         "p2p catalog",
 	"GET /peer/libraries/{libraryID}/items":                       "p2p catalog",
+	"GET /peer/items/{itemId}":                                    "p2p catalog",
 	"GET /peer/search":                                            "p2p catalog search",
 	"GET /peer/recent":                                            "p2p recently-added rail",
 	"POST /peer/stream/{itemId}/session":                          "p2p stream session start",
@@ -265,8 +251,8 @@ var outOfScopeExact = map[string]string{
 	// ── IPTV admin channel curation ──────────────────────────────────
 	// Admin overlay of channels per library (Sesión L). Admin-only,
 	// not user-facing; the curation panel at /admin/libraries/{id}
-	// drives them. The matching per-user surface lives at
-	// /me/iptv/channels/* and is also out-of-scope above.
+	// drives them. The per-user surface (/me/iptv/channels/*) is in
+	// the spec: the TV app uses it.
 	"GET /libraries/{id}/channels/admin-view":                   "admin channel curation: view with admin overlay + hidden rows",
 	"PUT /libraries/{id}/channels/order":                        "admin channel reorder + hide",
 	"DELETE /libraries/{id}/channels/order":                     "admin channel reorder reset",

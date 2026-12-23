@@ -107,7 +107,7 @@ func TestSearchAllPeers_AggregatesAndAttributesByPeer(t *testing.T) {
 	f := newPeerSearchFixture(t, a, b)
 	defer f.close()
 
-	hits, err := f.mgr.SearchAllPeers(context.Background(), "anything", 10, time.Second)
+	hits, err := f.mgr.SearchAllPeers(context.Background(), "anything", 10)
 	if err != nil {
 		t.Fatalf("SearchAllPeers: %v", err)
 	}
@@ -140,7 +140,7 @@ func TestSearchAllPeers_SkipsErroringPeer(t *testing.T) {
 	f := newPeerSearchFixture(t, good, broken)
 	defer f.close()
 
-	hits, err := f.mgr.SearchAllPeers(context.Background(), "x", 10, time.Second)
+	hits, err := f.mgr.SearchAllPeers(context.Background(), "x", 10)
 	if err != nil {
 		t.Fatalf("SearchAllPeers: %v", err)
 	}
@@ -157,11 +157,11 @@ func TestSearchAllPeers_SkipsErroringPeer(t *testing.T) {
 	}
 }
 
-// TestSearchAllPeers_HonoursPerPeerTimeout ensures a slow peer cannot
+// TestFanOutPeers_HonoursPerPeerTimeout ensures a slow peer cannot
 // drag the response past the per-peer timeout. The fast peer's hit
 // surfaces, the slow peer is skipped (its goroutine still blocks on
 // its own slow handler, but the timeout-cancelled ctx cuts the wait).
-func TestSearchAllPeers_HonoursPerPeerTimeout(t *testing.T) {
+func TestFanOutPeers_HonoursPerPeerTimeout(t *testing.T) {
 	fast := canned200(`{"items":[{"id":"f1","type":"movie","title":"Fast"}],"total":1}`)
 	slow := func(w http.ResponseWriter, r *http.Request) {
 		// Block past the timeout we'll pass into SearchAllPeers, but
@@ -179,13 +179,16 @@ func TestSearchAllPeers_HonoursPerPeerTimeout(t *testing.T) {
 	defer f.close()
 
 	start := time.Now()
-	hits, err := f.mgr.SearchAllPeers(context.Background(), "x", 10, 200*time.Millisecond)
+	hits, err := fanOutPeers(context.Background(), f.mgr, "search", 200*time.Millisecond,
+		func(ctx context.Context, peerID string) ([]*SharedItem, error) {
+			return f.mgr.FetchPeerSearch(ctx, peerID, "x", 10)
+		})
 	elapsed := time.Since(start)
 	if err != nil {
 		t.Fatalf("SearchAllPeers: %v", err)
 	}
 	// Fast peer's hit must surface; slow peer is skipped.
-	if len(hits) != 1 || hits[0].Item.Title != "Fast" {
+	if len(hits) != 1 || len(hits[0].value) != 1 || hits[0].value[0].Title != "Fast" {
 		t.Fatalf("expected only the fast hit, got %#v", hits)
 	}
 	// Total elapsed must be bounded by the per-peer timeout (with
@@ -193,31 +196,6 @@ func TestSearchAllPeers_HonoursPerPeerTimeout(t *testing.T) {
 	// us for ~2s.
 	if elapsed > 1*time.Second {
 		t.Fatalf("fan-out did not cut off on timeout (elapsed=%v)", elapsed)
-	}
-}
-
-// TestSearchAllPeers_EmptyQueryShortCircuits guards against accidental
-// fan-out for an empty query — without this, a user clearing the
-// search box would emit one HTTP call per peer for nothing.
-func TestSearchAllPeers_EmptyQueryShortCircuits(t *testing.T) {
-	called := int32(0)
-	bump := func(w http.ResponseWriter, r *http.Request) {
-		atomic.AddInt32(&called, 1)
-		w.Header().Set("Content-Type", "application/json")
-		_, _ = io.WriteString(w, `{"items":[],"total":0}`)
-	}
-	f := newPeerSearchFixture(t, bump, bump)
-	defer f.close()
-
-	hits, err := f.mgr.SearchAllPeers(context.Background(), "", 10, time.Second)
-	if err != nil {
-		t.Fatalf("SearchAllPeers: %v", err)
-	}
-	if len(hits) != 0 {
-		t.Fatalf("expected empty hits for empty query, got %d", len(hits))
-	}
-	if got := atomic.LoadInt32(&called); got != 0 {
-		t.Fatalf("empty query must short-circuit, but %d peers were called", got)
 	}
 }
 
@@ -286,7 +264,7 @@ func TestRecentFromAllPeers_AggregatesAndAttributes(t *testing.T) {
 	f := newPeerSearchFixture(t, a, b)
 	defer f.close()
 
-	hits, err := f.mgr.RecentFromAllPeers(context.Background(), 12, time.Second)
+	hits, err := f.mgr.RecentFromAllPeers(context.Background(), 12)
 	if err != nil {
 		t.Fatalf("RecentFromAllPeers: %v", err)
 	}

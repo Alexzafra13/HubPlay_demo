@@ -10,7 +10,6 @@ import (
 	libhandler "hubplay/internal/api/handlers/library"
 	"hubplay/internal/api/handlers/media"
 	torrenthandler "hubplay/internal/api/handlers/torrent"
-	"hubplay/internal/auth"
 	authmodel "hubplay/internal/auth/model"
 	"hubplay/internal/library"
 	"hubplay/internal/torrentstream"
@@ -114,7 +113,7 @@ func mountLibrariesItemsAndIPTV(r chi.Router, deps Dependencies, fedImageDir str
 	// del handler.
 	var identifier media.MetadataIdentifier
 	if deps.Catalog.Scanner != nil {
-		identifier = deps.Catalog.Scanner
+		identifier = seriesIdentifier{Scanner: deps.Catalog.Scanner, libraries: deps.Catalog.Libraries}
 	}
 	itemHandler := media.NewItemHandler(media.ItemHandlerDeps{
 		Lib:          deps.Catalog.Libraries,
@@ -144,11 +143,7 @@ func mountLibrariesItemsAndIPTV(r chi.Router, deps Dependencies, fedImageDir str
 
 		// Library mutations (migración 055): can_manage_libraries.
 		r.Group(func(r chi.Router) {
-			if deps.Auth.Permissions != nil {
-				r.Use(deps.Auth.Permissions.Require(authmodel.PermManageLibraries))
-			} else {
-				r.Use(auth.RequireAdmin)
-			}
+			r.Use(deps.Auth.Permissions.Require(authmodel.PermManageLibraries))
 			r.Put("/", libHandler.Update)
 			r.Delete("/", libHandler.Delete)
 			r.Post("/scan", libHandler.Scan)
@@ -156,11 +151,7 @@ func mountLibrariesItemsAndIPTV(r chi.Router, deps Dependencies, fedImageDir str
 	})
 	r.Group(func(r chi.Router) {
 		// Library create / browse (migración 055): can_manage_libraries.
-		if deps.Auth.Permissions != nil {
-			r.Use(deps.Auth.Permissions.Require(authmodel.PermManageLibraries))
-		} else {
-			r.Use(auth.RequireAdmin)
-		}
+		r.Use(deps.Auth.Permissions.Require(authmodel.PermManageLibraries))
 		r.Post("/libraries", libHandler.Create)
 		r.Get("/libraries/browse", libHandler.Browse)
 	})
@@ -208,11 +199,7 @@ func mountLibrariesItemsAndIPTV(r chi.Router, deps Dependencies, fedImageDir str
 		// can_edit_metadata. Cubre el flujo Plex-style de
 		// rematch contra TMDb + el editor manual.
 		r.Group(func(r chi.Router) {
-			if deps.Auth.Permissions != nil {
-				r.Use(deps.Auth.Permissions.Require(authmodel.PermEditMetadata))
-			} else {
-				r.Use(auth.RequireAdmin)
-			}
+			r.Use(deps.Auth.Permissions.Require(authmodel.PermEditMetadata))
 			r.Get("/identify/candidates", itemHandler.IdentifyCandidates)
 			r.Post("/identify", itemHandler.Identify)
 			// Editor manual de metadatos. Distinto de identify:
@@ -330,11 +317,7 @@ func mountIPTVChannels(r chi.Router, deps Dependencies, fedImageDir string) {
 
 	// Admin IPTV operations (migración 055): can_manage_iptv.
 	r.Group(func(r chi.Router) {
-		if deps.Auth.Permissions != nil {
-			r.Use(deps.Auth.Permissions.Require(authmodel.PermManageIPTV))
-		} else {
-			r.Use(auth.RequireAdmin)
-		}
+		r.Use(deps.Auth.Permissions.Require(authmodel.PermManageIPTV))
 		r.Post("/iptv/preflight", iptvHandler.PreflightM3U)
 		r.Post("/iptv/public/import", iptvHandler.ImportPublicIPTV)
 		r.Post("/libraries/{id}/epg-sources", iptvHandler.AddEPGSource)
@@ -364,6 +347,7 @@ func mountIPTVChannels(r chi.Router, deps Dependencies, fedImageDir string) {
 		r.Put("/libraries/{id}/channels/{channelId}/admin-visibility", iptvHandler.SetLibraryChannelVisibility)
 		r.Route("/libraries/{id}/iptv", func(r chi.Router) {
 			r.Post("/refresh-m3u", iptvHandler.RefreshM3U)
+			r.Post("/playlist", iptvHandler.UploadPlaylist)
 			r.Post("/refresh-epg", iptvHandler.RefreshEPG)
 			// Auto-discovery de logos contra iptv-org (database
 			// pública con miles de canales mapeados por tvg-id
@@ -394,12 +378,15 @@ func mountImagesPeopleStudiosCollections(r chi.Router, deps Dependencies, fedImg
 	// Image management (nested under items)
 	r.Route("/items/{id}/images", func(r chi.Router) {
 		r.Get("/", imgHandler.List)
-		r.Get("/available", imgHandler.Available)
-		r.Put("/{type}/select", imgHandler.Select)
-		r.Post("/{type}/upload", imgHandler.Upload)
-		r.Put("/{imageId}/primary", imgHandler.SetPrimary)
-		r.Put("/{imageId}/lock", imgHandler.SetLocked)
-		r.Delete("/{imageId}", imgHandler.Delete)
+		r.Group(func(r chi.Router) {
+			r.Use(deps.Auth.Permissions.Require(authmodel.PermChangeArtwork))
+			r.Get("/available", imgHandler.Available)
+			r.Put("/{type}/select", imgHandler.Select)
+			r.Post("/{type}/upload", imgHandler.Upload)
+			r.Put("/{imageId}/primary", imgHandler.SetPrimary)
+			r.Put("/{imageId}/lock", imgHandler.SetLocked)
+			r.Delete("/{imageId}", imgHandler.Delete)
+		})
 	})
 
 	// Serve local image files
@@ -449,11 +436,7 @@ func mountImagesPeopleStudiosCollections(r chi.Router, deps Dependencies, fedImg
 		r.Get("/collections/{id}/images/{type}/file", collectionHandler.ServeCollectionImage)
 		// Override de carátula/fondo (migración 055): can_change_artwork.
 		r.Group(func(r chi.Router) {
-			if deps.Auth.Permissions != nil {
-				r.Use(deps.Auth.Permissions.Require(authmodel.PermChangeArtwork))
-			} else {
-				r.Use(auth.RequireAdmin)
-			}
+			r.Use(deps.Auth.Permissions.Require(authmodel.PermChangeArtwork))
 			r.Get("/collections/{id}/images/{type}/available", collectionHandler.AvailableCollectionImages)
 			r.Put("/collections/{id}/images/{type}", collectionHandler.SetCollectionImage)
 			r.Post("/collections/{id}/images/{type}/upload", collectionHandler.UploadCollectionImage)
@@ -467,11 +450,7 @@ func mountImagesPeopleStudiosCollections(r chi.Router, deps Dependencies, fedImg
 	// TMDb/Fanart — cae en "cambiar artwork" pese a tocar
 	// varios items a la vez.
 	r.Group(func(r chi.Router) {
-		if deps.Auth.Permissions != nil {
-			r.Use(deps.Auth.Permissions.Require(authmodel.PermChangeArtwork))
-		} else {
-			r.Use(auth.RequireAdmin)
-		}
+		r.Use(deps.Auth.Permissions.Require(authmodel.PermChangeArtwork))
 		r.Post("/libraries/{id}/images/refresh", imgHandler.RefreshLibraryImages)
 	})
 }
@@ -497,11 +476,7 @@ func mountProviders(r chi.Router, deps Dependencies) {
 	// que cae bajo la misma capability que crear y editar
 	// librerías.
 	r.Group(func(r chi.Router) {
-		if deps.Auth.Permissions != nil {
-			r.Use(deps.Auth.Permissions.Require(authmodel.PermManageLibraries))
-		} else {
-			r.Use(auth.RequireAdmin)
-		}
+		r.Use(deps.Auth.Permissions.Require(authmodel.PermManageLibraries))
 		r.Get("/providers", providerHandler.List)
 		r.Put("/providers/{name}", providerHandler.Update)
 	})

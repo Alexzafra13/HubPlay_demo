@@ -140,7 +140,7 @@ func (r *HomeRepository) BecauseYouWatched(ctx context.Context, userID string, l
 	// shows up consistently across rails.
 	var seedID string
 	var lastPlayedRaw any
-	if err := r.db.QueryRowContext(ctx, r.becauseSeedSQL, userID).
+	if err := r.db.QueryRowContext(ctx, r.becauseSeedSQL, userID, userID).
 		Scan(&seedID, &lastPlayedRaw); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return nil, nil

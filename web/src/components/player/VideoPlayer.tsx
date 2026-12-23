@@ -47,7 +47,6 @@ const VideoPlayer: FC<VideoPlayerProps> = ({
   peerItem,
   audioStreamIndex = -1,
   onAudioStreamSelected,
-  sessionToken,
   masterPlaylistUrl,
   directUrl,
   playbackMethod,
@@ -68,6 +67,7 @@ const VideoPlayer: FC<VideoPlayerProps> = ({
   onBurnSubtitleSelected,
   onClose,
   onEnded: onEndedCallback,
+  reportProgress = true,
 }) => {
   const { t, i18n } = useTranslation();
   const videoRef = useRef<HTMLVideoElement>(null);
@@ -80,7 +80,6 @@ const VideoPlayer: FC<VideoPlayerProps> = ({
   const setVolume = usePlayerStore((s) => s.setVolume);
   const toggleMute = usePlayerStore((s) => s.toggleMute);
   const setFullscreen = usePlayerStore((s) => s.setFullscreen);
-  const updateTime = usePlayerStore((s) => s.updateTime);
 
   const {
     upNextActive,
@@ -121,6 +120,11 @@ const VideoPlayer: FC<VideoPlayerProps> = ({
 
   // ─── Hooks ─────────────────────────────────────────────────────────────────
 
+  // Antes que useHls: al cerrar, los efectos se limpian en este orden y
+  // useHls suelta el vídeo (load() lo deja en 0). Detrás, el guardado final
+  // de la posición no llegaba a hacerse.
+  useProgressReporter(videoRef, itemId, peerId, peerItem, reportProgress);
+
   const {
     error,
     audioTracks,
@@ -137,8 +141,7 @@ const VideoPlayer: FC<VideoPlayerProps> = ({
     masterPlaylistUrl,
     directUrl,
     playbackMethod,
-    sessionToken,
-    startPosition,
+      startPosition,
   });
 
   // Rompe el ciclo useVideoPlaybackEvents ↔ useControlsVisibility: se
@@ -154,7 +157,6 @@ const VideoPlayer: FC<VideoPlayerProps> = ({
       itemId,
       peerId,
       knownDuration,
-      onProgress: updateTime,
       onEnded: handleVideoEnded,
       onActivity: () => controlsRef.current.showControls(),
       onSettled: () => controlsRef.current.keepControlsVisible(),
@@ -179,8 +181,6 @@ const VideoPlayer: FC<VideoPlayerProps> = ({
 
   // Velocidad solo para esta sesión: al recargar vuelve a 1×.
   const [playbackRate, setPlaybackRate] = useState(1);
-
-  useProgressReporter(videoRef, itemId, peerId, peerItem);
 
   // Miniaturas de la barra: la primera petición las genera (5-30 s);
   // mientras tanto la barra va sin vista previa.

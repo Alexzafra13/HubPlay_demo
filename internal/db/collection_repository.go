@@ -48,9 +48,12 @@ func NewCollectionRepository(driver string, database *sql.DB) *CollectionReposit
 			    c.name,
 			    c.poster_url,
 			    c.backdrop_url,
-			    (SELECT COUNT(*) FROM metadata m WHERE m.collection_id = c.id) AS item_count
+			    COUNT(*) AS item_count
 			FROM collections c
-			WHERE EXISTS (SELECT 1 FROM metadata m WHERE m.collection_id = c.id)
+			JOIN metadata m ON m.collection_id = c.id
+			JOIN items i ON i.id = m.item_id
+			WHERE i.is_available AND `+visibleTo+`
+			GROUP BY c.id, c.name, c.poster_url, c.backdrop_url
 			ORDER BY item_count DESC, c.name ASC`),
 		// BOOLEAN predicates are written without `= 1` so the query
 		// stays portable: SQLite reads 0/1 as truthy, Postgres rejects
@@ -80,6 +83,7 @@ func NewCollectionRepository(driver string, database *sql.DB) *CollectionReposit
 			WHERE m.collection_id = ?
 			  AND i.is_available
 			  AND i.type = 'movie'
+			  AND `+visibleTo+`
 			ORDER BY COALESCE(i.year, 0) ASC, i.title ASC`),
 		setItemColSQL: rewritePlaceholders(driver, `UPDATE metadata SET collection_id = NULLIF(?, '') WHERE item_id = ?`),
 	}
@@ -156,8 +160,8 @@ func (r *CollectionRepository) GetByID(ctx context.Context, id string) (*library
 //
 // Raw SQL because the trailing ORDER BY ASC hits the sqlc v1.31.1
 // parser truncation we work around in three other places already.
-func (r *CollectionRepository) List(ctx context.Context) ([]*librarymodel.CollectionListEntry, error) {
-	rows, err := r.db.QueryContext(ctx, r.listSQL)
+func (r *CollectionRepository) List(ctx context.Context, userID string) ([]*librarymodel.CollectionListEntry, error) {
+	rows, err := r.db.QueryContext(ctx, r.listSQL, userID)
 	if err != nil {
 		return nil, fmt.Errorf("list collections: %w", err)
 	}
@@ -179,7 +183,7 @@ func (r *CollectionRepository) List(ctx context.Context) ([]*librarymodel.Collec
 // Raw SQL because the trailing ORDER BY hits the sqlc parser
 // truncation we work around in three other places already.
 func (r *CollectionRepository) ListItemsForCollection(ctx context.Context, collectionID, userID string) ([]*librarymodel.CollectionItem, error) {
-	rows, err := r.db.QueryContext(ctx, r.listItemsSQL, userID, collectionID)
+	rows, err := r.db.QueryContext(ctx, r.listItemsSQL, userID, collectionID, userID)
 	if err != nil {
 		return nil, fmt.Errorf("list items for collection %s: %w", collectionID, err)
 	}

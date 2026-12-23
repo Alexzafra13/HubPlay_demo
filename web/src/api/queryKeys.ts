@@ -69,7 +69,6 @@ export const queryKeys = {
   federationIdentity: ["federation", "identity"] as const,
   federationPeers: ["federation", "peers"] as const,
   federationInvites: ["federation", "invites"] as const,
-  federationPairingRequests: ["federation", "pairing-requests"] as const,
   federationPeerShares: (peerID: string) => ["federation", "peers", peerID, "shares"] as const,
   // Notifications inbox (migration 049). El badge del header y el
   // dropdown comparten la misma queryKey - una sola consulta hidrata
@@ -80,6 +79,8 @@ export const queryKeys = {
   myPeerLibraries: (peerID: string) => ["me", "peers", peerID, "libraries"] as const,
   myPeerItems: (peerID: string, libraryID: string, offset: number) =>
     ["me", "peers", peerID, "libraries", libraryID, "items", offset] as const,
+  myPeerItem: (peerID: string, itemID: string) =>
+    ["me", "peers", peerID, "items", itemID] as const,
   myPeerItemChildren: (peerID: string, itemID: string) =>
     ["me", "peers", peerID, "items", itemID, "children"] as const,
   myPeersSearch: (q: string) => ["me", "peers", "search", q] as const,
@@ -98,6 +99,9 @@ export const queryKeys = {
   onlineSearch: (q: string, lang: string) => ["online", "search", q, lang] as const,
   onlineMeta: (type: string, id: string, lang: string) => ["online", "meta", type, id, lang] as const,
   onlineDownloads: ["online", "downloads"] as const,
+  hubtvChannels: ["hubtv", "channels"] as const,
+  hubtvAdminChannels: ["hubtv", "admin", "channels"] as const,
+  genres: (type?: string) => ["genres", type ?? "all"] as const,
   onlineStreams: (type: string, id: string, anyLang = false) =>
     ["online", "streams", type, id, ...(anyLang ? ["any"] : [])] as const,
   homeRecommended: ["home", "recommended"] as const,

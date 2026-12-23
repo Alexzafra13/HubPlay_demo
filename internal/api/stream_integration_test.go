@@ -8,12 +8,16 @@ import (
 	"testing"
 	"time"
 
+	"hubplay/internal/addons"
 	"hubplay/internal/api"
 	"hubplay/internal/auth"
 	"hubplay/internal/clock"
 	"hubplay/internal/config"
 	"hubplay/internal/db"
+	"hubplay/internal/hubtv"
+	"hubplay/internal/library"
 	librarymodel "hubplay/internal/library/model"
+	"hubplay/internal/provider"
 	"hubplay/internal/stream"
 	"hubplay/internal/testutil"
 	"hubplay/internal/user"
@@ -51,28 +55,46 @@ func newStreamTestApp(t *testing.T) *streamTestApp {
 	})
 	t.Cleanup(streamMgr.Shutdown)
 
+	libSvc := library.NewService(repos.Libraries, repos.Items, repos.MediaStreams, repos.Images,
+		repos.Channels, repos.ItemValues, nil, nil, slog.Default())
+	t.Cleanup(libSvc.Shutdown)
+
 	router := api.NewRouter(api.Dependencies{
 		Auth: api.AuthDeps{
 			Auth:  authSvc,
 			Users: userSvc,
+
+			UserRepo:    repos.Users,
+			Permissions: auth.NewPermissionChecker(repos.Users),
 		},
 		Streaming: api.StreamingDeps{
 			StreamManager: streamMgr,
 		},
 		Catalog: api.CatalogDeps{
+			Libraries:    libSvc,
 			Items:        repos.Items,
 			MediaStreams: repos.MediaStreams,
+			Images:       repos.Images,
+			ExternalIDs:  repos.ExternalIDs,
+			Metadata:     repos.Metadata,
+			Addons:       addons.NewService(nil, repos.StreamAddons, nil, t.TempDir(), slog.Default()),
 		},
+		HubTV: api.HubTVDeps{Service: hubtv.NewService(repos.HubTV,
+			hubtv.LibraryCatalog{Items: repos.Items, Collections: repos.Collections, Credits: repos.MovieCredits},
+			clk, time.UTC, slog.Default())},
+		Providers: api.ProvidersDeps{Manager: provider.NewManager(repos.Providers, slog.Default())},
 		Admin: api.AdminDeps{
 			DB:       db.NewMaintenance(testutil.Driver(), database),
 			Activity: db.NewActivityRepository(testutil.Driver(), database),
+			Settings: repos.Settings,
 		},
 		Infra: api.InfraDeps{
 			Version: "test",
 			Logger:  slog.Default(),
 		},
 		Server: api.ServerDeps{
-			Config: cfg,
+			Config:  cfg,
+			DataDir: t.TempDir(),
 		},
 	})
 
@@ -163,7 +185,8 @@ func TestStreamInfo_DirectPlayMP4(t *testing.T) {
 	app.createItem(t, "movie-1", "mov,mp4,m4a,3gp,3g2,mj2", "/media/test.mp4")
 	app.addStreams(t, "movie-1", []*librarymodel.MediaStream{
 		{ItemID: "movie-1", StreamIndex: 0, StreamType: "video", Codec: "h264", IsDefault: true},
-		{ItemID: "movie-1", StreamIndex: 1, StreamType: "audio", Codec: "aac", IsDefault: true},
+		{ItemID: "movie-1", StreamIndex: 1, StreamType: "audio", Codec: "aac"},
+		{ItemID: "movie-1", StreamIndex: 2, StreamType: "audio", Codec: "aac", IsDefault: true},
 	})
 
 	resp := app.do(t, "GET", "/api/v1/stream/movie-1/info", nil, token)
@@ -179,6 +202,9 @@ func TestStreamInfo_DirectPlayMP4(t *testing.T) {
 	}
 	if data["video_codec"] != "h264" {
 		t.Errorf("expected h264, got %v", data["video_codec"])
+	}
+	if data["default_audio"] != float64(1) {
+		t.Errorf("default_audio = %v, want 1 (la segunda pista de audio)", data["default_audio"])
 	}
 }
 

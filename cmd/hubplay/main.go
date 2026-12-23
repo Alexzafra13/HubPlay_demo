@@ -23,6 +23,7 @@ import (
 	"hubplay/internal/db"
 	"hubplay/internal/diskutil"
 	"hubplay/internal/event"
+	"hubplay/internal/hubtv"
 	"hubplay/internal/imaging/pathmap"
 	"hubplay/internal/iptv"
 	"hubplay/internal/library"
@@ -129,7 +130,7 @@ func run(configPath string) error {
 
 	// Bandeja de notificaciones única; el bus la empuja en vivo por /me/events.
 	notificationRepo := notification.NewRepository(cfg.Database.Driver, database, clk)
-	notificationService := notification.NewService(notificationRepo, repos.Users, eventBus, clk, logger)
+	notificationService := notification.NewService(notificationRepo, eventBus, clk, logger)
 
 	prober := probe.New()
 
@@ -162,6 +163,7 @@ func run(configPath string) error {
 		Images:              repos.Images,
 		Chapters:            repos.Chapters,
 		EpisodeSegments:     repos.EpisodeSegments,
+		MovieCredits:        repos.MovieCredits,
 		People:              repos.People,
 		ItemValues:          repos.ItemValues,
 		Studios:             repos.Studios,
@@ -211,7 +213,7 @@ func run(configPath string) error {
 		AllowPrivateUpstreams: cfg.IPTV.AllowPrivateUpstreams,
 		Transmux:              iptvTransmuxOptions(cfg, streamManager.HWAccelInfo(), metrics),
 		LogoCacheDir:          filepath.Join(cfg.Streaming.EffectiveCacheDir(), "iptv-logos"),
-		IPTVOrgLogosCachePath: filepath.Join(filepath.Dir(cfg.Database.Path), "images", "iptv-org-channels.json"),
+		IPTVOrgLogosCachePath: filepath.Join(filepath.Dir(cfg.Database.Path), "images", "iptv-org-logos.json"),
 		Logger:                logger,
 	})
 	if err != nil {
@@ -221,7 +223,12 @@ func run(configPath string) error {
 
 	// ═══ Torrent (opcional) ═══
 	spare := spareDirs(repos.Libraries)
-	torrentDeps, err := buildTorrent(cfg, eventBus, spare, streamManager, lc, logger)
+	torrentOpts := torrentOptions(cfg, eventBus, spare, repos.Settings, func(libraryID string) {
+		if err := libMod.Service.Scan(ctx, libraryID); err != nil {
+			logger.Warn("escaneo tras una descarga retomada", "library", libraryID, "error", err)
+		}
+	})
+	torrentDeps, err := buildTorrent(cfg, torrentOpts, streamManager, lc, logger)
 	if err != nil {
 		return err
 	}
@@ -231,9 +238,9 @@ func run(configPath string) error {
 	addonsSvc.UseLanguages(ctx, repos.Settings) // idiomas de las fuentes (Admin → Fuentes)
 	// Los torrents de los add-ons (Torrentio sin debrid), con el motor que
 	// se enciende desde Admin → Fuentes.
-	torrentSwitch := buildTorrentSwitch(ctx, cfg, eventBus, spare, torrentDeps.Manager, repos.Settings,
+	torrentSwitch := buildTorrentSwitch(ctx, torrentOpts, torrentDeps.Manager, repos.Settings,
 		addonsSvc.SetTorrents, lc, logger)
-	torrentDir := torrentOptions(cfg, eventBus, spare).DataDir
+	torrentDir := torrentOpts.DataDir
 	// Lo que cabe: en el scratch o en una biblioteca con sitio (el motor
 	// baja ahí lo que no cabe en el scratch).
 	addonsSvc.SetTorrentDisk(func() (int64, error) {
@@ -244,6 +251,18 @@ func run(configPath string) error {
 		return int64(free), err //nolint:gosec // bytes libres de un disco: caben en int64
 	})
 
+	// ═══ HubPlay TV ═══
+	// La hora de los canales es la del servidor (TZ del contenedor), como
+	// la de la guía de TV en vivo.
+	hubtvService := hubtv.NewService(repos.HubTV,
+		hubtv.LibraryCatalog{Items: repos.Items, Collections: repos.Collections, Credits: repos.MovieCredits},
+		clk, time.Local, logger)
+	stopHubTV := hubtvService.Listen(ctx, eventBus)
+	lc.AddWorker("hubtv", func(context.Context) error {
+		stopHubTV()
+		return nil
+	})
+
 	// ═══ Setup y federación ═══
 	setupService := setup.NewService(cfg, configPath, logger)
 
@@ -252,11 +271,9 @@ func run(configPath string) error {
 	restartRequester := config.NewRestartRequester(cancel, logger)
 
 	fedResult := initFederation(ctx, lc, federationInitConfig{
-		DBDriver:        cfg.Database.Driver,
-		BaseURL:         cfg.Server.BaseURL,
-		AvatarsDir:      avatarsDir,
-		Settings:        repos.Settings,
-		SweeperInterval: time.Hour,
+		DBDriver:   cfg.Database.Driver,
+		BaseURL:    cfg.Server.BaseURL,
+		AvatarsDir: avatarsDir,
 	}, database, clk, eventBus, metrics, notificationService, logger)
 	federationManager := fedResult.Manager
 	federationRepo := fedResult.Repo
@@ -268,8 +285,9 @@ func run(configPath string) error {
 		return nil
 	})
 
-	// Poda periódica de EPG y auditoría de federación (tablas que solo crecen).
-	retentionRunner := retention.New(cfg.Retention, iptvMod.Service, federationRepo, clk, logger)
+	// Poda periódica de las tablas que solo crecen: EPG, auditoría de
+	// federación y códigos de emparejado.
+	retentionRunner := retention.New(cfg.Retention, iptvMod.Service, federationRepo, repos.DeviceCodes, clk, logger)
 	retentionRunner.Start(ctx)
 	lc.AddWorker("retention runner", func(context.Context) error {
 		retentionRunner.Stop()
@@ -375,6 +393,9 @@ func run(configPath string) error {
 		},
 		Streaming: api.StreamingDeps{
 			StreamManager: streamManager,
+		},
+		HubTV: api.HubTVDeps{
+			Service: hubtvService,
 		},
 		IPTV: api.IPTVDeps{
 			Service:   iptvMod.Service,

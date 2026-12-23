@@ -270,12 +270,17 @@ func TestUserCan_OwnerHasEverything(t *testing.T) {
 }
 
 func TestUserCan_GranularFlags(t *testing.T) {
-	u := authmodel.User{CanEditMetadata: true}
+	u := authmodel.User{Role: "admin", CanEditMetadata: true}
 	if !u.Can(authmodel.PermEditMetadata) {
 		t.Error("flag not honoured")
 	}
 	if u.Can(authmodel.PermManageUsers) {
 		t.Error("unrelated flag granted")
+	}
+	// Al degradarlo la casilla se queda marcada, pero ya no vale.
+	u.Role = "user"
+	if u.Can(authmodel.PermEditMetadata) {
+		t.Error("demoted admin keeps the permission")
 	}
 }
 

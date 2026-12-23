@@ -14,8 +14,9 @@ import (
 const createChannel = `-- name: CreateChannel :exec
 
 INSERT INTO channels (id, library_id, name, number, group_name, logo_url,
-    stream_url, tvg_id, language, country, is_active, added_at)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
+    stream_url, tvg_id, language, country, is_active, added_at,
+    user_agent, referrer)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
 `
 
 type CreateChannelParams struct {
@@ -31,6 +32,8 @@ type CreateChannelParams struct {
 	Country   sql.NullString `json:"country"`
 	IsActive  bool           `json:"is_active"`
 	AddedAt   time.Time      `json:"added_at"`
+	UserAgent string         `json:"user_agent"`
+	Referrer  string         `json:"referrer"`
 }
 
 // IPTV channels per library.
@@ -50,6 +53,8 @@ func (q *Queries) CreateChannel(ctx context.Context, arg CreateChannelParams) er
 		arg.Country,
 		arg.IsActive,
 		arg.AddedAt,
+		arg.UserAgent,
+		arg.Referrer,
 	)
 	return err
 }
@@ -76,7 +81,7 @@ const getChannelByID = `-- name: GetChannelByID :one
 SELECT id, library_id, name, number, COALESCE(group_name, '') AS group_name,
        COALESCE(logo_url, '') AS logo_url, stream_url, COALESCE(tvg_id, '') AS tvg_id,
        COALESCE(language, '') AS language, COALESCE(country, '') AS country,
-       is_active, added_at
+       is_active, added_at, user_agent, referrer
 FROM channels
 WHERE id = $1
 `
@@ -94,6 +99,8 @@ type GetChannelByIDRow struct {
 	Country   string        `json:"country"`
 	IsActive  bool          `json:"is_active"`
 	AddedAt   time.Time     `json:"added_at"`
+	UserAgent string        `json:"user_agent"`
+	Referrer  string        `json:"referrer"`
 }
 
 func (q *Queries) GetChannelByID(ctx context.Context, id string) (GetChannelByIDRow, error) {
@@ -112,6 +119,8 @@ func (q *Queries) GetChannelByID(ctx context.Context, id string) (GetChannelByID
 		&i.Country,
 		&i.IsActive,
 		&i.AddedAt,
+		&i.UserAgent,
+		&i.Referrer,
 	)
 	return i, err
 }
@@ -120,7 +129,7 @@ const listActiveChannelsByLibrary = `-- name: ListActiveChannelsByLibrary :many
 SELECT id, library_id, name, number, COALESCE(group_name, '') AS group_name,
        COALESCE(logo_url, '') AS logo_url, stream_url, COALESCE(tvg_id, '') AS tvg_id,
        COALESCE(language, '') AS language, COALESCE(country, '') AS country,
-       is_active, added_at
+       is_active, added_at, user_agent, referrer
 FROM channels
 WHERE library_id = $1 AND is_active
 ORDER BY number, name
@@ -139,6 +148,8 @@ type ListActiveChannelsByLibraryRow struct {
 	Country   string        `json:"country"`
 	IsActive  bool          `json:"is_active"`
 	AddedAt   time.Time     `json:"added_at"`
+	UserAgent string        `json:"user_agent"`
+	Referrer  string        `json:"referrer"`
 }
 
 func (q *Queries) ListActiveChannelsByLibrary(ctx context.Context, libraryID string) ([]ListActiveChannelsByLibraryRow, error) {
@@ -163,6 +174,8 @@ func (q *Queries) ListActiveChannelsByLibrary(ctx context.Context, libraryID str
 			&i.Country,
 			&i.IsActive,
 			&i.AddedAt,
+			&i.UserAgent,
+			&i.Referrer,
 		); err != nil {
 			return nil, err
 		}
@@ -211,7 +224,7 @@ const listChannelsByLibrary = `-- name: ListChannelsByLibrary :many
 SELECT id, library_id, name, number, COALESCE(group_name, '') AS group_name,
        COALESCE(logo_url, '') AS logo_url, stream_url, COALESCE(tvg_id, '') AS tvg_id,
        COALESCE(language, '') AS language, COALESCE(country, '') AS country,
-       is_active, added_at
+       is_active, added_at, user_agent, referrer
 FROM channels
 WHERE library_id = $1
 ORDER BY number, name
@@ -230,6 +243,8 @@ type ListChannelsByLibraryRow struct {
 	Country   string        `json:"country"`
 	IsActive  bool          `json:"is_active"`
 	AddedAt   time.Time     `json:"added_at"`
+	UserAgent string        `json:"user_agent"`
+	Referrer  string        `json:"referrer"`
 }
 
 func (q *Queries) ListChannelsByLibrary(ctx context.Context, libraryID string) ([]ListChannelsByLibraryRow, error) {
@@ -254,6 +269,8 @@ func (q *Queries) ListChannelsByLibrary(ctx context.Context, libraryID string) (
 			&i.Country,
 			&i.IsActive,
 			&i.AddedAt,
+			&i.UserAgent,
+			&i.Referrer,
 		); err != nil {
 			return nil, err
 		}
@@ -300,8 +317,9 @@ func (q *Queries) SetChannelActive(ctx context.Context, arg SetChannelActivePara
 const updateChannelFromImport = `-- name: UpdateChannelFromImport :exec
 UPDATE channels
 SET name = $1, number = $2, group_name = $3, logo_url = $4,
-    stream_url = $5, tvg_id = $6, language = $7, country = $8
-WHERE id = $9
+    stream_url = $5, tvg_id = $6, language = $7, country = $8,
+    user_agent = $9, referrer = $10
+WHERE id = $11
 `
 
 type UpdateChannelFromImportParams struct {
@@ -313,6 +331,8 @@ type UpdateChannelFromImportParams struct {
 	TvgID     sql.NullString `json:"tvg_id"`
 	Language  sql.NullString `json:"language"`
 	Country   sql.NullString `json:"country"`
+	UserAgent string         `json:"user_agent"`
+	Referrer  string         `json:"referrer"`
 	ID        string         `json:"id"`
 }
 
@@ -329,6 +349,8 @@ func (q *Queries) UpdateChannelFromImport(ctx context.Context, arg UpdateChannel
 		arg.TvgID,
 		arg.Language,
 		arg.Country,
+		arg.UserAgent,
+		arg.Referrer,
 		arg.ID,
 	)
 	return err

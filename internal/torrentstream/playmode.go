@@ -1,6 +1,9 @@
 package torrentstream
 
-import "strings"
+import (
+	"strconv"
+	"strings"
+)
 
 // PlayMode is how a torrent's main file should be delivered to the browser.
 //
@@ -54,6 +57,8 @@ type MediaInfo struct {
 	// Height: alto del vídeo (2160 es 4K); para comprobar lo que dice la
 	// fuente antes de descargarla.
 	Height   int
+	Profile  string  // del vídeo ("High 10")
+	HDR      string  // "HDR10", "HLG", "DolbyVision" o vacío
 	Duration float64 // segundos
 	Start    float64 // keyframe donde empieza la conversión
 }
@@ -93,6 +98,36 @@ func DecidePlayMode(info MediaInfo) PlayMode {
 func AudioNeedsTranscode(audioCodec string) bool {
 	a := strings.ToLower(strings.TrimSpace(audioCodec))
 	return a != "aac" && a != "mp3"
+}
+
+// AudioOut: cómo sale el audio de la conversión; Codec vacío, copiado.
+type AudioOut struct {
+	Codec    string // "aac" o "ac3"
+	Channels int
+}
+
+func (a AudioOut) args() []string {
+	switch {
+	case a.Codec == "":
+		return []string{"-c:a", "copy"}
+	case a.Channels <= 2:
+		return []string{"-c:a", a.Codec, "-ac", "2", "-b:a", "160k"}
+	default:
+		return []string{"-c:a", a.Codec, "-ac", strconv.Itoa(a.Channels), "-b:a", "640k"}
+	}
+}
+
+// Plan: cómo puede ver el fichero un aparato que ha dicho qué decodifica.
+type Plan struct {
+	Direct bool // tal cual; elige él la pista de audio
+	Remux  bool // si no va tal cual, basta con copiar el vídeo
+	Audio  AudioOut
+}
+
+// Planner: una fuente pedida por un aparato así (la app de TV). Sin él,
+// DecidePlayMode: lo que sabe un navegador cualquiera.
+type Planner interface {
+	Plan(info MediaInfo) (Plan, bool)
 }
 
 func isWebmVideo(codec string) bool {

@@ -1,4 +1,6 @@
 export interface LogEntry {
+  /** Crece con cada entrada, también entre reinicios del servidor. */
+  seq: number;
   ts: string;
   level: string;
   msg: string;

@@ -194,11 +194,12 @@ func (d *SegmentDetector) DetectLibrary(ctx context.Context, libraryID string) e
 // some Blu-rays) to count as an intro, but "Intro", "Intro Theme",
 // "Opening Credits" should. `\b` anchors after the keyword.
 //
-// Compiled once at package init; regex compilation is the dominant
-// cost in this detector's hot path.
+// "Cold open" y "teaser" (la escena antes de la cabecera) y "stinger",
+// "tag" y "coda" (la de después de los créditos) son episodio: el botón de
+// saltar se las comía, y tapaban la cabecera de verdad.
 var (
-	introPattern = regexp.MustCompile(`(?i)^(intro|opening|theme|prelude|cold[\s-]?open|teaser)\b`)
-	outroPattern = regexp.MustCompile(`(?i)^(outro|credits|ending|end\s+credits|closing|tag|stinger|coda)\b`)
+	introPattern = regexp.MustCompile(`(?i)^(intro|opening|theme|prelude)\b`)
+	outroPattern = regexp.MustCompile(`(?i)^(outro|credits|ending|end\s+credits|closing)\b`)
 	recapPattern = regexp.MustCompile(`(?i)^(recap|previously)\b`)
 )
 

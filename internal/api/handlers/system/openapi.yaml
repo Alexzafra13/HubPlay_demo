@@ -89,7 +89,7 @@ info:
 
     Header format mirrors `Accept-CH`/`Vary`:
     ```
-    X-Hubplay-Client-Capabilities: video=h264,hevc,av1; audio=aac,eac3,opus; container=mp4,mkv
+    X-Hubplay-Client-Capabilities: video=h264,hevc,av1; audio=aac,eac3,opus; container=mp4,matroska; hdr=hdr10,hlg; channels=6
     ```
 
     Header absent → conservative web-browser defaults (h264/aac/mp4).
@@ -202,6 +202,46 @@ paths:
                 $ref: "#/components/schemas/AuthTokenEnvelope"
         "401":
           $ref: "#/components/responses/Unauthorized"
+
+  /auth/switch-profile:
+    post:
+      tags: [auth]
+      summary: Get tokens for another profile of the same account
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [profile_id]
+              properties:
+                profile_id: { type: string }
+                pin: { type: string, description: "Only if the profile has one" }
+                device_name: { type: string }
+                device_id: { type: string }
+      responses:
+        "200":
+          description: Token pair for that profile
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AuthTokenEnvelope" }
+        "401": { description: "Wrong PIN, or not signed in" }
+
+  /me/profiles:
+    get:
+      tags: [auth]
+      summary: Profiles of the caller's account ("who's watching?")
+      responses:
+        "200":
+          description: Main account and its profiles; just one entry when it has none
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items: { $ref: "#/components/schemas/ProfileSummary" }
 
   /auth/logout:
     post:
@@ -499,6 +539,208 @@ paths:
                             default_hidden: { type: boolean, description: "Shown off until enabled in the home layout (less known platforms of the country)" }
         "401": { $ref: "#/components/responses/Unauthorized" }
 
+  /hubtv/channels:
+    get:
+      tags: [livetv]
+      summary: HubPlay TV channels (made from the library) with what is on now
+      description: |
+        Enabled channels, by number. The day's schedule is generated the
+        first time it is asked for and stored, so every viewer sees the
+        same; nothing runs in the background.
+      responses:
+        "200":
+          description: Channels
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        id: { type: string }
+                        name: { type: string }
+                        number: { type: integer, description: "Shown as 0-1, 0-2 and listed before the IPTV channels" }
+                        color: { type: string }
+                        now: { $ref: "#/components/schemas/HubTVSlot" }
+                        next: { $ref: "#/components/schemas/HubTVSlot" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+  /hubtv/channels/{id}/now:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string } }
+    get:
+      tags: [livetv]
+      summary: What a HubPlay TV channel is airing, how far in, and what is next
+      description: "The player starts the item at offset_s, like tuning in mid-programme. Programmes in libraries the caller cannot access come as gaps (kind=filler)."
+      responses:
+        "200":
+          description: Now airing
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      now: { $ref: "#/components/schemas/HubTVSlot" }
+                      offset_s: { type: number }
+                      next: { $ref: "#/components/schemas/HubTVSlot" }
+                      promos:
+                        type: array
+                        description: "Only in a gap (now.kind=filler): what is next and the movies of the next 12 h, with their trailer"
+                        items: { $ref: "#/components/schemas/HubTVSlot" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /hubtv/channels/{id}/guide:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string } }
+      - { name: from, in: query, schema: { type: string, format: date-time }, description: "Default: now" }
+      - { name: to, in: query, schema: { type: string, format: date-time }, description: "Default: from + 24 h; 72 h max" }
+    get:
+      tags: [livetv]
+      summary: Schedule of a HubPlay TV channel
+      description: Short breaks between films are counted in the film before them. from and to must be within 7 days of now.
+      responses:
+        "200":
+          description: Slots overlapping [from, to]
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { type: array, items: { $ref: "#/components/schemas/HubTVSlot" } }
+        "400": { description: Bad from/to }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /hubtv/channels/{id}/premieres:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string } }
+      - { name: lang, in: query, schema: { type: string }, description: "App language; only films with a trailer in it" }
+    get:
+      tags: [livetv]
+      summary: Trailers of new films (in theaters and coming soon) for the breaks of a channel
+      description: From TMDb, whether or not they are in the library. Empty if the channel has options.trailers off. Family films only in kids channels and those with an age limit.
+      responses:
+        "200":
+          description: Premieres
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        title: { type: string }
+                        release_date: { type: string, format: date }
+                        in_theaters: { type: boolean }
+                        trailer:
+                          type: object
+                          properties:
+                            site: { type: string }
+                            key: { type: string }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /admin/hubtv/channels:
+    get:
+      tags: [livetv]
+      summary: All HubPlay TV channels with their configuration (owner)
+      responses:
+        "200":
+          description: Channels
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { type: array, items: { $ref: "#/components/schemas/HubTVChannel" } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { description: Forbidden — admin required }
+    post:
+      tags: [livetv]
+      summary: Create a HubPlay TV channel (owner)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/HubTVChannel" }
+      responses:
+        "201":
+          description: Created
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { $ref: "#/components/schemas/HubTVChannel" }
+        "400": { description: "Validation failed: name, template, no_repeat_days 0-90" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { description: Forbidden — admin required }
+  /admin/hubtv/channels/{id}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string } }
+    put:
+      tags: [livetv]
+      summary: Change a HubPlay TV channel (owner)
+      description: Days that have not started are rebuilt; today's stays (someone may be watching).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/HubTVChannel" }
+      responses:
+        "200":
+          description: Updated
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { $ref: "#/components/schemas/HubTVChannel" }
+        "400": { description: Validation failed }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { description: Forbidden — admin required }
+        "404": { $ref: "#/components/responses/NotFound" }
+    delete:
+      tags: [livetv]
+      summary: Delete a HubPlay TV channel and its schedule (owner)
+      responses:
+        "204": { description: Deleted }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { description: Forbidden — admin required }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /admin/hubtv/preview:
+    post:
+      tags: [livetv]
+      summary: The week a channel configuration would produce, without saving (owner)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/HubTVChannel" }
+      responses:
+        "200":
+          description: Seven days from today
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        date: { type: string, format: date }
+                        slots: { type: array, items: { $ref: "#/components/schemas/HubTVSlot" } }
+        "400": { description: Validation failed }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { description: Forbidden — admin required }
   /me/online/continue:
     get:
       tags: [home]
@@ -680,7 +922,7 @@ paths:
   /addons/streams/{type}/{id}:
     parameters:
       - { name: type, in: path, required: true, schema: { type: string, enum: [movie, series] } }
-      - { name: id, in: path, required: true, schema: { type: string, example: "tt0903747:1:1" }, description: Movie id, or episode id for series }
+      - { name: id, in: path, required: true, schema: { type: string, example: "tt0903747:1:1" }, description: "Movie id, or episode id for series" }
       - { name: any_lang, in: query, schema: { type: string, enum: ["1"] }, description: "Skip the server's source-language filter (Admin → Sources); pass it to /addons/play too" }
     get:
       tags: [stream]
@@ -792,7 +1034,7 @@ paths:
               required: [type, id, key]
               properties:
                 type: { type: string, enum: [movie, series] }
-                id: { type: string, example: "tt36475261:1:2", description: Movie id, or episode id for series }
+                id: { type: string, example: "tt36475261:1:2", description: "Movie id, or episode id for series" }
                 key: { type: string, description: The source key from /addons/streams }
       responses:
         "202":
@@ -900,6 +1142,7 @@ paths:
       - { name: start, in: query, schema: { type: number, minimum: 0 }, description: "Remux only: start the conversion here (seconds), for a jump past what is converted. It starts on the keyframe before; `start` in the answer says where." }
       - { name: reencode, in: query, schema: { type: string, enum: ["1"] }, description: "Transcode even though the server only does it on request (no GPU): the answer to NEEDS_TRANSCODE" }
       - { name: any_lang, in: query, schema: { type: string, enum: ["1"] }, description: "The source was listed with any_lang: its audio tracks are not checked against the chosen languages" }
+      - $ref: "#/components/parameters/ClientCapabilitiesHeader"
     get:
       tags: [stream]
       summary: How to play one source (direct or HLS remux/transcode)
@@ -910,6 +1153,11 @@ paths:
         Content-Type) is answered as `hls` through `/addons/m3u8/{key}`.
         The add-on's `behaviorHints.proxyHeaders.request` are sent to the
         origin. Any error means: try the next candidate.
+
+        A native client that sends `X-Hubplay-Client-Capabilities` with
+        `matroska` among its containers gets the library's rules: HEVC, HDR
+        and AC3/E-AC3 as they are when it declares them. `direct` then means
+        the file with all its tracks: play the one in `audio_index`.
       responses:
         "200":
           description: Delivery
@@ -939,7 +1187,7 @@ paths:
                             channels: { type: integer }
                             default: { type: boolean }
                       audio_index: { type: integer, description: The track in the HLS }
-                      duration: { type: number, description: "Remux only: the file's duration (s)" }
+                      duration: { type: number, description: "The file's duration (s); not sent to browsers in direct" }
                       start: { type: number, description: "Remux only: second of the file where the HLS starts (its 0)" }
                       sequential: { type: boolean, description: "The origin has no range support: read from the start, always HLS; seeking only within what is converted" }
         "404":
@@ -986,6 +1234,8 @@ paths:
       description: |
         The web calls it when the player closes or moves to another
         source, so ffmpeg stops at once instead of after the idle timeout.
+        For a torrent played directly the key is the source key. The torrent
+        itself is released 20 s later unless someone else is using it.
         Unknown keys are a no-op.
       responses:
         "204": { description: Stopped (or nothing to stop) }
@@ -1016,6 +1266,7 @@ paths:
         "200": { description: Segment, content: { video/mp2t: { schema: { type: string, format: binary } } } }
         "400": { description: Invalid segment name }
         "404": { $ref: "#/components/responses/NotFound" }
+        "410": { description: "Already watched and deleted because the disk was full (SEGMENT_GONE); ask /addons/play again with start" }
 
   /addons/m3u8/{key}/{ref}:
     parameters:
@@ -1059,7 +1310,7 @@ paths:
   /admin/system/addons:
     get:
       tags: [addons]
-      summary: List add-on sources (admin)
+      summary: List add-on sources (owner)
       description: |
         Add-ons from the YAML (`builtin`, not removable here) followed by
         the ones added from Settings, in the order they are tried.
@@ -1078,7 +1329,7 @@ paths:
         "401": { $ref: "#/components/responses/Unauthorized" }
     post:
       tags: [addons]
-      summary: Add an add-on by its manifest URL (admin)
+      summary: Add an add-on by its manifest URL (owner)
       description: |
         The server fetches the manifest before saving: a URL that is not
         an add-on is rejected with 400 (`INVALID_MANIFEST_URL`,
@@ -1113,7 +1364,7 @@ paths:
               schema: { $ref: "#/components/schemas/ErrorEnvelope" }
     delete:
       tags: [addons]
-      summary: Remove an add-on added from Settings (admin)
+      summary: Remove an add-on added from Settings (owner)
       parameters:
         - { name: manifest_url, in: query, required: true, schema: { type: string } }
       responses:
@@ -1127,7 +1378,7 @@ paths:
   /admin/system/addons/languages:
     get:
       tags: [addons]
-      summary: Audio languages of the sources offered (admin)
+      summary: Audio languages of the sources offered (owner)
       description: |
         Only sources whose text names one of these languages (or "multi")
         are offered; when a prepared source turns out to have none of them
@@ -1145,7 +1396,7 @@ paths:
         "401": { $ref: "#/components/responses/Unauthorized" }
     put:
       tags: [addons]
-      summary: Choose the audio languages of the sources (admin)
+      summary: Choose the audio languages of the sources (owner)
       requestBody:
         required: true
         content:
@@ -1175,7 +1426,7 @@ paths:
   /admin/system/addons/torrents:
     get:
       tags: [addons]
-      summary: Whether the server plays the add-ons' torrents (admin)
+      summary: Whether the server plays the add-ons' torrents (owner)
       description: |
         The BitTorrent engine for add-on torrents (Torrentio without a
         debrid). `locked` when `torrent.enabled` is set in the YAML.
@@ -1191,7 +1442,7 @@ paths:
         "401": { $ref: "#/components/responses/Unauthorized" }
     put:
       tags: [addons]
-      summary: Turn the engine for the add-ons' torrents on or off, or set its upload (admin)
+      summary: Turn the engine for the add-ons' torrents on or off, or set its upload (owner)
       description: Takes effect at once and is remembered across restarts. Turning it off stops what is playing by torrent. `upload` is what is shared while downloading (nothing once done).
       requestBody:
         required: true
@@ -1708,12 +1959,14 @@ paths:
       tags: [stream]
       summary: Pre-flight stream info — picks the playback strategy
       description: |
-        Sends back the master playlist URL plus the strategy decided
-        (`direct_play` / `direct_stream` / `transcode`). The decision
-        honours the `X-Hubplay-Client-Capabilities` header — declare
-        what your decoder supports for best fidelity.
+        Sends back how the item should be played: `DirectPlay` (fetch
+        `/stream/{itemId}/direct`), or `DirectStream` / `Transcode` (HLS,
+        `/stream/{itemId}/master.m3u8`). The decision honours the
+        `X-Hubplay-Client-Capabilities` header — send the same header on
+        the playlists: the HLS session is decided again there.
       parameters:
         - $ref: "#/components/parameters/ClientCapabilitiesHeader"
+        - { name: audio, in: query, schema: { type: integer }, description: "Audio track that will play (0-based among audio tracks); the decision depends on its codec" }
       responses:
         "200":
           description: Stream info
@@ -1732,6 +1985,7 @@ paths:
       summary: HLS master playlist
       parameters:
         - $ref: "#/components/parameters/ClientCapabilitiesHeader"
+        - { name: shared, in: query, schema: { type: string, enum: ["1"] }, description: "HubPlay TV channels: share one conversion with everyone who asks for the same one. Carried over to the variant and segment URLs" }
       responses:
         "200":
           description: HLS master playlist
@@ -1857,7 +2111,7 @@ paths:
         state: zeroes `position_ticks` while preserving `play_count`,
         `is_favorite`, and `last_played_at`. Distinct from
         `/me/progress/{itemId}/played` (which marks completion) and
-        `/me/progress/{itemId}/unplayed` (which nukes the whole row).
+        `/me/progress/{itemId}/unplayed` (which also resets the play count).
         Idempotent — succeeds even if no `user_data` row exists. Emits
         a `user.progress.updated` event so other devices refresh.
       responses:
@@ -1924,19 +2178,12 @@ paths:
           application/json:
             schema:
               type: object
-              required: [position_seconds]
+              required: [position_ticks]
               properties:
-                position_seconds: { type: number, format: float }
-                duration_seconds: { type: number, format: float, nullable: true }
+                position_ticks: { type: integer, format: int64, description: "1 s = 10 000 000 ticks" }
+                completed: { type: boolean, description: "Past 90 % the server marks it watched on its own" }
       responses:
-        "200":
-          description: Saved
-          content:
-            application/json:
-              schema:
-                type: object
-                properties:
-                  data: { $ref: "#/components/schemas/Progress" }
+        "204": { description: Saved }
 
   /me/progress/{itemId}/played:
     parameters:
@@ -2290,6 +2537,32 @@ paths:
         "400": { description: "Target is a profile, or library_ids contains an empty value" }
         "404": { description: User or one of the library_ids does not exist }
 
+  /users/{id}/upload:
+    put:
+      tags: [users]
+      summary: Set the upload permission and quota of an account
+      description: |
+        Needs `can_manage_users`; accounts of other admins can only be
+        changed by the owner. The owner uploads without limit and does
+        not need it. A quota below what is already used is accepted and
+        blocks further uploads.
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [can_upload, quota_bytes]
+              properties:
+                can_upload:  { type: boolean }
+                quota_bytes: { type: integer, format: int64, minimum: 0 }
+      responses:
+        "204": { description: Updated }
+        "400": { description: Negative quota }
+        "403": { description: Caller cannot manage this account }
+
   /users/{id}/content-rating:
     put:
       tags: [users]
@@ -2585,6 +2858,31 @@ paths:
                   total: { type: integer }
                   from_cache: { type: boolean, description: "true when served from local cache (peer offline or fresh-enough)" }
 
+  /me/peers/{peerID}/items/{itemId}:
+    parameters:
+      - { name: peerID, in: path, required: true, schema: { type: string } }
+      - { name: itemId, in: path, required: true, schema: { type: string } }
+    get:
+      tags: [federation]
+      summary: One item shared by a peer
+      description: |
+        Asks the peer first. If it does not answer (or runs a version
+        without this route), the locally saved catalog is used.
+      responses:
+        "200":
+          description: Item
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { $ref: "#/components/schemas/PeerItem" }
+        "502":
+          description: Peer unreachable, or it does not share / know the item
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ErrorEnvelope" }
+
   /me/peers/{peerID}/items/{itemId}/children:
     parameters:
       - { name: peerID, in: path, required: true, schema: { type: string } }
@@ -2807,6 +3105,39 @@ paths:
   #     302-redirects to `/channels/{id}/hls/index.m3u8`, which spawns a
   #     per-channel ffmpeg transmux session (`-c copy`, low CPU). The
   #     manifest references segments served by `/hls/{segment}`.
+  /libraries/{id}/iptv/playlist:
+    post:
+      tags: [Library]
+      summary: Sube el archivo M3U de una biblioteca m3u_file (admin)
+      description: "Solo lo guarda. Para importar los canales, llamar despues a refresh-m3u"
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file]
+              properties:
+                file: { type: string, format: binary, description: "M3U, hasta 100 MB" }
+      responses:
+        "200":
+          description: Guardado
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      library_id: { type: string }
+                      channels: { type: integer }
+        "400": { description: "No es una lista M3U con canales" }
+        "409": { description: "La biblioteca no es de tipo m3u_file" }
+        "413": { description: "Archivo demasiado grande" }
+
   /libraries/{id}/channels:
     parameters:
       - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
@@ -3161,6 +3492,72 @@ paths:
                           properties:
                             last_watched_at: { type: string, format: date-time }
 
+  /me/iptv/channels/order:
+    put:
+      tags: [livetv, user-data]
+      summary: Replace the caller's channel order and hidden channels
+      description: |
+        Whole replacement: channels in neither list go back to the
+        admin's position. Other devices get `user.channel.order.updated`
+        on `/me/events`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [ordered_channel_ids, hidden_channel_ids]
+              properties:
+                ordered_channel_ids: { type: array, items: { type: string } }
+                hidden_channel_ids: { type: array, items: { type: string } }
+      responses:
+        "200":
+          description: Saved
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { type: object, properties: { status: { type: string, enum: [ok] } } }
+    delete:
+      tags: [livetv, user-data]
+      summary: Go back to the admin's channel order, nothing hidden
+      responses:
+        "200":
+          description: Reset
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { type: object, properties: { status: { type: string, enum: [ok] } } }
+
+  /me/iptv/channels/{channelId}/visibility:
+    put:
+      tags: [livetv, user-data]
+      summary: Hide or show one channel for the caller
+      parameters:
+        - { name: channelId, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [hidden]
+              properties:
+                hidden: { type: boolean }
+      responses:
+        "200":
+          description: Saved
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { type: object, properties: { status: { type: string, enum: [ok] } } }
+        "403": { description: Channel in a library the caller cannot access }
+
   /favorites/channels:
     get:
       tags: [livetv, user-data]
@@ -3451,7 +3848,8 @@ components:
       description: |
         Semicolon-separated key=value-list of decoder capabilities. Drives
         the DirectPlay/DirectStream/Transcode decision. Format:
-        `video=h264,hevc; audio=aac,eac3; container=mp4,mkv`.
+        `video=h264,hevc; audio=aac,eac3; container=mp4,matroska; hdr=hdr10; channels=6`
+        (containers as ffprobe names them: MKV is `matroska`).
         Header absent → server falls back to conservative web-browser defaults.
 
   responses:
@@ -3498,6 +3896,57 @@ components:
         subtitle: { type: string, example: "T1 · E2", description: "Episode, or the year" }
         poster_url: { type: string, description: "Through /addons/image" }
         link: { type: string, example: "/online/series/tt36475261", description: "Web route of its page" }
+    HubTVSlot:
+      type: object
+      description: "A programme. kind=filler is a gap before an on-the-hour start (the client shows continuity there)."
+      properties:
+        start: { type: string, format: date-time }
+        end: { type: string, format: date-time }
+        kind: { type: string, enum: [movie, episode, filler] }
+        item_id: { type: string }
+        series_id: { type: string }
+        title: { type: string, description: "Movie title, or the series title for an episode" }
+        subtitle: { type: string, description: "Episodes: T1 · E2 · Title" }
+        year: { type: integer }
+        poster_url: { type: string }
+        backdrop_url: { type: string }
+        logo_url: { type: string, description: "Clearlogo of the movie or series" }
+        session: { type: string, enum: [afternoon, prime, family], description: "The movie opens a named session of the channel (always at the same time)" }
+        trailer:
+          type: object
+          description: "Promos only"
+          properties:
+            site: { type: string, enum: [YouTube, Vimeo] }
+            key: { type: string }
+    HubTVChannel:
+      type: object
+      required: [name, template]
+      properties:
+        id: { type: string, readOnly: true }
+        name: { type: string }
+        number: { type: integer, description: "Shown as 0-1, 0-2 and listed before the IPTV channels" }
+        color: { type: string }
+        template: { type: string, enum: [cinema, series, general, thematic, kids] }
+        enabled: { type: boolean }
+        content:
+          type: object
+          description: "Empty = the whole library; filters add up, exclude_ids wins"
+          properties:
+            library_ids: { type: array, items: { type: string } }
+            genres: { type: array, items: { type: string } }
+            collection_ids: { type: array, items: { type: string } }
+            series_ids: { type: array, items: { type: string } }
+            item_ids: { type: array, items: { type: string } }
+            exclude_ids: { type: array, items: { type: string } }
+            max_content_rating: { type: string }
+        options:
+          type: object
+          properties:
+            advance_episodes: { type: boolean, description: "Each series goes on where it was; otherwise random episodes" }
+            no_repeat_days: { type: integer, minimum: 0, maximum: 90 }
+            trailers: { type: boolean, description: "A break between films with trailers; on by default in cinema channels" }
+            long_break: { type: boolean, description: "With trailers: a longer break, like at the cinema (several new films, then the one about to start); on by default in cinema channels" }
+            on_the_hour: { type: boolean, description: "Template blocks start at their exact time, with a filler gap before" }
     OnlineProgress:
       type: object
       required: [type, title_id, title, position, duration]
@@ -3658,6 +4107,10 @@ components:
         name: { type: string }
         content_type: { type: string, enum: [movies, shows, music, livetv] }
         item_count: { type: integer }
+        source_type:
+          type: string
+          enum: [m3u, m3u_file, xtream, hdhomerun]
+          description: "Solo livetv. La direccion de la fuente (m3u_url, base_url, tuner_url, username) solo la reciben los admin; la clave de Xtream no se devuelve nunca"
 
     PaginatedItemsEnvelope:
       type: object
@@ -3720,8 +4173,16 @@ components:
           nullable: true
           properties:
             played: { type: boolean }
-            position_seconds: { type: number, format: float }
+            play_count: { type: integer }
             is_favorite: { type: boolean }
+            last_played_at: { type: string, format: date-time, nullable: true }
+            progress:
+              type: object
+              properties:
+                position_ticks: { type: integer, format: int64 }
+                percentage: { type: number, format: float }
+                audio_stream_index: { type: integer, nullable: true }
+                subtitle_stream_index: { type: integer, nullable: true }
 
     ItemDetail:
       allOf:
@@ -3894,15 +4355,15 @@ components:
     # ─── Stream ──────────────────────────────────────────────────────
     StreamInfo:
       type: object
-      required: [strategy, master_playlist_url]
+      required: [item_id, method, profiles, default_audio]
       properties:
-        strategy: { type: string, enum: [direct_play, direct_stream, transcode] }
-        master_playlist_url: { type: string, format: uri }
-        direct_url: { type: string, format: uri, nullable: true, description: "Set when strategy=direct_play; serves the original file with Range support" }
-        decision_reason: { type: string, description: "Human-readable why-this-strategy explanation" }
-        media_streams:
-          type: array
-          items: { $ref: "#/components/schemas/MediaStream" }
+        item_id: { type: string }
+        method: { type: string, enum: [DirectPlay, DirectStream, Transcode] }
+        video_codec: { type: string }
+        audio_codec: { type: string }
+        container: { type: string }
+        profiles: { type: array, items: { type: string }, description: "Quality names, best first" }
+        default_audio: { type: integer, description: "Audio track (0-based among audio tracks) the original file plays by default; -1 without audio" }
 
     SubtitleTrack:
       type: object
@@ -3917,22 +4378,25 @@ components:
     # ─── User data ───────────────────────────────────────────────────
     Progress:
       type: object
-      required: [item_id, position_seconds, played]
+      required: [item_id, position_ticks, play_count, completed, is_favorite]
       properties:
-        item_id: { type: string, format: uuid }
-        position_seconds: { type: number, format: float }
-        duration_seconds: { type: number, format: float, nullable: true }
-        played: { type: boolean }
+        item_id: { type: string }
+        position_ticks: { type: integer, format: int64, description: "1 s = 10 000 000 ticks" }
+        play_count: { type: integer }
+        completed: { type: boolean }
         is_favorite: { type: boolean }
-        updated_at: { type: string, format: date-time }
+        liked: { type: boolean, nullable: true }
+        audio_stream_index: { type: integer, nullable: true }
+        subtitle_stream_index: { type: integer, nullable: true }
+        last_played_at: { type: string, format: date-time, nullable: true }
 
     ContinueWatchingEntry:
       allOf:
         - $ref: "#/components/schemas/ItemSummary"
         - type: object
           properties:
-            position_seconds: { type: number, format: float }
-            updated_at: { type: string, format: date-time }
+            position_ticks: { type: integer, format: int64, description: "1 s = 10 000 000 ticks" }
+            last_played_at: { type: string, format: date-time }
             series_id: { type: string, description: "Episodes only" }
             series_title: { type: string, description: "Episodes only" }
             series_year: { type: integer, description: "Episodes only: year of the series" }
@@ -3982,6 +4446,21 @@ components:
         duration_ticks: { type: integer, format: int64, description: "Episodes only; 100 ns ticks" }
 
     # ─── Live TV ─────────────────────────────────────────────────────
+    ProfileSummary:
+      type: object
+      required: [id, username, display_name, role, is_active, parent_user_id, has_pin]
+      properties:
+        id: { type: string }
+        username: { type: string }
+        display_name: { type: string }
+        role: { type: string }
+        is_active: { type: boolean }
+        parent_user_id: { type: string, description: "Empty on the main account" }
+        has_pin: { type: boolean }
+        max_content_rating: { type: string }
+        avatar_color: { type: string }
+        avatar_image_url: { type: string }
+
     Channel:
       type: object
       required: [id, name, library_id, health_status]

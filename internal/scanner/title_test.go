@@ -130,7 +130,7 @@ type idProvider struct {
 
 func (p *idProvider) FetchMetadata(_ context.Context, id string, _ provider.ItemType) (*provider.MetadataResult, error) {
 	p.fetched = append(p.fetched, id)
-	return &provider.MetadataResult{Title: "Dune: Parte uno", Year: 2021, ExternalIDs: map[string]string{"tmdb": id}}, nil
+	return &provider.MetadataResult{Title: "Dune: Parte uno", Year: 2021, ContentRating: "12", ExternalIDs: map[string]string{"tmdb": id}}, nil
 }
 
 func TestEnrichMetadata_UsesTMDbIDFromFolder(t *testing.T) {
@@ -210,8 +210,8 @@ func createFileMkdir(t *testing.T, path, content string) {
 // Películas identificadas con una versión anterior se quedaron con el
 // nombre del fichero ("Misión imposible (1996)") aunque tienen id de
 // TMDb, imágenes y sinopsis: como ya tienen imágenes no se volvían a
-// enriquecer. El escaneo pone el título de TMDb, una sola vez y sin
-// tocar las que tienen bloqueo.
+// enriquecer. El escaneo pone el título de TMDb, una sola vez, y a las
+// bloqueadas solo la edad, que no se edita a mano.
 func TestEnrichIfMissing_TituloDelFicheroPasaAlDeTMDb(t *testing.T) {
 	s, itemRepo, _ := newTestScanner(t)
 	p := &idProvider{}
@@ -248,12 +248,17 @@ func TestEnrichIfMissing_TituloDelFicheroPasaAlDeTMDb(t *testing.T) {
 	if l, _ := itemRepo.GetByID(ctx, "m2"); l.Title != "Dune (2021)" {
 		t.Errorf("con bloqueo no se toca: %q", l.Title)
 	}
-	if len(p.fetched) != 1 {
-		t.Errorf("peticiones a TMDb = %v, want 1", p.fetched)
+	for _, id := range []string{"m1", "m2"} {
+		if it, _ := itemRepo.GetByID(ctx, id); it.ContentRating != "12" {
+			t.Errorf("%s: edad = %q, want 12", id, it.ContentRating)
+		}
+	}
+	if len(p.fetched) != 2 {
+		t.Errorf("peticiones a TMDb = %v, want una por película", p.fetched)
 	}
 	// Ya no es el nombre del fichero: el siguiente escaneo no pregunta.
 	s.enrichIfMissing(ctx, got)
-	if len(p.fetched) != 1 {
+	if len(p.fetched) != 2 {
 		t.Errorf("segundo escaneo preguntó otra vez: %v", p.fetched)
 	}
 }

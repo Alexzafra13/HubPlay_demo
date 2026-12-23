@@ -23,6 +23,20 @@ import "time"
 
 // ─── core: library + item + media stream ────────────────────────────
 
+// Tipos de fuente de una biblioteca livetv.
+const (
+	SourceM3U       = "m3u"
+	SourceM3UFile   = "m3u_file" // lista subida, en library_playlists
+	SourceXtream    = "xtream"
+	SourceHDHomeRun = "hdhomerun"
+)
+
+// Formas de pedir los canales a un servidor Xtream.
+const (
+	XtreamAPI     = "api"      // player_api.php
+	XtreamM3UPlus = "m3u_plus" // get.php, para paneles sin API
+)
+
 // Library es la unidad de organización top-level del catálogo: un
 // directorio (o conjunto de paths) escaneado periódicamente que
 // produce items de un único content_type. M3UURL / EPGURL solo
@@ -38,6 +52,12 @@ type Library struct {
 	RefreshInterval string
 	LanguageFilter  string
 	TLSInsecure     bool
+	SourceType      string // SourceM3U, SourceXtream o SourceHDHomeRun
+	SourceURL       string // servidor Xtream o sintonizador HDHomeRun
+	SourceUsername  string
+	SourcePassword  string // no sale nunca en la API ni en los logs
+	XtreamFormat    string
+	SourceUserAgent string // para los canales que no traen el suyo
 	CreatedAt       time.Time
 	UpdatedAt       time.Time
 	Paths           []string // populated by GetByID/List
@@ -70,6 +90,12 @@ type Item struct {
 	IsAvailable     bool
 }
 
+// LibraryFile: un fichero que ya está en la biblioteca.
+type LibraryFile struct {
+	ID   string
+	Path string
+}
+
 // ItemFilter agrupa los parámetros de búsqueda + filtrado + ordenación
 // que el handler list de items pasa al repo. Optional fields zero =
 // sin restricción; AllowedContentRatings nil = sin cap (caller sin
@@ -92,14 +118,16 @@ type ItemFilter struct {
 	// AllowedContentRatings, when non-nil, restricts the result set
 	// to items whose `content_rating` matches one of the values.
 	// Built upstream from the caller's profile via
-	// library.AllowedRatingsAtMost(profile.max_content_rating). nil
+	// librarymodel.AllowedRatingsAtMost(profile.max_content_rating). nil
 	// = no restriction (caller has no cap or unknown cap → fail-open).
 	AllowedContentRatings []string
 	Limit                 int
 	Offset                int
-	SortBy                string // sort_title, added_at, year
-	SortOrder             string // asc, desc
-	Cursor                string // cursor for keyset pagination (item ID after which to fetch)
+	// OnlyAvailable deja fuera los que ya no tienen su fichero.
+	OnlyAvailable bool
+	SortBy        string // sort_title, added_at, year
+	SortOrder     string // asc, desc
+	Cursor        string // cursor for keyset pagination (item ID after which to fetch)
 }
 
 // LatestSeriesActivity is the rail-ready row for the "series

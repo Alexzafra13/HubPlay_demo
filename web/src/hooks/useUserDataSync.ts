@@ -66,6 +66,10 @@ export function useUserDataSync({ enabled = true }: { enabled?: boolean } = {}) 
       if (!itemId) return;
       invalidateIfCached(queryClient, queryKeys.item(itemId));
       queryClient.invalidateQueries({ queryKey: queryKeys.continueWatching });
+      // Pasado el 90 % el servidor lo da por visto y toca el siguiente.
+      if (data?.completed === true) {
+        queryClient.invalidateQueries({ queryKey: queryKeys.nextUp });
+      }
     },
     [queryClient],
   );

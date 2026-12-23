@@ -3,12 +3,9 @@ import { cleanup } from "@testing-library/react";
 import { afterEach, vi } from "vitest";
 import { cancelGlassRefresh } from "@/components/liquid-glass/glassRefresh";
 
-// jsdom does not implement window.matchMedia. Components that read it
-// (e.g. usePrefersReducedMotion, useIsMobile) crash without this stub,
-// so we provide a no-op default. Individual tests can override it
-// (vi.stubGlobal / direct reassignment) for cases where they need to
-// emulate a specific media-query state.
-if (typeof window !== "undefined" && !window.matchMedia) {
+// matchMedia de mentira, siempre: jsdom no lo traía y desde 31.3 sí, pero con
+// los métodos en el prototipo, y los tests lo copian con {...mm(q)}.
+if (typeof window !== "undefined") {
   window.matchMedia = vi.fn().mockImplementation((query: string) => ({
     matches: false,
     media: query,

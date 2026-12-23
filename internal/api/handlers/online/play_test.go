@@ -8,6 +8,8 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -201,7 +203,7 @@ func TestPlay_ElAudioPorIdiomaOPedido(t *testing.T) {
 	}
 	p := NewPlayer(fakeStreamer{}, fakeVOD{res: torrentstream.PlayResult{Mode: torrentstream.PlayRemux, HLS: true, Audio: tracks}}, fakeUsers{}, log)
 	for _, c := range []struct{ query, want string }{
-		{"?lang=es", `"url":"/api/v1/addons/hls/k1/index.m3u8","audio":`},
+		{"?lang=es", `"url":"/api/v1/addons/hls/k1d`}, // cada idioma, su conversión
 		{"?lang=es", `"audio_index":2`},
 		{"?lang=fr", `"audio_index":3`}, // sin francés: inglés antes que la predeterminada
 		{"?audio=0&lang=es", `"url":"/api/v1/addons/hls/k1a0/index.m3u8"`},
@@ -641,16 +643,150 @@ func TestPlay_CupoDeTorrentsLleno(t *testing.T) {
 
 // Cerrar el reproductor (o cambiar de fuente) cierra también el torrent.
 func TestStopHLS_CierraElTorrent(t *testing.T) {
+	const ih = "d8d05ebec7303f05a7243986e8c7d0e201b0ac0d"
 	log := slog.New(slog.NewTextHandler(io.Discard, nil))
-	var closed, stopped []string
-	p := NewPlayer(fakeStreamer{}, fakeVOD{stopped: &stopped}, fakeUsers{}, log)
-	p.SetTorrents(fakeTorrents{closed: &closed})
+	ref := addons.TorrentRef{Magnet: "magnet:?xt=urn:btih:x"}
+	st := fakeStreamer{torrents: map[string]addons.TorrentRef{"k1": ref}}
+	for name, res := range map[string]torrentstream.PlayResult{
+		"convertido": {Mode: torrentstream.PlayRemux, HLS: true},
+		"directo":    {Mode: torrentstream.PlayDirect},
+	} {
+		t.Run(name, func(t *testing.T) {
+			var got addons.TorrentRef
+			closed := make(chan string, 4)
+			p := NewPlayer(st, sourceKeyVOD{fakeVOD{res: res}}, fakeUsers{}, log)
+			p.grace = 50 * time.Millisecond
+			p.SetTorrents(chanTorrents{fakeTorrents{got: &got}, closed})
+			r := chi.NewRouter()
+			r.Delete("/addons/hls/{key}", p.StopHLS)
+			stop := func() {
+				req := httptest.NewRequest(http.MethodDelete, "/addons/hls/k1", nil)
+				r.ServeHTTP(httptest.NewRecorder(), req.WithContext(auth.WithClaims(req.Context(), &auth.Claims{UserID: "u1"})))
+			}
+			play(t, p)
+			// Un salto: para y vuelve a pedir el mismo torrent; no se cierra.
+			stop()
+			play(t, p)
+			select {
+			case <-closed:
+				t.Fatal("lo cerró al saltar")
+			case <-time.After(150 * time.Millisecond):
+			}
+			stop()
+			select {
+			case c := <-closed:
+				if c != ih {
+					t.Errorf("cerró %q", c)
+				}
+			case <-time.After(2 * time.Second):
+				t.Fatal("no soltó el torrent")
+			}
+		})
+	}
+}
+
+// Comprobar una descarga no corta a quien está viendo ese torrent.
+func TestInspector_NoCierraLoQueSeVe(t *testing.T) {
+	log := slog.New(slog.NewTextHandler(io.Discard, nil))
+	ref := addons.TorrentRef{Magnet: "magnet:?xt=urn:btih:x"}
+	var got addons.TorrentRef
+	var closed []string
+	p := NewPlayer(fakeStreamer{torrents: map[string]addons.TorrentRef{"k1": ref}}, sourceKeyVOD{}, fakeUsers{}, log)
+	p.SetTorrents(fakeTorrents{got: &got, closed: &closed})
+	inspect := p.Inspector(fakeInspect{})
+	if _, err := inspect(context.Background(), ref); err != nil || len(closed) != 1 {
+		t.Fatalf("sin nadie viéndolo se cierra: %v %v", closed, err)
+	}
+	play(t, p)
+	if _, err := inspect(context.Background(), ref); err != nil || len(closed) != 1 {
+		t.Fatalf("cortó a quien lo veía: %v %v", closed, err)
+	}
+}
+
+type fakeInspect struct{}
+
+func (fakeInspect) Inspect(context.Context, torrentstream.Playable) (torrentstream.MediaInfo, error) {
+	return torrentstream.MediaInfo{}, nil
+}
+
+// sourceKeyVOD: como el real, la sesión se llama como la fuente y no como
+// el torrent.
+type sourceKeyVOD struct{ fakeVOD }
+
+func (v sourceKeyVOD) Prepare(ctx context.Context, s torrentstream.Playable) (torrentstream.PlayResult, error) {
+	res, err := v.fakeVOD.Prepare(ctx, s)
+	res.InfoHash = "k1"
+	return res, err
+}
+
+type chanTorrents struct {
+	fakeTorrents
+	ch chan string
+}
+
+func (c chanTorrents) Close(ih string) { c.ch <- ih }
+
+// segVOD: una sesión cuyos trozos están en dir.
+type segVOD struct {
+	fakeVOD
+	dir string
+}
+
+func (s segVOD) SegmentPath(_, seg string) (string, bool) { return filepath.Join(s.dir, seg), true }
+
+// Un trozo ya borrado por falta de disco no es "no hay sesión": la web
+// vuelve a pedir la misma fuente desde ahí.
+func TestHLSSegment_BorradoEs410(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "seg-00001.ts"), []byte("ts"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	p := NewPlayer(fakeStreamer{}, segVOD{dir: dir}, fakeUsers{}, slog.New(slog.NewTextHandler(io.Discard, nil)))
 	r := chi.NewRouter()
-	r.Delete("/addons/hls/{key}", p.StopHLS)
-	req := httptest.NewRequest(http.MethodDelete, "/addons/hls/abc123", nil)
-	req = req.WithContext(auth.WithClaims(req.Context(), &auth.Claims{UserID: "u1"}))
-	r.ServeHTTP(httptest.NewRecorder(), req)
-	if len(closed) != 1 || closed[0] != "abc123" || len(stopped) != 1 {
-		t.Fatalf("cerrado=%v parado=%v", closed, stopped)
+	r.Get("/hls/{key}/{segment}", p.HLSSegment)
+	for seg, want := range map[string]int{"seg-00001.ts": 200, "seg-00000.ts": 410} {
+		rec := httptest.NewRecorder()
+		r.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/hls/k/"+seg, nil))
+		if rec.Code != want {
+			t.Errorf("%s: %d, want %d", seg, rec.Code, want)
+		}
+	}
+}
+
+const tvHeader = "video=h264,hevc; audio=aac,ac3,eac3; container=mp4,matroska; hdr=hdr10; channels=2"
+
+// La app de TV dice qué sabe reproducir y se le da tal cual; antes se la
+// trataba como a un navegador: sin HEVC/4K y todo en estéreo.
+func TestPlan_LaTeleDiceLoQuePuede(t *testing.T) {
+	info := func(video, hdr, audio string, channels int) torrentstream.MediaInfo {
+		return torrentstream.MediaInfo{Container: "matroska,webm", VideoCodec: video, HDR: hdr, AudioCodec: audio,
+			Audio: []torrentstream.AudioTrack{{Codec: audio, Channels: channels}}}
+	}
+	for name, c := range map[string]struct {
+		info torrentstream.MediaInfo
+		want torrentstream.Plan
+	}{
+		"4K HDR con Dolby": {info("hevc", "HDR10", "eac3", 6), torrentstream.Plan{Direct: true, Remux: true}},
+		"DTS sigue en 5.1": {info("hevc", "", "dts", 8), torrentstream.Plan{Remux: true, Audio: torrentstream.AudioOut{Codec: "ac3", Channels: 6}}},
+		"Opus estéreo":     {info("h264", "", "opus", 2), torrentstream.Plan{Remux: true, Audio: torrentstream.AudioOut{Codec: "aac", Channels: 2}}},
+		"HDR que no tiene": {info("hevc", "DolbyVision", "aac", 2), torrentstream.Plan{Audio: torrentstream.AudioOut{Codec: "aac", Channels: 2}}},
+		"AV1 que no tiene": {info("av1", "", "aac", 2), torrentstream.Plan{Audio: torrentstream.AudioOut{Codec: "aac", Channels: 2}}},
+	} {
+		req := httptest.NewRequest(http.MethodGet, "/addons/play/k", nil)
+		req.Header.Set("X-Hubplay-Client-Capabilities", tvHeader)
+		got, ok := newChoice(req, memPlayable{}, "k").Plan(c.info)
+		if !ok || got != c.want {
+			t.Errorf("%s: %+v (%v), quería %+v", name, got, ok, c.want)
+		}
+	}
+	web := httptest.NewRequest(http.MethodGet, "/addons/play/k", nil)
+	web.Header.Set("X-Hubplay-Client-Capabilities", "video=h264,hevc; audio=aac; container=mp4,webm; channels=6")
+	if _, ok := newChoice(web, memPlayable{}, "k").Plan(info("hevc", "", "aac", 2)); ok {
+		t.Error("la web sigue con sus reglas")
+	}
+	tv := httptest.NewRequest(http.MethodGet, "/addons/play/k", nil)
+	tv.Header.Set("X-Hubplay-Client-Capabilities", tvHeader)
+	if newChoice(tv, memPlayable{}, "k").InfoHash() == newChoice(web, memPlayable{}, "k").InfoHash() {
+		t.Error("la tele y la web no pueden compartir conversión")
 	}
 }

@@ -10,15 +10,6 @@ import (
 	"database/sql"
 )
 
-const deleteMetadata = `-- name: DeleteMetadata :exec
-DELETE FROM metadata WHERE item_id = ?
-`
-
-func (q *Queries) DeleteMetadata(ctx context.Context, itemID string) error {
-	_, err := q.db.ExecContext(ctx, deleteMetadata, itemID)
-	return err
-}
-
 const getMetadataByItemID = `-- name: GetMetadataByItemID :one
 SELECT item_id, COALESCE(overview, '') AS overview, COALESCE(tagline, '') AS tagline,
        COALESCE(studio, '') AS studio, COALESCE(genres_json, '') AS genres_json,

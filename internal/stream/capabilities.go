@@ -1,7 +1,11 @@
 package stream
 
 import (
+	"fmt"
+	"hash/fnv"
+	"maps"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 )
@@ -81,6 +85,19 @@ func ParseCapabilitiesHeader(value string) *Capabilities {
 		return nil
 	}
 	return caps
+}
+
+// Key resume en pocos caracteres lo que el cliente sabe reproducir. Dos
+// clientes que saben lo mismo dan la misma clave; no declarar nada equivale
+// a declarar los valores por defecto. Forma parte de SessionKey.
+func (c *Capabilities) Key() string {
+	eff := effectiveCapabilities(c)
+	h := fnv.New32a()
+	for _, set := range []map[string]bool{eff.VideoCodecs, eff.AudioCodecs, eff.Containers, eff.HDRFormats} {
+		_, _ = fmt.Fprintf(h, "%q;", slices.Sorted(maps.Keys(set)))
+	}
+	_, _ = fmt.Fprint(h, eff.MaxAudioChannels)
+	return fmt.Sprintf("%08x", h.Sum32())
 }
 
 // CapabilitiesFromRequest lee el header de un HTTP request y lo parsea.

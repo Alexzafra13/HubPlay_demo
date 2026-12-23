@@ -219,7 +219,7 @@ func (p *StreamProxy) serveRewrittenPlaylistBody(w http.ResponseWriter, body []b
 
 	p.logger.Debug("serving rewritten HLS playlist",
 		"channel", channelID,
-		"baseURL", baseURL,
+		"baseURL", redactURL(baseURL),
 		"bodyLen", len(body),
 		"rewrittenLen", len(rewritten),
 	)

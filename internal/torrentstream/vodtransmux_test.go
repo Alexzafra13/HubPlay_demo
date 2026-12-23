@@ -513,3 +513,38 @@ func TestVODInspect(t *testing.T) {
 		t.Errorf("dejó algo: %d lectores, %d sesiones", len(m.readers), len(m.sessions))
 	}
 }
+
+type tvPlayable struct {
+	fakePlayable
+	plan  Plan
+	audio int
+}
+
+func (p *tvPlayable) Plan(MediaInfo) (Plan, bool)  { return p.plan, true }
+func (p *tvPlayable) ChooseAudio([]AudioTrack) int { return p.audio }
+
+// Un aparato que elige pista ve el fichero tal cual aunque no sea la
+// primera; si hay que convertir, el audio sale como él puede oírlo.
+func TestVODPrepare_ConPlanDelAparato(t *testing.T) {
+	res := probeResult("matroska,webm", "hevc", "eac3")
+	res.Streams = append(res.Streams, probe.Stream{CodecType: "audio", CodecName: "dts", Channels: 6})
+	m := newTestVOD(t, fakeProber{res: res})
+	got, err := m.Prepare(context.Background(), &tvPlayable{fakePlayable{ih: "a1"}, Plan{Direct: true, Remux: true}, 1})
+	if err != nil || got.Mode != PlayDirect || got.HLS || got.AudioIndex != 1 {
+		t.Fatalf("directo: %+v %v", got, err)
+	}
+	var args []string
+	var stopped atomic.Bool
+	start := fakeStarter(&stopped)
+	m.start = func(ctx context.Context, a []string, dir string) (func(), func() error, error) {
+		args = a
+		return start(ctx, a, dir)
+	}
+	got, err = m.Prepare(context.Background(), &tvPlayable{fakePlayable{ih: "a2"}, Plan{Remux: true, Audio: AudioOut{Codec: "ac3", Channels: 6}}, 1})
+	if err != nil || got.Mode != PlayRemux {
+		t.Fatalf("remux: %+v %v", got, err)
+	}
+	if s := strings.Join(args, " "); !strings.Contains(s, "-c:v copy -c:a ac3 -ac 6") {
+		t.Errorf("args: %s", s)
+	}
+}

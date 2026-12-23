@@ -5,7 +5,8 @@ import (
 	"testing"
 )
 
-func TestParseM3U_DeduplicatesByTvgID(t *testing.T) {
+// iptv-org repite cada canal en varios grupos.
+func TestTidyChannels_MismoTvgIDYNombreEsElMismoCanal(t *testing.T) {
 	input := `#EXTM3U
 #EXTINF:-1 tvg-id="bbc1" group-title="UK",BBC One
 http://a/1
@@ -20,12 +21,40 @@ http://a/1-dup2
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(pl.Channels) != 2 {
-		t.Fatalf("expected 2 unique channels after dedup, got %d: %+v", len(pl.Channels), pl.Channels)
+	got := tidyChannels(pl.Channels)
+	if len(got) != 2 {
+		t.Fatalf("canales = %+v, want 2", got)
 	}
-	// First occurrence wins: bbc1 should be in group UK, not News/Sport.
-	if pl.Channels[0].TvgID != "bbc1" || pl.Channels[0].GroupName != "UK" {
-		t.Errorf("first bbc1: got %+v, want UK group", pl.Channels[0])
+	// Se queda el primero, con su grupo.
+	if got[0].Name != "BBC One" || got[0].GroupName != "UK" {
+		t.Errorf("bbc1 = %+v, want el del grupo UK", got[0])
+	}
+}
+
+// Muchas listas ponen el mismo tvg-id a canales distintos (o "none" a
+// todos): se perdían todos menos el primero.
+func TestTidyChannels_MismoTvgIDConOtroNombreSeConserva(t *testing.T) {
+	pl, err := ParseM3U(strings.NewReader(`#EXTM3U
+#EXTINF:-1 tvg-id="La1.es",La 1 SD
+http://a/1sd
+#EXTINF:-1 tvg-id="La1.es",La 1 HD
+http://a/1hd
+#EXTINF:-1 tvg-id="La1.es",La 1 Cataluña
+http://a/1cat
+#EXTINF:-1 tvg-id="none",Radio 3
+http://a/r3
+#EXTINF:-1 tvg-id="none",Radio 5
+http://a/r5
+`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var names []string
+	for _, ch := range tidyChannels(pl.Channels) {
+		names = append(names, ch.Name)
+	}
+	if got, want := strings.Join(names, "|"), "La 1 HD|La 1 Cataluña|Radio 3|Radio 5"; got != want {
+		t.Errorf("canales = %s, want %s", got, want)
 	}
 }
 

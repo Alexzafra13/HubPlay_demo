@@ -11,7 +11,7 @@ import { useAcceptInviteLink, useInspectInviteLink } from "@/api/hooks/federatio
 import type { FederationPeer } from "@/api/types";
 import { AdminCard } from "@/components/admin/AdminCard";
 import { Button, Spinner, UserAvatar } from "@/components/common";
-import { SharesPanel } from "./PeersTable";
+import { SharesPanel } from "./SharesPanel";
 import { inviteErrorMessage, looksLikeInviteLink } from "./inviteUi";
 
 export function JoinWithLinkCard() {

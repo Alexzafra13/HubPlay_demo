@@ -1,16 +1,7 @@
 package scanner
 
-// Ingest de media externa (imágenes + thumbnails de people) desde los
-// providers. Ambas funciones comparten el patrón "descarga via
-// imaging.IngestRemoteImage (SSRF/size/atomic-write/blurhash), persiste
-// la fila, registra el pathmap; un fallo se loguea pero no aborta el
-// scan — perder un póster es mejor que tumbar la library".
-//
-// `fetchAndStoreImages` cubre el flujo de movies/series (poster +
-// backdrop + logo, dedupeado por mejor score). `syncPeople` cubre el
-// reparto (download dedupado por persona, primer item que ve a una
-// persona dispara la descarga). El uso de un subdir `.people/` saca a
-// los thumbnails del listado per-item.
+// Imágenes y reparto de los providers. Un fallo se loguea y no aborta el
+// escaneo: perder un póster es mejor que tumbar la biblioteca.
 
 import (
 	"context"
@@ -24,9 +15,8 @@ import (
 	"github.com/google/uuid"
 )
 
-// fetchAndStoreImages descarga la mejor candidata de cada tipo de imagen
-// (póster, fondo, logo) y la guarda en local. Si una imagen falla, se
-// loguea y se sigue — perder un póster es mejor que tumbar todo el scan.
+// fetchAndStoreImages guarda la mejor candidata de cada tipo de imagen
+// (póster, fondo, logo).
 func (s *Scanner) fetchAndStoreImages(ctx context.Context, itemID string, externalIDs map[string]string, itemType provider.ItemType) {
 	log := s.logger.With("item_id", itemID)
 	results, err := s.providers.FetchImages(ctx, externalIDs, itemType)
@@ -53,44 +43,91 @@ func (s *Scanner) fetchAndStoreImages(ctx context.Context, itemID string, extern
 		}
 	}
 
-	dir := filepath.Join(s.imageDir, itemID)
-	for kind, best := range bestByKind {
-		ing, err := imaging.IngestRemoteImage(dir, kind, best.URL, s.logger)
-		if err != nil {
-			log.Warn("scanner: image ingest failed", "kind", kind, "error", err)
-			continue
-		}
+	for _, best := range bestByKind {
+		s.storeImage(ctx, itemID, best)
+	}
+}
 
-		imgID := uuid.NewString()
-		// El nombre del provider lo marca el Manager al devolver la imagen,
-		// así no hay que adivinarlo por la URL. "unknown" es el último
-		// recurso por si en el futuro algún provider no lo rellena.
-		providerName := best.Source
-		if providerName == "" {
-			providerName = "unknown"
+// storeImage descarga una imagen y la deja como la de su tipo. La que
+// hubiera se borra después, no antes: si la descarga falla, se queda. La
+// que alguien eligió a mano (bloqueada) no se toca.
+func (s *Scanner) storeImage(ctx context.Context, itemID string, img provider.ImageResult) {
+	if s.imageDir == "" || s.pathmap == nil {
+		return
+	}
+	log := s.logger.With("item_id", itemID, "kind", img.Type)
+	if locked, err := s.images.HasLockedForKind(ctx, itemID, img.Type); err != nil || locked {
+		return
+	}
+	ing, err := imaging.IngestRemoteImage(filepath.Join(s.imageDir, itemID), img.Type, img.URL, s.logger)
+	if err != nil {
+		log.Warn("image ingest failed", "error", err)
+		return
+	}
+	previous, err := s.images.ListByItem(ctx, itemID)
+	if err != nil {
+		log.Warn("list images failed", "error", err)
+		return
+	}
+
+	imgID := uuid.NewString()
+	if err := s.images.Create(ctx, &librarymodel.Image{
+		ID:                 imgID,
+		ItemID:             itemID,
+		Type:               img.Type,
+		Path:               "/api/v1/images/file/" + imgID,
+		Width:              img.Width,
+		Height:             img.Height,
+		Blurhash:           ing.Blurhash,
+		Provider:           img.Source,
+		IsPrimary:          true,
+		AddedAt:            s.clock.Now(),
+		DominantColor:      ing.DominantColor,
+		DominantColorMuted: ing.DominantColorMuted,
+	}); err != nil {
+		log.Warn("store image row failed", "error", err)
+		return
+	}
+	if err := s.pathmap.Write(imgID, ing.LocalPath); err != nil {
+		log.Warn("pathmap write failed", "image_id", imgID, "error", err)
+	}
+	for _, old := range previous {
+		if old.Type == img.Type {
+			s.removeImage(ctx, old, ing.LocalPath)
 		}
-		dbImg := &librarymodel.Image{
-			ID:                 imgID,
-			ItemID:             itemID,
-			Type:               kind,
-			Path:               "/api/v1/images/file/" + imgID,
-			Width:              best.Width,
-			Height:             best.Height,
-			Blurhash:           ing.Blurhash,
-			Provider:           providerName,
-			IsPrimary:          true,
-			AddedAt:            s.clock.Now(),
-			DominantColor:      ing.DominantColor,
-			DominantColorMuted: ing.DominantColorMuted,
-		}
-		if err := s.images.Create(ctx, dbImg); err != nil {
-			log.Warn("scanner: failed to store image row", "kind", kind, "error", err)
-			_ = os.Remove(ing.LocalPath)
-			continue
-		}
-		if err := s.pathmap.Write(imgID, ing.LocalPath); err != nil {
-			// Usa el `log` del entry con item_id capturado.
-			log.Warn("scanner: pathmap write failed", "image_id", imgID, "error", err)
+	}
+}
+
+// removeImage borra una imagen y su fichero, salvo que sea keep: la misma
+// imagen descargada otra vez cae en el mismo fichero.
+func (s *Scanner) removeImage(ctx context.Context, img *librarymodel.Image, keep string) {
+	if err := s.images.DeleteByID(ctx, img.ID); err != nil {
+		s.logger.Warn("delete image failed", "image_id", img.ID, "error", err)
+		return
+	}
+	if s.pathmap == nil {
+		return
+	}
+	if path, err := s.pathmap.Read(img.ID); err == nil && path != keep {
+		_ = os.Remove(path)
+	}
+	_ = s.pathmap.Remove(img.ID)
+	thumbs, _ := filepath.Glob(filepath.Join(s.imageDir, ".thumbnails", img.ID+"_w*"))
+	for _, t := range thumbs {
+		_ = os.Remove(t)
+	}
+}
+
+// removeUnlockedImages quita las imágenes de un item menos las elegidas a mano.
+func (s *Scanner) removeUnlockedImages(ctx context.Context, itemID string) {
+	imgs, err := s.images.ListByItem(ctx, itemID)
+	if err != nil {
+		s.logger.Warn("list images failed", "item_id", itemID, "error", err)
+		return
+	}
+	for _, img := range imgs {
+		if !img.IsLocked {
+			s.removeImage(ctx, img, "")
 		}
 	}
 }

@@ -55,6 +55,30 @@ func (h *UserHandler) SetAccess(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
+type updateUploadRequest struct {
+	CanUpload  bool  `json:"can_upload"`
+	QuotaBytes int64 `json:"quota_bytes"`
+}
+
+// SetUpload da o quita permiso para subir y fija el espacio. El propietario
+// sube sin límite y no lo necesita.
+func (h *UserHandler) SetUpload(w http.ResponseWriter, r *http.Request) {
+	id := handlers.RequireParam(w, r, "id")
+	if id == "" {
+		return
+	}
+	var req updateUploadRequest
+	if err := handlers.DecodeJSON(w, r, &req); err != nil {
+		handlers.RespondError(w, r, http.StatusBadRequest, "INVALID_JSON", "invalid or malformed JSON body")
+		return
+	}
+	if err := h.users.SetUpload(r.Context(), id, req.CanUpload, req.QuotaBytes); err != nil {
+		handlers.HandleServiceError(w, r, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
 // GetLibraryAccess returns the library_ids the user has explicit grants
 // for. Admin-only. Profile ids are normalised to their parent before the
 // lookup — library_access never points at a profile, so asking for a
@@ -169,7 +193,8 @@ func (h *UserHandler) SetLibraryAccess(w http.ResponseWriter, r *http.Request) {
 // (paths, scan_mode, content_type) are ignored because the service
 // forces them to the personal-IPTV shape.
 type createPersonalIPTVRequest struct {
-	Name           string   `json:"name"`
+	Name string `json:"name"`
+	library.SourceFields
 	M3UURL         string   `json:"m3u_url"`
 	EPGURL         string   `json:"epg_url,omitempty"`
 	LanguageFilter []string `json:"language_filter,omitempty"`
@@ -213,6 +238,7 @@ func (h *UserHandler) CreatePersonalIPTV(w http.ResponseWriter, r *http.Request)
 		EPGURL:         req.EPGURL,
 		LanguageFilter: req.LanguageFilter,
 		TLSInsecure:    req.TLSInsecure,
+		SourceFields:   req.SourceFields,
 	})
 	if err != nil {
 		handlers.HandleServiceError(w, r, err)
@@ -223,6 +249,7 @@ func (h *UserHandler) CreatePersonalIPTV(w http.ResponseWriter, r *http.Request)
 			"id":              lib.ID,
 			"name":            lib.Name,
 			"content_type":    lib.ContentType,
+			"source_type":     lib.SourceType,
 			"m3u_url":         lib.M3UURL,
 			"epg_url":         lib.EPGURL,
 			"language_filter": lib.LanguageFilter,

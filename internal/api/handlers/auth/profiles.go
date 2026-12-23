@@ -107,31 +107,13 @@ func (h *AuthHandler) SetContentRating(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
-// SetPIN pone o quita ("") el PIN. Pueden hacerlo un admin, el propio
-// usuario o el titular de la cuenta para sus perfiles.
+// SetPIN pone o quita ("") el PIN. Quién puede lo decide la ruta
+// (RequireManageAccount).
 func (h *AuthHandler) SetPIN(w http.ResponseWriter, r *http.Request) {
-	claims := handlers.RequireClaims(w, r)
-	if claims == nil {
-		return
-	}
 	id := handlers.RequireParam(w, r, "id")
 	if id == "" {
 		return
 	}
-	if claims.Role != "admin" && claims.UserID != id {
-		// Los perfiles no se anidan: el titular siempre está un nivel arriba.
-		target, err := h.users.GetByID(r.Context(), id)
-		if err != nil {
-			handlers.HandleServiceError(w, r, err)
-			return
-		}
-		if target.ParentUserID != claims.UserID {
-			handlers.RespondError(w, r, http.StatusForbidden, "FORBIDDEN",
-				"only admins or the profile's parent can change the PIN")
-			return
-		}
-	}
-
 	var req struct {
 		PIN string `json:"pin"`
 	}

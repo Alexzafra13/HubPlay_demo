@@ -33,6 +33,9 @@ func (r *ItemRepository) List(ctx context.Context, filter librarymodel.ItemFilte
 	}
 
 	conds := []string{"1=1"}
+	if filter.OnlyAvailable {
+		conds = append(conds, "is_available")
+	}
 	args := []any{}
 
 	if filter.LibraryID != "" {

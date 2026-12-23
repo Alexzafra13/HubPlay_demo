@@ -55,6 +55,7 @@ import {
   type UploadEvent,
   phaseToStatus,
 } from "@/api/hooks";
+import { queryKeys } from "@/api/queryKeys";
 import { EmptyState, PageHeader } from "@/components/common";
 import { UploadDropzone } from "@/components/uploads/UploadDropzone";
 import { ActiveUploadRow, UploadHistoryList } from "@/components/uploads/UploadLists";
@@ -108,6 +109,7 @@ export default function Uploads() {
       // y arranca un timer para limpiar el upload del panel Activos.
       if (evt.type === "upload.done" || evt.type === "upload.error") {
         queryClient.invalidateQueries({ queryKey: ["uploads"] });
+        queryClient.invalidateQueries({ queryKey: queryKeys.me }); // espacio usado
         // Mantenemos el item en el panel 3s para que el usuario vea
         // el estado final antes de que desaparezca.
         const targetID = evt.data.id;
@@ -279,7 +281,7 @@ export default function Uploads() {
       <UploadDropzone
         libraries={targetableLibraries}
         quotaUsed={me.upload_used_bytes}
-        quotaTotal={me.upload_quota_bytes}
+        quotaTotal={me.is_owner ? undefined : (me.upload_quota_bytes ?? 0)}
         onUpload={startUpload}
       />
 

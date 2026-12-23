@@ -4,7 +4,6 @@ import (
 	"context"
 	"database/sql"
 	"log/slog"
-	"time"
 
 	"hubplay/internal/clock"
 	"hubplay/internal/event"
@@ -52,9 +51,6 @@ func initFederation(
 		return federationResult{Repo: federationRepo}
 	}
 
-	if cfg.Settings != nil {
-		mgr.SetSettings(cfg.Settings)
-	}
 	logger.Info("federation: manager initialised",
 		"server_uuid", mgr.PublicServerInfo().ServerUUID,
 		"fingerprint", mgr.PublicServerInfo().PubkeyFingerprint)
@@ -71,21 +67,13 @@ func initFederation(
 
 	registerFederationNotifications(ctx, eventBus, notifService, logger)
 
-	stopPendingSweeper := federation.StartPendingRequestSweeper(ctx, mgr, logger, cfg.SweeperInterval)
-	lc.AddWorker("pending request sweeper", func(context.Context) error {
-		stopPendingSweeper()
-		return nil
-	})
-
 	return federationResult{Manager: mgr, Repo: federationRepo}
 }
 
 // federationInitConfig agrupa los parámetros de configuración para
 // initFederation sin arrastrar *config.Config entero.
 type federationInitConfig struct {
-	DBDriver        string
-	BaseURL         string
-	AvatarsDir      string
-	Settings        federation.SettingsReader
-	SweeperInterval time.Duration
+	DBDriver   string
+	BaseURL    string
+	AvatarsDir string
 }

@@ -12,7 +12,6 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
-	"strings"
 	"sync"
 	"time"
 
@@ -248,7 +247,8 @@ func (s *Service) fetchURL(ctx context.Context, url string, tlsInsecure bool) (i
 	if err != nil {
 		return nil, fmt.Errorf("create request: %w", err)
 	}
-	req.Header.Set("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36")
+	req.Header.Set("User-Agent", browserUserAgent)
+	streamHeaders(ctx).apply(req)
 	// Accept-Encoding: most EPG hosts publish a `.xml.gz` URL and expect
 	// the client to gunzip. Some also negotiate via Content-Encoding.
 	// We handle both: see maybeDecompress below.
@@ -268,11 +268,16 @@ func (s *Service) fetchURL(ctx context.Context, url string, tlsInsecure bool) (i
 
 	if resp.StatusCode != http.StatusOK {
 		_ = resp.Body.Close()
-		return nil, fmt.Errorf("fetch %s: status %d", redactURL(url), resp.StatusCode)
+		return nil, fmt.Errorf("fetch %s: %w", redactURL(url), statusError(resp.StatusCode))
 	}
 
-	return maybeDecompress(resp.Body, resp.Header.Get("Content-Encoding"), url)
+	return maybeDecompress(resp.Body, url)
 }
+
+// statusError es la respuesta HTTP distinta de 200 de una fuente.
+type statusError int
+
+func (e statusError) Error() string { return fmt.Sprintf("status %d", int(e)) }
 
 // insecureFetchClient lazily builds (and caches) an HTTP client whose
 // transport accepts any server certificate. Same timeout budget as
@@ -293,37 +298,17 @@ func (s *Service) insecureFetchClient() *http.Client {
 	return s.httpInsecureClient
 }
 
-// maybeDecompress returns a reader that transparently gunzips the body when
-// it's gzipped. Detection uses three signals in order of reliability:
-//
-//  1. Content-Encoding header explicitly says "gzip" (standard HTTP).
-//  2. URL ends in ".gz" (common for static hosts serving pre-gzipped files
-//     with Content-Type: application/x-gzip and no Content-Encoding header —
-//     GitHub raw does exactly this).
-//  3. The first two bytes match the gzip magic (1f 8b). This catches hosts
-//     that mis-serve `.xml` URLs as gzip bytes.
-//
-// Falls back to the raw body if nothing matches — never blows up a refresh
-// because of detection uncertainty.
-func maybeDecompress(body io.ReadCloser, contentEncoding, url string) (io.ReadCloser, error) {
-	if strings.EqualFold(contentEncoding, "gzip") || strings.HasSuffix(strings.ToLower(url), ".gz") {
-		gz, err := gzip.NewReader(body)
-		if err != nil {
-			_ = body.Close()
-			return nil, fmt.Errorf("gunzip %s: %w", url, err)
-		}
-		return &gzipCloser{Reader: gz, underlying: body}, nil
-	}
-
-	// Sniff magic bytes as a last resort — wrap with a bufio peek that
-	// doesn't lose data.
+// maybeDecompress descomprime el cuerpo si es gzip, mirando sus dos primeros
+// bytes. Ni la cabecera ni la extensión valen: hay servidores que mandan un
+// ".gz" ya descomprimido y otros un ".xml" comprimido.
+func maybeDecompress(body io.ReadCloser, url string) (io.ReadCloser, error) {
 	br := bufio.NewReader(body)
 	peek, _ := br.Peek(2)
 	if len(peek) == 2 && peek[0] == 0x1f && peek[1] == 0x8b {
 		gz, err := gzip.NewReader(br)
 		if err != nil {
 			_ = body.Close()
-			return nil, fmt.Errorf("gunzip %s: %w", url, err)
+			return nil, fmt.Errorf("gunzip %s: %w", redactURL(url), err)
 		}
 		return &gzipCloser{Reader: gz, underlying: body}, nil
 	}

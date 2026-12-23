@@ -35,38 +35,11 @@ type Querier interface {
 	// antes de llamar; aqui solo desreferenciamos.
 	ClearUserAvatarPath(ctx context.Context, id string) error
 	ConsumeDeviceCode(ctx context.Context, arg ConsumeDeviceCodeParams) (int64, error)
-	// Two extra filters vs. the obvious "started but not completed" rail:
-	//   1. Near-complete drop: position >= 90% of duration. Treat as
-	//      effectively done -- the user almost certainly finished and the
-	//      rail showing it as in-progress is noise.
-	//   2. Abandoned drop: last_played_at older than the caller-supplied
-	//      threshold AND position < 50%. The user moved on; the rail
-	//      should not keep nagging about the same start-of-S1E1 forever.
-	// Both checks are integer-safe (ticks * 100 / 90 and ticks * 2 / 1)
-	// and both require a known duration; rows with duration_ticks = 0
-	// are kept (we can't reason about progress without it).
-	//
-	// The abandoned filter is expressed positively (DeMorgan equivalent of
-	// the obvious NOT (...) form) to dodge a sqlc parser bug where ?
-	// placeholders nested inside NOT (...) clauses are silently dropped
-	// from the generated Params struct. The IS NOT NULL guard preserves
-	// the original three-valued-logic behaviour where a NULL last_played_at
-	// excluded the row -- in practice the position_ticks > 0 above means
-	// last_played_at is always set; this is belt and braces. See
-	// docs/CONVENTIONS.md (Regeneracion sqlc section) for the full
-	// story. NOTE: keep this comment pure ASCII -- multi-byte chars
-	// (em-dashes, accents, backticks) trigger another parser bug that
-	// silently truncates queries below.
-	ContinueWatching(ctx context.Context, arg ContinueWatchingParams) ([]ContinueWatchingRow, error)
-	CountAndNewestCachedItems(ctx context.Context, arg CountAndNewestCachedItemsParams) (CountAndNewestCachedItemsRow, error)
+	CountCachedItems(ctx context.Context, arg CountCachedItemsParams) (int64, error)
 	CountExternalIDsByItem(ctx context.Context, itemID string) (int64, error)
 	CountItemsByLibrary(ctx context.Context, libraryID string) (int64, error)
 	CountSessionsByUser(ctx context.Context, userID string) (int64, error)
 	CountSharedItems(ctx context.Context, arg CountSharedItemsParams) (int64, error)
-	// El admin badge cuenta esto: cuantas peticiones entrantes hay
-	// todavia sin responder. Las salientes propias no cuentan
-	// (el admin las inicio, ya las "sabe").
-	CountUnreadIncomingPendingRequests(ctx context.Context) (int64, error)
 	// Lo consulta el badge del header cada vez que llega un evento de
 	// notification.created por SSE. El indice parcial sobre read_at IS NULL
 	// (migration 049) hace que esto sea O(1) incluso con miles de leidas
@@ -102,7 +75,7 @@ type Querier interface {
 	// these queries. Rotation/overlap policy lives in internal/auth/keystore.go.
 	CreateSigningKey(ctx context.Context, arg CreateSigningKeyParams) error
 	CreateUser(ctx context.Context, arg CreateUserParams) error
-	DeleteAllSessionsByUser(ctx context.Context, userID string) (int64, error)
+	DeleteCachedItemsByPeer(ctx context.Context, peerID string) error
 	// ============================================================
 	// catalog cache (Phase 4 + 027)
 	// ============================================================
@@ -113,14 +86,13 @@ type Querier interface {
 	DeleteChannelsByLibrary(ctx context.Context, libraryID string) error
 	DeleteChaptersByItem(ctx context.Context, itemID string) error
 	DeleteEPGProgramsByChannel(ctx context.Context, channelID string) error
-	DeleteEpisodeSegmentsByItem(ctx context.Context, itemID string) error
 	DeleteEpisodeSegmentsByItemAndSource(ctx context.Context, arg DeleteEpisodeSegmentsByItemAndSourceParams) error
 	DeleteExpiredDeviceCodes(ctx context.Context, expiresAt time.Time) error
 	DeleteExpiredSessions(ctx context.Context) (int64, error)
+	DeleteExternalIDsByItem(ctx context.Context, itemID string) error
 	DeleteFederationProgress(ctx context.Context, arg DeleteFederationProgressParams) error
 	DeleteIPTVScheduledJob(ctx context.Context, arg DeleteIPTVScheduledJobParams) error
 	DeleteImageByID(ctx context.Context, id string) error
-	DeleteImagesByItem(ctx context.Context, itemID string) error
 	DeleteItem(ctx context.Context, id string) (int64, error)
 	// Clear an item's existing cast/crew before re-inserting. Avoids
 	// having to diff the new list against the old one -- re-scans cost a
@@ -137,7 +109,7 @@ type Querier interface {
 	// Table schema: migrations/sqlite/001_initial_schema.sql (CREATE TABLE media_streams).
 	// PK: (item_id, stream_index).
 	DeleteMediaStreamsByItem(ctx context.Context, itemID string) error
-	DeleteMetadata(ctx context.Context, itemID string) error
+	DeleteOldCachedItems(ctx context.Context, arg DeleteOldCachedItemsParams) error
 	// Limpieza periodica: borrar las leidas con mas de 30 dias para que
 	// la tabla no crezca sin limite. Las no-leidas se conservan siempre.
 	DeleteOldReadNotifications(ctx context.Context, readAt sql.NullTime) (int64, error)
@@ -151,17 +123,10 @@ type Querier interface {
 	DeleteRetiredSigningKeysBefore(ctx context.Context, retiredAt sql.NullTime) (int64, error)
 	DeleteSession(ctx context.Context, id string) error
 	DeleteSessionByRefreshTokenHash(ctx context.Context, refreshTokenHash string) error
+	DeleteSessionsByAccount(ctx context.Context, arg DeleteSessionsByAccountParams) error
+	DeleteSharesByPeer(ctx context.Context, peerID string) error
 	DeleteUser(ctx context.Context, id string) (int64, error)
-	DeleteUserData(ctx context.Context, arg DeleteUserDataParams) error
-	// Barrido periodico: marca como 'expired' las pendientes que han
-	// pasado su TTL. Lo invoca un job (lo wireamos en Phase 5) o se
-	// puede llamar a mano en testing.
-	ExpirePendingRequests(ctx context.Context, expiresAt time.Time) (int64, error)
-	// Lookup para el lado receptor: si A reenvia la peticion antes
-	// de que B la acepte/declino, devolvemos el id existente en vez
-	// de duplicar (el indice unico parcial sobre status='pending' lo
-	// haria fallar igualmente, esto solo es mas legible).
-	GetActivePendingRequestByPeer(ctx context.Context, arg GetActivePendingRequestByPeerParams) (FederationPendingRequest, error)
+	GetCachedItem(ctx context.Context, arg GetCachedItemParams) (GetCachedItemRow, error)
 	GetChannelByID(ctx context.Context, id string) (GetChannelByIDRow, error)
 	GetChannelOverride(ctx context.Context, arg GetChannelOverrideParams) (ChannelOverride, error)
 	// Movie collections (sagas).
@@ -188,7 +153,6 @@ type Querier interface {
 	GetNowPlaying(ctx context.Context, arg GetNowPlayingParams) (GetNowPlayingRow, error)
 	GetPeerByID(ctx context.Context, id string) (FederationPeer, error)
 	GetPeerByServerUUID(ctx context.Context, serverUuid string) (FederationPeer, error)
-	GetPendingRequestByID(ctx context.Context, id string) (FederationPendingRequest, error)
 	GetPersonByID(ctx context.Context, id string) (GetPersonByIDRow, error)
 	// People (cast + crew) and the join table that links them to items.
 	//
@@ -222,6 +186,13 @@ type Querier interface {
 	GetServerIdentity(ctx context.Context) (GetServerIdentityRow, error)
 	GetSessionByID(ctx context.Context, id string) (Session, error)
 	GetSessionByRefreshTokenHash(ctx context.Context, refreshTokenHash string) (Session, error)
+	// NOTE: SearchSharedItems is implemented as raw SQL in
+	// federation_repository.go because sqlc does not parse FTS5 virtual
+	// tables (items_fts MATCH ?). Same precedent as item_repository.go's
+	// List path.
+	// One item, same gate as the listing. Unlike it, seasons and episodes
+	// are allowed: their library is shared too.
+	GetSharedItem(ctx context.Context, arg GetSharedItemParams) (GetSharedItemRow, error)
 	GetSigningKey(ctx context.Context, id string) (JwtSigningKey, error)
 	// Studios (production companies + TV networks).
 	//
@@ -249,7 +220,6 @@ type Querier interface {
 	// for libraries created after migration 041.
 	GrantPrimaryAdminLibraryAccess(ctx context.Context, libraryID string) error
 	HasLockedImageForKind(ctx context.Context, arg HasLockedImageForKindParams) (bool, error)
-	InsertCachedItem(ctx context.Context, arg InsertCachedItemParams) error
 	// Chapter markers per item (movie or episode), keyed by start time.
 	//
 	// Table schema: migrations/sqlite/001_initial_schema.sql (CREATE TABLE chapters).
@@ -294,10 +264,6 @@ type Querier interface {
 	// peers
 	// ============================================================
 	InsertPeer(ctx context.Context, arg InsertPeerParams) error
-	// ============================================================
-	// pending requests (pairing-request inbox, migration 048)
-	// ============================================================
-	InsertPendingRequest(ctx context.Context, arg InsertPendingRequestParams) error
 	InsertServerIdentity(ctx context.Context, arg InsertServerIdentityParams) error
 	IsChannelFavorite(ctx context.Context, arg IsChannelFavoriteParams) (int64, error)
 	LinkItemValue(ctx context.Context, arg LinkItemValueParams) error
@@ -305,13 +271,7 @@ type Querier interface {
 	ListActiveInvites(ctx context.Context, expiresAt time.Time) ([]FederationInvite, error)
 	ListActiveProviders(ctx context.Context) ([]Provider, error)
 	ListActiveSigningKeys(ctx context.Context) ([]JwtSigningKey, error)
-	// Returns every admin (role='admin', household head) so a feature
-	// can fan-out a notification to all of them at once. Used by the
-	// notification service when federation receives a pairing request
-	// and every admin in the install should see the badge.
-	ListAdminIDs(ctx context.Context) ([]string, error)
 	ListAllPaths(ctx context.Context) ([]LibraryPath, error)
-	ListCachedItems(ctx context.Context, arg ListCachedItemsParams) ([]ListCachedItemsRow, error)
 	ListChannelFavorites(ctx context.Context, userID string) ([]ListChannelFavoritesRow, error)
 	ListChannelFavoritesWithChannel(ctx context.Context, userID string) ([]ListChannelFavoritesWithChannelRow, error)
 	ListChannelGroups(ctx context.Context, libraryID string) ([]sql.NullString, error)
@@ -334,7 +294,6 @@ type Querier interface {
 	ListEnabledIPTVScheduledJobs(ctx context.Context) ([]IptvScheduledJob, error)
 	ListEpisodeSegmentsByItem(ctx context.Context, itemID string) ([]EpisodeSegment, error)
 	ListExternalIDsByItem(ctx context.Context, itemID string) ([]ExternalID, error)
-	ListFavorites(ctx context.Context, arg ListFavoritesParams) ([]ListFavoritesRow, error)
 	ListFederationAuditEntries(ctx context.Context, arg ListFederationAuditEntriesParams) ([]ListFederationAuditEntriesRow, error)
 	// Cross-peer Continue Watching rail. Only rows that look genuinely
 	// "in progress" are returned: not completed, position > 0, and (when
@@ -344,18 +303,6 @@ type Querier interface {
 	// the progress (061). Rows with neither are dropped rather than
 	// rendered title-less.
 	ListFederationContinueWatching(ctx context.Context, arg ListFederationContinueWatchingParams) ([]ListFederationContinueWatchingRow, error)
-	// Filmography: every movie + series this person has a direct credit
-	// on. Episode-level credits drop through for now (parent series
-	// usually carries the same person at the top level -- TMDb is
-	// consistent there). Sorted newest-first; rows for the same item
-	// but different role (e.g. actor + writer on the same movie) are
-	// returned both -- the caller dedupes keeping the lowest sort_order.
-	//
-	// Primary-image LEFT JOIN powers the poster thumbnail on the actor
-	// page: still one query per page (the JOIN doesn't multiply rows --
-	// there is at most one is_primary=1 row per (item, type='primary')),
-	// the wire just gets one extra nullable column.
-	ListFilmographyByPerson(ctx context.Context, personID string) ([]ListFilmographyByPersonRow, error)
 	// Scheduled IPTV jobs (per-library M3U + EPG refresh automation).
 	//
 	// Table schema: migrations/sqlite/011_iptv_scheduled_jobs.sql.
@@ -403,17 +350,8 @@ type Querier interface {
 	ListNotificationsForUser(ctx context.Context, arg ListNotificationsForUserParams) ([]Notification, error)
 	ListPathsByLibrary(ctx context.Context, libraryID string) ([]string, error)
 	ListPeers(ctx context.Context) ([]FederationPeer, error)
-	// Listado para el panel admin: ambas direcciones, mas recientes
-	// arriba. Devuelve TODOS los estados terminales (accepted/declined/
-	// cancelled/expired) tambien porque el admin quiere ver el historial
-	// corto - el frontend lo separa en "Activas" vs "Resueltas".
-	ListPendingRequests(ctx context.Context, limit int64) ([]FederationPendingRequest, error)
 	ListProviders(ctx context.Context) ([]Provider, error)
 	ListProvidersByType(ctx context.Context, type_ string) ([]Provider, error)
-	// NOTE: SearchSharedItems is implemented as raw SQL in
-	// federation_repository.go because sqlc does not parse FTS5 virtual
-	// tables (items_fts MATCH ?). Same precedent as item_repository.go's
-	// List path.
 	// Most recently added items across every library shared with `peerID`
 	// (CanBrowse gate). Powers the consumer-side "Recently added on
 	// peers" rail: each paired peer answers with its top-N freshest
@@ -433,28 +371,25 @@ type Querier interface {
 	ListSharedLibrariesForPeer(ctx context.Context, peerID string) ([]ListSharedLibrariesForPeerRow, error)
 	ListSharesByPeer(ctx context.Context, peerID string) ([]FederationLibraryShare, error)
 	ListSigningKeys(ctx context.Context) ([]JwtSigningKey, error)
-	// Browse-page listing: every studio that has at least one item linked
-	// to it, ordered by item count desc. The COUNT subquery is fine
-	// (one studio thousand-items at most) and keeps the index touched
-	// to (studio_id) which we already created in 032_studios.sql.
-	ListStudios(ctx context.Context) ([]ListStudiosRow, error)
 	ListUsers(ctx context.Context, arg ListUsersParams) ([]ListUsersRow, error)
 	MarkAllNotificationsReadForUser(ctx context.Context, arg MarkAllNotificationsReadForUserParams) (int64, error)
 	MarkInviteUsed(ctx context.Context, arg MarkInviteUsedParams) (int64, error)
 	// execrows: el handler distingue "ya estaba leida o no existia" de
 	// "marcada ahora" para no devolver 404 espurio.
 	MarkNotificationRead(ctx context.Context, arg MarkNotificationReadParams) (int64, error)
-	// Transicion de pending al estado terminal. execrows = el manager
-	// detecta la condicion "no encontrado o ya respondida" sin tener
-	// que hacer un GET previo (race-free).
-	MarkPendingRequestResponded(ctx context.Context, arg MarkPendingRequestRespondedParams) (int64, error)
 	MarkPlayed(ctx context.Context, arg MarkPlayedParams) error
+	// Sin borrar la fila: tambien guarda el favorito.
+	MarkUnplayed(ctx context.Context, arg MarkUnplayedParams) error
+	MoveItem(ctx context.Context, arg MoveItemParams) error
 	// The default-priority slot for a freshly-added source: one past the
 	// current max, so it runs last and can be reordered from the UI.
 	// COALESCE returns -1 for "no rows yet" so the repo can lift it to 0
 	// without splitting NullInt branches.
 	NextLibraryEPGSourcePriority(ctx context.Context, libraryID string) (interface{}, error)
 	PruneFederationAuditBefore(ctx context.Context, occurredAt time.Time) (int64, error)
+	// Same server paired again after a revoke: server_uuid is UNIQUE, so the
+	// old row comes back with whatever the new handshake brought.
+	ReactivatePeer(ctx context.Context, arg ReactivatePeerParams) (int64, error)
 	// Per-user "continue watching" history for LiveTV channels.
 	//
 	// Table schema: migrations/sqlite/012_channel_watch_history.sql.
@@ -505,9 +440,11 @@ type Querier interface {
 	// desde la PeersTable cuando pulsa el boton refresh (idempotente).
 	UpdatePeerBranding(ctx context.Context, arg UpdatePeerBrandingParams) error
 	UpdatePeerLastSeen(ctx context.Context, arg UpdatePeerLastSeenParams) error
-	UpdatePeerPaired(ctx context.Context, arg UpdatePeerPairedParams) error
 	UpdatePeerRevoked(ctx context.Context, arg UpdatePeerRevokedParams) (int64, error)
-	UpdateProgress(ctx context.Context, arg UpdateProgressParams) error
+	// A partir del 90% cuenta como visto: lo normal es salir en los creditos,
+	// y sin esto la serie desaparecia de Seguir viendo (mismo corte) y tampoco
+	// salia en A continuacion.
+	UpdateProgress(ctx context.Context, arg UpdateProgressParams) (sql.NullBool, error)
 	// Personalizacion editable del servidor: nombre visible para peers
 	// y color hex de fallback para el avatar. La foto se actualiza por
 	// separado con SetServerAvatarPath para no reenviar los otros

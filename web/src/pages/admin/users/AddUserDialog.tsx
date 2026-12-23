@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
-import { useCreateUser, useLibraries } from "@/api/hooks";
+import { useCreateUser, useLibraries, useMe } from "@/api/hooks";
 import { Button, Input, Modal } from "@/components/common";
 import { LibraryAccessCheckboxes } from "../LibraryAccessCheckboxes";
 import type { UserDialog } from "./UserDialogs";
@@ -22,6 +22,7 @@ export function AddUserDialog({ onClose, onPassword }: Props) {
   // Lo normal es generarla: el admin solo copia la que le enseñamos.
   const [autoGenerate, setAutoGenerate] = useState(true);
   const [displayName, setDisplayName] = useState("");
+  const { data: me } = useMe();
   const [role, setRole] = useState("user");
   // Todas marcadas por defecto; si las bibliotecas llegan tarde, se marcan al llegar.
   const [grantIds, setGrantIds] = useState(() => libraries.map((l) => l.id));
@@ -105,22 +106,25 @@ export function AddUserDialog({ onClose, onPassword }: Props) {
           onChange={(e) => setDisplayName(e.target.value)}
         />
 
-        <div className="flex flex-col gap-1.5">
-          <label htmlFor="user-role" className="text-sm font-medium text-text-secondary">
-            {t("admin.users.role")}
-          </label>
-          <GlassSelect
-            id="user-role"
-            value={role}
-            onChange={setRole}
-            label={t("admin.users.role")}
-            className="w-full"
-            options={[
-              { value: "user", label: t("admin.users.roleUser") },
-              { value: "admin", label: t("admin.users.roleAdmin") },
-            ]}
-          />
-        </div>
+        {/* Solo el propietario crea admins. */}
+        {me?.is_owner && (
+          <div className="flex flex-col gap-1.5">
+            <label htmlFor="user-role" className="text-sm font-medium text-text-secondary">
+              {t("admin.users.role")}
+            </label>
+            <GlassSelect
+              id="user-role"
+              value={role}
+              onChange={setRole}
+              label={t("admin.users.role")}
+              className="w-full"
+              options={[
+                { value: "user", label: t("admin.users.roleUser") },
+                { value: "admin", label: t("admin.users.roleAdmin") },
+              ]}
+            />
+          </div>
+        )}
 
         <div className="flex flex-col gap-1.5">
           <span className="text-sm font-medium text-text-secondary">

@@ -17,7 +17,7 @@ import (
 // and to make the handler trivially fakeable from tests.
 type PeopleRepository interface {
 	GetByID(ctx context.Context, id string) (*librarymodel.Person, error)
-	ListFilmographyByPerson(ctx context.Context, personID string) ([]*librarymodel.FilmographyEntry, error)
+	ListFilmographyByPerson(ctx context.Context, personID, userID string) ([]*librarymodel.FilmographyEntry, error)
 }
 
 // PeopleHandler serves cast/crew profile photos. The thumb file
@@ -109,7 +109,7 @@ func (h *PeopleHandler) Get(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	credits, err := h.people.ListFilmographyByPerson(r.Context(), id)
+	credits, err := h.people.ListFilmographyByPerson(r.Context(), id, viewerID(r))
 	if err != nil {
 		h.logger.Error("list filmography", "id", id, "error", err)
 		handlers.RespondError(w, r, http.StatusInternalServerError, "INTERNAL_ERROR", "filmography lookup failed")
