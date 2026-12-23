@@ -387,7 +387,7 @@ func (m *Manager) startSessionSlow(ctx context.Context, key string, req StartSes
 	if err := validateAudioStreamIndex(mediaStreams, req.AudioStreamIndex); err != nil {
 		return nil, err
 	}
-	burnSub := m.resolveBurnSubtitle(mediaStreams, req.BurnSubIndex, item.Path)
+	burnSub := resolveBurnSubtitle(mediaStreams, req.BurnSubIndex, item.Path)
 
 	decision := m.decidePlayback(ctx, item, mediaStreams, req, burnSub)
 

@@ -129,6 +129,39 @@ func TestStartSession_NuncaDirectPlay(t *testing.T) {
 	}
 }
 
+// Elegir calidad no bajaba nada si el vídeo se servía copiado: todas las
+// variantes eran la misma copia.
+func TestVariants_CalidadElegidaSeConvierte(t *testing.T) {
+	f := newStartFixture(t)
+	f.add(t, "peli", "mov,mp4,m4a", "h264")
+	ctx := context.Background()
+	item, _ := f.m.items.GetByID(ctx, "peli")
+	streams, _ := f.m.streams.ListByItem(ctx, "peli")
+	req := startReq("peli", nil)
+
+	req.ProfileName = ""
+	if got := f.m.Variants(ctx, item, streams, req); len(got) != 1 || got[0] != "1080p" {
+		t.Errorf("automática = %v, quiero una sola variante", got)
+	}
+
+	req.ProfileName = "480p"
+	got := f.m.Variants(ctx, item, streams, req)
+	if len(got) != 1 {
+		t.Fatalf("elegida = %v, quiero una sola variante", got)
+	}
+	req.ProfileName = got[0]
+	if d := mustStart(t, f.m, req).Decision; d.Method != MethodTranscode || d.CopyVideo || d.Profile.Height != 480 {
+		t.Errorf("elegida = %+v, quiero convertir a 480p", d)
+	}
+
+	// Con "nunca convertir" en el panel manda el administrador.
+	f.m.SetForceDirectPlayLookup(func(context.Context) bool { return true })
+	req.ProfileName = "480p"
+	if got := f.m.Variants(ctx, item, streams, req); len(got) != 1 || got[0] != "1080p" {
+		t.Errorf("sin conversión = %v, quiero la copia", got)
+	}
+}
+
 func TestCapabilities_Key(t *testing.T) {
 	var none *Capabilities
 	if none.Key() != DefaultWebCapabilities().Key() {

@@ -5,7 +5,7 @@ import { TVScreen } from "./TVScreen";
 
 vi.mock("@/api/client", () => ({ api: { stopStreamSession: vi.fn().mockResolvedValue(undefined) } }));
 
-const source = { playbackMethod: "direct_play" as const, masterPlaylistUrl: null, directUrl: "/api/v1/stream/m1/direct", audioStreamIndex: 1, burnSubtitleIndex: -1 };
+const source = { playbackMethod: "direct_play" as const, masterPlaylistUrl: null, directUrl: "/api/v1/stream/m1/direct", audioStreamIndex: 1, burnSubtitleIndex: -1, qualities: [], quality: null };
 
 function show(props: { onEnded?: () => void; onError?: () => void }) {
   const { container } = render(

@@ -1,5 +1,11 @@
 package stream
 
+import (
+	"strings"
+
+	librarymodel "hubplay/internal/library/model"
+)
+
 // Profile define un perfil de calidad de transcoding.
 type Profile struct {
 	Name         string
@@ -19,9 +25,39 @@ var Profiles = map[string]Profile{
 	"original": {Name: "original"}, // Direct play, sin transcoding
 }
 
-// ProfileNames devuelve los nombres de perfil de mayor a menor calidad.
-func ProfileNames() []string {
-	return []string{"original", "1080p", "720p", "480p", "360p"}
+// hlsQualities son las calidades que se ofrecen, de mayor a menor.
+var hlsQualities = []string{"1080p", "720p", "480p", "360p"}
+
+// convertSuffix distingue "720p-convert" (elegida a mano: siempre se convierte)
+// de "720p" (automática: si el vídeo sirve tal cual, se copia). Va en el nombre
+// para que viaje en las URLs y en la clave de la sesión.
+const convertSuffix = "-convert"
+
+// qualityProfile traduce el nombre de una variante; el desconocido, al perfil
+// por defecto.
+func qualityProfile(name string) (p Profile, convert bool) {
+	name, convert = strings.CutSuffix(name, convertSuffix)
+	p, ok := Profiles[name]
+	if !ok {
+		p = DefaultProfile()
+	}
+	return p, convert
+}
+
+// Qualities son las calidades que tienen sentido para una fuente: por encima
+// de ella solo se gastaría conversión en agrandar (PB-10). Un panorámico de
+// 1920x800 cuenta como 1080p. Siempre queda al menos la más baja.
+func Qualities(streams []*librarymodel.MediaStream) []string {
+	video, _ := pickStreams(streams, -1)
+	if video == nil || video.Height == 0 {
+		return hlsQualities
+	}
+	for i, name := range hlsQualities {
+		if p := Profiles[name]; p.Height <= video.Height || p.Width <= video.Width {
+			return hlsQualities[i:]
+		}
+	}
+	return hlsQualities[len(hlsQualities)-1:]
 }
 
 // DefaultProfile devuelve el perfil de transcoding por defecto.

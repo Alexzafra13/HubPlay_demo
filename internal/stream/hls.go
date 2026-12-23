@@ -5,21 +5,10 @@ import (
 	"strings"
 )
 
-// GenerateMasterPlaylist crea un playlist HLS master (M3U8) con
-// múltiples niveles de calidad para streaming adaptativo.
-//
-// `audioStreamIndex` >= 0 → embed en cada variant URL para mantener
-// el dub al cambiar de calidad. `burnSubIndex` >= 0 → lleva la
-// elección de subtítulo quemado a cada variant URL.
-//
-// `sourceHeight` > 0 filtra las variantes que upscalearían: anunciar
-// 1080p para una fuente 480p hace que hls.js "suba de calidad" a un
-// re-encode inflado que quema un slot de transcode por nada. Si el
-// filtro dejara la lista vacía (fuente más pequeña que el perfil
-// mínimo), se conserva el perfil más bajo. 0 = sin datos, no filtra.
-// PB-10 (audit 2026-06-10).
-func GenerateMasterPlaylist(itemID, baseURL string, profiles []string, audioStreamIndex, burnSubIndex, sourceHeight int, shared bool) string {
-	// Construye el sufijo query una vez. Orden estable para cache keys.
+// GenerateMasterPlaylist es la playlist principal de un item. El índice de
+// audio y el de subtítulo quemado (-1 = ninguno) van en las URLs de todas las
+// variantes: forman parte de la clave de la sesión.
+func GenerateMasterPlaylist(itemID, baseURL string, variants []string, audioStreamIndex, burnSubIndex int, shared bool) string {
 	params := make([]string, 0, 3)
 	if audioStreamIndex >= 0 {
 		params = append(params, fmt.Sprintf("audio=%d", audioStreamIndex))
@@ -35,18 +24,18 @@ func GenerateMasterPlaylist(itemID, baseURL string, profiles []string, audioStre
 		suffix = "?" + strings.Join(params, "&")
 	}
 
-	return MasterPlaylist(profiles, sourceHeight, func(name string) string {
+	return MasterPlaylist(variants, func(name string) string {
 		return fmt.Sprintf("%s/api/v1/stream/%s/%s/index.m3u8%s", baseURL, itemID, name, suffix)
 	})
 }
 
-// MasterPlaylist lista las calidades disponibles de una fuente de
-// `sourceHeight` líneas; variantURL dice dónde está la playlist de cada una.
-func MasterPlaylist(profiles []string, sourceHeight int, variantURL func(name string) string) string {
+// MasterPlaylist lista las variantes (Manager.Variants); variantURL dice
+// dónde está la playlist de cada una.
+func MasterPlaylist(variants []string, variantURL func(name string) string) string {
 	var b strings.Builder
 	b.WriteString("#EXTM3U\n")
-	for _, name := range eligibleProfiles(profiles, sourceHeight) {
-		p := Profiles[name]
+	for _, name := range variants {
+		p, _ := qualityProfile(name)
 		bandwidth := parseBitrate(p.VideoBitrate) + parseBitrate(p.AudioBitrate)
 
 		fmt.Fprintf(&b, "#EXT-X-STREAM-INF:BANDWIDTH=%d,RESOLUTION=%dx%d,FRAME-RATE=%d,NAME=\"%s\"\n",
@@ -55,33 +44,6 @@ func MasterPlaylist(profiles []string, sourceHeight int, variantURL func(name st
 	}
 
 	return b.String()
-}
-
-// eligibleProfiles devuelve los nombres de perfil válidos para el
-// master playlist: existentes, no "original", y — con sourceHeight
-// conocido — sin variantes que upscalearían. Garantiza al menos un
-// perfil (el más bajo) cuando el filtro vaciaría la lista.
-func eligibleProfiles(profiles []string, sourceHeight int) []string {
-	var out []string
-	lowest := ""
-	lowestHeight := 0
-	for _, name := range profiles {
-		p, ok := Profiles[name]
-		if !ok || name == "original" {
-			continue
-		}
-		if lowest == "" || p.Height < lowestHeight {
-			lowest, lowestHeight = name, p.Height
-		}
-		if sourceHeight > 0 && p.Height > sourceHeight {
-			continue
-		}
-		out = append(out, name)
-	}
-	if len(out) == 0 && lowest != "" {
-		return []string{lowest}
-	}
-	return out
 }
 
 // SynthesizeVODManifest construye un playlist HLS VOD completo,

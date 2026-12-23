@@ -1986,6 +1986,7 @@ paths:
       parameters:
         - $ref: "#/components/parameters/ClientCapabilitiesHeader"
         - { name: shared, in: query, schema: { type: string, enum: ["1"] }, description: "HubPlay TV channels: share one conversion with everyone who asks for the same one. Carried over to the variant and segment URLs" }
+        - { name: quality, in: query, schema: { type: string }, description: "One of `profiles` from `/info`: always convert to that quality. Omit for automatic. Ignored if the source is smaller" }
       responses:
         "200":
           description: HLS master playlist
@@ -4362,7 +4363,7 @@ components:
         video_codec: { type: string }
         audio_codec: { type: string }
         container: { type: string }
-        profiles: { type: array, items: { type: string }, description: "Quality names, best first" }
+        profiles: { type: array, items: { type: string }, description: "Qualities to offer for `?quality=` on the master playlist, best first; empty if the server never converts" }
         default_audio: { type: integer, description: "Audio track (0-based among audio tracks) the original file plays by default; -1 without audio" }
 
     SubtitleTrack:
