@@ -509,6 +509,14 @@ describe("ApiClient — fallos de la revisión", () => {
   });
 });
 
+// `unread_count` va fuera de `data`: al sacar solo `data` se perdía, la
+// campana no salía nunca y la página de avisos siempre estaba vacía.
+it("listMyNotifications conserva los avisos y cuántos hay sin leer", async () => {
+  const body = { data: [{ id: "n1", title: "Hola" }], unread_count: 1 };
+  vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: true, status: 200, json: () => Promise.resolve(body) }));
+  await expect(createApiClient("http://test/api/v1").listMyNotifications()).resolves.toEqual(body);
+});
+
 // Al dividir el cliente, las query strings escritas a mano pasaron a
 // `params`; estas URLs deben ser las mismas que antes.
 describe("createApiClient — URLs", () => {
