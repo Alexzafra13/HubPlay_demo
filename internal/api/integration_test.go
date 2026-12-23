@@ -7,7 +7,9 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
+	"testing/fstest"
 	"time"
 
 	"hubplay/internal/api"
@@ -22,6 +24,15 @@ import (
 type testApp struct {
 	server *httptest.Server
 }
+
+// testWeb hace de web embebida; se reparte por el tipo de cada fichero.
+var testWeb = func() fstest.MapFS {
+	web := fstest.MapFS{"mini.js": {Data: []byte("1")}}
+	for _, name := range []string{"index.html", "a.js", "a.css", "a.svg", "a.wasm", "a.png", "a.woff2", "a.mp4"} {
+		web[name] = &fstest.MapFile{Data: []byte(strings.Repeat("hubplay ", 1000))}
+	}
+	return web
+}()
 
 func newTestApp(t *testing.T) *testApp {
 	t.Helper()
@@ -56,8 +67,9 @@ func newTestApp(t *testing.T) *testApp {
 			Activity: db.NewActivityRepository(testutil.Driver(), database),
 		},
 		Infra: api.InfraDeps{
-			Version: "test",
-			Logger:  slog.Default(),
+			Version:   "test",
+			Logger:    slog.Default(),
+			WebAssets: testWeb,
 		},
 		Server: api.ServerDeps{
 			Config: cfg,
