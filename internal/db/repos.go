@@ -37,6 +37,7 @@ type Repositories struct {
 	Studios                  *StudioRepository
 	Collections              *CollectionRepository
 	EpisodeSegments          *EpisodeSegmentRepository
+	MovieCredits             *MovieCreditsRepository
 	ItemMetadataLocks        *ItemMetadataLockRepository
 	CollectionImageOverrides *CollectionImageOverrideRepository
 	// UploadAudit registra cada upload (PR2 feature upload). Append-only;
@@ -101,6 +102,7 @@ func NewRepositories(driver string, database *sql.DB) *Repositories {
 		Studios:                  NewStudioRepository(driver, database),
 		Collections:              NewCollectionRepository(driver, database),
 		EpisodeSegments:          NewEpisodeSegmentRepository(driver, database),
+		MovieCredits:             NewMovieCreditsRepository(driver, database),
 		ItemMetadataLocks:        NewItemMetadataLockRepository(driver, database),
 		CollectionImageOverrides: NewCollectionImageOverrideRepository(driver, database),
 		UploadAudit:              NewUploadAuditRepository(driver, database),

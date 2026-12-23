@@ -292,12 +292,22 @@ y `EnforcePasswordChange`.
   siguientes con su tráiler, que la web pone hablando por mensajes con el
   reproductor de YouTube). Para que ese hueco sea corto, las películas de
   antes se eligen entre las que encajan hasta la hora en punto (`packing`).
-  Con `trailers`, entre película y película va otro `filler` de 4 min
-  (`breakLen`), que la guía cuenta dentro de la de antes (`WithoutBreaks`);
+  Con `trailers`, entre película y película va otro `filler` de 3 min
+  (`breakLen`: un tráiler entero), que la guía cuenta dentro de la de antes
+  (`WithoutBreaks`). El cliente solo enseña un tráiler si cabe entero: su
+  duración la dice el reproductor de YouTube antes de verse;
   `/premieres` da los estrenos de TMDb con tráiler, en memoria 6 h.
   `session` marca la película que abre una cita de la plantilla (15:00,
   22:00): se calcula al servir, no se guarda. Horas de reloj con `time.Date`
   (el día del cambio de hora, sumar a medianoche descuadraba).
+- **Créditos.** Una película ocupa hasta 10 s después de empezar sus
+  créditos (`airTime`) y el cliente corta con un fundido al llegar al final
+  de la franja, por la posición del vídeo. Dónde empiezan lo averigua
+  `library.CreditsDetector` tras cada escaneo, una vez por película
+  (`movie_credits`): el capítulo de créditos o, si no hay, el tramo final
+  de letras sobre negro (ffmpeg, solo fotogramas clave del último 15 %, sin
+  prioridad de disco). Si no está claro no se corta nada. Al encontrar
+  nuevos, se rehacen los días que no han empezado.
 - **Catálogo.** El catálogo sale de la biblioteca (`LibraryCatalog`:
   bibliotecas, géneros, sagas, series o a mano; episodios en orden, sin
   especiales).

@@ -320,8 +320,12 @@ func (g *generator) pickMovie(p Pick, room time.Duration) (Movie, bool) {
 // goodGap: un hueco así antes de la hora en punto es de tele (promos).
 const goodGap = 10 * time.Minute
 
-// breakLen: la pausa de tráileres: da para lo que viene y uno o dos.
-const breakLen = 4 * time.Minute
+// breakLen: la pausa de tráileres: cabe uno entero (2-2:30 min) y poco más.
+const breakLen = 3 * time.Minute
+
+// guideBreak: hasta aquí un hueco no sale en la guía (la pausa era de 4 min
+// y sigue así en los días ya guardados).
+const guideBreak = 4 * time.Minute
 
 // packing deja las películas con las que se puede llegar a la hora en
 // punto con poco hueco. Al azar, un canal de solo películas dejaba 35 min
@@ -542,7 +546,7 @@ func seed(channelID string, date time.Time) uint64 {
 func WithoutBreaks(slots []Slot) []Slot {
 	out := make([]Slot, 0, len(slots))
 	for _, s := range slots {
-		if n := len(out); n > 0 && s.Kind == KindFiller && s.End.Sub(s.Start) <= breakLen {
+		if n := len(out); n > 0 && s.Kind == KindFiller && s.End.Sub(s.Start) <= guideBreak {
 			out[n-1].End = s.End
 			continue
 		}

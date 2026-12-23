@@ -12,6 +12,7 @@ import (
 	"hubplay/internal/clock"
 	"hubplay/internal/db"
 	"hubplay/internal/domain"
+	"hubplay/internal/event"
 	"hubplay/internal/testutil"
 )
 
@@ -290,5 +291,38 @@ func TestService_CanalCreadoSinContenidoArrancaAlHaberlo(t *testing.T) {
 	cat.cat = full
 	if cur, _, next, err := s.Now(ctx, ch.ID, nil); err != nil || cur.ItemID == "" && next.ItemID == "" {
 		t.Errorf("con contenido: %+v, luego %+v, %v", cur, next, err)
+	}
+}
+
+// Al conocerse los créditos de más películas, hoy se queda como está y lo
+// de después se rehace con la duración nueva.
+func TestService_CreditosNuevosRehacenLoQueNoHaEmpezado(t *testing.T) {
+	s, _, _, repo := newTestService(t, time.Date(2027, 3, 10, 12, 0, 0, 0, madrid))
+	ctx := context.Background()
+	ch, err := s.Create(ctx, Channel{Name: "Cine", Template: TemplateCinema, Enabled: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, _, _, err := s.Now(ctx, ch.ID, nil); err != nil {
+		t.Fatal(err)
+	}
+	bus := event.NewBus(slog.New(slog.NewTextHandler(io.Discard, nil)))
+	defer s.Listen(ctx, bus)()
+
+	bus.Publish(event.Event{Type: event.MovieCreditsFound})
+
+	deadline := time.Now().Add(5 * time.Second)
+	for {
+		days, err := repo.Days(ctx, ch.ID, "2027-03-09", "2027-03-11")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(days) == 2 && days[1].Day == "2027-03-10" {
+			return
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("días guardados: %d, quería ayer y hoy", len(days))
+		}
+		time.Sleep(10 * time.Millisecond)
 	}
 }

@@ -8,6 +8,7 @@ import { TRAILERS_ENABLED_PREF_KEY } from "@/utils/playbackPrefs";
 import { shouldSkipTrailer } from "@/utils/trailers";
 import { clockLabel, dateLabel, gapItem, promoLabel, secondsLeft } from "./broadcast";
 import { NextBanner } from "./NextBanner";
+import { FULL_TUNE_MS } from "./useIdentMusic";
 import { PromoTrailer } from "./PromoTrailer";
 import { TitleMark } from "./TitleMark";
 import { TonightBoard } from "./TonightBoard";
@@ -21,8 +22,8 @@ import { TonightBoard } from "./TonightBoard";
 
 /** Lo que dura una promo sin tráiler. */
 const CARD_MS = 12_000;
-/** Con menos tiempo que esto no se empieza un tráiler (duran unos 2
- *  minutos: se cortaría a la mitad al empezar el programa). */
+/** Con menos tiempo que esto ni se prueba un tráiler: duran unos 2 minutos
+ *  y solo se ven los que caben enteros. */
 const MIN_TRAILER_S = 90;
 
 function SoundButton({ sound, onSound }: { sound: boolean; onSound: () => void }) {
@@ -42,8 +43,9 @@ function SoundButton({ sound, onSound }: { sound: boolean; onSound: () => void }
 /** El tráiler de un estreno. Hasta que arranca, el título sobre negro,
  *  como entre tráiler y tráiler en el cine; si no se puede ver, al
  *  siguiente. */
-function Premiere({ premiere, sound, onSound, onDone, chrome }: {
+function Premiere({ premiere, endsBy, sound, onSound, onDone, chrome }: {
   premiere: HubTVPremiere;
+  endsBy: number;
   sound: boolean;
   onSound: () => void;
   onDone: () => void;
@@ -55,7 +57,7 @@ function Premiere({ premiere, sound, onSound, onDone, chrome }: {
   const when = premiere.in_theaters ? undefined : dateLabel(premiere.release_date, i18n.language);
   return (
     <>
-      <PromoTrailer videoKey={premiere.trailer.key} sound={sound} onPlaying={() => setPlaying(true)} onDone={onDone} />
+      <PromoTrailer videoKey={premiere.trailer.key} sound={sound} endsBy={endsBy} onPlaying={() => setPlaying(true)} onDone={onDone} />
       {playing ? (
         <>
           <NextBanner slot={premiere} label={label} when={when} visible={!chrome} />
@@ -77,6 +79,7 @@ function Promo({
   filler,
   skew,
   trailerKey: wanted,
+  endsBy,
   sound,
   onSound,
   onDone,
@@ -87,6 +90,7 @@ function Promo({
   filler: HubTVSlot;
   skew: number;
   trailerKey: string | null;
+  endsBy: number;
   sound: boolean;
   onSound: () => void;
   onDone: () => void;
@@ -126,6 +130,7 @@ function Promo({
           <PromoTrailer
             videoKey={trailerKey}
             sound={sound}
+            endsBy={endsBy}
             onPlaying={() => setTrailer("playing")}
             onDone={() => (onTrailer ? onDone() : setTrailer("off"))}
           />
@@ -174,7 +179,10 @@ export function ContinuityScreen({ channelName, filler, skew, promos, premieres,
   const next = () => setCurrent(pick(current.turn + 1));
   const { turn, item, withTrailer } = current;
 
-  const shared = { sound, onSound: () => setSound((s) => !s), onDone: next, chrome };
+  // Los tráileres acaban antes que el hueco; si viene una cita, antes de
+  // su presentación.
+  const endsBy = new Date(filler.end).getTime() + skew - (promos[0]?.session ? FULL_TUNE_MS : 0);
+  const shared = { endsBy, sound, onSound: () => setSound((s) => !s), onDone: next, chrome };
   return (
     <div className="absolute inset-0 overflow-hidden bg-black">
       {item && "premiere" in item && <Premiere key={turn} premiere={item.premiere} {...shared} />}

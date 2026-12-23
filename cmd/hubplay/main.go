@@ -163,6 +163,7 @@ func run(configPath string) error {
 		Images:              repos.Images,
 		Chapters:            repos.Chapters,
 		EpisodeSegments:     repos.EpisodeSegments,
+		MovieCredits:        repos.MovieCredits,
 		People:              repos.People,
 		ItemValues:          repos.ItemValues,
 		Studios:             repos.Studios,
@@ -248,6 +249,18 @@ func run(configPath string) error {
 		}
 		free, err := diskutil.FreeBytes(torrentDir)
 		return int64(free), err //nolint:gosec // bytes libres de un disco: caben en int64
+	})
+
+	// ═══ HubPlay TV ═══
+	// La hora de los canales es la del servidor (TZ del contenedor), como
+	// la de la guía de TV en vivo.
+	hubtvService := hubtv.NewService(repos.HubTV,
+		hubtv.LibraryCatalog{Items: repos.Items, Collections: repos.Collections, Credits: repos.MovieCredits},
+		clk, time.Local, logger)
+	stopHubTV := hubtvService.Listen(ctx, eventBus)
+	lc.AddWorker("hubtv", func(context.Context) error {
+		stopHubTV()
+		return nil
 	})
 
 	// ═══ Setup y federación ═══
@@ -383,12 +396,8 @@ func run(configPath string) error {
 		Streaming: api.StreamingDeps{
 			StreamManager: streamManager,
 		},
-		// HubPlay TV: la hora de los canales es la del servidor (TZ del
-		// contenedor), como la de la guía de TV en vivo.
 		HubTV: api.HubTVDeps{
-			Service: hubtv.NewService(repos.HubTV,
-				hubtv.LibraryCatalog{Items: repos.Items, Collections: repos.Collections},
-				clk, time.Local, logger),
+			Service: hubtvService,
 		},
 		IPTV: api.IPTVDeps{
 			Service:   iptvMod.Service,

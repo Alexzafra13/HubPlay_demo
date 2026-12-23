@@ -6,13 +6,23 @@ import type { HubTVPremiere, HubTVSlot } from "@/api/types";
 /** Recién entrado no se anuncia nada todavía. */
 const SETTLE_SECONDS = 10;
 /** Desde cuántos segundos antes del final se anuncia lo siguiente. */
-const NEXT_SECONDS = 180;
+const NEXT_SECONDS = 30 * 60;
+/** Lo que dura el fundido con el que se corta un programa. */
+const CUT_SECONDS = 1.5;
 /** Estrenos distintos en un hueco. */
 const PREMIERES_PER_GAP = 3;
 
 /** ¿Se anuncia lo siguiente? Al acercarse el final. */
 export function announcesNext(elapsedSinceTune: number, remaining: number): boolean {
   return elapsedSinceTune >= SETTLE_SECONDS && remaining > 0 && remaining <= NEXT_SECONDS;
+}
+
+/** El corte al acabar la franja, que en una película es al poco de empezar
+ *  los créditos: 0 = aún no, 1 = todo en negro (a lo siguiente). `at`:
+ *  segundo del vídeo. */
+export function cutFade(slot: HubTVSlot, at: number): number {
+  const length = (new Date(slot.end).getTime() - new Date(slot.start).getTime()) / 1000;
+  return Math.min(1, Math.max(0, (at - length) / CUT_SECONDS + 1));
 }
 
 /** "22:00" con la hora local del navegador. */
