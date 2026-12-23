@@ -136,14 +136,14 @@ func isSensitivePath(absPath string) bool {
 // CompleteSetup: marca setup hecho y persiste el YAML vía config.Save
 // (write atómico, 0600). Nunca world-readable: contiene secretos (JWT signing
 // seed, API keys de TMDb/Fanart, DSN).
-func (s *Service) CompleteSetup(startScan bool) error {
+func (s *Service) CompleteSetup() error {
 	s.config.SetupCompleted = true
 
 	if err := config.Save(s.config, s.configPath); err != nil {
 		return fmt.Errorf("persisting config: %w", err)
 	}
 
-	s.logger.Info("setup completed, config persisted", "start_scan", startScan)
+	s.logger.Info("setup completed, config persisted")
 	return nil
 }
 

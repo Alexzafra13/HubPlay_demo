@@ -31,7 +31,7 @@ type setupFakeService struct {
 	needsSetupFn func(ctx context.Context) bool
 	browseFn     func(path string) (*setup.BrowseResult, error)
 	capsFn       func() *setup.SystemCapabilities
-	completeFn   func(startScan bool) error
+	completeFn   func() error
 }
 
 func (s *setupFakeService) NeedsSetup(ctx context.Context) bool {
@@ -55,9 +55,9 @@ func (s *setupFakeService) DetectCapabilities() *setup.SystemCapabilities {
 	return &setup.SystemCapabilities{FFmpegFound: false}
 }
 
-func (s *setupFakeService) CompleteSetup(startScan bool) error {
+func (s *setupFakeService) CompleteSetup() error {
 	if s.completeFn != nil {
-		return s.completeFn(startScan)
+		return s.completeFn()
 	}
 	return nil
 }
@@ -416,36 +416,24 @@ func TestSetupHandler_Capabilities_ReturnsWhatServiceReports(t *testing.T) {
 
 // ─── Complete ───────────────────────────────────────────────────────────────
 
-func TestSetupHandler_Complete_InvalidJSON_400(t *testing.T) {
-	t.Parallel()
-	env := newSetupTestEnv(t)
-	rr := env.do(http.MethodPost, "/api/v1/setup/complete", `{`)
-	if rr.Code != http.StatusBadRequest {
-		t.Fatalf("status: %d", rr.Code)
-	}
-}
-
 func TestSetupHandler_Complete_ServiceError_500(t *testing.T) {
 	t.Parallel()
 	env := newSetupTestEnv(t)
-	env.setup.completeFn = func(_ bool) error { return errors.New("boom") }
-	rr := env.do(http.MethodPost, "/api/v1/setup/complete", `{"start_scan":false}`)
+	env.setup.completeFn = func() error { return errors.New("boom") }
+	rr := env.do(http.MethodPost, "/api/v1/setup/complete", "")
 	if rr.Code != http.StatusInternalServerError {
 		t.Fatalf("status: %d", rr.Code)
 	}
 }
 
-func TestSetupHandler_Complete_PropagatesStartScan(t *testing.T) {
+func TestSetupHandler_Complete_OK(t *testing.T) {
 	t.Parallel()
 	env := newSetupTestEnv(t)
-	var got bool
-	env.setup.completeFn = func(scan bool) error { got = scan; return nil }
-	rr := env.do(http.MethodPost, "/api/v1/setup/complete", `{"start_scan":true}`)
-	if rr.Code != http.StatusOK {
-		t.Fatalf("status: %d", rr.Code)
-	}
-	if !got {
-		t.Errorf("start_scan not propagated")
+	calls := 0
+	env.setup.completeFn = func() error { calls++; return nil }
+	rr := env.do(http.MethodPost, "/api/v1/setup/complete", "")
+	if rr.Code != http.StatusOK || calls != 1 {
+		t.Fatalf("status %d, calls %d", rr.Code, calls)
 	}
 }
 
@@ -507,7 +495,7 @@ func TestSetupHandler_PostCompletion_Complete_403(t *testing.T) {
 	t.Parallel()
 	env := newSetupTestEnv(t)
 	env.setup.needsSetupFn = func(context.Context) bool { return false }
-	rr := env.do(http.MethodPost, "/api/v1/setup/complete", `{"start_scan":false}`)
+	rr := env.do(http.MethodPost, "/api/v1/setup/complete", "")
 	if rr.Code != http.StatusForbidden {
 		t.Fatalf("status: want 403, got %d", rr.Code)
 	}

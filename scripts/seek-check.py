@@ -213,7 +213,7 @@ discovery:
                        {"username": "admin", "password": "Admin12345!", "display_name": "Seek"})["access_token"]
         c.json("POST", "/api/v1/setup/libraries",
                {"libraries": [{"name": "Movies", "content_type": "movies", "paths": [movies]}]})
-        c.json("POST", "/api/v1/setup/complete", {"start_scan": True})
+        c.json("POST", "/api/v1/setup/complete")
         items = []
         for _ in range(120):
             items = c.json("GET", "/api/v1/items?limit=10&type=movie").get("items") or []

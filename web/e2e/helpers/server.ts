@@ -147,7 +147,7 @@ export class HubplayServer {
   }
 
   /**
-   * Wizard completo por API: admin + bibliotecas + complete(start_scan)
+   * Wizard completo por API: admin + bibliotecas + complete
    * y espera a que el scan deje los items contados en cada biblioteca.
    */
   async provision(opts: { movies: number; episodes: number }): Promise<void> {
@@ -189,7 +189,7 @@ export class HubplayServer {
 
     this.expectOk(
       "setup/complete",
-      await this.request("POST", "/api/v1/setup/complete", { start_scan: true }),
+      await this.request("POST", "/api/v1/setup/complete"),
     );
 
     await this.waitForItems(this.movieLibraryId, "movie", opts.movies);

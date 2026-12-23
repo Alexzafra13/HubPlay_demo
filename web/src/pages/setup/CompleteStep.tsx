@@ -4,7 +4,6 @@ import { useTranslation } from "react-i18next";
 import { useSetupComplete } from "@/api/hooks";
 import { Button, CopyTextButton } from "@/components/common";
 import type { SetupData } from "./SetupWizard";
-import { GlassCheckbox } from "@/components/common/GlassToggle";
 
 // ─── Types ───────────────────────────────────────────────────────────────────
 
@@ -81,7 +80,6 @@ export default function CompleteStep({ setupData }: CompleteStepProps) {
   const navigate = useNavigate();
   const completeSetup = useSetupComplete();
 
-  const [scanLibraries, setScanLibraries] = useState(true);
   const [serverError, setServerError] = useState<string | null>(null);
 
   const libraries = setupData.libraries ?? [];
@@ -92,7 +90,7 @@ export default function CompleteStep({ setupData }: CompleteStepProps) {
   function handleFinish() {
     setServerError(null);
 
-    completeSetup.mutate(scanLibraries, {
+    completeSetup.mutate(undefined, {
       onSuccess() {
         navigate("/");
       },
@@ -245,24 +243,6 @@ export default function CompleteStep({ setupData }: CompleteStepProps) {
           />
         </div>
       </div>
-
-      {/* Scan checkbox */}
-      {libraries.length > 0 && (
-        <label className="mb-6 flex items-center gap-3 rounded-(--radius-md) border border-border bg-bg-surface px-4 py-3 cursor-pointer hover:bg-bg-elevated transition-colors">
-          <GlassCheckbox
-            checked={scanLibraries}
-            onChange={(e) => setScanLibraries(e.target.checked)}
-          />
-          <div>
-            <p className="text-sm font-medium text-text-primary">
-              {t("setup.complete.scanNow")}
-            </p>
-            <p className="text-xs text-text-muted">
-              {t("setup.complete.scanDescription")}
-            </p>
-          </div>
-        </label>
-      )}
 
       {serverError && (
         <p className="mb-4 rounded-(--radius-sm) bg-error/10 px-3 py-2 text-sm text-error">
