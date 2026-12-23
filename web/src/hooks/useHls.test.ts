@@ -350,3 +350,22 @@ describe("useHls — hls.js fatal error recovery (contrato existente)", () => {
     expect(hls.recoverMediaCalls).toBe(1);
   });
 });
+
+describe("cambio de vídeo", () => {
+  it("el aviso del vídeo anterior no arranca el nuevo dos veces", () => {
+    const video = makeVideo();
+    const videoRef = { current: video };
+    const { rerender, unmount } = renderHook(
+      ({ url }) => useHls({ videoRef, masterPlaylistUrl: null, directUrl: url, playbackMethod: "direct_play" }),
+      { initialProps: { url: "/a.mp4" } },
+    );
+    rerender({ url: "/b.mp4" });
+    video.dispatchEvent(new Event("loadedmetadata"));
+    expect(video.play).toHaveBeenCalledTimes(1);
+
+    rerender({ url: "/c.mp4" });
+    unmount();
+    video.dispatchEvent(new Event("loadedmetadata"));
+    expect(video.play).toHaveBeenCalledTimes(1);
+  });
+});

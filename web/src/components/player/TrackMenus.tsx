@@ -45,6 +45,17 @@ function useClickAway(
   }, [ref, onAway, enabled]);
 }
 
+// El aviso al padre va fuera del actualizador de estado: dentro, React
+// puede repetirlo.
+function useMenuOpen(onOpenChange?: (open: boolean) => void) {
+  const [open, setOpenState] = useState(false);
+  const setOpen = (next: boolean) => {
+    setOpenState(next);
+    onOpenChange?.(next);
+  };
+  return [open, setOpen] as const;
+}
+
 // ─── Seek bar ────────────────────────────────────────────────────────────────
 
 export interface TrackOption {
@@ -95,14 +106,7 @@ export const TrackButton: FC<TrackButtonProps> = ({
   textLabel,
   onOpenChange,
 }) => {
-  const [open, setOpenState] = useState(false);
-  const setOpen = (next: boolean | ((v: boolean) => boolean)) => {
-    setOpenState((v) => {
-      const resolved = typeof next === "function" ? next(v) : next;
-      onOpenChange?.(resolved);
-      return resolved;
-    });
-  };
+  const [open, setOpen] = useMenuOpen(onOpenChange);
   const isMobile = useIsMobile();
   const wrapperRef = useRef<HTMLDivElement | null>(null);
   useClickAway(wrapperRef, () => setOpen(false), open && !isMobile);
@@ -123,7 +127,7 @@ export const TrackButton: FC<TrackButtonProps> = ({
       type="button"
       onClick={(e) => {
         e.stopPropagation();
-        if (!disabled) setOpen((v) => !v);
+        if (!disabled) setOpen(!open);
       }}
       disabled={disabled}
       className={[
@@ -248,14 +252,7 @@ export const SettingsButton: FC<SettingsButtonProps> = ({
   onOpenChange,
 }) => {
   const { t } = useTranslation();
-  const [open, setOpenState] = useState(false);
-  const setOpen = (next: boolean | ((v: boolean) => boolean)) => {
-    setOpenState((v) => {
-      const resolved = typeof next === "function" ? next(v) : next;
-      onOpenChange?.(resolved);
-      return resolved;
-    });
-  };
+  const [open, setOpen] = useMenuOpen(onOpenChange);
   const isMobile = useIsMobile();
   const wrapperRef = useRef<HTMLDivElement | null>(null);
   useClickAway(wrapperRef, () => setOpen(false), open && !isMobile);
@@ -299,7 +296,7 @@ export const SettingsButton: FC<SettingsButtonProps> = ({
       type="button"
       onClick={(e) => {
         e.stopPropagation();
-        setOpen((v) => !v);
+        setOpen(!open);
       }}
       className={[
         "inline-flex h-9 min-w-9 sm:h-10 sm:min-w-10 shrink-0 items-center justify-center gap-1.5 rounded-full px-2 sm:px-3 transition-colors cursor-pointer",

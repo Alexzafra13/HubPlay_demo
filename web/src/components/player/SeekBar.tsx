@@ -74,12 +74,8 @@ export const SeekBar: FC<{
   const commitPending = () => {
     isDraggingRef.current = false;
     setPressed(false);
-    setDragValue((current) => {
-      if (current != null) {
-        onSeek(current);
-      }
-      return null;
-    });
+    if (dragValue != null) onSeek(dragValue);
+    setDragValue(null);
   };
 
   return (
@@ -141,7 +137,7 @@ export const SeekBar: FC<{
             >
               <div
                 className={[
-                  "absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 h-2 w-0.5 transition-all duration-150",
+                  "absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 h-2 w-0.5 transition-[width,height,background-color] duration-150",
                   hoveredChapter === i
                     ? "bg-white h-3 w-[3px]"
                     : "bg-white/80",

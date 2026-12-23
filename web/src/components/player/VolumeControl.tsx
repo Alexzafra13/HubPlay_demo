@@ -30,7 +30,7 @@ export const VolumeControl: FC<{
         <VIcon />
       </button>
       {/* Slider hidden on mobile (hardware keys + space constraints). */}
-      <div className="hidden sm:block w-0 group-hover/vol:w-20 group-hover/vol:mr-2 overflow-hidden transition-all duration-200">
+      <div className="hidden sm:block w-0 group-hover/vol:w-20 group-hover/vol:mr-2 overflow-hidden transition-[width,margin] duration-200">
         <input
           type="range"
           min={0}
