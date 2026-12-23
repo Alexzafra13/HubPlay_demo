@@ -40,7 +40,6 @@ export function federationApi(h: Http) {
     revokePeer: (id: string) => h.del(`/admin/peers/${id}`),
     refreshPeer: (id: string) => h.post<FederationPeer>(`/admin/peers/${id}/refresh`),
 
-
     /** Quién envía la invitación; el servidor comprueba su clave. */
     inspectInviteLink: (link: string) =>
       h.post<FederationServerInfo>("/admin/peers/invite-link/inspect", { link }),
