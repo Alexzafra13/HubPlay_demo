@@ -8,11 +8,13 @@ import (
 	"testing"
 	"time"
 
+	"hubplay/internal/addons"
 	"hubplay/internal/api"
 	"hubplay/internal/auth"
 	"hubplay/internal/clock"
 	"hubplay/internal/config"
 	"hubplay/internal/db"
+	"hubplay/internal/hubtv"
 	"hubplay/internal/library"
 	librarymodel "hubplay/internal/library/model"
 	"hubplay/internal/provider"
@@ -74,11 +76,17 @@ func newStreamTestApp(t *testing.T) *streamTestApp {
 			MediaStreams: repos.MediaStreams,
 			Images:       repos.Images,
 			ExternalIDs:  repos.ExternalIDs,
+			Metadata:     repos.Metadata,
+			Addons:       addons.NewService(nil, repos.StreamAddons, nil, t.TempDir(), slog.Default()),
 		},
+		HubTV: api.HubTVDeps{Service: hubtv.NewService(repos.HubTV,
+			hubtv.LibraryCatalog{Items: repos.Items, Collections: repos.Collections, Credits: repos.MovieCredits},
+			clk, time.UTC, slog.Default())},
 		Providers: api.ProvidersDeps{Manager: provider.NewManager(repos.Providers, slog.Default())},
 		Admin: api.AdminDeps{
 			DB:       db.NewMaintenance(testutil.Driver(), database),
 			Activity: db.NewActivityRepository(testutil.Driver(), database),
+			Settings: repos.Settings,
 		},
 		Infra: api.InfraDeps{
 			Version: "test",

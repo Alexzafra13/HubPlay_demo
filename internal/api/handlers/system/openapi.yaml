@@ -649,7 +649,7 @@ paths:
   /admin/hubtv/channels:
     get:
       tags: [livetv]
-      summary: All HubPlay TV channels with their configuration (admin)
+      summary: All HubPlay TV channels with their configuration (owner)
       responses:
         "200":
           description: Channels
@@ -663,7 +663,7 @@ paths:
         "403": { description: Forbidden — admin required }
     post:
       tags: [livetv]
-      summary: Create a HubPlay TV channel (admin)
+      summary: Create a HubPlay TV channel (owner)
       requestBody:
         required: true
         content:
@@ -686,7 +686,7 @@ paths:
       - { name: id, in: path, required: true, schema: { type: string } }
     put:
       tags: [livetv]
-      summary: Change a HubPlay TV channel (admin)
+      summary: Change a HubPlay TV channel (owner)
       description: Days that have not started are rebuilt; today's stays (someone may be watching).
       requestBody:
         required: true
@@ -708,7 +708,7 @@ paths:
         "404": { $ref: "#/components/responses/NotFound" }
     delete:
       tags: [livetv]
-      summary: Delete a HubPlay TV channel and its schedule (admin)
+      summary: Delete a HubPlay TV channel and its schedule (owner)
       responses:
         "204": { description: Deleted }
         "401": { $ref: "#/components/responses/Unauthorized" }
@@ -717,7 +717,7 @@ paths:
   /admin/hubtv/preview:
     post:
       tags: [livetv]
-      summary: The week a channel configuration would produce, without saving (admin)
+      summary: The week a channel configuration would produce, without saving (owner)
       requestBody:
         required: true
         content:
@@ -1310,7 +1310,7 @@ paths:
   /admin/system/addons:
     get:
       tags: [addons]
-      summary: List add-on sources (admin)
+      summary: List add-on sources (owner)
       description: |
         Add-ons from the YAML (`builtin`, not removable here) followed by
         the ones added from Settings, in the order they are tried.
@@ -1329,7 +1329,7 @@ paths:
         "401": { $ref: "#/components/responses/Unauthorized" }
     post:
       tags: [addons]
-      summary: Add an add-on by its manifest URL (admin)
+      summary: Add an add-on by its manifest URL (owner)
       description: |
         The server fetches the manifest before saving: a URL that is not
         an add-on is rejected with 400 (`INVALID_MANIFEST_URL`,
@@ -1364,7 +1364,7 @@ paths:
               schema: { $ref: "#/components/schemas/ErrorEnvelope" }
     delete:
       tags: [addons]
-      summary: Remove an add-on added from Settings (admin)
+      summary: Remove an add-on added from Settings (owner)
       parameters:
         - { name: manifest_url, in: query, required: true, schema: { type: string } }
       responses:
@@ -1378,7 +1378,7 @@ paths:
   /admin/system/addons/languages:
     get:
       tags: [addons]
-      summary: Audio languages of the sources offered (admin)
+      summary: Audio languages of the sources offered (owner)
       description: |
         Only sources whose text names one of these languages (or "multi")
         are offered; when a prepared source turns out to have none of them
@@ -1396,7 +1396,7 @@ paths:
         "401": { $ref: "#/components/responses/Unauthorized" }
     put:
       tags: [addons]
-      summary: Choose the audio languages of the sources (admin)
+      summary: Choose the audio languages of the sources (owner)
       requestBody:
         required: true
         content:
@@ -1426,7 +1426,7 @@ paths:
   /admin/system/addons/torrents:
     get:
       tags: [addons]
-      summary: Whether the server plays the add-ons' torrents (admin)
+      summary: Whether the server plays the add-ons' torrents (owner)
       description: |
         The BitTorrent engine for add-on torrents (Torrentio without a
         debrid). `locked` when `torrent.enabled` is set in the YAML.
@@ -1442,7 +1442,7 @@ paths:
         "401": { $ref: "#/components/responses/Unauthorized" }
     put:
       tags: [addons]
-      summary: Turn the engine for the add-ons' torrents on or off, or set its upload (admin)
+      summary: Turn the engine for the add-ons' torrents on or off, or set its upload (owner)
       description: Takes effect at once and is remembered across restarts. Turning it off stops what is playing by torrent. `upload` is what is shared while downloading (nothing once done).
       requestBody:
         required: true

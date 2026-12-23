@@ -20,11 +20,11 @@ const REASONS: DropReason[] = [
 // por idioma no llega aquí: el reproductor pasa solo a otros idiomas.
 export function NoSources({
   streams,
-  isAdmin,
+  canAddSources,
   onRetry,
 }: {
   streams?: OnlineStreams;
-  isAdmin: boolean;
+  canAddSources: boolean;
   onRetry: () => void;
 }) {
   const { t } = useTranslation();
@@ -66,7 +66,7 @@ export function NoSources({
           </button>
         )}
       </div>
-      {isAdmin && (reasons.includes("torrents_off") || found === 0) && (
+      {canAddSources && (reasons.includes("torrents_off") || found === 0) && (
         <Link to="/admin/sources" className="text-sm text-accent hover:underline">
           {reasons.includes("torrents_off") ? t("online.openSources") : t("online.addSource")}
         </Link>
