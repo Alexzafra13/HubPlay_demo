@@ -484,6 +484,12 @@ type Metadata struct {
 	CollectionID  sql.NullString `json:"collection_id"`
 }
 
+type MovieCredit struct {
+	ItemID     string `json:"item_id"`
+	FileSize   int64  `json:"file_size"`
+	StartTicks int64  `json:"start_ticks"`
+}
+
 type Notification struct {
 	ID        string       `json:"id"`
 	UserID    string       `json:"user_id"`
