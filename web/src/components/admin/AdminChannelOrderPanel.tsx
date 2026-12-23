@@ -36,14 +36,15 @@ export function AdminChannelOrderPanel({ libraryId }: { libraryId: string }) {
   const { t } = useTranslation();
   const { data: libraries } = useLibraries();
   const lists = (libraries ?? []).filter((l) => l.content_type === "livetv");
-  const [scope, setScope] = useState(libraryId);
+  const [allLists, setAllLists] = useState(false);
+  const scope = allLists ? ALL_LISTS : libraryId;
 
   return (
     <>
       {lists.length > 1 && (
         <GlassSelect
           value={scope}
-          onChange={setScope}
+          onChange={(v) => setAllLists(v === ALL_LISTS)}
           label={t("admin.livetv.channelOrder.scope")}
           className="mb-4 w-full sm:w-72"
           options={[
@@ -55,7 +56,7 @@ export function AdminChannelOrderPanel({ libraryId }: { libraryId: string }) {
       <ChannelOrderForm
         key={scope}
         libraryId={scope}
-        listNames={scope === ALL_LISTS ? new Map(lists.map((l) => [l.id, l.name])) : undefined}
+        listNames={allLists ? new Map(lists.map((l) => [l.id, l.name])) : undefined}
       />
     </>
   );
