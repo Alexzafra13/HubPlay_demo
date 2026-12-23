@@ -23,6 +23,7 @@ type AddonSources interface {
 type TorrentSwitch interface {
 	State() torrentstream.SwitchState
 	Set(ctx context.Context, on bool) error
+	SetUpload(ctx context.Context, mode string) error
 }
 
 // AddonsHandler: el campo "Añadir fuente de streaming" de Ajustes.
@@ -84,14 +85,30 @@ func (h *AddonsHandler) Torrents(w http.ResponseWriter, r *http.Request) {
 func (h *AddonsHandler) SetTorrents(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		Enabled *bool `json:"enabled"`
+		// Upload: subida mientras se baja (low, medium, unlimited).
+		Upload *string `json:"upload"`
 	}
-	if err := handlers.DecodeJSON(w, r, &req); err != nil || req.Enabled == nil {
-		handlers.RespondError(w, r, http.StatusBadRequest, "BAD_BODY", "falta enabled")
+	if err := handlers.DecodeJSON(w, r, &req); err != nil || (req.Enabled == nil && req.Upload == nil) {
+		handlers.RespondError(w, r, http.StatusBadRequest, "BAD_BODY", "falta enabled o upload")
 		return
 	}
 	if h.sw == nil {
 		handlers.RespondError(w, r, http.StatusNotFound, "NOT_AVAILABLE", "motor torrent no disponible")
 		return
+	}
+	if req.Upload != nil {
+		if !torrentstream.ValidUpload(*req.Upload) {
+			handlers.RespondError(w, r, http.StatusBadRequest, "BAD_UPLOAD", "upload: low, medium o unlimited")
+			return
+		}
+		if err := h.sw.SetUpload(r.Context(), *req.Upload); err != nil {
+			handlers.HandleServiceError(w, r, err)
+			return
+		}
+		if req.Enabled == nil {
+			handlers.RespondJSON(w, http.StatusOK, map[string]any{"data": h.sw.State()})
+			return
+		}
 	}
 	if h.sw.State().Locked {
 		handlers.HandleServiceError(w, r, domain.NewForbidden("Encendido en el fichero de configuración (torrent.enabled)"))

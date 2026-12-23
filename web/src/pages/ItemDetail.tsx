@@ -15,7 +15,7 @@ import { ImageManager } from "@/components/ImageManager";
 import { IdentifyDialog } from "@/components/IdentifyDialog";
 import { MetadataEditorDialog } from "@/components/MetadataEditorDialog";
 import { useSetItemMetadataLock } from "@/api/hooks";
-import { useAuthStore } from "@/store/auth";
+import { useCan } from "@/hooks/useCan";
 import { useResumeTarget } from "@/hooks/useSeriesResumeTarget";
 import { useVibrantColors } from "@/hooks/useVibrantColors";
 import { usePlayback } from "./itemDetail/usePlayback";
@@ -29,8 +29,8 @@ export default function ItemDetail() {
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const { data: item, isLoading, isError } = useItem(id ?? "");
-  const user = useAuthStore((s) => s.user);
-  const isAdmin = user?.role === "admin";
+  const canEditImages = useCan("can_change_artwork");
+  const canEditMetadata = useCan("can_edit_metadata");
   const isSeries = item?.type === "series";
   const isSeason = item?.type === "season";
   // Both series and season pages render the SeriesHero — the layout
@@ -165,7 +165,8 @@ export default function ItemDetail() {
   const menuItems = useDetailMenu({
     item,
     itemId: id,
-    isAdmin,
+    canEditImages,
+    canEditMetadata,
     onOpenImageManager: () => setImageManagerOpen(true),
     onOpenIdentify: () => setIdentifyOpen(true),
     onOpenMetadataEditor: () => setMetadataEditorOpen(true),
@@ -316,7 +317,6 @@ export default function ItemDetail() {
       {showPlayer && playerInfo && (playingItemId || id) && (
         <VideoPlayer
           itemId={playingItemId || id!}
-          sessionToken=""
           masterPlaylistUrl={playerInfo.masterPlaylistUrl}
           directUrl={playerInfo.directUrl}
           playbackMethod={playerInfo.playbackMethod}
@@ -526,8 +526,7 @@ export default function ItemDetail() {
         )}
       </div>
 
-      {/* Image Manager (admin only) */}
-      {isAdmin && id && (
+      {canEditImages && id && (
         <ImageManager
           itemId={id}
           itemType={item?.type}
@@ -536,11 +535,11 @@ export default function ItemDetail() {
         />
       )}
 
-      {/* Identify dialog (admin only, movies & series only). El hook del
+      {/* Identify dialog (movies & series only). El hook del
           menú ya filtra el botón por tipo; aquí guardamos también para
           que un kebab pre-existente o un atajo no abra el modal sobre
           un episodio. */}
-      {isAdmin && item && (item.type === "movie" || item.type === "series") && (
+      {canEditMetadata && item && (item.type === "movie" || item.type === "series") && (
         <IdentifyDialog
           isOpen={identifyOpen}
           onClose={() => setIdentifyOpen(false)}
@@ -548,10 +547,10 @@ export default function ItemDetail() {
         />
       )}
 
-      {/* Metadata editor (admin only). Mismo gate de tipo: episodios
+      {/* Metadata editor. Mismo gate de tipo: episodios
           y temporadas heredan su metadata del padre, así que el editor
           no aplica. */}
-      {isAdmin && item && (item.type === "movie" || item.type === "series") && (
+      {canEditMetadata && item && (item.type === "movie" || item.type === "series") && (
         <MetadataEditorDialog
           isOpen={metadataEditorOpen}
           onClose={() => setMetadataEditorOpen(false)}

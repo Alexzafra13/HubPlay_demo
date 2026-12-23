@@ -40,7 +40,7 @@ describe("AuditLogPanel — rendering", () => {
   it("pinta empty state cuando no hay filas", async () => {
     render(wrap(<AuditLogPanel />));
     await waitFor(() => {
-      expect(screen.getByText(/sin eventos|no events/i)).toBeInTheDocument();
+      expect(screen.getByText(/^no events$/i)).toBeInTheDocument();
     });
   });
 

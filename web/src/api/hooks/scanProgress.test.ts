@@ -1,5 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { act, renderHook } from "@testing-library/react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { createElement, type ReactNode } from "react";
 import { __eventBusTestHelpers } from "@/hooks/eventBus";
 import { useEventStream } from "@/hooks/useEventStream";
 import { useScanProgress } from "./scanProgress";
@@ -33,12 +35,15 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+const client = new QueryClient();
+const wrapper = ({ children }: { children: ReactNode }) => createElement(QueryClientProvider, { client }, children);
+
 describe("useScanProgress", () => {
   // Abría su propio EventSource a /api/v1/events: una conexión más y sin
   // la reapertura del bus cuando el servidor la corta con 401.
   it("comparte la conexión del bus y sigue el ciclo started → completed", () => {
     renderHook(() => useEventStream("channel.health.changed", () => {}));
-    const { result } = renderHook(() => useScanProgress());
+    const { result } = renderHook(() => useScanProgress(), { wrapper });
     expect(FakeEventSource.instances).toHaveLength(1);
 
     const es = FakeEventSource.instances[0];
@@ -50,5 +55,14 @@ describe("useScanProgress", () => {
 
     act(() => es.emit("library.scan.completed", JSON.stringify({ data: { library_id: "L1" } })));
     expect(result.current.size).toBe(0);
+  });
+
+  it("al terminar vuelve a pedir las bibliotecas: el nº de elementos ha cambiado", () => {
+    const invalidate = vi.spyOn(client, "invalidateQueries");
+    renderHook(() => useScanProgress(), { wrapper });
+    act(() =>
+      FakeEventSource.instances[0].emit("library.scan.completed", JSON.stringify({ data: { library_id: "L1" } })),
+    );
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: ["libraries"] });
   });
 });

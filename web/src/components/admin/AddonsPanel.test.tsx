@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 
@@ -14,6 +14,7 @@ vi.mock("@/api/client", () => ({
     deleteAddon: vi.fn(),
     getAddonTorrents: vi.fn(),
     setAddonTorrents: vi.fn(),
+    setAddonTorrentUpload: vi.fn(),
     getSourceLanguages: vi.fn(),
     setSourceLanguages: vi.fn(),
   },
@@ -107,6 +108,23 @@ describe("AddonsPanel", () => {
     render(wrap(<AddonsPanel />));
     expect(await screen.findByText(/bloqueo de la operadora|ISP blocking/)).toBeInTheDocument();
     expect(screen.getByText(/Última vez que respondió|Last answered/)).toBeInTheDocument();
+  });
+
+  it("con el motor encendido dice si el puerto está abierto y deja cambiar la subida", async () => {
+    vi.mocked(api.getAddonTorrents).mockResolvedValue({
+      enabled: true,
+      locked: false,
+      upload: "low",
+      net: { port: 42069, peered_at: "2026-12-21T10:00:00Z" },
+    });
+    vi.mocked(api.setAddonTorrentUpload).mockResolvedValue({ enabled: true, locked: false, upload: "medium", net: { port: 42069 } });
+    vi.mocked(api.listAddons).mockResolvedValue([]);
+    render(wrap(<AddonsPanel />));
+    expect(await screen.findByText(/42069 parece cerrado|42069 looks closed/)).toBeInTheDocument();
+    expect(screen.getByText(/Ábrelo en el router|Open it in your router/)).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: /Subida mientras descarga|Upload while downloading/ }));
+    await userEvent.click(await screen.findByRole("menuitemradio", { name: /Media|Medium/ }));
+    await waitFor(() => expect(api.setAddonTorrentUpload).toHaveBeenCalledWith("medium"));
   });
 
   it("con motor torrent dice que se ven por el servidor", async () => {

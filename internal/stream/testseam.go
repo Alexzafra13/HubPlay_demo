@@ -44,7 +44,7 @@ func NewClosedSessionForTest(id, itemID, profileName, outputDir string, startedA
 		Profile:   Profile{Name: profileName},
 		OutputDir: outputDir,
 		StartedAt: startedAt,
-		done:      done,
+		proc:      &ffmpegProcess{cancel: func() {}, done: done},
 	}
 }
 

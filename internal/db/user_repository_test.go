@@ -349,44 +349,6 @@ func TestUserRepository_UploadDefaults(t *testing.T) {
 	}
 }
 
-func TestUserRepository_SetCanUpload(t *testing.T) {
-	database := testutil.NewTestDB(t)
-	repo := db.NewUserRepository(testutil.Driver(), database)
-	ctx := context.Background()
-
-	u := createTestUser(t, repo, "alex")
-	if err := repo.SetCanUpload(ctx, u.ID, true); err != nil {
-		t.Fatalf("set true: %v", err)
-	}
-	got, _ := repo.GetByID(ctx, u.ID)
-	if !got.CanUpload {
-		t.Error("expected CanUpload=true after set")
-	}
-
-	if err := repo.SetCanUpload(ctx, u.ID, false); err != nil {
-		t.Fatalf("set false: %v", err)
-	}
-	got, _ = repo.GetByID(ctx, u.ID)
-	if got.CanUpload {
-		t.Error("expected CanUpload=false after revoke")
-	}
-}
-
-func TestUserRepository_SetUploadQuota(t *testing.T) {
-	database := testutil.NewTestDB(t)
-	repo := db.NewUserRepository(testutil.Driver(), database)
-	ctx := context.Background()
-
-	u := createTestUser(t, repo, "alex")
-	if err := repo.SetUploadQuota(ctx, u.ID, 10*1024*1024*1024); err != nil {
-		t.Fatalf("set quota: %v", err)
-	}
-	got, _ := repo.GetByID(ctx, u.ID)
-	if got.UploadQuotaBytes != 10*1024*1024*1024 {
-		t.Errorf("got quota %d", got.UploadQuotaBytes)
-	}
-}
-
 // TestUserRepository_ReserveUploadBytes_HappyPath: con can_upload=true
 // y quota suficiente, la reserva incrementa used_bytes.
 func TestUserRepository_ReserveUploadBytes_HappyPath(t *testing.T) {
@@ -395,11 +357,8 @@ func TestUserRepository_ReserveUploadBytes_HappyPath(t *testing.T) {
 	ctx := context.Background()
 
 	u := createTestUser(t, repo, "alex")
-	if err := repo.SetCanUpload(ctx, u.ID, true); err != nil {
-		t.Fatalf("set can upload: %v", err)
-	}
-	if err := repo.SetUploadQuota(ctx, u.ID, 1000); err != nil {
-		t.Fatalf("set quota: %v", err)
+	if err := repo.SetUpload(ctx, u.ID, true, 1000); err != nil {
+		t.Fatalf("set upload: %v", err)
 	}
 
 	if err := repo.ReserveUploadBytes(ctx, u.ID, 400); err != nil {
@@ -429,8 +388,7 @@ func TestUserRepository_ReserveUploadBytes_ExceedsQuota(t *testing.T) {
 	ctx := context.Background()
 
 	u := createTestUser(t, repo, "alex")
-	_ = repo.SetCanUpload(ctx, u.ID, true)
-	_ = repo.SetUploadQuota(ctx, u.ID, 1000)
+	_ = repo.SetUpload(ctx, u.ID, true, 1000)
 	_ = repo.ReserveUploadBytes(ctx, u.ID, 800)
 
 	err := repo.ReserveUploadBytes(ctx, u.ID, 500)
@@ -453,11 +411,29 @@ func TestUserRepository_ReserveUploadBytes_PermissionRevoked(t *testing.T) {
 
 	u := createTestUser(t, repo, "alex")
 	// can_upload sigue en false (default).
-	_ = repo.SetUploadQuota(ctx, u.ID, 1_000_000)
+	_ = repo.SetUpload(ctx, u.ID, false, 1_000_000)
 
 	err := repo.ReserveUploadBytes(ctx, u.ID, 100)
 	if !errors.Is(err, domain.ErrUploadQuotaExceeded) {
 		t.Fatalf("want ErrUploadQuotaExceeded, got %v", err)
+	}
+}
+
+// El propietario sube sin permiso ni cuota: el disco es suyo.
+func TestUserRepository_ReserveUploadBytes_Owner(t *testing.T) {
+	database := testutil.NewTestDB(t)
+	repo := db.NewUserRepository(testutil.Driver(), database)
+	ctx := context.Background()
+
+	owner := createTestUser(t, repo, "owner")
+	if err := repo.SetRole(ctx, owner.ID, "admin"); err != nil {
+		t.Fatal(err)
+	}
+	if ok, err := repo.EnsureOwner(ctx, owner.ID); err != nil || !ok {
+		t.Fatalf("ensure owner: %v %v", ok, err)
+	}
+	if err := repo.ReserveUploadBytes(ctx, owner.ID, 5000); err != nil {
+		t.Fatalf("owner reserve: %v", err)
 	}
 }
 
@@ -469,8 +445,7 @@ func TestUserRepository_ReleaseUploadBytes(t *testing.T) {
 	ctx := context.Background()
 
 	u := createTestUser(t, repo, "alex")
-	_ = repo.SetCanUpload(ctx, u.ID, true)
-	_ = repo.SetUploadQuota(ctx, u.ID, 1000)
+	_ = repo.SetUpload(ctx, u.ID, true, 1000)
 	_ = repo.ReserveUploadBytes(ctx, u.ID, 500)
 
 	if err := repo.ReleaseUploadBytes(ctx, u.ID, 200); err != nil {

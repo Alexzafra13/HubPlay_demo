@@ -2,6 +2,7 @@ import { useTranslation } from "react-i18next";
 import { ArrowUpCircle, ExternalLink, RefreshCw, ShieldCheck } from "lucide-react";
 
 import { useUpdateStatus, useCheckUpdatesNow } from "@/api/hooks";
+import { ApiError } from "@/api/types";
 import { Button } from "@/components/common";
 
 /**
@@ -74,24 +75,9 @@ export function UpdateBanner() {
                 className="inline-flex items-center gap-1 rounded-md border border-border px-3 py-1.5 text-sm hover:bg-bg-hover"
               >
                 <ExternalLink size={14} aria-hidden />
-                {t("admin.updates.viewRelease", {
-                  defaultValue: "Ver release",
-                })}
+                {t("admin.updates.howToUpdate", { defaultValue: "Cómo actualizar" })}
               </a>
             )}
-            <Button
-              size="sm"
-              variant="primary"
-              onClick={() => {
-                if (data.release_url) {
-                  window.open(data.release_url, "_blank", "noopener,noreferrer");
-                }
-              }}
-            >
-              {t("admin.updates.howToUpdate", {
-                defaultValue: "Cómo actualizar",
-              })}
-            </Button>
           </div>
         </div>
       </div>
@@ -102,7 +88,7 @@ export function UpdateBanner() {
   return (
     <div className="rounded-(--radius-md) border border-border bg-bg-elevated px-4 py-3 text-sm">
       <div className="flex items-center gap-3">
-        <ShieldCheck size={18} className="text-green-500 shrink-0" aria-hidden />
+        <ShieldCheck size={18} className="text-success shrink-0" aria-hidden />
         <div className="flex-1 min-w-0">
           <p className="text-text-primary">
             {t("admin.updates.upToDate", {
@@ -119,8 +105,8 @@ export function UpdateBanner() {
             </p>
           )}
           {check.error && (
-            <p className="text-red-500 text-xs mt-1">
-              {check.error.message.includes("429")
+            <p className="text-error text-xs mt-1">
+              {check.error instanceof ApiError && check.error.status === 429
                 ? t("admin.updates.rateLimited", {
                     defaultValue: "Espera un minuto antes de reintentar.",
                   })

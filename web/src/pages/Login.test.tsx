@@ -7,7 +7,7 @@
 // Visual concerns (aurora backdrop, GhostPosters animation) are
 // intentionally not covered.
 
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, beforeAll } from "vitest";
 import {
   render,
   screen,
@@ -16,7 +16,7 @@ import {
 } from "@testing-library/react";
 import { MemoryRouter } from "react-router";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import "@/i18n";
+import i18n from "@/i18n";
 
 const apiMock = vi.hoisted(() => ({
   login: vi.fn(),
@@ -68,6 +68,8 @@ async function submitLogin(username = "alice", password = "hunter22") {
   );
   fireEvent.click(screen.getByRole("button", { name: /iniciar|sign in/i }));
 }
+
+beforeAll(() => i18n.changeLanguage("es"));
 
 beforeEach(() => {
   apiMock.login.mockReset();

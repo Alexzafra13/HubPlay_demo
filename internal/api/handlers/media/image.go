@@ -421,6 +421,7 @@ func (h *ImageHandler) RefreshLibraryImages(w http.ResponseWriter, r *http.Reque
 		return
 	}
 
+	_ = handlers.DisableWriteDeadline(w) // una biblioteca grande pasa de 30 s
 	updated, err := h.refresher.RefreshForLibrary(r.Context(), libraryID)
 	if err != nil {
 		h.logger.Error("image refresh failed", "library_id", libraryID, "error", err)

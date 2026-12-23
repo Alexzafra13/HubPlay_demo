@@ -47,7 +47,7 @@ function fillForm({
       target: { value: displayName },
     });
   }
-  const passwordInputs = screen.getAllByLabelText(/Password/i);
+  const passwordInputs = screen.getAllByLabelText(/Password/i, { selector: "input[type=password]" });
   // Order: Password, Confirm Password
   fireEvent.change(passwordInputs[0], { target: { value: password } });
   fireEvent.change(passwordInputs[1], { target: { value: confirm } });
@@ -231,7 +231,7 @@ describe("AccountStep", () => {
 
     expect(screen.getByLabelText(/Username/i)).toHaveValue("bob");
     expect(screen.getByLabelText(/Display Name/i)).toHaveValue("Bobby");
-    const [pw, confirm] = screen.getAllByLabelText(/Password/i);
+    const [pw, confirm] = screen.getAllByLabelText(/Password/i, { selector: "input[type=password]" });
     expect(pw).toHaveValue("secret123");
     // Confirm is pre-filled from password so the user can immediately resubmit.
     expect(confirm).toHaveValue("secret123");

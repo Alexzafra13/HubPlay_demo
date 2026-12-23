@@ -15,13 +15,10 @@
 package me
 
 import (
-	"errors"
-	"io"
 	"net/http"
 	"strconv"
 
 	"hubplay/internal/api/handlers"
-	"hubplay/internal/domain"
 )
 
 // ProxyPeerItemPoster fetches the primary poster bytes for an item
@@ -52,26 +49,10 @@ func (h *MePeersHandler) ProxyPeerItemPoster(w http.ResponseWriter, r *http.Requ
 	}
 	resp, err := h.mgr.ProxyPeerItemPoster(r.Context(), peerID, itemID, width)
 	if err != nil {
-		if errors.Is(err, domain.ErrPeerNotFound) {
-			handlers.RespondError(w, r, http.StatusNotFound, "PEER_NOT_FOUND", "peer not found")
-			return
-		}
-		h.logger.Warn("federation: proxy peer poster",
-			"peer_id", peerID, "item_id", itemID, "error", err)
-		handlers.RespondError(w, r, http.StatusBadGateway, "PEER_UNREACHABLE", err.Error())
+		h.respondPeerError(w, r, "proxy peer poster", peerID, err)
 		return
 	}
-	defer resp.Body.Close() //nolint:errcheck
-
-	// Forward Content-Type so <img> dispatches correctly. Cache-Control
-	// + ETag let the browser revalidate cheaply on the next render.
-	for _, k := range []string{"Content-Type", "Cache-Control", "ETag", "Content-Length"} {
-		if v := resp.Header.Get(k); v != "" {
-			w.Header().Set(k, v)
-		}
-	}
-	w.WriteHeader(resp.StatusCode)
-	_, _ = io.Copy(w, resp.Body)
+	copyPeerResponse(w, resp)
 }
 
 // maxPosterWidth es el mismo tope que aplica el endpoint de imágenes del

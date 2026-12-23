@@ -25,3 +25,17 @@ import (
 func canAccessLibrary(r *http.Request, access handlers.LibraryAccessService, logger *slog.Logger, libraryID string) bool {
 	return handlers.CanAccessLibrary(r, access, logger, libraryID)
 }
+
+// libraryAccess es canAccessLibrary recordando cada respuesta: para listas
+// de canales, que son miles de una o dos bibliotecas.
+func libraryAccess(r *http.Request, access handlers.LibraryAccessService, logger *slog.Logger) func(libraryID string) bool {
+	known := make(map[string]bool)
+	return func(libraryID string) bool {
+		ok, checked := known[libraryID]
+		if !checked {
+			ok = canAccessLibrary(r, access, logger, libraryID)
+			known[libraryID] = ok
+		}
+		return ok
+	}
+}

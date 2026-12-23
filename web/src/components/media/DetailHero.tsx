@@ -5,17 +5,21 @@ import { HubGlass } from "@/components/liquid-glass/HubGlass";
 // Esqueleto común de la portada de las fichas (películas, temporadas,
 // episodios y series), para que las dos portadas no se separen.
 //
-// Móvil: el fondo es una franja arriba que se funde con la página y todo
-// el texto va DEBAJO, sobre el color de la página: con un fondo claro el
-// texto encima no se leía. Título y datos centrados; botones a lo ancho.
+// Móvil: el fondo es una franja arriba en 16:9, la proporción de las
+// imágenes de TMDb (más alta recortaba los lados y el título que traen
+// pintado); se funde con la página y todo el texto va DEBAJO, sobre el
+// color de la página: con un fondo claro el texto encima no se leía.
+// Título y datos centrados; botones a lo ancho.
 //
 // Escritorio: fondo a la derecha fundido hacia la izquierda, con una
 // sombra a la izquierda para que el texto se lea sobre cualquier imagen;
-// póster a la izquierda y la información a su lado, apoyados abajo.
+// póster a la izquierda y la información a su lado, apoyados abajo. El
+// fondo se recorta por el centro: pegado a la derecha cortaba al
+// protagonista, que suele estar en medio.
 
-const BACKDROP_MASK_MOBILE = "linear-gradient(to bottom, black 45%, rgba(0,0,0,0.35) 80%, transparent 100%)";
+const BACKDROP_MASK_MOBILE = "linear-gradient(to bottom, black 60%, rgba(0,0,0,0.4) 85%, transparent 100%)";
 const BACKDROP_MASK_DESKTOP =
-  "linear-gradient(to right, transparent 0%, rgba(0,0,0,0.2) 25%, rgba(0,0,0,0.85) 55%, black 75%), linear-gradient(to bottom, black 55%, rgba(0,0,0,0.2) 92%, transparent 100%)";
+  "linear-gradient(to right, transparent 0%, rgba(0,0,0,0.5) 12%, black 35%), linear-gradient(to bottom, black 55%, rgba(0,0,0,0.2) 92%, transparent 100%)";
 
 // La sombra también se funde por abajo: si no, se veía su borde.
 const SCRIM_MASK = "linear-gradient(to bottom, black 60%, transparent)";
@@ -58,7 +62,7 @@ export const DetailHero: FC<DetailHeroProps> = ({
     // al borde superior de la pantalla.
     style={{ marginTop: "calc(var(--topbar-height) * -1)" }}
   >
-    <div className="absolute inset-x-0 top-0 h-[min(80vw,460px)] md:inset-y-0 md:h-auto">
+    <div className="absolute inset-x-0 top-0 h-[min(56.25vw,460px)] md:inset-y-0 md:h-auto">
       {backdropUrl ? (
         <>
           <img
@@ -74,7 +78,7 @@ export const DetailHero: FC<DetailHeroProps> = ({
             loading="eager"
             className={`absolute inset-y-0 right-0 hidden h-full w-4/5 object-cover transition-opacity duration-700 md:block lg:w-2/3 ${backdropHidden ? "opacity-0" : "opacity-100"}`}
             style={{
-              objectPosition: "right top",
+              objectPosition: "center top",
               maskImage: BACKDROP_MASK_DESKTOP,
               WebkitMaskImage: BACKDROP_MASK_DESKTOP,
               maskComposite: "intersect",
@@ -94,7 +98,7 @@ export const DetailHero: FC<DetailHeroProps> = ({
       />
     </div>
 
-    <div className="relative z-10 px-6 pb-6 pt-[calc(min(80vw,460px)_-_4.5rem)] sm:px-10 md:flex md:min-h-[560px] md:items-end md:gap-10 md:pb-12 md:pt-[calc(var(--topbar-height)_+_2.5rem)] lg:px-16">
+    <div className="relative z-10 px-6 pb-6 pt-[calc(min(56.25vw,460px)_-_2.5rem)] sm:px-10 md:flex md:min-h-[560px] md:items-end md:gap-10 md:pb-12 md:pt-[calc(var(--topbar-height)_+_2.5rem)] lg:px-16">
       {posterUrl && (
         <img
           src={posterUrl}

@@ -215,20 +215,19 @@ func (r *SessionRepository) DeleteOldestByUser(ctx context.Context, userID strin
 	return nil
 }
 
-func (r *SessionRepository) DeleteAllByUser(ctx context.Context, userID string) (int64, error) {
-	var (
-		n   int64
-		err error
-	)
+// DeleteByAccount borra las sesiones de una cuenta y de sus perfiles, salvo
+// keepID ("" = todas).
+func (r *SessionRepository) DeleteByAccount(ctx context.Context, userID, keepID string) error {
+	var err error
 	if r.useSQLite() {
-		n, err = r.sq.DeleteAllSessionsByUser(ctx, userID)
+		err = r.sq.DeleteSessionsByAccount(ctx, sqlc.DeleteSessionsByAccountParams{ID: keepID, UserID: userID, ParentUserID: nullableString(userID)})
 	} else {
-		n, err = r.pq.DeleteAllSessionsByUser(ctx, userID)
+		err = r.pq.DeleteSessionsByAccount(ctx, sqlc_pg.DeleteSessionsByAccountParams{ID: keepID, UserID: userID, ParentUserID: nullableString(userID)})
 	}
 	if err != nil {
-		return 0, fmt.Errorf("delete all user sessions: %w", err)
+		return fmt.Errorf("delete account sessions: %w", err)
 	}
-	return n, nil
+	return nil
 }
 
 // RotateRefreshToken — raw SQL holdout (sqlc 1.31.x parser bug on

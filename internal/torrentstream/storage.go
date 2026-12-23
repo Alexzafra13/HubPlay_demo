@@ -1,8 +1,10 @@
 package torrentstream
 
 import (
+	"hubplay/internal/diskutil"
 	"os"
 	"path/filepath"
+	"strings"
 	"time"
 
 	"github.com/anacrolix/torrent"
@@ -72,15 +74,27 @@ func (m *Manager) FreeSpace() (int64, error) {
 	return best, err
 }
 
+// staleAfter: lo que se deja en una carpeta de reserva antes de darlo por
+// resto: una descarga que falló al pasar a la biblioteca se puede
+// reintentar también tras un reinicio.
+const staleAfter = 24 * time.Hour
+
+// rootOfTorrent: dónde están los datos de t.
+func (m *Manager) rootOfTorrent(t *torrent.Torrent) string {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.rootOf(t.InfoHash().HexString())
+}
+
 // prepareDir: al usar por primera vez una carpeta (de este proceso) se
-// borra lo que quedó de antes de un reinicio, como con el scratch.
+// borran los restos de hace más de un día.
 func (m *Manager) prepareDir(dir string) {
 	m.mu.Lock()
 	done := m.purged[dir]
 	m.purged[dir] = true
 	m.mu.Unlock()
 	if !done {
-		if n := purgeScratch(dir); n > 0 {
+		if n := purgeOlder(dir, m.now().Add(-staleAfter)); n > 0 {
 			m.logger.Info("torrentstream: restos de antes borrados", "dir", dir, "entradas", n)
 		}
 	}
@@ -172,31 +186,77 @@ func (m *Manager) CloseInfoHash(ih string) {
 	}
 }
 
-// addTorrentIn: como addTorrent, con los datos en dir ("" = el scratch).
-// Si el torrent ya estaba, sigue donde estaba.
-func (m *Manager) addTorrentIn(uri, dir string) (*torrent.Torrent, error) {
-	if dir == "" {
-		return m.addTorrent(uri)
-	}
-	m.prepareDir(dir)
-	spec, err := m.specFor(uri)
+// lastWrite: lo último que se escribió dentro de p. La fecha de la carpeta
+// no vale: es de cuando empezó, y una descarga larga parecía un resto.
+func lastWrite(p string) time.Time {
+	var last time.Time
+	_ = filepath.WalkDir(p, func(_ string, d os.DirEntry, err error) error {
+		if err != nil {
+			return nil //nolint:nilerr // lo que no se puede leer no cuenta
+		}
+		if info, err := d.Info(); err == nil && info.ModTime().After(last) {
+			last = info.ModTime()
+		}
+		return nil
+	})
+	return last
+}
+
+// purgeOlder borra lo de dir que no se tocó desde before.
+func purgeOlder(dir string, before time.Time) int {
+	entries, err := os.ReadDir(dir)
 	if err != nil {
-		return nil, err
+		return 0
 	}
-	st := fileStorage(dir)
-	spec.Storage = st
-	t, isNew, err := m.client.AddTorrentSpec(spec)
+	n := 0
+	for _, e := range entries {
+		if p := filepath.Join(dir, e.Name()); lastWrite(p).Before(before) {
+			if os.RemoveAll(p) == nil {
+				n++
+			}
+		}
+	}
+	return n
+}
+
+// diskMargin: lo que se deja libre en el disco del scratch al empezar una
+// sesión; la base de datos y las cachés suelen estar en el mismo.
+const diskMargin = 2 << 30
+
+// freeDisk: los bytes libres en el scratch (seam de tests).
+var freeDisk = diskutil.FreeBytes
+
+// scratchPathIn devuelve la ruta en disco de los datos de un torrent bajo
+// dataDir, o "" si no puede determinarla con seguridad. anacrolix
+// escribe en dataDir/<name> tanto para torrents de un fichero como de varios,
+// así que ese es el nodo a borrar. El guard impide jamás devolver el propio
+// DataDir o escapar de él (evita un RemoveAll catastrófico).
+func scratchPathIn(dataDir, name string) string {
+	name = strings.TrimSpace(name)
+	if name == "" {
+		return ""
+	}
+	root := filepath.Clean(dataDir)
+	p := filepath.Clean(filepath.Join(root, name))
+	if p == root || !strings.HasPrefix(p, root+string(os.PathSeparator)) {
+		return ""
+	}
+	return p
+}
+
+func purgeScratch(dir string) int {
+	entries, err := os.ReadDir(dir)
 	if err != nil {
-		_ = st.Close()
-		return nil, err
+		return 0
 	}
-	if !isNew {
-		_ = st.Close() // ya estaba en otra carpeta: sigue allí
-		return t, nil
+	n := 0
+	for _, e := range entries {
+		if e.Name() == "transcode" {
+			continue
+		}
+		if os.RemoveAll(filepath.Join(dir, e.Name())) == nil {
+			n++
+		}
 	}
-	m.mu.Lock()
-	m.dirs[t.InfoHash().HexString()] = dir
-	m.storages[t.InfoHash().HexString()] = st
-	m.mu.Unlock()
-	return t, nil
+	return n
 }

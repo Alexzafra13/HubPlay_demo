@@ -22,6 +22,15 @@ func (q *Queries) CountExternalIDsByItem(ctx context.Context, itemID string) (in
 	return cnt, err
 }
 
+const deleteExternalIDsByItem = `-- name: DeleteExternalIDsByItem :exec
+DELETE FROM external_ids WHERE item_id = $1
+`
+
+func (q *Queries) DeleteExternalIDsByItem(ctx context.Context, itemID string) error {
+	_, err := q.db.ExecContext(ctx, deleteExternalIDsByItem, itemID)
+	return err
+}
+
 const getExternalIDByProvider = `-- name: GetExternalIDByProvider :one
 SELECT item_id, provider, external_id
 FROM external_ids

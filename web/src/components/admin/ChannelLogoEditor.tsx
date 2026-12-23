@@ -131,7 +131,7 @@ export function ChannelLogoEditor({
             )}
           </span>
           <div className="min-w-0">
-            <div className="truncate text-sm font-medium text-text">{channelName}</div>
+            <div className="truncate text-sm font-medium text-text-primary">{channelName}</div>
             <div className="text-xs text-text-muted">
               {t("channelLogo.previewHint", {
                 defaultValue:
@@ -163,7 +163,7 @@ export function ChannelLogoEditor({
               value={urlInput}
               onChange={(e) => setUrlInput(e.target.value)}
               placeholder="https://example.com/logo.png"
-              className="flex-1 rounded-(--radius-md) border border-border bg-bg-card px-3 py-2 text-sm text-text placeholder:text-text-muted focus:border-accent focus:outline-none focus:ring-1 focus:ring-accent/30"
+              className="flex-1 rounded-(--radius-md) border border-border bg-bg-card px-3 py-2 text-sm text-text-primary placeholder:text-text-muted focus:border-accent focus:outline-none focus:ring-1 focus:ring-accent/30"
             />
             <Button
               type="submit"
@@ -221,7 +221,7 @@ export function ChannelLogoEditor({
         </div>
 
         {anyError && (
-          <div className="flex items-start gap-2 rounded-(--radius-md) border border-danger/30 bg-danger/10 px-3 py-2 text-sm text-danger">
+          <div className="flex items-start gap-2 rounded-(--radius-md) border border-error/30 bg-error/10 px-3 py-2 text-sm text-error">
             <AlertCircle className="size-4 shrink-0" />
             <span>
               {t("channelLogo.errorGeneric", {

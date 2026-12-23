@@ -35,7 +35,6 @@ const LIBS = [
     m3u_url: "",
     epg_url: "",
     item_count: 0,
-    scan_status: "idle",
     created_at: "2024-01-01T00:00:00Z",
     updated_at: "2024-01-01T00:00:00Z",
   },
@@ -63,6 +62,7 @@ describe("FolderBrowser", () => {
     render(
       wrap(
         <FolderBrowser
+          canManageFiles
           libraries={LIBS}
           libraryID="lib-mov"
           path=""
@@ -90,6 +90,7 @@ describe("FolderBrowser", () => {
     render(
       wrap(
         <FolderBrowser
+          canManageFiles
           libraries={LIBS}
           libraryID="lib-mov"
           path="Movies/Drama"
@@ -118,6 +119,7 @@ describe("FolderBrowser", () => {
     render(
       wrap(
         <FolderBrowser
+          canManageFiles
           libraries={LIBS}
           libraryID="lib-mov"
           path="Movies/Drama"
@@ -148,6 +150,7 @@ describe("FolderBrowser", () => {
     render(
       wrap(
         <FolderBrowser
+          canManageFiles
           libraries={LIBS}
           libraryID="lib-mov"
           path=""
@@ -192,6 +195,7 @@ describe("FolderBrowser", () => {
     render(
       wrap(
         <FolderBrowser
+          canManageFiles
           libraries={LIBS}
           libraryID="lib-mov"
           path=""
@@ -232,6 +236,7 @@ describe("FolderBrowser", () => {
     render(
       wrap(
         <FolderBrowser
+          canManageFiles
           libraries={LIBS}
           libraryID="lib-mov"
           path="Movies/Drama"
@@ -271,6 +276,7 @@ describe("FolderBrowser", () => {
     render(
       wrap(
         <FolderBrowser
+          canManageFiles
           libraries={LIBS}
           libraryID="lib-mov"
           path=""
@@ -305,6 +311,7 @@ describe("FolderBrowser", () => {
     render(
       wrap(
         <FolderBrowser
+          canManageFiles
           libraries={LIBS}
           libraryID="lib-mov"
           path=""
@@ -326,5 +333,21 @@ describe("FolderBrowser", () => {
     expect(
       await screen.findByText(/upload subpath is invalid/i),
     ).toBeInTheDocument();
+  });
+
+  it("sin permiso de bibliotecas no ofrece renombrar ni borrar", async () => {
+    vi.mocked(api.browseUploadFolders).mockResolvedValue({
+      library_id: "lib-mov",
+      library_name: "Movies",
+      path: "",
+      directories: [{ name: "Action", path: "Action" }],
+      files: [{ name: "a.mkv", size: 1 }],
+    });
+    render(
+      wrap(<FolderBrowser canManageFiles={false} libraries={LIBS} libraryID="lib-mov" path="" onChange={vi.fn()} />),
+    );
+    await screen.findByText("a.mkv");
+    expect(screen.queryByRole("button", { name: /renombrar|rename/i })).toBeNull();
+    expect(screen.queryByRole("button", { name: /eliminar|delete/i })).toBeNull();
   });
 });

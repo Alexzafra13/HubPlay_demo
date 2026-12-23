@@ -32,9 +32,9 @@ func TestSweepStreamSessions_DropsExpired(t *testing.T) {
 	}
 	t.Cleanup(mgr.Close)
 
-	stale := mgr.RegisterPeerStreamSession("peer-1", "item-1", "auto")
+	stale := mgr.RegisterPeerStreamSession("peer-1", "item-1", "auto", nil)
 	clk.Advance(peerStreamSessionTTL + time.Second)
-	fresh := mgr.RegisterPeerStreamSession("peer-2", "item-2", "auto")
+	fresh := mgr.RegisterPeerStreamSession("peer-2", "item-2", "auto", nil)
 
 	mgr.SweepStreamSessions()
 
@@ -63,7 +63,7 @@ func TestSweepStreamSessions_LookupBumpsLastSeen(t *testing.T) {
 	}
 	t.Cleanup(mgr.Close)
 
-	s := mgr.RegisterPeerStreamSession("peer-1", "item-1", "auto")
+	s := mgr.RegisterPeerStreamSession("peer-1", "item-1", "auto", nil)
 
 	// Almost-expired, then a player segment fetch lands → LastSeenAt
 	// must move forward and the next sweep must keep the session.
@@ -165,8 +165,8 @@ func TestAdmitPeerStream_EnforcesPerPeerCap(t *testing.T) {
 	t.Cleanup(mgr.Close)
 
 	// Peer A fills its cap with two distinct items.
-	mgr.RegisterPeerStreamSession("peerA", "item1", "1080p")
-	mgr.RegisterPeerStreamSession("peerA", "item2", "1080p")
+	mgr.RegisterPeerStreamSession("peerA", "item1", "1080p", nil)
+	mgr.RegisterPeerStreamSession("peerA", "item2", "1080p", nil)
 
 	// A third DISTINCT item is refused.
 	if err := mgr.AdmitPeerStream("peerA", "item3"); !errors.Is(err, ErrPeerStreamLimit) {
@@ -199,7 +199,7 @@ func TestAdmitPeerStream_UnlimitedWhenZero(t *testing.T) {
 	t.Cleanup(mgr.Close)
 
 	for i := 0; i < 50; i++ {
-		mgr.RegisterPeerStreamSession("peerA", "item"+strconv.Itoa(i), "1080p")
+		mgr.RegisterPeerStreamSession("peerA", "item"+strconv.Itoa(i), "1080p", nil)
 	}
 	if err := mgr.AdmitPeerStream("peerA", "another"); err != nil {
 		t.Errorf("cap=0 means unlimited, got: %v", err)
@@ -222,7 +222,7 @@ func TestPeerStreamSession_SurvivesLongPauseWithoutHoldingCap(t *testing.T) {
 	}
 	t.Cleanup(mgr.Close)
 
-	paused := mgr.RegisterPeerStreamSession("peerA", "item1", "1080p")
+	paused := mgr.RegisterPeerStreamSession("peerA", "item1", "1080p", nil)
 	if err := mgr.AdmitPeerStream("peerA", "item2"); !errors.Is(err, ErrPeerStreamLimit) {
 		t.Fatalf("con item1 activo, item2 debe chocar con el tope; got %v", err)
 	}

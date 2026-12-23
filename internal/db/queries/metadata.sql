@@ -28,6 +28,3 @@ SELECT item_id, COALESCE(overview, '') AS overview, COALESCE(tagline, '') AS tag
        COALESCE(collection_id, '') AS collection_id
 FROM metadata
 WHERE item_id = ?;
-
--- name: DeleteMetadata :exec
-DELETE FROM metadata WHERE item_id = ?;

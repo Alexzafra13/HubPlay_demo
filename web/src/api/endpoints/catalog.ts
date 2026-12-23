@@ -19,6 +19,7 @@ import type {
   OnlineMeta,
   OnlineStreams,
   AddonDownload,
+  DownloadCheck,
   OnlineProgress,
   OnlineHome,
   OnlineListPage,
@@ -79,7 +80,9 @@ export function catalogApi(h: Http) {
       h.get<BrowseResponse>("/libraries/browse", path ? { path } : undefined),
 
     refreshLibraryImages: (libraryId: string) =>
-      h.post<{ updated: number }>(`/libraries/${libraryId}/images/refresh`),
+      h.post<{ updated: number }>(`/libraries/${libraryId}/images/refresh`, undefined, {
+        timeoutMs: 10 * 60_000, // recorre la biblioteca entera
+      }),
 
     // ─── Items ───
 
@@ -256,8 +259,14 @@ export function catalogApi(h: Http) {
     /** Descargar una fuente a la biblioteca (admin; solo torrents). */
     downloadOnline: (req: { type: string; id: string; key: string }) =>
       h.post<AddonDownload>("/addons/download", req, { retry: false }),
+    /** Antes de descargar: resolución y audio reales (hasta un minuto). */
+    checkOnlineDownload: (req: { key: string; lang: string; resolution?: string }) =>
+      h.post<DownloadCheck>("/addons/download/check", req, { retry: false, timeoutMs: 75_000 }),
     getOnlineDownloads: () => h.get<AddonDownload[]>("/addons/downloads"),
     cancelOnlineDownload: (id: string) => h.del(`/addons/downloads/${encodeURIComponent(id)}`),
+    /** Reintentar una que falló al pasarla a la biblioteca (lo bajado sigue). */
+    retryOnlineDownload: (id: string) =>
+      h.post<AddonDownload>(`/addons/downloads/${encodeURIComponent(id)}/retry`, undefined, { retry: false }),
     putOnlineProgress: (p: OnlineProgress, keepalive = false) =>
       h.put("/me/online/progress", p, { keepalive, retry: false }),
     deleteOnlineProgress: (type: string, id: string) =>

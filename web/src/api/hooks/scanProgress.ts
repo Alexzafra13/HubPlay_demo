@@ -1,5 +1,7 @@
 import { useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import { useEventStream } from "@/hooks/useEventStream";
+import { queryKeys } from "../queryKeys";
 
 // useScanProgress — subscribes to /api/v1/events (the existing SSE
 // stream that already fans every `library.scan.*` event to the
@@ -29,6 +31,7 @@ interface ScanEventData {
 }
 
 export function useScanProgress(): Map<string, ScanProgress> {
+  const queryClient = useQueryClient();
   const [scans, setScans] = useState<Map<string, ScanProgress>>(new Map());
 
   const handleStart = (raw: string) => {
@@ -70,6 +73,9 @@ export function useScanProgress(): Map<string, ScanProgress> {
       next.delete(id);
       return next;
     });
+    // El nº de elementos y lo que ocupa son los de antes de escanear.
+    void queryClient.invalidateQueries({ queryKey: queryKeys.libraries });
+    void queryClient.invalidateQueries({ queryKey: queryKeys.systemStorageDisks });
   };
 
   // Por el bus: comparte la conexión a /api/v1/events con el resto y

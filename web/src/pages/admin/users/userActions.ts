@@ -1,16 +1,18 @@
 import type { TFunction } from "i18next";
-import { KeyRound, Library as LibraryIcon, Trash2, Tv, UserPlus } from "lucide-react";
+import { KeyRound, Library as LibraryIcon, Trash2, Tv, Upload, UserPlus } from "lucide-react";
 import type { User } from "@/api/types";
 import type { KebabMenuItem } from "@/components/common";
 import type { UserDialog } from "./UserDialogs";
 
-/** Menú "⋯" de cada usuario, igual en móvil y escritorio. */
+/** Menú "⋯" de cada usuario, igual en móvil y escritorio. `locked`: no puede gestionar esa cuenta. */
 export function userActions(
   user: User,
   isSelf: boolean,
+  locked: boolean,
   open: (dialog: UserDialog) => void,
   t: TFunction,
 ): KebabMenuItem[] {
+  if (locked) return [];
   const isProfile = !!user.parent_user_id;
   return [
     {
@@ -37,6 +39,13 @@ export function userActions(
             defaultValue: "Editar las bibliotecas del hogar (hereda del titular).",
           })
         : t("admin.users.libraryAccessHint", { defaultValue: "Qué bibliotecas ve este hogar." }),
+    },
+    {
+      label: t("admin.users.uploadAction"),
+      icon: Upload,
+      onClick: () => open({ kind: "upload", user }),
+      hidden: isProfile || !!user.is_owner,
+      hint: t("admin.users.uploadHint"),
     },
     {
       label: t("admin.users.iptvPersonalAction", { defaultValue: "Lista IPTV personal" }),

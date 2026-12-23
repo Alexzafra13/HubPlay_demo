@@ -160,6 +160,8 @@ func newFedTestEnv(t *testing.T) *fedTestEnv {
 	r.Group(func(r chi.Router) {
 		r.Use(federation.RequirePeerJWT(mgr))
 		r.Post("/api/v1/peer/stream/{itemId}/session", fedHandler.StartSession)
+		r.Get("/api/v1/peer/items/{itemId}", NewFederationPublicHandler(mgr, testutil.NopLogger()).GetItem)
+		r.Get("/api/v1/peer/stream/session/{sessionId}/master.m3u8", fedHandler.MasterPlaylist)
 		r.Get("/api/v1/peer/stream/session/{sessionId}/subtitles", fedHandler.Subtitles)
 		r.Get("/api/v1/peer/stream/session/{sessionId}/{quality}/index.m3u8", fedHandler.QualityPlaylist)
 		r.Get("/api/v1/peer/stream/session/{sessionId}/{quality}/{segment}", fedHandler.Segment)
@@ -216,7 +218,7 @@ func (e *fedTestEnv) postSession(t *testing.T) *http.Response {
 	t.Helper()
 	req, err := http.NewRequest(http.MethodPost,
 		e.srv.URL+"/api/v1/peer/stream/"+e.itemID+"/session",
-		strings.NewReader(`{}`))
+		strings.NewReader(`{"client_capabilities":{"video":["h264","hevc"],"audio":["aac"],"container":["mp4"]}}`))
 	if err != nil {
 		t.Fatalf("new request: %v", err)
 	}
@@ -288,7 +290,7 @@ func TestFederationStream_StartSession_PerPeerCap_Returns429(t *testing.T) {
 	// other than the one we'll request. These are pure registry entries
 	// (no transcode) — enough to make the real request the cap+1th.
 	for i := 0; i < 5; i++ {
-		env.mgr.RegisterPeerStreamSession(env.peerID, "seed-item-"+strconv.Itoa(i), "1080p")
+		env.mgr.RegisterPeerStreamSession(env.peerID, "seed-item-"+strconv.Itoa(i), "1080p", nil)
 	}
 
 	resp := env.postSession(t)
@@ -553,11 +555,10 @@ func TestFederationStream_Subtitles_NoMatchingTracks_ReturnsEmpty(t *testing.T) 
 	}
 }
 
-// La federación solo proxya HLS: tanto el arranque como la playlist de
-// calidad tienen que pedir al manager una sesión servible por HLS. Sin
-// esto, un MP4 H.264/AAC salía DirectPlay y la playlist de calidad daba
-// 409 WRONG_METHOD: el item del amigo no se podía reproducir.
-func TestFederationStream_SessionsRequireHLS(t *testing.T) {
+// El amigo solo manda las capacidades de su usuario al abrir la sesión: la
+// playlist de cada calidad tiene que decidir con las mismas, y como el mismo
+// espectador (dos usuarios del amigo no se cortan entre sí).
+func TestFederationStream_CapsSurviveTheWholeSession(t *testing.T) {
 	env := newFedTestEnv(t)
 	env.share(federation.ShareScopes{CanBrowse: true, CanPlay: true})
 
@@ -591,8 +592,11 @@ func TestFederationStream_SessionsRequireHLS(t *testing.T) {
 		t.Fatalf("StartSession called %d times, want start + quality playlist", len(seen))
 	}
 	for i, r := range seen {
-		if !r.RequireHLS {
-			t.Errorf("StartSession call %d without RequireHLS: federated sessions have no direct path", i)
+		if r.Caps == nil || !r.Caps.VideoCodecs["hevc"] {
+			t.Errorf("StartSession call %d without the user's caps: %+v", i, r.Caps)
+		}
+		if r.Viewer != sid {
+			t.Errorf("StartSession call %d viewer = %q, want the session id", i, r.Viewer)
 		}
 	}
 }
@@ -632,7 +636,7 @@ func TestFederationStream_Segment_ResumesReapedSession(t *testing.T) {
 	if code := get(); code != http.StatusOK {
 		t.Fatalf("status = %d, want 200", code)
 	}
-	if got.StartTime != 240 || !got.RequireHLS || got.ProfileName != "1080p" {
+	if got.StartTime != 240 || got.ProfileName != "1080p" {
 		t.Errorf("StartSession con %+v", got)
 	}
 

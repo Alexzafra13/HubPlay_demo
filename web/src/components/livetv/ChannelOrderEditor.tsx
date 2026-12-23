@@ -250,7 +250,7 @@ export function ChannelOrderEditor({
             aria-label={t("livetv.customize.searchPlaceholder", {
               defaultValue: "Buscar canal o grupo",
             })}
-            className="w-full rounded-(--radius-md) border border-border bg-bg-card py-2 pl-8 pr-8 text-sm text-text placeholder:text-text-muted focus:border-accent focus:outline-none focus:ring-1 focus:ring-accent/30"
+            className="w-full rounded-(--radius-md) border border-border bg-bg-card py-2 pl-8 pr-8 text-sm text-text-primary placeholder:text-text-muted focus:border-accent focus:outline-none focus:ring-1 focus:ring-accent/30"
           />
           {query && (
             <button
@@ -286,7 +286,7 @@ export function ChannelOrderEditor({
           })}
           className="mb-2 flex flex-wrap items-center justify-between gap-2 rounded-(--radius-md) border border-accent/30 bg-accent/10 px-3 py-2 text-sm"
         >
-          <span className="font-medium text-text">
+          <span className="font-medium text-text-primary">
             {t("livetv.customize.bulkSelected", {
               defaultValue: "{{count}} seleccionados",
               count: selected.size,

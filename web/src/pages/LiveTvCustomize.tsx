@@ -32,7 +32,7 @@ import {
   useResetChannelOrder,
 } from "@/api/hooks";
 import { arrayMove } from "@dnd-kit/sortable";
-import { EmptyState } from "@/components/common";
+import { EmptyState, MutationError } from "@/components/common";
 import { ChannelOrderEditor } from "@/components/livetv/ChannelOrderEditor";
 import { GlassSelect } from "@/components/common/GlassSelect";
 
@@ -131,7 +131,7 @@ export default function LiveTvCustomize() {
     setSavedMessage(null);
   }, []);
 
-  const handleSave = useCallback(async () => {
+  const handleSave = useCallback(() => {
     // Una sola pasada para ambos arrays: antes hacíamos map + filter
     // + map (3 recorridos) sobre la misma lista de canales.
     const orderedIDs: string[] = [];
@@ -140,33 +140,39 @@ export default function LiveTvCustomize() {
       orderedIDs.push(c.id);
       if (c.hidden) hiddenIDs.push(c.id);
     }
-    await replaceOrder.mutateAsync({
-      ordered_channel_ids: orderedIDs,
-      hidden_channel_ids: hiddenIDs,
-    });
-    setDirty(false);
-    setSavedMessage(t("livetv.customize.saved"));
+    replaceOrder.mutate(
+      { ordered_channel_ids: orderedIDs, hidden_channel_ids: hiddenIDs },
+      {
+        onSuccess: () => {
+          setDirty(false);
+          setSavedMessage(t("livetv.customize.saved"));
+        },
+      },
+    );
   }, [draft, replaceOrder, t]);
 
-  const handleReset = useCallback(async () => {
+  const handleReset = useCallback(() => {
     if (!confirm(t("livetv.customize.resetConfirm"))) return;
-    await resetOrder.mutateAsync();
-    // The mutation invalidated the personalise query; refetch the
-    // admin defaults explicitly and re-seed. We can't rely on the
-    // render-time seed because libraryId hasn't changed.
-    const result = await channelsQ.refetch();
-    if (result.data) {
-      setDraft(
-        result.data.map((c) => ({
-          id: c.id,
-          name: c.name,
-          group_name: c.group_name,
-          hidden: !!c.hidden,
-        })),
-      );
-      setDirty(false);
-    }
-    setSavedMessage(t("livetv.customize.resetDone"));
+    resetOrder.mutate(undefined, {
+      // The mutation invalidated the personalise query; refetch the
+      // admin defaults explicitly and re-seed. We can't rely on the
+      // render-time seed because libraryId hasn't changed.
+      onSuccess: () =>
+        void channelsQ.refetch().then((result) => {
+          if (result.data) {
+            setDraft(
+              result.data.map((c) => ({
+                id: c.id,
+                name: c.name,
+                group_name: c.group_name,
+                hidden: !!c.hidden,
+              })),
+            );
+            setDirty(false);
+          }
+          setSavedMessage(t("livetv.customize.resetDone"));
+        }),
+    });
   }, [channelsQ, resetOrder, t]);
 
   if (livetvLibs.length === 0) {
@@ -186,12 +192,12 @@ export default function LiveTvCustomize() {
         <div className="flex-1">
           <Link
             to="/live-tv"
-            className="inline-flex items-center gap-1 text-sm text-text-muted hover:text-text"
+            className="inline-flex items-center gap-1 text-sm text-text-muted hover:text-text-primary"
           >
             <ArrowLeft className="size-4" />
             {t("livetv.customize.back")}
           </Link>
-          <h1 className="mt-2 text-xl font-semibold text-text">
+          <h1 className="mt-2 text-xl font-semibold text-text-primary">
             {t("livetv.customize.title")}
           </h1>
           <p className="text-sm text-text-muted">
@@ -220,6 +226,7 @@ export default function LiveTvCustomize() {
         {t("livetv.customize.scopeHint")}
       </p>
 
+      <MutationError of={[replaceOrder, resetOrder]} className="mb-3" />
       <ChannelOrderEditor
         draft={draft}
         loading={channelsQ.isLoading}

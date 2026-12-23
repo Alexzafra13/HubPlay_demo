@@ -1,29 +1,13 @@
 package scanner
 
-// Enrichment de seasons + episodes. A diferencia de movies/series
-// (enrich.go) — que buscan por título en TMDb — aquí siempre llegamos
-// con el tmdb id de la serie padre y pedimos directamente
-// `/tv/{id}/season/{n}` o `/tv/{id}/season/{n}/episode/{m}`. Sin esto
-// una serie de 100 capítulos quemaría 100 búsquedas para resultados
-// que ni se enseñan.
-//
-// Cada función pública (`enrichSeason`, `enrichEpisode`) tiene su
-// `fetchAndStore*` específico — episodes guardan un still como
-// `backdrop`, seasons guardan un poster como `primary`. Se mantienen
-// separados del flujo de movies/series (`fetchAndStoreImages`) porque
-// el provider devuelve campos distintos (`StillURL` vs `PosterURL` vs
-// `ExternalIDs`) y el bucket de Image type difiere.
+// Metadatos de temporadas y episodios. No se buscan por título: se piden
+// con el id de TMDb de su serie (`/tv/{id}/season/{n}[/episode/{m}]`).
 
 import (
 	"context"
-	"os"
-	"path/filepath"
-	"strings"
 
-	"hubplay/internal/imaging"
 	librarymodel "hubplay/internal/library/model"
-
-	"github.com/google/uuid"
+	"hubplay/internal/provider"
 )
 
 // enrichSeason pide los metadatos de una temporada usando el id de TMDb
@@ -38,18 +22,7 @@ func (s *Scanner) enrichSeason(ctx context.Context, item *librarymodel.Item, ser
 		return
 	}
 	log := s.logger.With("item_id", item.ID)
-	extIDs, err := s.externalIDs.ListByItem(ctx, seriesID)
-	if err != nil {
-		log.Debug("season enrich: series external_ids lookup failed", "series_id", seriesID, "error", err)
-		return
-	}
-	var tmdbID string
-	for _, e := range extIDs {
-		if e.Provider == "tmdb" {
-			tmdbID = e.ExternalID
-			break
-		}
-	}
+	tmdbID := s.tmdbID(ctx, seriesID)
 	if tmdbID == "" {
 		return
 	}
@@ -62,7 +35,7 @@ func (s *Scanner) enrichSeason(ctx context.Context, item *librarymodel.Item, ser
 
 	if meta.Title != "" {
 		item.Title = meta.Title
-		item.SortTitle = strings.ToLower(meta.Title)
+		item.SortTitle = sortTitle(meta.Title)
 	}
 	if meta.Rating != nil {
 		item.CommunityRating = meta.Rating
@@ -85,46 +58,11 @@ func (s *Scanner) enrichSeason(ctx context.Context, item *librarymodel.Item, ser
 		}
 	}
 
-	if meta.PosterURL != "" && s.imageDir != "" && s.pathmap != nil {
-		s.fetchAndStoreSeasonPoster(ctx, item.ID, meta.PosterURL)
+	if meta.PosterURL != "" {
+		s.storeImage(ctx, item.ID, provider.ImageResult{Type: "primary", URL: meta.PosterURL, Source: "tmdb"})
 	}
 
 	log.Info("enriched season metadata", "title", item.Title, "tmdb_show", tmdbID, "season", seasonNum, "episodes_known", meta.EpisodeCount)
-}
-
-// fetchAndStoreSeasonPoster descarga el póster de una temporada y lo
-// guarda como imagen principal de esa temporada. Funciona igual que el
-// equivalente para episodios.
-func (s *Scanner) fetchAndStoreSeasonPoster(ctx context.Context, itemID, posterURL string) {
-	log := s.logger.With("item_id", itemID)
-	dir := filepath.Join(s.imageDir, itemID)
-	ing, err := imaging.IngestRemoteImage(dir, "primary", posterURL, s.logger)
-	if err != nil {
-		log.Warn("scanner: season poster ingest failed", "error", err)
-		return
-	}
-
-	imgID := uuid.NewString()
-	dbImg := &librarymodel.Image{
-		ID:                 imgID,
-		ItemID:             itemID,
-		Type:               "primary",
-		Path:               "/api/v1/images/file/" + imgID,
-		Blurhash:           ing.Blurhash,
-		Provider:           "tmdb",
-		IsPrimary:          true,
-		AddedAt:            s.clock.Now(),
-		DominantColor:      ing.DominantColor,
-		DominantColorMuted: ing.DominantColorMuted,
-	}
-	if err := s.images.Create(ctx, dbImg); err != nil {
-		log.Warn("scanner: failed to store season poster row", "error", err)
-		_ = os.Remove(ing.LocalPath)
-		return
-	}
-	if err := s.pathmap.Write(imgID, ing.LocalPath); err != nil {
-		log.Warn("scanner: pathmap write failed (season poster)", "image_id", imgID, "error", err)
-	}
 }
 
 // enrichEpisode pide los metadatos de un episodio usando el id de TMDb
@@ -144,18 +82,7 @@ func (s *Scanner) enrichEpisode(ctx context.Context, item *librarymodel.Item, se
 	}
 	seriesID := season.ParentID
 
-	extIDs, err := s.externalIDs.ListByItem(ctx, seriesID)
-	if err != nil {
-		log.Debug("episode enrich: series external_ids lookup failed", "series_id", seriesID, "error", err)
-		return
-	}
-	var tmdbID string
-	for _, e := range extIDs {
-		if e.Provider == "tmdb" {
-			tmdbID = e.ExternalID
-			break
-		}
-	}
+	tmdbID := s.tmdbID(ctx, seriesID)
 	if tmdbID == "" {
 		// La serie aún no tiene id de TMDb; lo intentamos en el siguiente scan.
 		return
@@ -171,7 +98,7 @@ func (s *Scanner) enrichEpisode(ctx context.Context, item *librarymodel.Item, se
 	// "S01E01". No pisamos nombres curados a mano que ya estuvieran.
 	if meta.Title != "" {
 		item.Title = meta.Title
-		item.SortTitle = strings.ToLower(meta.Title)
+		item.SortTitle = sortTitle(meta.Title)
 	}
 	if meta.Rating != nil {
 		item.CommunityRating = meta.Rating
@@ -199,47 +126,11 @@ func (s *Scanner) enrichEpisode(ctx context.Context, item *librarymodel.Item, se
 		}
 	}
 
-	// Guardamos el still como "backdrop" del episode para que el item-detail
-	// handler (que indexa por type=backdrop para el hero) lo pinte sin
-	// distinguir episode/series client-side. SSRF/size/blurhash van por el
-	// mismo IngestRemoteImage que series.
-	if meta.StillURL != "" && s.imageDir != "" && s.pathmap != nil {
-		s.fetchAndStoreEpisodeStill(ctx, item.ID, meta.StillURL)
+	// La captura va como "backdrop": la ficha pinta esa en la cabecera sin
+	// distinguir episodios de películas.
+	if meta.StillURL != "" {
+		s.storeImage(ctx, item.ID, provider.ImageResult{Type: "backdrop", URL: meta.StillURL, Source: "tmdb"})
 	}
 
 	log.Info("enriched episode metadata", "title", item.Title, "tmdb_show", tmdbID, "season", seasonNum, "episode", episodeNum)
-}
-
-// fetchAndStoreEpisodeStill: ingest de 1 still TMDb + Image row `backdrop`
-// del episode. Sin loop per-kind: episodes no tienen poster ni logo en TMDb.
-func (s *Scanner) fetchAndStoreEpisodeStill(ctx context.Context, itemID, stillURL string) {
-	log := s.logger.With("item_id", itemID)
-	dir := filepath.Join(s.imageDir, itemID)
-	ing, err := imaging.IngestRemoteImage(dir, "backdrop", stillURL, s.logger)
-	if err != nil {
-		log.Warn("scanner: episode still ingest failed", "error", err)
-		return
-	}
-
-	imgID := uuid.NewString()
-	dbImg := &librarymodel.Image{
-		ID:                 imgID,
-		ItemID:             itemID,
-		Type:               "backdrop",
-		Path:               "/api/v1/images/file/" + imgID,
-		Blurhash:           ing.Blurhash,
-		Provider:           "tmdb",
-		IsPrimary:          true,
-		AddedAt:            s.clock.Now(),
-		DominantColor:      ing.DominantColor,
-		DominantColorMuted: ing.DominantColorMuted,
-	}
-	if err := s.images.Create(ctx, dbImg); err != nil {
-		log.Warn("scanner: failed to store episode still row", "error", err)
-		_ = os.Remove(ing.LocalPath)
-		return
-	}
-	if err := s.pathmap.Write(imgID, ing.LocalPath); err != nil {
-		log.Warn("scanner: pathmap write failed (episode still)", "image_id", imgID, "error", err)
-	}
 }

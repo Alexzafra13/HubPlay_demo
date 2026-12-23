@@ -18,7 +18,7 @@ func TestTMDb_CatalogYPlataformas(t *testing.T) {
 			total = 3
 		}
 		return map[string]any{"page": 1, "total_pages": total, "results": []map[string]any{
-			{"id": id, "title": title, "name": title, "poster_path": "/p.jpg", "popularity": pop, "release_date": "2026-01-01"},
+			{"id": id, "title": title, "name": title, "poster_path": "/p.jpg", "popularity": pop, "release_date": "2026-01-01", "genre_ids": []int{16, id + 10741}},
 			{"id": id + 1, "title": "Sin póster", "popularity": 999},
 		}}
 	}
@@ -51,7 +51,7 @@ func TestTMDb_CatalogYPlataformas(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(items) != 2 || items[0].Title != "Serie" || !items[0].Series || items[1].Title != "Peli" || items[1].Year != 2026 || !more {
+	if len(items) != 2 || items[0].Title != "Serie" || !items[0].Series || items[1].Title != "Peli" || items[1].Year != 2026 || !items[1].Family || items[0].Family || !more {
 		t.Fatalf("items: %+v more=%v", items, more)
 	}
 	wps, err := p.WatchProviders(context.Background(), "ES")

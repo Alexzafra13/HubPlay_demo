@@ -90,6 +90,7 @@ func newTestScanner(t *testing.T) (*Scanner, *db.ItemRepository, *db.MediaStream
 		ItemValues:  db.NewItemValueRepository(testutil.Driver(), database),
 		Studios:     db.NewStudioRepository(testutil.Driver(), database),
 		Collections: db.NewCollectionRepository(testutil.Driver(), database),
+		MetaLocks:   db.NewItemMetadataLockRepository(testutil.Driver(), database),
 		Prober:      prober, Bus: bus, Logger: slog.Default(),
 	})
 	return s, itemRepo, streamRepo

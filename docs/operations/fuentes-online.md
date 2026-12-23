@@ -90,6 +90,10 @@ torrents (con el interruptor "Ver torrents en el servidor" encendido).
   pares no envían); al acabar se quita el torrent y no se comparte nada.
   Tu IP la ve el resto del enjambre mientras baja: para eso, la VPN de
   arriba.
+- Antes de bajar, se mira el fichero de verdad (hasta un minuto): si no es
+  la resolución que dice su nombre o no trae audio en tu idioma, avisa y
+  eliges descargarla igualmente u otra. De entrada, la lista solo enseña
+  las fuentes que confirman audio en tu idioma.
 - Si ya hay un fichero con ese nombre no se pisa: la descarga falla.
 - Baja en una carpeta oculta de esa biblioteca (`.hubplay-torrent`) y al
   acabar se mueve a su sitio: no ocupa el disco del sistema ni el doble.
@@ -116,3 +120,22 @@ Para no depender de eso:
   por IPv6). Si tu red tiene IPv6, activarlo en Docker (`"ipv6": true` en
   `/etc/docker/daemon.json` y `enable_ipv6: true` en la red del compose)
   deja salir por ahí.
+
+## 5. Que las descargas vayan más rápido
+
+La velocidad depende sobre todo de cuánta gente comparte la fuente (los
+puntos verdes de la lista) y de tu línea. Lo que se puede hacer:
+
+- **Abrir el puerto 42069 (TCP y UDP).** Es lo que más se nota: cerrado,
+  solo conecta tu servidor hacia fuera y muchos pares no pueden enviarte
+  nada. El `docker-compose.yml` ya lo publica (si tu compose es de antes,
+  añade `- "42069:42069/tcp"` y `- "42069:42069/udp"` en `ports`). En el
+  router, redirige ese puerto a la IP del servidor (o activa UPnP: solo
+  llega al router con `network_mode: host`). Admin → Fuentes dice si ya
+  llegan conexiones de fuera. Con la VPN (gluetun), el puerto se abre en
+  la VPN (`FIREWALL_VPN_INPUT_PORTS=42069` y el reenvío de tu proveedor).
+- **Subida mientras descarga** (Admin → Fuentes): mínima (64 KB/s),
+  media (1 MB/s) o sin límite. BitTorrent premia al que sube: con más, los
+  pares envían más. Al acabar no se comparte nada.
+- **Debrid**: lo más rápido, a la velocidad de tu línea (por ahora no se
+  descarga a la biblioteca desde él).

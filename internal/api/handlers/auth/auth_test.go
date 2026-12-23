@@ -159,6 +159,10 @@ func (m *mockUserService) PrimaryAdminID(_ context.Context) (string, error) {
 	return "", nil
 }
 
+func (m *mockUserService) SetUpload(_ context.Context, _ string, _ bool, _ int64) error {
+	return nil
+}
+
 func (m *mockUserService) SetAccessExpiresAt(_ context.Context, _ string, _ *time.Time) error {
 	return nil
 }

@@ -11,6 +11,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/go-chi/chi/v5"
+
 	"hubplay/internal/addons"
 	"hubplay/internal/auth"
 	librarymodel "hubplay/internal/library/model"
@@ -29,6 +31,12 @@ func (f fakeEngine) StartFileDownload(src string, ft torrentstream.FileTarget, o
 }
 func (fakeEngine) Downloads() []torrentstream.DownloadJob { return nil }
 func (fakeEngine) RemoveDownload(string) (bool, error)    { return true, nil }
+func (fakeEngine) RetryDownload(id string) (torrentstream.DownloadJob, error) {
+	if id != "falló" {
+		return torrentstream.DownloadJob{}, torrentstream.ErrNotRetryable
+	}
+	return torrentstream.DownloadJob{ID: "j2", Status: torrentstream.DownloadQueued}, nil
+}
 
 type fakeRoots struct{ scanned *[]string }
 
@@ -183,5 +191,73 @@ func TestSafeName(t *testing.T) {
 		if got := safeName(in); got != want {
 			t.Errorf("%q: %q want %q", in, got, want)
 		}
+	}
+}
+
+// Reintentar una que falló al pasarla a la biblioteca; otra, no.
+func TestRetryDownload(t *testing.T) {
+	d := newDownloadSetup(addons.Meta{}, fakeExt{}, fakeItems{}, nil, true)
+	r := chi.NewRouter()
+	r.Post("/addons/downloads/{id}/retry", d.h.RetryDownload)
+	do := func(id, role string) *httptest.ResponseRecorder {
+		req := httptest.NewRequest(http.MethodPost, "/addons/downloads/"+id+"/retry", nil)
+		req = req.WithContext(auth.WithClaims(req.Context(), &auth.Claims{UserID: "u1", Role: role}))
+		rec := httptest.NewRecorder()
+		r.ServeHTTP(rec, req)
+		return rec
+	}
+	if rec := do("falló", "admin"); rec.Code != http.StatusAccepted || !strings.Contains(rec.Body.String(), `"j2"`) {
+		t.Fatalf("%d %s", rec.Code, rec.Body)
+	}
+	if rec := do("otra", "admin"); rec.Code != http.StatusConflict {
+		t.Fatalf("%d %s", rec.Code, rec.Body)
+	}
+	if rec := do("falló", "user"); rec.Code != http.StatusForbidden {
+		t.Fatalf("%d", rec.Code)
+	}
+}
+
+// Antes de bajar 12 GB, lo que trae de verdad: el nombre puede mentir.
+func TestCheckDownload(t *testing.T) {
+	cases := []struct {
+		name, body string
+		info       torrentstream.MediaInfo
+		err        error
+		code       int
+		want       string
+	}{
+		{"miente", `{"key":"k1","lang":"es","resolution":"2160p"}`,
+			torrentstream.MediaInfo{Height: 1080, Audio: []torrentstream.AudioTrack{{Language: "eng"}}}, nil, 200,
+			`"resolution":"1080p","audio":["eng"],"lang_ok":false,"resolution_ok":false`},
+		{"cuadra (un 4K recortado mide menos)", `{"key":"k1","lang":"es","resolution":"2160p"}`,
+			torrentstream.MediaInfo{Height: 1600, Audio: []torrentstream.AudioTrack{{Language: "eng"}, {Language: "spa", Title: "Castellano"}}}, nil, 200,
+			`"lang_ok":true,"resolution_ok":true`},
+		{"latino no es castellano", `{"key":"k1","lang":"es"}`,
+			torrentstream.MediaInfo{Height: 1080, Audio: []torrentstream.AudioTrack{{Language: "es-419"}}}, nil, 200,
+			`"audio":["lat"],"lang_ok":false`},
+		{"sin pares", `{"key":"k1","lang":"es"}`, torrentstream.MediaInfo{}, torrentstream.ErrNoPeers, 502, "CHECK_FAILED"},
+		{"enlace", `{"key":"otra"}`, torrentstream.MediaInfo{}, nil, 422, "NOT_TORRENT"},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			d := newDownloadSetup(addons.Meta{}, fakeExt{}, fakeItems{}, nil, true)
+			d.h.dl.Inspect = func(context.Context, addons.TorrentRef) (torrentstream.MediaInfo, error) { return c.info, c.err }
+			req := httptest.NewRequest(http.MethodPost, "/addons/download/check", bytes.NewBufferString(c.body))
+			req = req.WithContext(auth.WithClaims(req.Context(), &auth.Claims{UserID: "u1", Role: "admin"}))
+			rec := httptest.NewRecorder()
+			d.h.CheckDownload(rec, req)
+			if rec.Code != c.code || !strings.Contains(rec.Body.String(), c.want) {
+				t.Fatalf("%d %s", rec.Code, rec.Body)
+			}
+		})
+	}
+	// Sin ffmpeg no se puede comprobar.
+	d := newDownloadSetup(addons.Meta{}, fakeExt{}, fakeItems{}, nil, true)
+	req := httptest.NewRequest(http.MethodPost, "/", bytes.NewBufferString(`{"key":"k1"}`))
+	req = req.WithContext(auth.WithClaims(req.Context(), &auth.Claims{UserID: "u1", Role: "admin"}))
+	rec := httptest.NewRecorder()
+	d.h.CheckDownload(rec, req)
+	if rec.Code != http.StatusConflict {
+		t.Fatalf("sin ffmpeg: %d", rec.Code)
 	}
 }

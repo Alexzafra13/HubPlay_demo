@@ -5,6 +5,7 @@ import (
 
 	"hubplay/internal/api/handlers"
 	"hubplay/internal/auth"
+	authmodel "hubplay/internal/auth/model"
 	"hubplay/internal/domain"
 )
 
@@ -56,11 +57,20 @@ func (h *AuthHandler) Register(w http.ResponseWriter, r *http.Request) {
 		req.DisplayName = req.Username
 	}
 
-	if !isProfile && req.Role == "admin" && !h.requireOwner(w, r) {
-		return
-	}
-	if isProfile && !h.prepareProfile(w, r, &req) {
-		return
+	if isProfile || req.Role == "admin" {
+		requester := h.requester(w, r)
+		if requester == nil {
+			return
+		}
+		if isProfile {
+			if !h.prepareProfile(w, r, requester, &req) {
+				return
+			}
+		} else if !requester.IsOwner {
+			// Un admin secundario no puede multiplicarse (migración 055).
+			handlers.RespondError(w, r, http.StatusForbidden, "OWNER_ONLY", "only the instance owner can create new admins")
+			return
+		}
 	}
 	grants, ok := h.validateGrants(w, r, req.GrantLibraryIDs)
 	if !ok {
@@ -105,28 +115,22 @@ func (h *AuthHandler) Register(w http.ResponseWriter, r *http.Request) {
 	handlers.RespondData(w, http.StatusCreated, out)
 }
 
-// requireOwner: solo el propietario crea admins, para que un admin
-// secundario no pueda multiplicarlos (migración 055).
-func (h *AuthHandler) requireOwner(w http.ResponseWriter, r *http.Request) bool {
+func (h *AuthHandler) requester(w http.ResponseWriter, r *http.Request) *authmodel.User {
 	claims := handlers.RequireClaims(w, r)
 	if claims == nil {
-		return false
+		return nil
 	}
-	requester, err := h.users.GetByID(r.Context(), claims.UserID)
+	u, err := h.users.GetByID(r.Context(), claims.UserID)
 	if err != nil {
 		handlers.RespondError(w, r, http.StatusInternalServerError, "USER_LOOKUP_FAILED", "could not resolve requester")
-		return false
+		return nil
 	}
-	if !requester.IsOwner {
-		handlers.RespondError(w, r, http.StatusForbidden, "OWNER_ONLY", "only the instance owner can create new admins")
-		return false
-	}
-	return true
+	return u
 }
 
 // prepareProfile genera usuario ("titular/nombre", único) y una clave de
 // relleno que nunca se usa para entrar.
-func (h *AuthHandler) prepareProfile(w http.ResponseWriter, r *http.Request, req *registerRequest) bool {
+func (h *AuthHandler) prepareProfile(w http.ResponseWriter, r *http.Request, requester *authmodel.User, req *registerRequest) bool {
 	parent, err := h.users.GetByID(r.Context(), req.ParentUserID)
 	if err != nil {
 		handlers.HandleServiceError(w, r, err)
@@ -136,6 +140,13 @@ func (h *AuthHandler) prepareProfile(w http.ResponseWriter, r *http.Request, req
 		handlers.RespondError(w, r, http.StatusBadRequest, "VALIDATION_ERROR", "parent_user_id must be a top-level account")
 		return false
 	}
+	// Desde un perfil se cambia al titular: crear uno en la cuenta de otro
+	// admin era una forma de entrar como él.
+	if !requester.CanManageAccount(*parent) {
+		handlers.RespondError(w, r, http.StatusForbidden, "FORBIDDEN", "you cannot add profiles to this account")
+		return false
+	}
+	req.Role = "user"
 	base := req.Username
 	if base == "" {
 		base = req.DisplayName

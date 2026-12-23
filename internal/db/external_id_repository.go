@@ -59,6 +59,19 @@ func (r *ExternalIDRepository) Upsert(ctx context.Context, e *librarymodel.Exter
 	return nil
 }
 
+func (r *ExternalIDRepository) DeleteByItem(ctx context.Context, itemID string) error {
+	var err error
+	if r.useSQLite() {
+		err = r.sq.DeleteExternalIDsByItem(ctx, itemID)
+	} else {
+		err = r.pq.DeleteExternalIDsByItem(ctx, itemID)
+	}
+	if err != nil {
+		return fmt.Errorf("delete external ids: %w", err)
+	}
+	return nil
+}
+
 func (r *ExternalIDRepository) ListByItem(ctx context.Context, itemID string) ([]*librarymodel.ExternalID, error) {
 	if r.useSQLite() {
 		rows, err := r.sq.ListExternalIDsByItem(ctx, itemID)

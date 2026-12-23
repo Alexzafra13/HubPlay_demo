@@ -112,7 +112,7 @@ export default function StudioDetail() {
           circular avatar. The pill renders ~3× the detail-page
           dimensions so the brand mark reads as the page subject. */}
       <div className="relative overflow-hidden">
-        <div className="absolute inset-0 -z-10 bg-gradient-to-b from-bg-card/60 via-bg-card/85 to-bg-canvas" />
+        <div className="absolute inset-0 -z-10 bg-gradient-to-b from-bg-card/60 via-bg-card/85 to-bg-base" />
         <header className="flex flex-col items-center gap-6 px-6 py-10 text-center sm:flex-row sm:items-end sm:gap-8 sm:px-10 sm:py-12 sm:text-left">
           <div className="flex h-32 w-72 shrink-0 items-center justify-center rounded-xl bg-white/95 px-5 shadow-xl shadow-black/40 sm:h-36 sm:w-80">
             {studio.logo_url ? (
@@ -124,7 +124,7 @@ export default function StudioDetail() {
                 className="max-h-20 max-w-full object-contain"
               />
             ) : (
-              <span className="text-2xl font-bold text-bg-canvas">
+              <span className="text-2xl font-bold text-bg-base">
                 {studio.name}
               </span>
             )}

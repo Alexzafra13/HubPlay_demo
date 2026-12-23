@@ -1,33 +1,44 @@
 package stream
 
 import (
-	"os"
 	"path/filepath"
 	"testing"
 )
 
-// TestSessionDirName_IsCreatableOnEveryOS: la clave de sesión lleva ':'
-// (inválido en nombres de fichero en Windows). El nombre en disco no debe
-// contener separadores prohibidos y debe poder crearse de verdad.
-func TestSessionDirName_IsCreatableOnEveryOS(t *testing.T) {
-	key := SessionKey("user-1", "item-2", "720p", -1, -1)
-	name := sessionDirName(key)
-	if name == "" || name == key && filepath.Separator == '\\' {
-		t.Fatalf("dir name %q must differ from raw key on Windows", name)
+// La clave de sesión lleva ':' (inválido en nombres de fichero en Windows),
+// y cada arranque estrena carpeta aunque la clave se repita.
+func TestNewOutputDir_NombreValidoYUnico(t *testing.T) {
+	tr := NewTranscoder(TranscoderConfig{BaseDir: t.TempDir(), Logger: testLogger()})
+	key := SessionKey("0b6f2c1e-6a43-4a8e-9d3c-1f1f6b5b7a10", "item-2", "720p", -1, -1, "ab12cd34")
+	first, err := tr.newOutputDir(key)
+	if err != nil {
+		t.Fatal(err)
 	}
-	for _, bad := range []string{":", "/", "\\", "<", ">", "\"", "|", "?", "*"} {
-		if filepath.Base(name) != name || containsAny(name, bad) {
-			t.Fatalf("dir name %q contains forbidden %q", name, bad)
-		}
+	second, err := tr.newOutputDir(key)
+	if err != nil {
+		t.Fatal(err)
 	}
-	dir := filepath.Join(t.TempDir(), name)
-	if err := os.MkdirAll(dir, 0o755); err != nil {
-		t.Fatalf("mkdir %q: %v", dir, err)
+	if first == second {
+		t.Fatalf("dos arranques comparten carpeta: %q", first)
 	}
-	// Dos claves distintas no colisionan en disco.
-	other := sessionDirName(SessionKey("user-1", "item-2", "720p", 1, -1))
-	if other == name {
-		t.Fatal("different keys must map to different dir names")
+	name := filepath.Base(first)
+	if containsAny(name, `:/\<>"|?*`) {
+		t.Fatalf("nombre no válido en Windows: %q", name)
+	}
+	if !isSessionDir(name) {
+		t.Fatalf("PurgeStale no reconocería %q", name)
+	}
+}
+
+// La de un canal compartido también se borra tras un reinicio.
+func TestIsSessionDir_Compartida(t *testing.T) {
+	tr := NewTranscoder(TranscoderConfig{BaseDir: t.TempDir(), Logger: testLogger()})
+	dir, err := tr.newOutputDir(SessionKey(SharedOwner, "0b6f2c1e-6a43-4a8e-9d3c-1f1f6b5b7a10", "720p", -1, -1, "ab12cd34"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !isSessionDir(filepath.Base(dir)) {
+		t.Errorf("PurgeStale no reconocería %q", dir)
 	}
 }
 

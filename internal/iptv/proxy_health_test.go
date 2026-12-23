@@ -251,3 +251,36 @@ func TestSanitiseProbeError(t *testing.T) {
 		}
 	}
 }
+
+// Un canal que se corta de vez en cuando durante horas agotaba los cinco
+// intentos y se quedaba parado, aunque cada vez volviera a la primera.
+func TestStreamWithReconnect_UnBuenRatoEmitiendoReiniciaLosIntentos(t *testing.T) {
+	unblockLoopback(t)
+	prevSteady, prevBackoffs := steadyStream, reconnectBackoffs
+	steadyStream, reconnectBackoffs = 20*time.Millisecond, []time.Duration{time.Millisecond, time.Millisecond}
+	t.Cleanup(func() { steadyStream, reconnectBackoffs = prevSteady, prevBackoffs })
+
+	run := func(flowing time.Duration) int32 {
+		var hits atomic.Int32
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			if hits.Add(1) > 6 {
+				w.WriteHeader(http.StatusNotFound) // fin de la prueba
+				return
+			}
+			w.Header().Set("Content-Type", "video/mp2t")
+			_, _ = w.Write([]byte("A"))
+			w.(http.Flusher).Flush()
+			time.Sleep(flowing)
+			_, _ = w.Write([]byte("B"))
+		}))
+		defer srv.Close()
+		_ = newTestProxy(nil).ProxyStream(context.Background(), httptest.NewRecorder(), "", srv.URL+"/live.ts")
+		return hits.Load()
+	}
+	if got := run(60 * time.Millisecond); got != 7 {
+		t.Errorf("con ratos buenos: %d conexiones, want 7 (no se rinde)", got)
+	}
+	if got := run(0); got != 3 {
+		t.Errorf("con cortes seguidos: %d conexiones, want 3 (se rinde)", got)
+	}
+}

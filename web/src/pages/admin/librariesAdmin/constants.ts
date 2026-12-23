@@ -11,7 +11,7 @@
 //   /iptv/languages/{slug}.m3u     (slug = ISO 639-3)
 //   /iptv/regions/{slug}.m3u
 
-import type { ContentType } from "@/api/types";
+import type { ContentType, IPTVSourceType } from "@/api/types";
 
 export const IPTV_ORG_CATEGORIES: { code: string; name: string }[] = [
   { code: "general", name: "General" },
@@ -96,7 +96,15 @@ export const CONTENT_TYPES: { value: ContentType; key: string }[] = [
   { value: "livetv", key: "contentTypes.liveTV" },
 ];
 
-export type LiveSource = "public" | "custom";
+/** Lista pública o uno de los tipos de fuente propia. */
+export type LiveSource = "public" | IPTVSourceType;
+/** Nombres propios: no se traducen. */
+export const SOURCE_OPTIONS: { value: IPTVSourceType; label: string }[] = [
+  { value: "m3u", label: "M3U" },
+  { value: "xtream", label: "Xtream Codes" },
+  { value: "hdhomerun", label: "HDHomeRun" },
+];
+
 export type LiveKind = "country" | "category" | "language" | "region";
 
 // IPTV-ORG URL family map keyed by `LiveKind`. Lives next to the slug

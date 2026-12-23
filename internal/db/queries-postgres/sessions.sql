@@ -53,8 +53,11 @@ DELETE FROM sessions WHERE id = (
     LIMIT 1
 );
 
--- name: DeleteAllSessionsByUser :execrows
-DELETE FROM sessions WHERE user_id = $1;
+-- name: DeleteSessionsByAccount :exec
+DELETE FROM sessions
+WHERE sessions.id <> $1
+  AND (sessions.user_id = $2
+       OR sessions.user_id IN (SELECT u.id FROM users u WHERE u.parent_user_id = $3));
 
 -- name: UpdateSessionLastActive :exec
 UPDATE sessions SET last_active_at = $1 WHERE id = $2;

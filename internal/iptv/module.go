@@ -130,6 +130,7 @@ func New(ctx context.Context, deps Deps) (*Module, error) {
 			ReencodeEncoder:          deps.Transmux.ReencodeEncoder,
 			ReencodeHWAccelInputArgs: deps.Transmux.ReencodeHWAccelArgs,
 			AllowPrivateUpstreams:    deps.AllowPrivateUpstreams,
+			TrustedUpstream:          service.IsTunerURL,
 		}, deps.Logger)
 		if deps.Transmux.RegisterGauges != nil {
 			if err := deps.Transmux.RegisterGauges(transmux); err != nil {

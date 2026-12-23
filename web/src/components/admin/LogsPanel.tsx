@@ -14,32 +14,9 @@ import { Button } from "@/components/common";
 import { ConnectionPill, LevelToggle, LogRow } from "./LogRow";
 import { type LogEntry, ALL_LEVELS, type Level, moduleOf } from "./logEntry";
 
-// LogsPanel — admin "Logs" surface, mounted under /admin/system →
-// Avanzado. Backed by GET /admin/system/logs/stream (SSE) which:
-//   1. replays the in-memory ring on subscribe so the panel isn't
-//      empty for the first few seconds, then
-//   2. pushes every new log entry as it lands.
-//
-// Rediseño con semantica visual (versus el dump monocromo previo):
-//
-//   - Borde-izquierda coloreado por level (info/warn/error). Mas
-//     escaneable que prefijar "WARN" en monocromo.
-//   - Chip de `module` extraido de attrs (auth, federation, iptv,
-//     library, scanner...) - click filtra solo a ese module.
-//   - Search box que filtra substring sobre msg + module + attrs
-//     serializados. Cliente-side, cero round-trip.
-//   - Multi-toggle de niveles (DEBUG/INFO/WARN/ERROR) en vez del
-//     dropdown de 3 opciones. Cliclar cada uno on/off independiente.
-//   - Click en entrada -> expande attrs como tabla key/value. Ahora
-//     se aplastan a "k=v k2=v2" y la informacion util se pierde.
-//   - Boton "copiar JSON" por entrada para compartir en un chat
-//     o issue de GitHub sin reescribir.
-//   - Boton fullscreen (overlay del viewport completo) para depurar
-//     casos serios sin la limitacion de altura del panel.
-//
-// EventSource — not fetch+ReadableStream — porque cookie auth ya
-// esta in place y EventSource maneja reconnect cuando un proxy mata
-// idle SSE conns. Cero token pass-through (`withCredentials`).
+// Registros en directo (SSE). Al conectar, el servidor manda las últimas
+// entradas y luego cada nueva; al reconectar sigue desde el último id que
+// recibió el navegador, así que no hay que descartar repetidas aquí.
 
 const MAX_ENTRIES = 800;
 
@@ -344,13 +321,7 @@ export function LogsPanel() {
               </li>
             )}
             {shown.map((e) => (
-              // ts + level + msg da una key compuesta única por entry
-              // sin depender del índice (que cambia al filtrar).
-              <LogRow
-                key={`${e.ts}-${e.level}-${e.msg}`}
-                entry={e}
-                onModuleClick={(m) => setModuleFilter(m)}
-              />
+              <LogRow key={e.seq} entry={e} />
             ))}
           </ul>
         )}
@@ -379,4 +350,3 @@ export function LogsPanel() {
   );
 }
 
-// ─── Connection pill ───────────────────────────────────────────────

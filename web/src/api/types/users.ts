@@ -29,7 +29,7 @@ export interface User {
   can_view_audit?: boolean;
   can_upload?: boolean;
 
-  // Solo en /me.
+  // En /me y en la lista de admin.
   upload_quota_bytes?: number;
   upload_used_bytes?: number;
 }
@@ -120,9 +120,7 @@ export interface AuthResponse {
 
 // Strings libres: un tipo nuevo solo necesita su caso al pintarlo.
 export type NotificationKind =
-  | "federation.pairing_request_received"
-  | "federation.pairing_request_accepted"
-  | "federation.pairing_request_declined"
+  | "federation.invite_used"
   | (string & {});
 
 // "App" para no chocar con el Notification del navegador.

@@ -393,6 +393,25 @@ func TestScheduler_StartStopRunsLoop(t *testing.T) {
 	}
 }
 
+// Al apagar a mitad de una descarga, el fallo no se apuntaba: el panel
+// seguía mostrando el resultado anterior.
+func TestScheduler_CanceladaTambienSeApunta(t *testing.T) {
+	repos, runner, sched := newSchedFixture(t)
+	runner.callDelay = 10 * time.Second
+	if err := repos.IPTVSchedules.Upsert(context.Background(), &iptvmodel.IPTVScheduledJob{
+		LibraryID: "lib-a", Kind: db.IPTVJobKindEPGRefresh, IntervalHours: 1, Enabled: true,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	go func() { <-runner.calls; cancel() }()
+	_ = sched.RunNow(ctx, "lib-a", db.IPTVJobKindEPGRefresh)
+	got, err := repos.IPTVSchedules.Get(context.Background(), "lib-a", db.IPTVJobKindEPGRefresh)
+	if err != nil || got.LastStatus != "error" {
+		t.Errorf("estado = %+v (%v), want error", got, err)
+	}
+}
+
 func TestScheduler_StopIsSynchronous(t *testing.T) {
 	// Stop must not return before the goroutine drains. Verify by
 	// having the loop see a goroutine-safe flag we only flip after

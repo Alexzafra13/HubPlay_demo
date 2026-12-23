@@ -296,7 +296,7 @@ func extensionForContentType(ct string) string {
 }
 
 // RefreshLogosFromIPTVOrg dispara el lookup masivo contra iptv-org
-// (https://iptv-org.github.io/api/channels.json) para todos los canales
+// (https://iptv-org.github.io/api/logos.json) para todos los canales
 // de una biblioteca que aún no tengan logo. Cada match se persiste
 // como override de URL en channel_logo_overrides — el operador puede
 // borrarlos individualmente con DELETE /channels/{id}/logo.

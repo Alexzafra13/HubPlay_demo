@@ -76,6 +76,15 @@ interface OnlineEpisode {
 }
 
 /** Un add-on en pausa por limitar peticiones (429). */
+/** Lo que trae de verdad una fuente (comprobado antes de descargarla). */
+export interface DownloadCheck {
+  height: number;
+  resolution: string;
+  audio: string[];
+  lang_ok: boolean;
+  resolution_ok: boolean;
+}
+
 /** Descarga a la biblioteca desde una fuente (admin). */
 export interface AddonDownload {
   id: string;
@@ -84,6 +93,8 @@ export interface AddonDownload {
   bytes_done: number;
   bytes_total: number;
   error?: string;
+  /** Falló pero se puede reintentar: lo bajado sigue en disco. */
+  retryable?: boolean;
   /** Para la lista: título, año o episodio, póster y su ficha. */
   title?: string;
   subtitle?: string;
@@ -143,6 +154,19 @@ export interface StreamCandidate {
   torrent?: boolean;
   /** La release (bingeGroup): el siguiente episodio prueba antes la misma. */
   binge_group?: string;
+  /** Lo que dice su nombre: resolución, origen, códec, HDR, audio, grupo. */
+  quality?: {
+    resolution?: "2160p" | "1080p" | "720p" | "480p";
+    source?: string;
+    codec?: string;
+    hdr?: string;
+    audio?: string;
+    group?: string;
+  };
+  /** El nombre entero de la release. */
+  release?: string;
+  /** Idiomas de audio que confirma (langs cita también subtítulos). */
+  audio_langs?: string[];
   /** Bytes, si se sabe. */
   size?: number;
   /** Pares del torrent, si se sabe. */

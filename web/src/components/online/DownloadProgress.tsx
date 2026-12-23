@@ -1,9 +1,9 @@
 import { Link } from "react-router";
 import { useTranslation } from "react-i18next";
 import type { TFunction } from "i18next";
-import { Check, Clock, X } from "lucide-react";
+import { Check, Clock, RotateCcw, X } from "lucide-react";
 import type { AddonDownload } from "@/api/types";
-import { useCancelOnlineDownload, useOnlineDownloads } from "@/api/hooks/online";
+import { useCancelOnlineDownload, useOnlineDownloads, useRetryOnlineDownload } from "@/api/hooks/online";
 import { formatBytes } from "@/utils/formatBytes";
 
 const isActive = (s: AddonDownload["status"]) => s === "queued" || s === "downloading" || s === "copying";
@@ -19,7 +19,17 @@ function eta(secs: number, t: TFunction): string {
 // Una descarga como en la lista de la consola: póster, título, episodio o
 // año, barra fina y debajo cómo va (velocidad y lo que falta). Terminada,
 // lleva a su ficha.
-function DownloadRow({ job, onCancel, onOpen }: { job: AddonDownload; onCancel: () => void; onOpen?: () => void }) {
+function DownloadRow({
+  job,
+  onCancel,
+  onRetry,
+  onOpen,
+}: {
+  job: AddonDownload;
+  onCancel: () => void;
+  onRetry: () => void;
+  onOpen?: () => void;
+}) {
   const { t } = useTranslation();
   const pct = job.bytes_total > 0 ? (job.bytes_done / job.bytes_total) * 100 : 0;
   const active = isActive(job.status);
@@ -35,7 +45,8 @@ function DownloadRow({ job, onCancel, onOpen }: { job: AddonDownload; onCancel: 
       case "completed":
         return t("online.downloadDone");
       case "failed":
-        return t("online.downloadError", { error: job.error ?? "" });
+        // Se bajó pero no se pudo pasar a la biblioteca: lo bajado sigue.
+        return job.retryable ? t("online.downloadMoveFailed") : t("online.downloadError", { error: job.error ?? "" });
     }
     return t("online.downloadOf", { pct: Math.floor(pct), total: formatBytes(job.bytes_total, "?") });
   })();
@@ -76,7 +87,7 @@ function DownloadRow({ job, onCancel, onOpen }: { job: AddonDownload; onCancel: 
         <div
           className={`mt-1.5 flex items-center justify-between gap-3 text-xs ${job.status === "failed" ? "text-red-400" : job.status === "completed" ? "text-accent" : "text-white/60"}`}
         >
-          <span className="flex min-w-0 items-center gap-1">
+          <span className="flex min-w-0 items-center gap-1" title={job.error}>
             {job.status === "queued" && <Clock className="size-3 shrink-0" aria-hidden />}
             <span className="truncate">{status}</span>
           </span>
@@ -94,6 +105,17 @@ function DownloadRow({ job, onCancel, onOpen }: { job: AddonDownload; onCancel: 
         </Link>
       ) : (
         <div className="flex min-w-0 flex-1 items-center gap-3">{body}</div>
+      )}
+      {job.status === "failed" && job.retryable && (
+        <button
+          type="button"
+          onClick={onRetry}
+          aria-label={t("online.downloadRetry")}
+          title={t("online.downloadRetry")}
+          className="flex size-9 shrink-0 items-center justify-center rounded-full bg-white/10 text-white transition-colors hover:bg-white/20"
+        >
+          <RotateCcw className="size-4" aria-hidden />
+        </button>
       )}
       <button
         type="button"
@@ -113,6 +135,7 @@ export function DownloadProgress({ ids, onOpen }: { ids?: string[]; onOpen?: () 
   const { t } = useTranslation();
   const downloads = useOnlineDownloads(ids === undefined || ids.length > 0);
   const cancel = useCancelOnlineDownload();
+  const retry = useRetryOnlineDownload();
   const jobs = (downloads.data ?? []).filter((d) => ids === undefined || ids.includes(d.id));
   if (jobs.length === 0) return null;
   // En marcha primero; dentro, como llegaron.
@@ -120,7 +143,13 @@ export function DownloadProgress({ ids, onOpen }: { ids?: string[]; onOpen?: () 
   return (
     <ul className="-mx-2 flex flex-col gap-0.5" aria-label={t("online.downloadsLabel")}>
       {sorted.map((j) => (
-        <DownloadRow key={j.id} job={j} onCancel={() => cancel.mutate(j.id)} onOpen={onOpen} />
+        <DownloadRow
+          key={j.id}
+          job={j}
+          onCancel={() => cancel.mutate(j.id)}
+          onRetry={() => retry.mutate(j.id)}
+          onOpen={onOpen}
+        />
       ))}
     </ul>
   );

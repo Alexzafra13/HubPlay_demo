@@ -7,8 +7,8 @@ import (
 	"testing"
 )
 
-// El tráiler en el idioma de la instalación gana al oficial en inglés; sin
-// él, el inglés (antes, con language=es, TMDb no daba ninguno).
+// Solo el tráiler en el idioma de la instalación: si no lo hay, ninguno
+// (antes caía al inglés).
 func TestPickTrailer_IdiomaPrimero(t *testing.T) {
 	vids := []tmdbVideo{
 		{Key: "en-official", Site: "YouTube", Type: "Trailer", Official: true, Lang: "en"},
@@ -18,8 +18,8 @@ func TestPickTrailer_IdiomaPrimero(t *testing.T) {
 	if got := pickTrailer(vids, "es-ES"); got == nil || got.Key != "es-teaser" {
 		t.Fatalf("es: %+v", got)
 	}
-	if got := pickTrailer(vids[:1], "es-ES"); got == nil || got.Key != "en-official" {
-		t.Fatalf("sin castellano, el inglés: %+v", got)
+	if got := pickTrailer(vids[:1], "es-ES"); got != nil {
+		t.Fatalf("sin castellano, ninguno: %+v", got)
 	}
 	if got := pickTrailer(vids, "en"); got == nil || got.Key != "en-official" {
 		t.Fatalf("en: %+v", got)
@@ -27,7 +27,7 @@ func TestPickTrailer_IdiomaPrimero(t *testing.T) {
 }
 
 func TestVideoLanguages(t *testing.T) {
-	for in, want := range map[string]string{"es-ES": "es,en,null", "fr": "fr,en,null", "en-US": "en,null", "": "en,null"} {
+	for in, want := range map[string]string{"es-ES": "es", "fr": "fr", "en-US": "en", "": "en"} {
 		if got := videoLanguages(in); got != want {
 			t.Errorf("%q: %s want %s", in, got, want)
 		}
@@ -40,7 +40,7 @@ func TestTMDb_DetailsConRepartoYRelacionadas(t *testing.T) {
 	mux := http.NewServeMux()
 	mux.HandleFunc("/movie/27205", func(w http.ResponseWriter, r *http.Request) {
 		q := r.URL.Query()
-		if q.Get("append_to_response") != "videos,credits,recommendations" || q.Get("include_video_language") != "es,en,null" {
+		if q.Get("append_to_response") != "videos,credits,recommendations" || q.Get("include_video_language") != "es" {
 			t.Errorf("query: %s", r.URL.RawQuery)
 		}
 		writeJSON(w, map[string]any{

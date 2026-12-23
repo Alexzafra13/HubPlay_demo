@@ -39,20 +39,20 @@ var (
 // Audio: NO — la app es de vídeo. Audio puro lo dejamos fuera v1.
 // Subtítulos: aceptamos los 3 contenedores estándar para que el
 // usuario pueda subir un .srt suelto cuando reemplaza unos malos.
-var allowedExtensions = map[string]struct{}{
-	"mkv":  {},
-	"mp4":  {},
-	"m4v":  {},
-	"mov":  {},
-	"avi":  {},
-	"webm": {},
-	"ts":   {},
-	"vob":  {},
-	"mpg":  {},
-	"mpeg": {},
-	"srt":  {},
-	"ass":  {},
-	"vtt":  {},
+var allowedExtensions = map[string]MediaKind{
+	"mkv":  KindVideo,
+	"mp4":  KindVideo,
+	"m4v":  KindVideo,
+	"mov":  KindVideo,
+	"avi":  KindVideo,
+	"webm": KindVideo,
+	"ts":   KindVideo,
+	"vob":  KindVideo,
+	"mpg":  KindVideo,
+	"mpeg": KindVideo,
+	"srt":  KindSubtitle,
+	"ass":  KindSubtitle,
+	"vtt":  KindSubtitle,
 }
 
 // ValidateExtension: returns nil if the extension (lowercased,
@@ -68,17 +68,6 @@ func ValidateExtension(sanitizedName string) error {
 		return fmt.Errorf("%w: .%s", ErrExtensionNotAllowed, ext)
 	}
 	return nil
-}
-
-// AllowedExtensions devuelve una copia del whitelist para que el
-// frontend pueda pintar el `accept=` del <input type=file>. Copia
-// para que un caller no pueda mutar el mapa interno.
-func AllowedExtensions() []string {
-	out := make([]string, 0, len(allowedExtensions))
-	for ext := range allowedExtensions {
-		out = append(out, ext)
-	}
-	return out
 }
 
 // ─── Magic bytes ────────────────────────────────────────────────────

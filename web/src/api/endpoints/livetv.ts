@@ -12,6 +12,7 @@ import type {
   IPTVScheduledJobKind,
   LibraryEPGSource,
   PatchChannelRequest,
+  PreflightRequest,
   PreflightResult,
   PublicCountry,
   PublicEPGSource,
@@ -23,6 +24,9 @@ import type { Http } from "../http";
 // El servidor acepta hasta 5000 canales por petición; con lotes de 1000
 // hay margen y los lotes van en paralelo.
 const SCHEDULE_BATCH = 1000;
+
+// Bajar una guía o una lista grande puede tardar minutos.
+const REFRESH_TIMEOUT_MS = 10 * 60_000;
 
 export function livetvApi(h: Http) {
   const lib = (id: string, rest: string) => `/libraries/${id}${rest}`;
@@ -186,10 +190,20 @@ export function livetvApi(h: Http) {
     // del timeout del proxy). El final llega por SSE (`playlist.refreshed`).
     refreshM3U: (libraryId: string) =>
       h.post<{ library_id: string; status: string }>(lib(libraryId, "/iptv/refresh-m3u")),
+    /** Solo lo guarda: los canales se importan con refreshM3U. */
+    uploadPlaylist: (libraryId: string, file: File) => {
+      const form = new FormData();
+      form.append("file", file);
+      return h.post<{ channels: number }>(lib(libraryId, "/iptv/playlist"), form, {
+        timeoutMs: REFRESH_TIMEOUT_MS,
+      });
+    },
     refreshEPG: (libraryId: string) =>
-      h.post<{ programs_imported: number }>(lib(libraryId, "/iptv/refresh-epg")),
+      h.post<{ programs_imported: number }>(lib(libraryId, "/iptv/refresh-epg"), undefined, {
+        timeoutMs: REFRESH_TIMEOUT_MS,
+      }),
     /** Responde en ~12 s; guardar puede tardar minutos. */
-    preflightM3U: (input: { m3u_url: string; tls_insecure: boolean }) =>
+    preflightM3U: (input: PreflightRequest) =>
       h.post<PreflightResult>("/iptv/preflight", input),
     getPublicCountries: () => h.get<PublicCountry[]>("/iptv/public/countries"),
     importPublicIPTV: (country: string, name?: string, source?: string) =>
@@ -205,6 +219,8 @@ export function livetvApi(h: Http) {
     },
     /** 204 (null) si la tarea aún no existe. */
     runScheduledJobNow: (libraryId: string, kind: IPTVScheduledJobKind) =>
-      h.post<IPTVScheduledJob | null>(lib(libraryId, `/schedule/${kind}/run`)),
+      h.post<IPTVScheduledJob | null>(lib(libraryId, `/schedule/${kind}/run`), undefined, {
+        timeoutMs: REFRESH_TIMEOUT_MS,
+      }),
   };
 }

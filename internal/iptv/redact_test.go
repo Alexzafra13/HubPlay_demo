@@ -1,8 +1,11 @@
 package iptv
 
 import (
+	"bytes"
+	"compress/gzip"
 	"context"
 	"errors"
+	"io"
 	"net/http"
 	"strings"
 	"testing"
@@ -43,3 +46,22 @@ type refusingTransport struct{}
 func (refusingTransport) RoundTrip(*http.Request) (*http.Response, error) { return nil, errDialRefused }
 
 func newTestFailingClient() *http.Client { return &http.Client{Transport: refusingTransport{}} }
+
+// Hay servidores que mandan "guia.xml.gz" ya descomprimido: fallaba con
+// "gzip: invalid header" y no había guía.
+func TestMaybeDecompress_MiraElContenidoNoElNombre(t *testing.T) {
+	var gz bytes.Buffer
+	zw := gzip.NewWriter(&gz)
+	_, _ = zw.Write([]byte("<tv/>"))
+	_ = zw.Close()
+	for name, body := range map[string][]byte{"plano": []byte("<tv/>"), "comprimido": gz.Bytes()} {
+		r, err := maybeDecompress(io.NopCloser(bytes.NewReader(body)), "http://x/guia.xml.gz")
+		if err != nil {
+			t.Errorf("%s: %v", name, err)
+			continue
+		}
+		if got, _ := io.ReadAll(r); string(got) != "<tv/>" {
+			t.Errorf("%s: %q", name, got)
+		}
+	}
+}

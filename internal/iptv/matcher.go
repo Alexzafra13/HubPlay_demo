@@ -1,28 +1,10 @@
 package iptv
 
-// Channel ↔ XMLTV matcher. Takes a parsed XMLTV feed's channel
-// reference (id + display-name aliases) and resolves it to one of
-// our hub channels. Built around a per-library index that exact-
-// matches cover in O(1) and the fuzzy fallback walks in O(N).
-//
-// The lookups the matcher consults, in order:
-//
-//  1. Exact tvg-id → channel.
-//  2. Exact tvg-id via any XMLTV display-name (some feeds ship
-//     tvg-id as a display-name alias).
-//  3. Normalised name variant of the XMLTV channel id.
-//  4. Normalised name variant of any XMLTV display-name.
-//  5. Alias-folded name variant of any XMLTV display-name
-//     (see epg_aliases.go).
-//  6. Bare-integer display-name → channel.Number, when the M3U
-//     carried explicit channel numbers (not the positional
-//     fallback from assignNumber).
-//  7. Fuzzy Levenshtein against the stripped-name pool, accepted
-//     only below a strict distance ratio.
-//
-// Every earlier step is strictly stricter than the later ones —
-// we return the first hit. Fuzzy is last so a typo'd alias never
-// beats a clean exact match.
+// Emparejador canal ↔ XMLTV: dado un <channel> de la guía (id + nombres)
+// dice qué canales de una biblioteca lo son, cada uno con su rango de
+// exactitud. Una guía suele describir varios canales nuestros ("La 1 HD"
+// y "La 1 SD") y un canal puede casar con varios de la guía: decide quien
+// llama, quedándose con el de mejor rango (ver epg_match_handler.go).
 
 import (
 	"regexp"
@@ -39,252 +21,195 @@ import (
 // (e.g. the map key sizing), so mixing them would be a subtle bug.
 func runeCount(s string) int { return utf8.RuneCountInString(s) }
 
-// channelIndex is the read-side lookup table the matcher walks.
-// Built once per library at the start of a refresh (all XMLTV
-// sources share the same index). Exact maps cover the hot path;
-// the fuzzy slice is only walked as a last resort.
-type channelIndex struct {
-	// tvgMap: exact tvg-id → channel id.
-	tvgMap map[string]string
-	// nameMap: normalised name variant (or alias-folded form) →
-	// channel id. Populated from nameVariants(channel.Name) plus
-	// canonicalize() of each variant.
-	nameMap map[string]string
-	// numberMap: explicit, library-unique channel number →
-	// channel id. Empty when the library's numbers look purely
-	// positional (assignNumber fallback) — see buildChannelIndex.
-	numberMap map[int]string
-	// fuzzyPool: the stripped (quality / suffix removed) variant
-	// of each channel name, deduplicated. Walked by the fuzzy
-	// fallback. Kept parallel with fuzzyIDs to avoid a second map.
-	fuzzyPool []string
-	fuzzyIDs  []string
+// matchRank ordena los emparejamientos de más a menos exacto.
+type matchRank int
+
+const (
+	rankTvgID        matchRank = iota // tvg-id = id de la guía
+	rankTvgIDAlias                    // tvg-id = un nombre de la guía
+	rankName                          // nombre completo
+	rankNameStripped                  // nombre sin calidad ni coletillas
+	rankNameAlias                     // nombre pasado por epg_aliases.go
+	rankNumber                        // número de dial
+	rankFuzzy                         // parecido (Levenshtein)
+)
+
+// channelMatch es un canal nuestro que casa con uno de la guía.
+type channelMatch struct {
+	channelID string
+	rank      matchRank
 }
 
-// buildChannelIndex prepares the per-library lookup used by every
-// subsequent matchChannel call. Iterates the library's channels
-// once and extracts:
-//
-//   - tvg-id direct lookup,
-//   - every nameVariants() result + its alias-folded canonical,
-//   - channel numbers (only if they don't look positional),
-//   - the stripped base variant for fuzzy fallback.
+// channelIndex son las tablas de búsqueda de UNA biblioteca. Una por
+// biblioteca y no una común: mezclarlas hacía que de dos canales con el
+// mismo tvg-id solo uno tuviera guía, y que los números de orden de la
+// segunda lista parecieran números de dial.
+type channelIndex struct {
+	tvgMap  map[string][]string
+	nameMap map[string][]channelMatch
+	// numberMap: número de dial propio → canal. Vacío si los números son
+	// solo el orden de la lista (assignNumber).
+	numberMap map[int]string
+	// fuzzyPool: nombres sin coletillas → canales, para el parecido.
+	fuzzyPool map[string][]string
+}
+
 func buildChannelIndex(channels []*iptvmodel.Channel) *channelIndex {
 	idx := &channelIndex{
-		tvgMap:    make(map[string]string, len(channels)),
-		nameMap:   make(map[string]string, len(channels)*3),
-		numberMap: make(map[int]string),
+		tvgMap:    make(map[string][]string, len(channels)),
+		nameMap:   make(map[string][]channelMatch, len(channels)*3),
+		numberMap: dialNumbers(channels),
+		fuzzyPool: make(map[string][]string, len(channels)),
 	}
-
-	// Heuristic: if channel.Number == position+1 for every entry,
-	// the M3U importer filled numbers in positionally via
-	// assignNumber() and they carry no semantic meaning. Skip the
-	// number map entirely in that case — matching "5" against
-	// channel-at-position-5 would create a torrent of false hits.
-	useNumbers := false
-	for i, ch := range channels {
-		if ch.Number != i+1 {
-			useNumbers = true
-			break
-		}
-	}
-
-	// Second pass: count numbers so we can drop collisions (the
-	// same number assigned to two channels produces ambiguity the
-	// matcher can't safely resolve).
-	numberCounts := make(map[int]int, len(channels))
-	if useNumbers {
-		for _, ch := range channels {
-			if ch.Number > 0 {
-				numberCounts[ch.Number]++
-			}
-		}
-	}
-
 	for _, ch := range channels {
 		if ch.TvgID != "" {
-			idx.tvgMap[ch.TvgID] = ch.ID
+			idx.tvgMap[ch.TvgID] = append(idx.tvgMap[ch.TvgID], ch.ID)
 		}
-		if useNumbers && ch.Number > 0 && numberCounts[ch.Number] == 1 {
-			idx.numberMap[ch.Number] = ch.ID
-		}
-
-		variants := nameVariants(ch.Name)
+		variants := rankedVariants(ch.Name)
 		for _, v := range variants {
-			if _, exists := idx.nameMap[v]; !exists {
-				idx.nameMap[v] = ch.ID
-			}
-			if c := canonicalize(v); c != v {
-				if _, exists := idx.nameMap[c]; !exists {
-					idx.nameMap[c] = ch.ID
-				}
-			}
+			idx.nameMap[v.text] = append(idx.nameMap[v.text], channelMatch{ch.ID, v.rank})
 		}
-
-		// Fuzzy pool gets only the most-stripped variant — it's
-		// the cleanest signal and keeps the pool small. Guard
-		// against stems ≤4 chars where a 1-edit distance is too
-		// loose (e.g. "ten" ↔ "ten4").
-		if len(variants) == 0 {
-			continue
+		// Con menos de 5 letras un solo cambio ya es otro canal.
+		if base := strippedName(ch.Name); runeCount(base) >= 5 {
+			idx.fuzzyPool[base] = append(idx.fuzzyPool[base], ch.ID)
 		}
-		base := variants[len(variants)-1]
-		if runeCount(base) < 5 {
-			continue
-		}
-		if _, seen := idx.nameMap[base]; seen {
-			// Cheap dedupe: if the base is already in nameMap
-			// as this channel's entry, avoid double-adding to
-			// fuzzyPool under a different (same) channel id.
-			// Not strictly required (fuzzy walks all entries)
-			// but keeps the pool tight.
-			if idx.nameMap[base] == ch.ID {
-				alreadyPooled := false
-				for _, p := range idx.fuzzyPool {
-					if p == base {
-						alreadyPooled = true
-						break
-					}
-				}
-				if alreadyPooled {
-					continue
-				}
-			}
-		}
-		idx.fuzzyPool = append(idx.fuzzyPool, base)
-		idx.fuzzyIDs = append(idx.fuzzyIDs, ch.ID)
 	}
 	return idx
 }
 
-// matchChannel joins one XMLTV channel reference (its id plus all
-// display-name aliases, as published in the <channel> element) to
-// one of our hub channels. See the channelIndex doc comment for
-// the lookup order.
-func matchChannel(epgChannelID string, xmltvDisplayNames []string, idx *channelIndex) string {
-	// 1. Exact tvg-id.
-	if id, ok := idx.tvgMap[epgChannelID]; ok {
-		return id
+// dialNumbers devuelve los números que identifican a un único canal, o nada
+// si la lista no traía números y son su orden (1, 2, 3…).
+func dialNumbers(channels []*iptvmodel.Channel) map[int]string {
+	out := make(map[int]string)
+	positional := true
+	count := make(map[int]int, len(channels))
+	for i, ch := range channels {
+		positional = positional && ch.Number == i+1
+		count[ch.Number]++
 	}
-	// 2. Display-name exposed as a tvg-id value.
-	for _, dn := range xmltvDisplayNames {
-		if id, ok := idx.tvgMap[dn]; ok {
-			return id
+	if positional {
+		return out
+	}
+	for _, ch := range channels {
+		if ch.Number > 0 && count[ch.Number] == 1 {
+			out[ch.Number] = ch.ID
 		}
 	}
-	// 3. Name variants of the XMLTV channel id itself.
-	for _, v := range nameVariants(epgChannelID) {
-		if id, ok := idx.nameMap[v]; ok {
-			return id
-		}
-		if c := canonicalize(v); c != v {
-			if id, ok := idx.nameMap[c]; ok {
-				return id
-			}
-		}
-	}
-	// 4 + 5. Name variants of every display-name, plus their
-	// alias-folded canonicals.
-	for _, dn := range xmltvDisplayNames {
-		for _, v := range nameVariants(dn) {
-			if id, ok := idx.nameMap[v]; ok {
-				return id
-			}
-			if c := canonicalize(v); c != v {
-				if id, ok := idx.nameMap[c]; ok {
-					return id
-				}
-			}
-		}
-	}
-	// 6. Channel-number match: some feeds ship the dial number as
-	// a display-name ("501", "8"). Only consults the number map
-	// when it's populated (i.e. the M3U carried real numbers).
-	if len(idx.numberMap) > 0 {
-		for _, dn := range xmltvDisplayNames {
-			trimmed := strings.TrimSpace(dn)
-			if n, err := strconv.Atoi(trimmed); err == nil && n > 0 {
-				if id, ok := idx.numberMap[n]; ok {
-					return id
-				}
-			}
-		}
-	}
-	// 7. Fuzzy Levenshtein fallback over stripped name variants.
-	if len(idx.fuzzyPool) > 0 {
-		if id := fuzzyMatch(epgChannelID, xmltvDisplayNames, idx); id != "" {
-			return id
-		}
-	}
-	return ""
+	return out
 }
 
-// fuzzyMatch walks every stripped-base variant from every
-// display-name candidate against the library's fuzzy pool and
-// returns the closest hit below the distance threshold. Ties
-// (two channels equally close) fail closed — we'd rather lose a
-// match than bind to the wrong one.
-func fuzzyMatch(epgChannelID string, xmltvDisplayNames []string, idx *channelIndex) string {
-	// Collect all candidate stems to compare against. Dedupe so
-	// repeated aliases don't multiply the cost.
-	seen := make(map[string]struct{}, len(xmltvDisplayNames)+1)
-	var candidates []string
-	for _, v := range nameVariants(epgChannelID) {
-		if _, dup := seen[v]; dup {
-			continue
-		}
-		seen[v] = struct{}{}
-		candidates = append(candidates, v)
-	}
-	for _, dn := range xmltvDisplayNames {
-		for _, v := range nameVariants(dn) {
-			if _, dup := seen[v]; dup {
-				continue
-			}
-			seen[v] = struct{}{}
-			candidates = append(candidates, v)
-		}
-	}
+type rankedName struct {
+	text string
+	rank matchRank
+}
 
-	bestID := ""
-	bestDist := -1
-	ambiguous := false
-	for _, cand := range candidates {
-		// Too short → Levenshtein is too permissive. 5 runes is
-		// enough to meaningfully reject vs accept.
-		if runeCount(cand) < 5 {
-			continue
+// rankedVariants son las formas de un nombre con las que se busca: entero,
+// sin coletillas y con los alias resueltos.
+func rankedVariants(name string) []rankedName {
+	var out []rankedName
+	for i, v := range nameVariants(name) {
+		rank := rankName
+		if i > 0 {
+			rank = rankNameStripped
 		}
-		for i, pool := range idx.fuzzyPool {
-			// Length-based pruning: if the rune-delta already
-			// exceeds our distance budget for the longer side,
-			// they cannot satisfy the ratio test. Use rune
-			// counts on both sides — the budget is rune-based
-			// so a byte-length comparison would skip legitimate
-			// matches on names with multi-byte chars surviving
-			// diacritic folding (e.g. "Movistar Plus+").
-			if absDiff(runeCount(cand), runeCount(pool)) > maxFuzzyDistance(cand, pool) {
-				continue
-			}
-			d := levenshtein(cand, pool)
-			if !acceptFuzzy(cand, pool, d) {
-				continue
-			}
-			if bestDist == -1 || d < bestDist {
-				bestDist = d
-				bestID = idx.fuzzyIDs[i]
-				ambiguous = false
-			} else if d == bestDist && idx.fuzzyIDs[i] != bestID {
-				// Two different channels equally close — refuse
-				// to guess.
-				ambiguous = true
-			}
+		out = append(out, rankedName{v, rank})
+		if c := canonicalize(v); c != v {
+			out = append(out, rankedName{c, rankNameAlias})
 		}
 	}
-	if ambiguous {
+	return out
+}
+
+func strippedName(name string) string {
+	v := nameVariants(name)
+	if len(v) == 0 {
 		return ""
 	}
-	return bestID
+	return v[len(v)-1]
+}
+
+// matchChannel devuelve los canales de la biblioteca que son el canal de
+// guía indicado (su id y todos sus nombres), cada uno con su mejor rango y
+// una sola vez. El número y el parecido solo se prueban si nada más casa.
+func matchChannel(epgChannelID string, displayNames []string, idx *channelIndex) []channelMatch {
+	var found []channelMatch
+	at := make(map[string]int)
+	add := func(id string, rank matchRank) {
+		if i, ok := at[id]; ok {
+			found[i].rank = min(found[i].rank, rank)
+			return
+		}
+		at[id] = len(found)
+		found = append(found, channelMatch{id, rank})
+	}
+
+	for _, id := range idx.tvgMap[epgChannelID] {
+		add(id, rankTvgID)
+	}
+	for _, dn := range displayNames {
+		for _, id := range idx.tvgMap[dn] {
+			add(id, rankTvgIDAlias)
+		}
+	}
+	for _, name := range append([]string{epgChannelID}, displayNames...) {
+		for _, v := range rankedVariants(name) {
+			for _, m := range idx.nameMap[v.text] {
+				add(m.channelID, max(v.rank, m.rank))
+			}
+		}
+	}
+	if len(found) > 0 {
+		return found
+	}
+
+	for _, dn := range displayNames {
+		if n, err := strconv.Atoi(strings.TrimSpace(dn)); err == nil {
+			if id, ok := idx.numberMap[n]; ok {
+				return []channelMatch{{id, rankNumber}}
+			}
+		}
+	}
+	for _, id := range fuzzyMatch(epgChannelID, displayNames, idx) {
+		add(id, rankFuzzy)
+	}
+	return found
+}
+
+// fuzzyMatch busca el nombre más parecido por debajo del umbral. Si dos
+// nombres distintos quedan igual de cerca no elige: mejor sin guía que con
+// la de otro canal.
+func fuzzyMatch(epgChannelID string, displayNames []string, idx *channelIndex) []string {
+	seen := make(map[string]bool)
+	best, bestDist, ambiguous := "", -1, false
+	for _, name := range append([]string{epgChannelID}, displayNames...) {
+		for _, cand := range nameVariants(name) {
+			if seen[cand] || runeCount(cand) < 5 {
+				continue
+			}
+			seen[cand] = true
+			for pool := range idx.fuzzyPool {
+				// Longitudes demasiado distintas: ni medir. En runas, igual
+				// que el umbral.
+				if absDiff(runeCount(cand), runeCount(pool)) > maxFuzzyDistance(cand, pool) {
+					continue
+				}
+				d := levenshtein(cand, pool)
+				if !acceptFuzzy(cand, pool, d) {
+					continue
+				}
+				switch {
+				case bestDist == -1 || d < bestDist:
+					best, bestDist, ambiguous = pool, d, false
+				case d == bestDist && pool != best:
+					ambiguous = true
+				}
+			}
+		}
+	}
+	if ambiguous || bestDist == -1 {
+		return nil
+	}
+	return idx.fuzzyPool[best]
 }
 
 // acceptFuzzy enforces the Levenshtein threshold: distance must
@@ -360,7 +285,7 @@ func levenshtein(a, b string) int {
 			if ar[i-1] == br[j-1] {
 				cost = 0
 			}
-			curr[j] = min3(
+			curr[j] = min(
 				prev[j]+1,      // deletion
 				curr[j-1]+1,    // insertion
 				prev[j-1]+cost, // substitution
@@ -369,17 +294,6 @@ func levenshtein(a, b string) int {
 		prev, curr = curr, prev
 	}
 	return prev[len(br)]
-}
-
-func min3(a, b, c int) int {
-	m := a
-	if b < m {
-		m = b
-	}
-	if c < m {
-		m = c
-	}
-	return m
 }
 
 func absDiff(a, b int) int {

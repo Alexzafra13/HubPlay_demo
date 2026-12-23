@@ -42,23 +42,9 @@ import { AreaTimeline } from "@/components/admin/dashboard/AreaTimeline";
 import { NowPlayingPanel } from "./dashboard/NowPlayingPanel";
 import { AdminPageHeader } from "./AdminPageHeader";
 import { formatBytes } from "@/utils/formatBytes";
+import { formatUptime } from "@/utils/formatUptime";
 import type { TFunction } from "i18next";
 import { GlassPanel } from "@/components/common/GlassPanel";
-
-// formatUptime — Plex-style "12d 3h 7m". Reused in SystemStatus too;
-// inlined here because lifting one helper to web/src/utils for two
-// consumers is over-architecture (the file is internal admin-only).
-function formatUptime(seconds: number): string {
-  if (!seconds || seconds < 0) return "—";
-  const days = Math.floor(seconds / 86_400);
-  const hours = Math.floor((seconds % 86_400) / 3600);
-  const minutes = Math.floor((seconds % 3600) / 60);
-  const parts: string[] = [];
-  if (days > 0) parts.push(`${days}d`);
-  if (hours > 0 || days > 0) parts.push(`${hours}h`);
-  parts.push(`${minutes}m`);
-  return parts.join(" ");
-}
 
 // formatHoursMinutes — turns a watch-minutes integer into "8h 24m"
 // for the at-a-glance number above the sparkline. Returns "0m" for
@@ -80,7 +66,7 @@ export default function DashboardAdmin() {
     isLoading,
     error,
   } = useSystemStats({ refetchInterval: 30_000 });
-  const { data: activity } = useAdminStreamActivity(14);
+  const { data: activity } = useAdminStreamActivity(7);
   const { data: topItems } = useAdminTopItems(7, 5);
   // Inspeccionamos las sesiones aqui solo para decidir si el bloque
   // "Now Playing" merece existir. La query se dedupea con la que
@@ -96,17 +82,6 @@ export default function DashboardAdmin() {
   // scans). Si el endpoint falla por cualquier motivo, los bloques
   // que lo usan caen a "—" en vez de romper la pagina.
   const { data: storage } = useAdminStorageDisks();
-  // "Recientemente añadido" - ultimos 12 items en cualquier biblioteca.
-  // El hook ya existe y lo usa Home; React Query dedupe por queryKey
-  // asi que no hay double-fetch si el admin tambien tiene Home en
-  // cache.
-  // "Recientemente añadido" - endpoint dedicado admin que mezcla
-  // movies + series rolled-up por actividad. NO usar useLatestItems
-  // (devuelve episodios sueltos saturando el strip). El backend
-  // agrupa al nivel correcto: cada card es una pelicula o una serie,
-  // y las series con actividad en 14d llevan new_episodes_count >0
-  // que pintamos como badge "+N nuevos".
-
   if (isLoading) {
     return (
       <div className="flex justify-center py-16">
@@ -268,7 +243,7 @@ function ActivityPanel({ activity, t }: ActivityPanelProps) {
           color="var(--color-accent)"
           unit=" min"
           formatX={(v) => {
-            const d = new Date(String(v));
+            const d = new Date(`${String(v)}T00:00`); // día local: sin hora sería UTC
             return d.toLocaleDateString(undefined, {
               day: "2-digit",
               month: "2-digit",

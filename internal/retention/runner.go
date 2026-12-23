@@ -1,6 +1,6 @@
-// Package retention: sweep diario de tablas append-only (EPG + audit federation).
-// Sin esto, en semanas el SQLite crece a varios GB. Runner mínimo: ticker + 2
-// cleaners + log; sin retry/backoff (un tick perdido lo arregla el siguiente).
+// Package retention: sweep diario de las tablas que solo crecen (EPG, audit
+// federation y códigos de emparejado). Sin esto, en semanas el SQLite crece a
+// varios GB. Runner mínimo: ticker + cleaners + log; sin retry/backoff (un tick perdido lo arregla el siguiente).
 package retention
 
 import (
@@ -21,12 +21,18 @@ type AuditPruner interface {
 	PruneAuditBefore(ctx context.Context, cutoff time.Time) (int64, error)
 }
 
-// Runner: sweep periódico de EPG + audit federation. Dependencias nil-safe
+// DeviceCodePurger borra los códigos de emparejado caducados o ya usados.
+type DeviceCodePurger interface {
+	DeleteExpired(ctx context.Context, olderThan time.Time) error
+}
+
+// Runner: sweep periódico de las tablas anteriores. Dependencias nil-safe
 // (operador sin IPTV o sin federation puede cablear esto sin pánicos).
 type Runner struct {
 	cfg    config.RetentionConfig
 	epg    EPGCleaner
 	audit  AuditPruner
+	codes  DeviceCodePurger
 	clock  clock.Clock
 	logger *slog.Logger
 	stopCh chan struct{}
@@ -35,8 +41,8 @@ type Runner struct {
 	sweepsDoneNotify chan struct{}
 }
 
-// New: epg y audit pueden ser nil — se omite el sweep correspondiente.
-func New(cfg config.RetentionConfig, epg EPGCleaner, audit AuditPruner, clk clock.Clock, logger *slog.Logger) *Runner {
+// New: epg, audit y codes pueden ser nil — se omite el sweep correspondiente.
+func New(cfg config.RetentionConfig, epg EPGCleaner, audit AuditPruner, codes DeviceCodePurger, clk clock.Clock, logger *slog.Logger) *Runner {
 	if logger == nil {
 		logger = slog.Default()
 	}
@@ -47,6 +53,7 @@ func New(cfg config.RetentionConfig, epg EPGCleaner, audit AuditPruner, clk cloc
 		cfg:              cfg,
 		epg:              epg,
 		audit:            audit,
+		codes:            codes,
 		clock:            clk,
 		logger:           logger.With("module", "retention"),
 		stopCh:           make(chan struct{}),
@@ -107,6 +114,13 @@ func (r *Runner) sweep(ctx context.Context) {
 			r.logger.Warn("federation audit prune failed", "error", err)
 		case n > 0:
 			r.logger.Info("federation audit prune", "rows_deleted", n, "window", r.cfg.FederationAuditLog)
+		}
+	}
+
+	// Sin ventana propia: pasada su caducidad, un código no sirve de nada.
+	if r.codes != nil {
+		if err := r.codes.DeleteExpired(ctx, r.clock.Now()); err != nil {
+			r.logger.Warn("device code purge failed", "error", err)
 		}
 	}
 

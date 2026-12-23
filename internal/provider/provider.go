@@ -144,9 +144,12 @@ type SeasonMetadataProvider interface {
 type SearchResult struct {
 	ExternalID string
 	Title      string
-	Year       int
-	Overview   string
-	Score      float64 // relevance 0-1
+	// OriginalTitle: el del país de origen; el fichero puede ir con él
+	// ("Mission Impossible") aunque la app pida los títulos en español.
+	OriginalTitle string
+	Year          int
+	Overview      string
+	Score         float64 // relevance 0-1
 	// PosterURL is the absolute image URL of the candidate's poster.
 	// Empty when the provider has no poster for the entry (e.g. very
 	// recent listings, foreign-language obscure titles). The identify

@@ -1,7 +1,26 @@
 // El servidor convierte el alias antiguo "tvshows" en "shows".
 export type ContentType = "movies" | "shows" | "livetv";
 
-export interface Library {
+/** m3u_file: el archivo se sube aparte (uploadPlaylist). */
+export type IPTVSourceType = "m3u" | "m3u_file" | "xtream" | "hdhomerun";
+/** m3u_plus: para paneles que no tienen la API de Xtream. */
+export type XtreamFormat = "api" | "m3u_plus";
+
+/** De dónde salen los canales; solo van los campos de su tipo. */
+export interface IPTVSource {
+  source_type?: IPTVSourceType;
+  m3u_url?: string;
+  base_url?: string;
+  username?: string;
+  /** Solo de ida: el servidor no la devuelve. Al editar, vacía = no cambiarla. */
+  password?: string;
+  xtream_format?: XtreamFormat;
+  tuner_url?: string;
+  /** Para los canales que no traen el suyo en la lista. */
+  user_agent?: string;
+}
+
+export interface Library extends Omit<IPTVSource, "password"> {
   id: string;
   name: string;
   content_type: ContentType;
@@ -9,10 +28,8 @@ export interface Library {
   path_status?: { path: string; accessible: boolean }[];
   item_count: number;
   scan_mode: string;
-  scan_status: "idle" | "scanning" | "error";
   created_at: string;
-  // Solo IPTV.
-  m3u_url?: string;
+  // Solo IPTV. La fuente y la guía solo las recibe el admin.
   epg_url?: string;
   /** Códigos ISO 639-1 que se importan; vacío = todos. */
   language_filter: string[];
@@ -20,12 +37,11 @@ export interface Library {
   tls_insecure: boolean;
 }
 
-export interface CreateLibraryRequest {
+export interface CreateLibraryRequest extends IPTVSource {
   name: string;
   content_type: ContentType;
   /** Vacío para livetv. */
   paths: string[];
-  m3u_url?: string;
   /** Si falta, se busca en la cabecera del M3U. */
   epg_url?: string;
   language_filter?: string[];
@@ -33,10 +49,9 @@ export interface CreateLibraryRequest {
 }
 
 // undefined = no tocar; "" o [] = borrar.
-export interface UpdateLibraryRequest {
+export interface UpdateLibraryRequest extends IPTVSource {
   name?: string;
   paths?: string[];
-  m3u_url?: string;
   epg_url?: string;
   language_filter?: string[];
   tls_insecure?: boolean;
@@ -56,6 +71,12 @@ export type PreflightStatus =
   | "connect"
   | "invalid_url"
   | "unknown";
+
+export interface PreflightRequest extends IPTVSource {
+  tls_insecure: boolean;
+  /** Al editar: sin contraseña nueva se prueba con la guardada. */
+  library_id?: string;
+}
 
 export interface PreflightResult {
   status: PreflightStatus;
@@ -186,6 +207,17 @@ export interface CollectionListEntry {
   item_count: number;
 }
 
+/** Película de una saga: lo de la rejilla más lo de la lista y el
+ *  progreso del usuario. */
+export interface CollectionItem extends StudioItem {
+  backdrop_url?: string;
+  overview?: string;
+  duration_ticks?: number;
+  community_rating?: number;
+  position_ticks?: number;
+  played?: boolean;
+}
+
 export interface CollectionDetail {
   id: string;
   tmdb_id: number;
@@ -193,7 +225,7 @@ export interface CollectionDetail {
   overview?: string;
   poster_url?: string;
   backdrop_url?: string;
-  items: StudioItem[];
+  items: CollectionItem[];
 }
 
 /** Una persona del reparto de un item. */
@@ -291,12 +323,11 @@ export interface AvailableImage {
 
 export type PlaybackMethod = "direct_play" | "direct_stream" | "transcode";
 
-export interface StreamSession {
-  session_id: string;
-  session_token: string;
-  playback_method: PlaybackMethod;
-  master_playlist: string | null;
-  direct_url: string | null;
+/** Cómo reproducir un item en este navegador. */
+export interface StreamInfo {
+  method: "DirectPlay" | "DirectStream" | "Transcode";
+  /** La pista de audio (por tipo) que suena en el fichero tal cual. */
+  default_audio: number;
 }
 
 // ─── Portada ───

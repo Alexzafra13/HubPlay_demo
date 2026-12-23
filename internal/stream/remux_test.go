@@ -170,16 +170,13 @@ func TestDefaultAudioOrdinal(t *testing.T) {
 	}
 	// La misma pista que evalúa Decide (pickStreams): la marcada por
 	// defecto → ordinal 1 entre las de audio.
-	if got := defaultAudioOrdinal(streams, -1); got != 1 {
+	if got := DefaultAudioOrdinal(streams); got != 1 {
 		t.Errorf("default-flagged audio ordinal = %d, want 1", got)
 	}
-	if got := defaultAudioOrdinal(streams, 2); got != 2 {
-		t.Errorf("explicit = %d, want 2", got)
-	}
-	if got := defaultAudioOrdinal([]*librarymodel.MediaStream{ms("audio", false), ms("audio", false)}, -1); got != 0 {
+	if got := DefaultAudioOrdinal([]*librarymodel.MediaStream{ms("audio", false), ms("audio", false)}); got != 0 {
 		t.Errorf("no default flag → first = %d", got)
 	}
-	if got := defaultAudioOrdinal([]*librarymodel.MediaStream{ms("video", true)}, -1); got != -1 {
+	if got := DefaultAudioOrdinal([]*librarymodel.MediaStream{ms("video", true)}); got != -1 {
 		t.Errorf("no audio = %d, want -1", got)
 	}
 }

@@ -21,6 +21,7 @@ const apiMock = vi.hoisted(() => ({
   resetLibraryChannelOrder: vi.fn(),
   getChannelOrderPresets: vi.fn(),
   applyChannelOrderPreset: vi.fn(),
+  refreshLogosFromIPTVOrg: vi.fn(),
 }));
 vi.mock("@/api/client", () => ({ api: apiMock }));
 
@@ -183,5 +184,25 @@ describe("AdminChannelOrderPanel", () => {
     });
 
     confirmSpy.mockRestore();
+  });
+
+  it("buscar logos los enseña sin perder un orden a medio guardar, y un guardado rechazado se ve", async () => {
+    const channel = { id: "ch-a", name: "Canal A", group_name: null, hidden: false };
+    apiMock.getChannelsForLibraryAdmin.mockResolvedValue([channel]);
+    apiMock.refreshLogosFromIPTVOrg.mockImplementation(async () => {
+      apiMock.getChannelsForLibraryAdmin.mockResolvedValue([{ ...channel, logo_url: "/logo.png" }]);
+      return { updated: 1, already_have_logo: 0, without_tvg_id: 0, not_in_db: 0, has_override: 0 };
+    });
+    apiMock.replaceLibraryChannelOrder.mockRejectedValue(new Error("sin permiso"));
+    const { container } = render(wrap(<AdminChannelOrderPanel libraryId="lib-1" />));
+    await screen.findByTestId("customize-row");
+    fireEvent.click(screen.getByRole("button", { name: /hide|ocultar/i }));
+
+    fireEvent.click(screen.getByRole("button", { name: /iptv-org/i }));
+    await waitFor(() => expect(container.querySelector('img[src*="/logo.png"]')).not.toBeNull());
+
+    fireEvent.click(screen.getByRole("button", { name: /guardar orden|save order/i }));
+    expect(await screen.findByText("sin permiso")).toBeInTheDocument();
+    expect(apiMock.replaceLibraryChannelOrder.mock.calls[0][1].hidden_channel_ids).toEqual(["ch-a"]);
   });
 });

@@ -22,10 +22,12 @@
   --color-border-subtle: rgba(255, 255, 255, 0.04);
   --color-border-strong: rgba(255, 255, 255, 0.14);
 
-  /* Text */
+  /* Text. Secundario y tenue son blanco translúcido, no gris: sobre los
+     fondos teñidos de las fichas un gris fijo se veía apagado; así toma
+     el tono del fondo y mantiene el contraste. */
   --color-text-primary: #E8EAF0;
-  --color-text-secondary: #8B92A5;
-  --color-text-muted: #5A6072;
+  --color-text-secondary: rgba(255, 255, 255, 0.7);
+  --color-text-muted: rgba(255, 255, 255, 0.5);
 
   /* Accent — Teal, more vivid for premium pop */
   --color-accent: #14B8A6;
@@ -71,6 +73,10 @@
 /* ============================================
  * Tailwind v4 theme mapping
  * ============================================ */
+
+/* HubPlay TV: tamaños de pantalla grande para su grafismo. Un móvil en
+   horizontal es ancho pero bajo, y con `md:` salía como en un PC. */
+@custom-variant big (@media (min-width: 48rem) and (min-height: 31rem));
 
 /* Alto de la pantalla visible. En el móvil 100vh incluye la barra del
    navegador y las pantallas a pantalla completa (login) se podían
@@ -210,6 +216,36 @@ select:focus-visible {
 /* ============================================
  * Utility animations
  * ============================================ */
+
+/* HubPlay TV: el fondo de la continuidad se mueve despacio. */
+@keyframes hubtv-kenburns {
+  from { transform: scale(1.05) translate(0, 0); }
+  to { transform: scale(1.15) translate(-2%, -1%); }
+}
+
+/* HubPlay TV, la cortinilla: la línea se abre, el logo sale de ella, le
+   cruza un brillo y las luces del fondo se mueven. */
+@keyframes hubtv-line {
+  from { opacity: 0; transform: scaleX(0); }
+  to { opacity: 1; transform: scaleX(1); }
+}
+@keyframes hubtv-rise {
+  from { opacity: 0; transform: translateY(110%); }
+  to { opacity: 1; transform: translateY(0); }
+}
+@keyframes hubtv-shine {
+  from { transform: translateX(-100%); }
+  to { transform: translateX(400%); }
+}
+@keyframes hubtv-drift {
+  from { transform: translateX(-12%) scale(0.85); }
+  to { transform: translateX(12%) scale(1.1); }
+}
+/* El cartel de la noche: cada película entra desde abajo. */
+@keyframes hubtv-panel {
+  from { opacity: 0; transform: translateY(8%); }
+  to { opacity: 1; transform: translateY(0); }
+}
 
 @keyframes fade-in {
   from {

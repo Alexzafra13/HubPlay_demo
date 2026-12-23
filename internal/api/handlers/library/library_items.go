@@ -11,7 +11,6 @@ import (
 
 	"hubplay/internal/api/handlers"
 	"hubplay/internal/auth"
-	"hubplay/internal/library"
 	librarymodel "hubplay/internal/library/model"
 )
 
@@ -106,7 +105,7 @@ func (h *LibraryHandler) Items(w http.ResponseWriter, r *http.Request) {
 		LibraryID:             id,
 		ParentID:              parentID,
 		Type:                  itemType,
-		AllowedContentRatings: library.AllowedRatingsAtMost(h.callerCapRating(r.Context())),
+		AllowedContentRatings: librarymodel.AllowedRatingsAtMost(h.callerCapRating(r.Context())),
 		Limit:                 limit,
 		Offset:                offset,
 		SortBy:                sortBy,
@@ -185,7 +184,7 @@ func (h *LibraryHandler) AllItems(w http.ResponseWriter, r *http.Request) {
 		YearFrom:              yearFrom,
 		YearTo:                yearTo,
 		MinRating:             minRating,
-		AllowedContentRatings: library.AllowedRatingsAtMost(h.callerCapRating(r.Context())),
+		AllowedContentRatings: librarymodel.AllowedRatingsAtMost(h.callerCapRating(r.Context())),
 		Limit:                 limit,
 		Offset:                offset,
 		SortBy:                sortBy,
@@ -271,7 +270,7 @@ func (h *LibraryHandler) LatestItems(w http.ResponseWriter, r *http.Request) {
 		if cap != "" {
 			filtered := rows[:0]
 			for _, row := range rows {
-				if library.AllowedRating(row.ContentRating, cap) {
+				if librarymodel.AllowedRating(row.ContentRating, cap) {
 					filtered = append(filtered, row)
 				}
 			}

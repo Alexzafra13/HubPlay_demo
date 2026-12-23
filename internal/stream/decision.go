@@ -97,7 +97,7 @@ func Decide(item *librarymodel.Item, streams []*librarymodel.MediaStream, caps *
 	// Gate HDR: fuente con transfer HDR solo puede ir DirectPlay/DirectStream
 	// si el cliente declaró soporte para ese formato exacto. Si no, se
 	// fuerza Transcode con ToneMap=true → zscale a BT.709.
-	hdrOK := videoStream.HDRType == "" || hdrFormatInSet(videoStream.HDRType, eff.HDRFormats)
+	hdrOK := !isHDR(videoStream) || hdrFormatInSet(videoStream.HDRType, eff.HDRFormats)
 
 	// Selección de profile para cualquier path que toque ffmpeg.
 	profile := DefaultProfile()
@@ -126,7 +126,7 @@ func Decide(item *librarymodel.Item, streams []*librarymodel.MediaStream, caps *
 	// trabajo. Copia el video (`-c:v copy`) y solo toca audio si el
 	// codec es incompatible. Mucho más barato que transcode completo.
 	// Requiere hdrOK porque stream-copy no permite tonemap.
-	if videoOK && hdrOK && containerInSet(item.Container, remuxableContainers) {
+	if videoOK && hdrOK && tsCopyableVideo[videoStream.Codec] && containerInSet(item.Container, remuxableContainers) {
 		return PlaybackDecision{
 			Method:        MethodDirectStream,
 			VideoCodec:    videoStream.Codec,
@@ -134,36 +134,46 @@ func Decide(item *librarymodel.Item, streams []*librarymodel.MediaStream, caps *
 			Container:     "mpegts",
 			Profile:       profile,
 			CopyVideo:     true,
-			CopyAudio:     audioOK,
+			CopyAudio:     audioOK && (audioStream == nil || tsCopyableAudio[audioStream.Codec]),
 			AudioChannels: audioChannels,
 		}
 	}
 
-	// Transcode: codec de video incompatible o fuente HDR sin soporte
-	// en el cliente. Re-encode completo a H.264 + AAC.
+	return transcodeDecision(videoStream, profile, audioChannels)
+}
+
+// transcodeDecision: conversión completa a H.264 + AAC. La salida es
+// siempre SDR, así que una fuente HDR se adapta aunque el cliente sepa
+// HDR; si no, los colores salen lavados.
+func transcodeDecision(video *librarymodel.MediaStream, profile Profile, audioChannels int) PlaybackDecision {
 	return PlaybackDecision{
 		Method:        MethodTranscode,
 		VideoCodec:    "h264",
 		AudioCodec:    "aac",
 		Container:     "mpegts",
 		Profile:       profile,
-		CopyVideo:     false,
-		CopyAudio:     false,
-		ToneMap:       !hdrOK,
+		ToneMap:       isHDR(video),
 		AudioChannels: audioChannels,
 	}
 }
 
-// tsCopyableAudio son los códecs de audio que el muxer mpegts de ffmpeg
-// acepta en copia. FLAC/Vorbis no caben en TS: con esos se re-encodea el
-// audio (barato) aunque el cliente los decodifique.
+func isHDR(video *librarymodel.MediaStream) bool {
+	return video != nil && video.HDRType != ""
+}
+
+// tsCopyableVideo: el resto (AV1, VP9) ffmpeg lo mete en TS como datos y
+// llega sin imagen.
+var tsCopyableVideo = map[string]bool{"h264": true, "hevc": true}
+
+// tsCopyableAudio son los códecs de audio que se pueden copiar a TS. FLAC y
+// Vorbis no caben; Opus cabe, pero ni hls.js ni ExoPlayer lo leen ahí y la
+// película salía muda. Con esos se convierte el audio (barato).
 var tsCopyableAudio = map[string]bool{
 	"aac":  true,
 	"mp3":  true,
 	"mp2":  true,
 	"ac3":  true,
 	"eac3": true,
-	"opus": true,
 }
 
 // RequireHLS convierte una decisión DirectPlay en la más barata que se
@@ -185,15 +195,8 @@ func RequireHLS(d PlaybackDecision, item *librarymodel.Item, streams []*librarym
 		profile = p
 	}
 	audioChannels := transcodeAudioChannels(audioStream, eff.MaxAudioChannels)
-	if videoStream == nil || !containerInSet(item.Container, remuxableContainers) {
-		return PlaybackDecision{
-			Method:        MethodTranscode,
-			VideoCodec:    "h264",
-			AudioCodec:    "aac",
-			Container:     "mpegts",
-			Profile:       profile,
-			AudioChannels: audioChannels,
-		}
+	if videoStream == nil || !tsCopyableVideo[videoStream.Codec] || !containerInSet(item.Container, remuxableContainers) {
+		return transcodeDecision(videoStream, profile, audioChannels)
 	}
 	copyAudio := audioStream == nil ||
 		(eff.AudioCodecs[audioStream.Codec] && tsCopyableAudio[audioStream.Codec])

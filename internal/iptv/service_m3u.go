@@ -67,17 +67,26 @@ func (s *Service) RunRefreshM3U(ctx context.Context, libraryID string) (int, err
 	if err != nil {
 		return 0, fmt.Errorf("get library: %w", err)
 	}
-	if lib.M3UURL == "" {
-		return 0, fmt.Errorf("library %s has no M3U URL configured", libraryID)
+	if lib.SourceType != librarymodel.SourceM3UFile && lib.M3UURL == "" && lib.SourceURL == "" {
+		return 0, fmt.Errorf("library %s has no IPTV source configured", libraryID)
 	}
 
 	log := s.logger.With("library_id", libraryID)
-	log.Info("refreshing M3U playlist", "url", redactURL(lib.M3UURL))
+	log.Info("refreshing IPTV channels", "source", lib.SourceType, "url", redactURL(playlistURL(lib)))
 
-	// 1. Fetch + parse del M3U stream.
-	dbChannels, playlistEPGURL, err := s.fetchAndParseM3U(ctx, libraryID, lib)
+	// 1. Bajar y filtrar los canales de la fuente.
+	src, err := s.fetchChannels(WithStreamHeaders(ctx, StreamHeaders{UserAgent: lib.SourceUserAgent}), lib)
 	if err != nil {
 		return 0, err
+	}
+
+	dbChannels := src.channels
+
+	// El User-Agent de la biblioteca, para los canales que no traen el suyo.
+	for _, ch := range dbChannels {
+		if ch.UserAgent == "" {
+			ch.UserAgent = lib.SourceUserAgent
+		}
 	}
 
 	// 2. Persistir canales en DB.
@@ -89,7 +98,7 @@ func (s *Service) RunRefreshM3U(ctx context.Context, libraryID string) (int, err
 	s.reapplyOverrides(ctx, libraryID)
 
 	// 4. Persistir EPG URL descubierta y publicar evento.
-	epgDiscovered := s.persistDiscoveredEPG(ctx, libraryID, playlistEPGURL, lib)
+	epgDiscovered := s.persistDiscoveredEPG(ctx, libraryID, src.epgURL, lib)
 
 	log.Info("M3U refresh complete", "channels", len(dbChannels))
 	s.publish(event.Event{
@@ -97,24 +106,25 @@ func (s *Service) RunRefreshM3U(ctx context.Context, libraryID string) (int, err
 		Data: map[string]any{
 			"library_id":     libraryID,
 			"channels_count": len(dbChannels),
+			"unplayable":     src.unplayable,
 		},
 	})
 
 	// 5. Disparar tareas background (EPG + probe). La guía se baja si hay
 	// alguna configurada, no solo si la trae la lista: el alta de admin la
 	// pone a mano y, si no, no había programación hasta el programador.
-	s.triggerPostImportTasks(libraryID, epgDiscovered || s.hasEPGConfigured(ctx, lib))
+	s.triggerPostImportTasks(lib, epgDiscovered || s.hasEPGConfigured(ctx, lib))
 
 	return len(dbChannels), nil
 }
 
 // fetchAndParseM3U descarga y parsea el M3U stream, aplicando filtros
-// VOD y de idioma. Devuelve canales listos para persistir y la URL
-// EPG descubierta (si existe).
-func (s *Service) fetchAndParseM3U(ctx context.Context, libraryID string, lib *librarymodel.Library) ([]*iptvmodel.Channel, string, error) {
-	body, err := s.fetchURL(ctx, lib.M3UURL, lib.TLSInsecure)
+// VOD, de idioma y de lo que no se puede ver.
+func (s *Service) fetchAndParseM3U(ctx context.Context, libraryID string, lib *librarymodel.Library) (fetched, error) {
+	listURL := playlistURL(lib)
+	body, err := s.openPlaylist(ctx, lib)
 	if err != nil {
-		return nil, "", fmt.Errorf("fetch M3U: %w", err)
+		return fetched{}, fmt.Errorf("fetch M3U: %w", err)
 	}
 	defer body.Close() //nolint:errcheck
 
@@ -123,6 +133,7 @@ func (s *Service) fetchAndParseM3U(ctx context.Context, libraryID string, lib *l
 		parsed          []M3UChannel
 		vodSkipped      int
 		languageSkipped int
+		unplayable      int
 	)
 	allowedLangs := parseLanguageFilter(lib.LanguageFilter)
 	keep := PublicSourceFilter(lib.M3UURL)
@@ -140,33 +151,21 @@ func (s *Service) fetchAndParseM3U(ctx context.Context, libraryID string, lib *l
 			sourceSkipped++
 			return nil
 		}
+		if !ch.playable() {
+			unplayable++
+			return nil
+		}
 		parsed = append(parsed, ch)
 		return nil
 	})
-	dbChannels := make([]*iptvmodel.Channel, 0, len(parsed))
-	for i, ch := range tidyChannels(parsed) {
-		dbChannels = append(dbChannels, &iptvmodel.Channel{
-			ID:        generateID(),
-			LibraryID: libraryID,
-			Name:      ch.Name,
-			Number:    assignNumber(ch.Number, i+1),
-			GroupName: ch.GroupName,
-			LogoURL:   ch.LogoURL,
-			StreamURL: ch.StreamURL,
-			TvgID:     ch.TvgID,
-			Language:  ch.Language,
-			Country:   ch.Country,
-			IsActive:  true,
-			AddedAt:   now,
-		})
-	}
+	dbChannels := toDBChannels(libraryID, parsed, now)
 
 	// Tolerar descargas truncadas: si ya hay suficientes canales, commitear.
 	if parseErr != nil {
 		if errors.Is(parseErr, ErrNotM3U) {
 			s.logger.Error("M3U source did not return a playlist",
-				"library", libraryID, "url", redactURL(lib.M3UURL), "hint", "HTML/error page received")
-			return nil, "", fmt.Errorf("the M3U URL returned an HTML page, not a playlist — "+
+				"library", libraryID, "url", redactURL(listURL), "hint", "HTML/error page received")
+			return fetched{}, fmt.Errorf("the M3U URL returned an HTML page, not a playlist — "+
 				"likely causes: account suspended, IP blocked, bad credentials, or rate-limit. "+
 				"Verify the URL in a browser. Underlying: %w", parseErr)
 		}
@@ -177,16 +176,51 @@ func (s *Service) fetchAndParseM3U(ctx context.Context, libraryID string, lib *l
 				"channels", len(dbChannels), "vod_skipped", vodSkipped,
 				"language_skipped", languageSkipped, "error", parseErr)
 		} else {
-			return nil, "", fmt.Errorf("parse M3U: %w", parseErr)
+			return fetched{}, fmt.Errorf("parse M3U: %w", parseErr)
 		}
 	} else {
 		s.logger.Info("M3U parse complete",
 			"library", libraryID, "lines", parsedLines,
 			"channels", len(dbChannels), "vod_skipped", vodSkipped,
-			"language_skipped", languageSkipped, "source_skipped", sourceSkipped)
+			"language_skipped", languageSkipped, "source_skipped", sourceSkipped,
+			"unplayable", unplayable)
+		// Una cuenta caducada suele contestar 200 con la lista vacía.
+		if len(parsed)+vodSkipped+languageSkipped+sourceSkipped+unplayable == 0 {
+			return fetched{}, errNoChannels
+		}
+		if len(parsed) == 0 && unplayable > 0 {
+			return fetched{}, errAllUnplayable
+		}
+		if len(parsed) == 0 {
+			return fetched{}, errAllFiltered
+		}
 	}
 
-	return dbChannels, playlistEPGURL, nil
+	return fetched{channels: dbChannels, epgURL: playlistEPGURL, unplayable: unplayable}, nil
+}
+
+// toDBChannels limpia y numera los canales de una fuente.
+func toDBChannels(libraryID string, parsed []M3UChannel, now time.Time) []*iptvmodel.Channel {
+	out := make([]*iptvmodel.Channel, 0, len(parsed))
+	for i, ch := range tidyChannels(parsed) {
+		out = append(out, &iptvmodel.Channel{
+			ID:        generateID(),
+			LibraryID: libraryID,
+			Name:      ch.Name,
+			Number:    assignNumber(ch.Number, i+1),
+			GroupName: ch.GroupName,
+			LogoURL:   ch.LogoURL,
+			StreamURL: ch.StreamURL,
+			UserAgent: ch.Headers.UserAgent,
+			Referrer:  ch.Headers.Referrer,
+			TvgID:     ch.TvgID,
+			Language:  ch.Language,
+			Country:   ch.Country,
+			IsActive:  true,
+			AddedAt:   now,
+		})
+	}
+	return out
 }
 
 // qualityRank ordena las calidades que detecta SanitizeChannelName; sin
@@ -196,7 +230,10 @@ var qualityRank = map[string]int{"SD": 1, "HD": 2, "FHD": 3, "UHD": 4}
 // tidyChannels limpia la lista antes de numerarla, en su mismo orden:
 //   - Si un canal viene en varias calidades ("X HD" y "X SD"), solo se
 //     queda la mejor: eran el mismo canal repetido.
-//   - Mismo nombre y mismo stream es una copia y se descarta.
+//   - Mismo nombre y mismo stream es una copia y se descarta. También
+//     mismo tvg-id y mismo nombre: iptv-org repite cada canal en varios
+//     grupos. El tvg-id solo no basta: muchas listas ponen el mismo a "La
+//     1", "La 1 Cataluña" y "La 1 (Backup)", o "none" a todos.
 //   - Los canales distintos con el mismo nombre (salas del Senado, eventos
 //     de Teledeporte en TDTChannels) se numeran para distinguirlos.
 func tidyChannels(chs []M3UChannel) []M3UChannel {
@@ -210,16 +247,20 @@ func tidyChannels(chs []M3UChannel) []M3UChannel {
 			best[d] = rank[i]
 		}
 	}
-	type key struct{ name, url string }
-	seen := make(map[key]bool, len(chs))
+	type key struct{ name, url, tvgID string }
+	seen := make(map[key]bool, 2*len(chs))
 	total := make(map[string]int, len(chs))
 	out := make([]M3UChannel, 0, len(chs))
 	for i, ch := range chs {
-		k := key{ch.Name, ch.StreamURL}
-		if rank[i] < best[display[i]] || seen[k] {
+		byURL := key{name: ch.Name, url: ch.StreamURL}
+		byTvgID := key{name: display[i], tvgID: ch.TvgID}
+		if rank[i] < best[display[i]] || seen[byURL] || seen[byTvgID] {
 			continue
 		}
-		seen[k] = true
+		seen[byURL] = true
+		if ch.TvgID != "" {
+			seen[byTvgID] = true
+		}
 		total[ch.Name]++
 		out = append(out, ch)
 	}
@@ -261,7 +302,8 @@ func (s *Service) reapplyOverrides(ctx context.Context, libraryID string) {
 // solo si la biblioteca no tiene una configurada. Devuelve true si
 // se descubrió y persistió una URL nueva.
 func (s *Service) persistDiscoveredEPG(ctx context.Context, libraryID, playlistEPGURL string, lib *librarymodel.Library) bool {
-	if playlistEPGURL == "" || lib.EPGURL != "" {
+	// La guía de Xtream se deduce de la cuenta (ver ownGuideURL).
+	if playlistEPGURL == "" || lib.EPGURL != "" || lib.SourceType == librarymodel.SourceXtream {
 		return false
 	}
 	now := time.Now()
@@ -280,7 +322,7 @@ func (s *Service) persistDiscoveredEPG(ctx context.Context, libraryID, playlistE
 // hasEPGConfigured dice si la biblioteca tiene alguna guía: la URL de la
 // biblioteca o fuentes del catálogo.
 func (s *Service) hasEPGConfigured(ctx context.Context, lib *librarymodel.Library) bool {
-	if lib.EPGURL != "" {
+	if lib.EPGURL != "" || ownGuideURL(lib) != "" {
 		return true
 	}
 	sources, err := s.epgSources.ListByLibrary(ctx, lib.ID)
@@ -289,9 +331,9 @@ func (s *Service) hasEPGConfigured(ctx context.Context, lib *librarymodel.Librar
 
 // triggerPostImportTasks dispara EPG refresh y probe activo en
 // background. Usa SpawnBackground para que Shutdown drene la goroutine.
-func (s *Service) triggerPostImportTasks(libraryID string, refreshEPG bool) {
+func (s *Service) triggerPostImportTasks(lib *librarymodel.Library, refreshEPG bool) {
 	if refreshEPG {
-		id := libraryID
+		id := lib.ID
 		s.SpawnBackground(func(bgCtx context.Context) {
 			ctx, cancel := context.WithTimeout(bgCtx, 5*time.Minute)
 			defer cancel()
@@ -302,8 +344,8 @@ func (s *Service) triggerPostImportTasks(libraryID string, refreshEPG bool) {
 		})
 	}
 
-	if s.proberWorker != nil {
-		id := libraryID
+	if s.proberWorker != nil && probeable(lib) {
+		id := lib.ID
 		s.SpawnBackground(func(bgCtx context.Context) {
 			ctx, cancel := context.WithTimeout(bgCtx, 30*time.Minute)
 			defer cancel()

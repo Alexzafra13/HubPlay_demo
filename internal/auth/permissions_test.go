@@ -55,7 +55,7 @@ func TestRequire_OwnerPassesAnything(t *testing.T) {
 
 func TestRequire_PassesWhenFlagOn(t *testing.T) {
 	store := &fakeStore{user: &authmodel.User{
-		ID: "u-1", IsActive: true, CanEditMetadata: true,
+		ID: "u-1", Role: "admin", IsActive: true, CanEditMetadata: true,
 	}}
 	pc := auth.NewPermissionChecker(store)
 	code := runWithClaims(t, pc.Require(authmodel.PermEditMetadata), &auth.Claims{UserID: "u-1"})

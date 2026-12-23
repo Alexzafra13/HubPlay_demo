@@ -7,8 +7,10 @@ import (
 	"net/http"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/go-chi/chi/v5"
 
@@ -28,6 +30,7 @@ type FileDownloader interface {
 	StartFileDownload(src string, ft torrentstream.FileTarget, onDone func(error)) torrentstream.DownloadJob
 	Downloads() []torrentstream.DownloadJob
 	RemoveDownload(id string) (bool, error)
+	RetryDownload(id string) (torrentstream.DownloadJob, error)
 }
 
 // LibraryRoots: la carpeta de la biblioteca de películas o series.
@@ -51,6 +54,93 @@ type DownloadDeps struct {
 	// Spare: la carpeta donde bajar dentro de una biblioteca, "" si no se
 	// puede escribir (torrentstream.SpareDir).
 	Spare func(libraryRoot string) string
+	// Inspect: abre la fuente, mira el fichero (resolución, pistas) y la
+	// cierra; nil sin ffmpeg.
+	Inspect func(ctx context.Context, ref addons.TorrentRef) (torrentstream.MediaInfo, error)
+}
+
+type checkRequest struct {
+	Key        string `json:"key"`
+	Lang       string `json:"lang"`       // el audio que se quiere ("es", "spa", "lat")
+	Resolution string `json:"resolution"` // la que dice su nombre ("2160p")
+}
+
+// checkResponse: lo que trae de verdad el fichero.
+type checkResponse struct {
+	Height       int      `json:"height"`
+	Resolution   string   `json:"resolution"` // la de su altura
+	Audio        []string `json:"audio"`      // idiomas de sus pistas
+	LangOK       bool     `json:"lang_ok"`
+	ResolutionOK bool     `json:"resolution_ok"`
+}
+
+// checkWait: lo que se espera para mirar el fichero (metadatos, primeras
+// piezas y ffprobe).
+const checkWait = 60 * time.Second
+
+// CheckDownload: POST /addons/download/check (admin). Antes de bajar 12 GB,
+// mira si el fichero es lo que dice su nombre: la resolución y si trae
+// audio en el idioma pedido. El nombre puede mentir.
+func (h *Handler) CheckDownload(w http.ResponseWriter, r *http.Request) {
+	claims := auth.GetClaims(r.Context())
+	if claims == nil || claims.Role != "admin" {
+		handlers.RespondError(w, r, http.StatusForbidden, "FORBIDDEN", "solo un administrador puede descargar")
+		return
+	}
+	var req checkRequest
+	if err := handlers.DecodeJSON(w, r, &req); err != nil {
+		handlers.HandleServiceError(w, r, err)
+		return
+	}
+	ref, ok := h.dl.Torrents.Torrent(req.Key)
+	if !ok {
+		handlers.RespondError(w, r, http.StatusUnprocessableEntity, "NOT_TORRENT", "por ahora solo se descargan torrents")
+		return
+	}
+	if h.dl.Inspect == nil || h.dl.Engine() == nil {
+		handlers.RespondError(w, r, http.StatusConflict, "CHECK_UNAVAILABLE", "no se puede comprobar en este servidor")
+		return
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), checkWait)
+	defer cancel()
+	_ = http.NewResponseController(w).SetWriteDeadline(time.Now().Add(checkWait + 10*time.Second))
+	info, err := h.dl.Inspect(ctx, ref)
+	if err != nil {
+		h.logger.Info("comprobación de descarga fallida", "error", err)
+		handlers.RespondError(w, r, http.StatusBadGateway, "CHECK_FAILED", err.Error())
+		return
+	}
+	res := checkResponse{Height: info.Height, Resolution: resolutionOf(info.Height), Audio: trackLanguages(info.Audio)}
+	// Pistas sin idioma: no se puede decir que no.
+	res.LangOK = req.Lang == "" || len(res.Audio) == 0 || slices.Contains(res.Audio, wantedLang(req.Lang))
+	res.ResolutionOK = req.Resolution == "" || res.Resolution == "" || res.Resolution == req.Resolution
+	h.logger.Info("descarga comprobada", "height", res.Height, "audio", res.Audio, "lang_ok", res.LangOK, "resolution_ok", res.ResolutionOK)
+	handlers.RespondData(w, http.StatusOK, res)
+}
+
+// resolutionOf: la resolución de un alto de vídeo (un 4K recortado mide
+// 1600, no 2160).
+func resolutionOf(h int) string {
+	switch {
+	case h >= 1500:
+		return "2160p"
+	case h >= 900:
+		return "1080p"
+	case h >= 600:
+		return "720p"
+	case h > 0:
+		return "480p"
+	}
+	return ""
+}
+
+// wantedLang: el idioma pedido como lo dan las pistas (castellano "spa",
+// latino "lat").
+func wantedLang(l string) string {
+	if strings.EqualFold(l, "lat") {
+		return "lat"
+	}
+	return normLang(l)
 }
 
 type downloadRequest struct {
@@ -101,6 +191,7 @@ func (h *Handler) Download(w http.ResponseWriter, r *http.Request) {
 		// ahí, en el scratch.
 		ScratchDir: h.dl.Spare(root),
 		Info:       info,
+		LibraryID:  libID,
 	}, func(derr error) {
 		if derr != nil {
 			return
@@ -151,6 +242,33 @@ func (h *Handler) CancelDownload(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
+}
+
+// RetryDownload: POST /addons/downloads/{id}/retry (admin). Una que falló al
+// pasarla a la biblioteca: lo bajado se comprueba y no se baja otra vez.
+func (h *Handler) RetryDownload(w http.ResponseWriter, r *http.Request) {
+	claims := auth.GetClaims(r.Context())
+	if claims == nil || claims.Role != "admin" {
+		handlers.RespondError(w, r, http.StatusForbidden, "FORBIDDEN", "solo un administrador")
+		return
+	}
+	eng := h.dl.Engine()
+	if eng == nil {
+		handlers.RespondError(w, r, http.StatusConflict, "TORRENTS_OFF", "el motor de torrents está apagado (Admin → Fuentes)")
+		return
+	}
+	job, err := eng.RetryDownload(chi.URLParam(r, "id"))
+	switch {
+	case errors.Is(err, torrentstream.ErrNoDownload):
+		handlers.RespondError(w, r, http.StatusNotFound, "NOT_FOUND", "no existe")
+	case errors.Is(err, torrentstream.ErrNotRetryable):
+		handlers.RespondError(w, r, http.StatusConflict, "NOT_RETRYABLE", "esa descarga no se puede reintentar")
+	case err != nil:
+		handlers.HandleServiceError(w, r, err)
+	default:
+		h.logger.Info("descarga reintentada", "job", job.ID, "name", job.Name)
+		handlers.RespondData(w, http.StatusAccepted, job)
+	}
 }
 
 // target: qué se descarga. En series, el episodio.

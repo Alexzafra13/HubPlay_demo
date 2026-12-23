@@ -1,12 +1,12 @@
 import { describe, it, expect, vi } from "vitest";
-import { render, screen, fireEvent, act } from "@testing-library/react";
+import { render, screen, fireEvent, act, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import "@/i18n";
 import { api } from "@/api/client";
 import { DownloadsIndicator } from "./DownloadsIndicator";
 
 vi.mock("@/api/client", () => ({
-  api: { getOnlineDownloads: vi.fn(), cancelOnlineDownload: vi.fn() },
+  api: { getOnlineDownloads: vi.fn(), cancelOnlineDownload: vi.fn(), retryOnlineDownload: vi.fn() },
 }));
 
 // El canal de eventos: se guarda el manejador para mandar uno a mano.
@@ -70,6 +70,21 @@ describe("DownloadsIndicator", () => {
     act(() => sse.emit?.(JSON.stringify({ id: "b", name: "Serie S01E02", status: "queued", bytes_done: 0, bytes_total: 0 })));
     expect(await screen.findByRole("button", { name: /2 (descargas|downloads)/ })).toBeInTheDocument();
     expect(vi.mocked(api.getOnlineDownloads).mock.calls.length).toBe(calls);
+  });
+});
+
+describe("descarga fallida", () => {
+  it("si se bajó pero no pasó a la biblioteca, lo dice y deja reintentar", async () => {
+    vi.mocked(api.getOnlineDownloads).mockResolvedValue([
+      { id: "f", name: "x", title: "Sherlock Holmes", status: "failed", bytes_done: 12, bytes_total: 12, retryable: true,
+        error: "copy to library: el fichero bajado no está en disco" },
+    ]);
+    vi.mocked(api.retryOnlineDownload).mockResolvedValue({ id: "g", name: "x", status: "queued", bytes_done: 0, bytes_total: 0 });
+    wrap();
+    fireEvent.click(await screen.findByRole("button", { name: /^(Descargas|Downloads)$/ }));
+    expect(screen.getByText(/no se pudo pasar a la biblioteca|couldn't be moved/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /^(Reintentar|Retry)$/ }));
+    await waitFor(() => expect(api.retryOnlineDownload).toHaveBeenCalledWith("f"));
   });
 });
 

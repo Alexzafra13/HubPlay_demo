@@ -142,6 +142,11 @@ func (u User) Can(p Permission) bool {
 	if u.IsOwner {
 		return true
 	}
+	// Los permisos de administración exigen seguir siendo admin: al degradar
+	// a alguien sus casillas se quedan marcadas en la BD.
+	if p != PermUpload && u.Role != "admin" {
+		return false
+	}
 	switch p {
 	case PermManageAdmins:
 		return u.CanManageAdmins
@@ -162,6 +167,17 @@ func (u User) Can(p Permission) bool {
 	default:
 		return false
 	}
+}
+
+// CanManageAccount: ¿puede u gestionar esa cuenta (clave, baja, acceso, PIN…)?
+// holder es la cuenta titular. can_manage_users vale para cuentas normales;
+// las de otros admins y la del propietario, solo el propietario: si no, un
+// admin podía reiniciar la clave del propietario y entrar como él.
+func (u User) CanManageAccount(holder User) bool {
+	if u.IsOwner || u.ID == holder.ID {
+		return true
+	}
+	return u.Can(PermManageUsers) && !holder.IsAdmin()
 }
 
 // IsAdmin: el usuario tiene capacidades de administración. Cubre

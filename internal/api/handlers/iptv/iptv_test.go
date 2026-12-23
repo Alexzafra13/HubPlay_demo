@@ -6,7 +6,9 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"log/slog"
+	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -52,6 +54,7 @@ type iptvFakeService struct {
 	// currently held; runRefreshCalls / publishFailedCalls capture
 	// async invocations so tests can wait on them deterministically.
 	busyLibraries       map[string]bool
+	savedPlaylist       string
 	tryAcquireErr       error
 	runRefreshM3UErr    error
 	runRefreshM3UCount  int
@@ -207,6 +210,12 @@ func (s *iptvFakeService) RunRefreshM3U(_ context.Context, libraryID string) (in
 	return n, err
 }
 
+func (s *iptvFakeService) SavePlaylistFile(_ context.Context, libraryID string, r io.Reader) (int, error) {
+	b, err := io.ReadAll(r)
+	s.savedPlaylist = libraryID + ":" + string(b)
+	return 3, err
+}
+
 func (s *iptvFakeService) PublishRefreshFailed(libraryID string, err error) {
 	msg := ""
 	if err != nil {
@@ -233,12 +242,15 @@ func (s *iptvFakeService) SpawnBackground(fn func(ctx context.Context)) {
 	fn(context.Background())
 }
 
-func (s *iptvFakeService) RefreshEPG(_ context.Context, _ string) (int, error) {
+func (s *iptvFakeService) RefreshEPG(ctx context.Context, _ string) (int, error) {
+	if err := ctx.Err(); err != nil {
+		return 0, err
+	}
 	return s.refreshEPGCount, s.refreshEPGErr
 }
 
-func (s *iptvFakeService) PreflightCheck(_ context.Context, m3uURL string, _ bool) iptv.PreflightResult {
-	return iptv.PreflightResult{Status: iptv.PreflightOK, Message: "fake ok", BodyHint: m3uURL}
+func (s *iptvFakeService) PreflightSource(_ context.Context, lib *librarymodel.Library) iptv.PreflightResult {
+	return iptv.PreflightResult{Status: iptv.PreflightOK, Message: "fake ok", BodyHint: lib.M3UURL}
 }
 
 // ─── Favorites (fake) ───────────────────────────────────────────────────────
@@ -765,6 +777,7 @@ func newIPTVTestEnvLogger(t *testing.T, logger *slog.Logger) *iptvTestEnv {
 		r.Get("/libraries/{id}/channels", env.handler.ListChannels)
 		r.Get("/libraries/{id}/channels/groups", env.handler.Groups)
 		r.Post("/libraries/{id}/iptv/refresh-m3u", env.handler.RefreshM3U)
+		r.Post("/libraries/{id}/iptv/playlist", env.handler.UploadPlaylist)
 		r.Post("/libraries/{id}/iptv/refresh-epg", env.handler.RefreshEPG)
 		r.Get("/channels/{channelId}", env.handler.GetChannel)
 		r.Get("/channels/{channelId}/stream", env.handler.Stream)
@@ -1201,6 +1214,27 @@ func TestIPTVHandler_BulkSchedule_POST_UnknownField_400(t *testing.T) {
 	}
 }
 
+func TestIPTVHandler_UploadPlaylist(t *testing.T) {
+	env := newIPTVTestEnv(t)
+	var body bytes.Buffer
+	mw := multipart.NewWriter(&body)
+	part, _ := mw.CreateFormFile("file", "lista.m3u")
+	_, _ = part.Write([]byte("#EXTM3U"))
+	_ = mw.Close()
+	req := httptest.NewRequest(http.MethodPost, "/api/v1/libraries/lib-1/iptv/playlist", &body)
+	req.Header.Set("Content-Type", mw.FormDataContentType())
+	req = req.WithContext(auth.WithClaims(req.Context(), &auth.Claims{UserID: "u-admin", Role: "admin"}))
+	rr := httptest.NewRecorder()
+	env.router.ServeHTTP(rr, req)
+	if rr.Code != http.StatusOK || env.svc.savedPlaylist != "lib-1:#EXTM3U" {
+		t.Fatalf("status = %d, guardado = %q, body = %s", rr.Code, env.svc.savedPlaylist, rr.Body)
+	}
+
+	if rr := env.do(http.MethodPost, "/api/v1/libraries/lib-1/iptv/playlist", ""); rr.Code != http.StatusBadRequest {
+		t.Errorf("sin archivo: %d, want 400", rr.Code)
+	}
+}
+
 // ─── RefreshM3U / RefreshEPG ────────────────────────────────────────────────
 
 func TestIPTVHandler_RefreshM3U_Returns202AndRunsAsync(t *testing.T) {
@@ -1312,6 +1346,28 @@ func TestIPTVHandler_RefreshEPG_ReportsCount(t *testing.T) {
 	}
 }
 
+// Pedir la guía mientras se importa la lista no es un error del servidor.
+func TestIPTVHandler_RefreshEPG_YaEnMarcha(t *testing.T) {
+	env := newIPTVTestEnv(t)
+	env.svc.refreshEPGErr = fmt.Errorf("library lib-1: %w", iptv.ErrRefreshInProgress)
+	rr := env.do(http.MethodPost, "/api/v1/libraries/lib-1/iptv/refresh-epg", "")
+	if rr.Code != http.StatusConflict || !strings.Contains(rr.Body.String(), "REFRESH_IN_PROGRESS") {
+		t.Fatalf("got %d %s, want 409 REFRESH_IN_PROGRESS", rr.Code, rr.Body.String())
+	}
+}
+
+// Cerrar la pestaña mientras se baja la guía no la deja a medias.
+func TestIPTVHandler_RefreshEPG_SigueSiElNavegadorSeVa(t *testing.T) {
+	env := newIPTVTestEnv(t)
+	ctx, cancel := context.WithCancel(auth.WithClaims(context.Background(), &auth.Claims{UserID: "u-admin", Role: "admin"}))
+	cancel()
+	rr := httptest.NewRecorder()
+	env.router.ServeHTTP(rr, httptest.NewRequest(http.MethodPost, "/api/v1/libraries/lib-1/iptv/refresh-epg", nil).WithContext(ctx))
+	if rr.Code != http.StatusOK {
+		t.Errorf("status = %d: %s", rr.Code, rr.Body.String())
+	}
+}
+
 // ─── Public IPTV ────────────────────────────────────────────────────────────
 
 func TestIPTVHandler_PublicCountries_IncludesKnownCodes(t *testing.T) {
@@ -1371,6 +1427,40 @@ func TestIPTVHandler_ImportPublicIPTV_CreatesLibrary(t *testing.T) {
 	case <-env.svc.refreshM3UNotify:
 	case <-time.After(500 * time.Millisecond):
 		t.Error("background RefreshM3U was not called within 500ms")
+	}
+}
+
+type auditRecorder struct {
+	handlers.NoopAudit
+	importedCtx context.Context
+}
+
+func (a *auditRecorder) LogIPTVImported(ctx context.Context, _ *http.Request, _ string, _ int) {
+	a.importedCtx = ctx
+}
+
+// La importación acaba después de responder: el apunte iba con el contexto
+// ya cancelado de la petición y no se guardaba.
+func TestIPTVHandler_ImportPublicIPTV_AuditaTrasResponder(t *testing.T) {
+	env := newIPTVTestEnv(t)
+	rec := &auditRecorder{}
+	env.handler.iptvAdminHandler.audit = rec
+	ctx, cancel := context.WithCancel(auth.WithClaims(context.Background(), &auth.Claims{UserID: "u-admin", Role: "admin"}))
+	env.router.ServeHTTP(httptest.NewRecorder(),
+		httptest.NewRequest(http.MethodPost, "/api/v1/iptv/public/import", strings.NewReader(`{"country":"es"}`)).WithContext(ctx))
+	cancel()
+	if rec.importedCtx == nil || rec.importedCtx.Err() != nil {
+		t.Errorf("contexto de la auditoría = %v, want vivo", rec.importedCtx)
+	}
+}
+
+// Sin el aviso, el panel se quedaba en "importando" para siempre.
+func TestIPTVHandler_ImportPublicIPTV_AvisaSiFalla(t *testing.T) {
+	env := newIPTVTestEnv(t)
+	env.svc.refreshM3UErr = errors.New("boom")
+	env.do(http.MethodPost, "/api/v1/iptv/public/import", `{"country":"es"}`)
+	if len(env.svc.publishFailedCalls) != 1 || env.svc.publishFailedCalls[0].Error != "boom" {
+		t.Errorf("avisos = %+v, want uno con boom", env.svc.publishFailedCalls)
 	}
 }
 

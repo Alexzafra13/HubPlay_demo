@@ -107,3 +107,8 @@ func (m *Manager) ListSharedItems(ctx context.Context, peerID, libraryID string,
 	}
 	return m.repo.ListSharedItems(ctx, peerID, libraryID, offset, limit)
 }
+
+// GetSharedItem devuelve un elemento nuestro si `peerID` puede verlo.
+func (m *Manager) GetSharedItem(ctx context.Context, peerID, itemID string) (*SharedItem, error) {
+	return m.repo.GetSharedItem(ctx, peerID, itemID)
+}

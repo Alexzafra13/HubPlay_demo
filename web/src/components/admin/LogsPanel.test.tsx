@@ -5,7 +5,7 @@
 //
 // EventSource is mocked so the test owns the message stream.
 
-import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
+import { describe, it, expect, beforeEach, afterEach, vi, beforeAll } from "vitest";
 import {
   waitFor,
   render,
@@ -14,7 +14,7 @@ import {
   act,
   cleanup,
 } from "@testing-library/react";
-import "@/i18n";
+import i18n from "@/i18n";
 
 class MockEventSource {
   static instances: MockEventSource[] = [];
@@ -34,6 +34,8 @@ class MockEventSource {
     this.onmessage?.({ data: JSON.stringify(payload) } as MessageEvent<string>);
   }
 }
+
+beforeAll(() => i18n.changeLanguage("es"));
 
 beforeEach(() => {
   MockEventSource.instances = [];

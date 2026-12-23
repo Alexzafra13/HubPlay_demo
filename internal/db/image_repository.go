@@ -243,19 +243,6 @@ func joinStrings(s []string, sep string) string {
 	return result
 }
 
-func (r *ImageRepository) DeleteByItem(ctx context.Context, itemID string) error {
-	var err error
-	if r.useSQLite() {
-		err = r.sq.DeleteImagesByItem(ctx, itemID)
-	} else {
-		err = r.pq.DeleteImagesByItem(ctx, itemID)
-	}
-	if err != nil {
-		return fmt.Errorf("delete images for item: %w", err)
-	}
-	return nil
-}
-
 func (r *ImageRepository) DeleteByID(ctx context.Context, id string) error {
 	var err error
 	if r.useSQLite() {

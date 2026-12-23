@@ -4,14 +4,16 @@ package provider
 
 type tmdbSearchResponse struct {
 	Results []struct {
-		ID           int     `json:"id"`
-		Title        string  `json:"title"`
-		Name         string  `json:"name"`
-		Overview     string  `json:"overview"`
-		ReleaseDate  string  `json:"release_date"`
-		FirstAirDate string  `json:"first_air_date"`
-		Popularity   float64 `json:"popularity"`
-		PosterPath   string  `json:"poster_path"`
+		ID            int     `json:"id"`
+		Title         string  `json:"title"`
+		Name          string  `json:"name"`
+		OriginalTitle string  `json:"original_title"`
+		OriginalName  string  `json:"original_name"`
+		Overview      string  `json:"overview"`
+		ReleaseDate   string  `json:"release_date"`
+		FirstAirDate  string  `json:"first_air_date"`
+		Popularity    float64 `json:"popularity"`
+		PosterPath    string  `json:"poster_path"`
 	} `json:"results"`
 }
 
@@ -44,7 +46,6 @@ type tmdbDetail struct {
 	ReleaseDate   string  `json:"release_date"`
 	FirstAirDate  string  `json:"first_air_date"`
 	VoteAverage   float64 `json:"vote_average"`
-	ContentRating string  `json:"certification"`
 	Genres        []struct {
 		Name string `json:"name"`
 	} `json:"genres"`
@@ -84,6 +85,22 @@ type tmdbDetail struct {
 	Videos struct {
 		Results []tmdbVideo `json:"results"`
 	} `json:"videos"`
+	// Clasificación por edad: por país, y en un sitio distinto para cine
+	// (release_dates) y series (content_ratings).
+	ReleaseDates struct {
+		Results []struct {
+			Country  string `json:"iso_3166_1"`
+			Releases []struct {
+				Certification string `json:"certification"`
+			} `json:"release_dates"`
+		} `json:"results"`
+	} `json:"release_dates"`
+	ContentRatings struct {
+		Results []struct {
+			Country string `json:"iso_3166_1"`
+			Rating  string `json:"rating"`
+		} `json:"results"`
+	} `json:"content_ratings"`
 }
 
 type tmdbVideo struct {

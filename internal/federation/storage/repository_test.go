@@ -42,6 +42,7 @@ func TestFederationRepository_SearchSharedItems(t *testing.T) {
 	for _, it := range []librarymodel.Item{
 		{ID: "i-shared-match", LibraryID: "lib-shared", Type: "movie", Title: "Federation Forever", SortTitle: "Federation Forever", Path: "/m1/a.mkv", AddedAt: now, UpdatedAt: now, IsAvailable: true},
 		{ID: "i-shared-miss", LibraryID: "lib-shared", Type: "movie", Title: "Quantum Drift", SortTitle: "Quantum Drift", Path: "/m1/b.mkv", AddedAt: now, UpdatedAt: now, IsAvailable: true},
+		{ID: "i-shared-deleted", LibraryID: "lib-shared", Type: "movie", Title: "Federation Lost", SortTitle: "Federation Lost", Path: "/m1/d.mkv", AddedAt: now, UpdatedAt: now},
 		{ID: "i-private-match", LibraryID: "lib-private", Type: "movie", Title: "Federation Underground", SortTitle: "Federation Underground", Path: "/m2/c.mkv", AddedAt: now, UpdatedAt: now, IsAvailable: true},
 	} {
 		it := it
@@ -169,7 +170,7 @@ func TestFederationRepository_SearchSharedItems(t *testing.T) {
 //
 // Each surface is given one item WITH colors and one item WITHOUT (no
 // matching image row), so the test also blinds against "always emit"
-// regressions. UpsertCachedItems is exercised separately at the bottom
+// regressions. SaveCachedItems is exercised separately at the bottom
 // so the catalog cache also carries colors through the migration 039
 // columns.
 func TestFederationRepository_SharedItem_ColorsForwarded(t *testing.T) {
@@ -282,15 +283,15 @@ func TestFederationRepository_SharedItem_ColorsForwarded(t *testing.T) {
 		assertColors(t, "SearchSharedItems", append(hits1, hits2...))
 	})
 
-	t.Run("UpsertCachedItems_roundtrip", func(t *testing.T) {
+	t.Run("SaveCachedItems_roundtrip", func(t *testing.T) {
 		// Cache writes must carry colours through migration 039's two
 		// new columns so the offline-cache read returns identical
 		// shape to the live query.
-		err := fedRepo.UpsertCachedItems(ctx, "peer-1", "lib-1", []*federation.SharedItem{
+		err := fedRepo.SaveCachedItems(ctx, "peer-1", "lib-1", []*federation.SharedItem{
 			{ID: "remote-c", Type: "movie", Title: "Cached Aurora", HasPoster: true,
 				PosterColor: "rgb(99, 11, 22)", PosterColorMuted: "rgb(33, 44, 55)"},
 			{ID: "remote-b", Type: "movie", Title: "Cached Bare", HasPoster: false},
-		}, now)
+		}, now, true)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -354,10 +355,10 @@ func TestFederationRepository_Progress(t *testing.T) {
 		t.Fatal(err)
 	}
 	// Seed a cache row so the Continue Watching JOIN matches.
-	if err := fedRepo.UpsertCachedItems(ctx, "peer-A", "lib-1", []*federation.SharedItem{
+	if err := fedRepo.SaveCachedItems(ctx, "peer-A", "lib-1", []*federation.SharedItem{
 		{ID: "remote-1", Type: "movie", Title: "Inception", Year: 2010, HasPoster: true},
 		{ID: "remote-2", Type: "movie", Title: "Tenet", Year: 2020, HasPoster: false},
-	}, now); err != nil {
+	}, now, true); err != nil {
 		t.Fatal(err)
 	}
 
@@ -490,9 +491,9 @@ func TestFederationRepository_Progress_PeerRevokedDropsFromRail(t *testing.T) {
 	if err := fedRepo.InsertPeer(ctx, peer); err != nil {
 		t.Fatal(err)
 	}
-	if err := fedRepo.UpsertCachedItems(ctx, "peer-A", "lib-1", []*federation.SharedItem{
+	if err := fedRepo.SaveCachedItems(ctx, "peer-A", "lib-1", []*federation.SharedItem{
 		{ID: "remote-1", Type: "movie", Title: "Inception"},
-	}, now); err != nil {
+	}, now, true); err != nil {
 		t.Fatal(err)
 	}
 	if err := fedRepo.UpsertProgress(ctx, &federation.Progress{

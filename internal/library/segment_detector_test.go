@@ -66,6 +66,20 @@ func TestDetectFromChapters_ClassicEpisodeLayout(t *testing.T) {
 	}
 }
 
+// La escena de antes de la cabecera y la de después de los créditos son
+// parte del episodio: no se saltan.
+func TestDetectFromChapters_ColdOpenAndStingerAreStory(t *testing.T) {
+	got := library.DetectFromChapters(ticks(1800), []*librarymodel.Chapter{
+		{StartTicks: 0, EndTicks: ticks(180), Title: "Cold Open"},
+		{StartTicks: ticks(180), EndTicks: ticks(240), Title: "Opening"},
+		{StartTicks: ticks(1600), EndTicks: ticks(1700), Title: "Credits"},
+		{StartTicks: ticks(1700), EndTicks: ticks(1800), Title: "Stinger"},
+	}, 0)
+	if len(got) != 2 || got[0].StartTicks != ticks(180) || got[1].StartTicks != ticks(1600) {
+		t.Errorf("segmentos = %+v, want la cabecera (180 s) y los créditos (1600 s)", got)
+	}
+}
+
 func TestDetectFromChapters_OutroPositionGuard(t *testing.T) {
 	// "Opening Credits" appearing in a flashback IN THE FIRST HALF
 	// of a 30-min episode is a real edge case from anthology shows.

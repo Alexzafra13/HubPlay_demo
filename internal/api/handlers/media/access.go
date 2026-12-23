@@ -10,29 +10,20 @@ import (
 	librarymodel "hubplay/internal/library/model"
 )
 
-// LibraryACL is the per-library access surface the item handlers need: a
-// single-library check (item-detail / recommendations) plus the caller's
-// full accessible set (cross-library list / search). The concrete
-// library.Service satisfies it; nil disables the gate in minimal test
-// builds.
+// LibraryACL: qué puede ver el usuario, item a item y en listas que cruzan
+// bibliotecas. La cumple library.Service; nil (tests) no filtra.
 type LibraryACL interface {
-	UserHasAccess(ctx context.Context, userID, libraryID string) (bool, error)
+	handlers.ItemVisibility
 	ListForUser(ctx context.Context, userID string) ([]*librarymodel.Library, error)
 }
 
-// itemLibraryAuthorized reports whether the caller may access an item
-// that lives in libraryID. A nil access service (minimal test builds)
-// passes through; otherwise it delegates to handlers.CanAccessLibrary
-// (admins pass, unauthenticated and ACL-lookup errors fail closed).
-//
-// Centralises the per-library ACL gate shared by the item-detail and
-// recommendations handlers so the local VOD metadata surface enforces
-// the same library_access rule as streaming, IPTV and federation.
-func itemLibraryAuthorized(r *http.Request, access handlers.LibraryAccessService, logger *slog.Logger, libraryID string) bool {
-	if access == nil {
+// authorizeItem responde 404 si quien pide no puede ver el item.
+func authorizeItem(w http.ResponseWriter, r *http.Request, access handlers.ItemVisibility, logger *slog.Logger, itemID string) bool {
+	if access == nil || handlers.CanSeeItem(r, access, logger, itemID) {
 		return true
 	}
-	return handlers.CanAccessLibrary(r, access, logger, libraryID)
+	handlers.RespondError(w, r, http.StatusNotFound, "NOT_FOUND", "item not found")
+	return false
 }
 
 // accessibleLibraryIDs returns the library IDs the caller may read, and
@@ -63,4 +54,12 @@ func accessibleLibraryIDs(r *http.Request, access LibraryACL, logger *slog.Logge
 		ids[i] = l.ID
 	}
 	return ids, false
+}
+
+// viewerID: el usuario de la petición, "" sin sesión (no ve nada).
+func viewerID(r *http.Request) string {
+	if claims := auth.GetClaims(r.Context()); claims != nil {
+		return claims.UserID
+	}
+	return ""
 }

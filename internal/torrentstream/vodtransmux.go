@@ -2,17 +2,11 @@ package torrentstream
 
 import (
 	"context"
-	"errors"
 	"fmt"
-	"io"
 	"log/slog"
-	"net"
 	"net/http"
 	"os"
-	"os/exec"
 	"path/filepath"
-	"regexp"
-	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -69,24 +63,6 @@ type VODTransmux struct {
 	shutdownOnce sync.Once
 }
 
-// Playable is the slice of *Session the transmux needs. Exported so the HTTP
-// handler can name it (it passes a *Session, which satisfies this).
-type Playable interface {
-	InfoHash() string
-	FileName() string
-	Length() int64
-	Reader() io.ReadSeekCloser // cada lectura cuenta como uso de la sesión
-	Touch()
-}
-
-// transcodeStarter runs ffmpeg with the given argv (the manager builds them
-// for remux or reencode) and returns a stop func plus a wait func. stop kills
-// the process and blocks (bounded) until it has exited so the work dir can be
-// removed safely; wait blocks until the process exits and returns its error
-// (nil on a clean EOF). The default implementation execs ffmpeg; tests
-// inject a fake.
-type transcodeStarter func(ctx context.Context, args []string, workDir string) (stop func(), wait func() error, err error)
-
 // vodSession is one remux/reencode session. It is registered in
 // VODTransmux.sessions BEFORE the probe runs (as a placeholder) so that two
 // concurrent Prepare calls for the same infohash share one transcode instead
@@ -105,86 +81,17 @@ type vodSession struct {
 	// stopping is set by Stop before killing ffmpeg so the exit watcher can
 	// tell an operator/reaper kill apart from a crash.
 	stopping atomic.Bool
-}
 
-// PlayResult tells the handler how to deliver a source.
-type PlayResult struct {
-	Mode PlayMode
-	// HLS is true when a transcode (remux OR reencode) is running and the
-	// content should be played from the HLS playlist. False for direct play
-	// and for reencode that was declined (disabled).
-	HLS      bool
-	InfoHash string // for HLS, the key under which the playlist/segments live
-	// Audio: las pistas de audio del fichero y la que lleva el HLS.
-	Audio      []AudioTrack
-	AudioIndex int
-	// Duration: la del fichero (s). Start: dónde empieza el HLS dentro de
-	// él; el segundo 0 del HLS es este.
-	Duration float64
-	Start    float64
-	// Forceable: hacía falta recodificar, no se ha hecho y se puede pedir
-	// (ReencodeForcer).
-	Forceable bool
-	// Sequential: la fuente se lee de corrido; solo se puede saltar dentro
-	// de lo ya convertido.
-	Sequential bool
-}
+	// broken: la fuente se cayó a mitad. ffmpeg cierra la lista igual que
+	// si la película hubiera acabado: no se sirve, y el reproductor pasa a
+	// otra fuente donde iba.
+	broken atomic.Bool
 
-// AudioTrack: una pista de audio; Index es su número entre las de audio
-// (el N de -map 0:a:N).
-type AudioTrack struct {
-	Index    int    `json:"index"`
-	Language string `json:"language,omitempty"`
-	Title    string `json:"title,omitempty"`
-	Codec    string `json:"codec"`
-	Channels int    `json:"channels,omitempty"`
-	Default  bool   `json:"default,omitempty"`
-}
-
-// AudioChooser: una fuente que elige su pista de audio una vez vistas
-// las del fichero. Sin él, la primera.
-type AudioChooser interface {
-	ChooseAudio(tracks []AudioTrack) int
-}
-
-// ReencodeForcer: una fuente que pide recodificar aunque no esté
-// permitido de oficio (VODConfig.ReencodeOnRequest).
-type ReencodeForcer interface {
-	ForceReencode() bool
-}
-
-func forced(sess Playable) bool {
-	f, ok := sess.(ReencodeForcer)
-	return ok && f.ForceReencode()
+	pace pacer
 }
 
 // ReencodeAuto dice si se recodifica sin pedirlo (hay GPU o se permite).
 func (m *VODTransmux) ReencodeAuto() bool { return m.allowReencode }
-
-// Starter: una fuente que se quiere ver desde un punto aún sin convertir.
-// La conversión arranca en el keyframe anterior (con -c:v copy no se
-// puede cortar en otro sitio).
-type Starter interface {
-	StartAt() float64
-}
-
-// VODConfig configures the transmux. Zero values get sane defaults.
-type VODConfig struct {
-	WorkRoot    string
-	FFmpegBin   string
-	Prober      probe.Prober
-	IdleTimeout time.Duration
-	// Encoder + HWAccelInputArgs select the reencode encoder (from
-	// stream.DetectHWAccel); empty Encoder defaults to software libx264.
-	Encoder          string
-	HWAccelInputArgs []string
-	// AllowReencode gates the CPU-heavy reencode path. Default true.
-	AllowReencode bool
-	// ReencodeOnRequest: con AllowReencode apagado, recodificar igualmente
-	// cuando la fuente lo pide (el usuario pulsó "convertir igualmente").
-	// Sin GPU se recodifica por CPU, que satura el servidor: solo a mano.
-	ReencodeOnRequest bool
-}
 
 // NewVODTransmux builds the manager and starts its loopback reader server +
 // idle reaper.
@@ -237,69 +144,6 @@ func NewVODTransmux(cfg VODConfig, logger *slog.Logger) (*VODTransmux, error) {
 	return m, nil
 }
 
-// loopbackKeyRe matches the /r/{infohash} loopback path.
-var loopbackKeyRe = regexp.MustCompile(`^/r/([a-fA-F0-9]+)$`)
-
-// startLoopback binds a 127.0.0.1 server that serves registered torrent
-// readers with Range support so ffmpeg/ffprobe can seek. It is loopback-only
-// and carries no auth — it is never exposed beyond the host.
-func (m *VODTransmux) startLoopback() error {
-	ln, err := net.Listen("tcp", "127.0.0.1:0")
-	if err != nil {
-		return fmt.Errorf("torrentstream: vod loopback listen: %w", err)
-	}
-	mux := http.NewServeMux()
-	mux.HandleFunc("/r/", m.serveReader)
-	m.srv = &http.Server{Handler: mux, ReadHeaderTimeout: 10 * time.Second}
-	m.baseURL = "http://" + ln.Addr().String()
-	go func() { _ = m.srv.Serve(ln) }()
-	return nil
-}
-
-func (m *VODTransmux) serveReader(w http.ResponseWriter, r *http.Request) {
-	mm := loopbackKeyRe.FindStringSubmatch(r.URL.Path)
-	if mm == nil {
-		http.NotFound(w, r)
-		return
-	}
-	m.mu.Lock()
-	p := m.readers[strings.ToLower(mm[1])]
-	m.mu.Unlock()
-	if p == nil {
-		http.NotFound(w, r)
-		return
-	}
-	reader := p.Reader() // marca la sesión como usada en cada lectura
-	defer reader.Close() //nolint:errcheck
-	if isSequential(p) {
-		// Sin rangos: entera desde el principio y sin Accept-Ranges, para
-		// que ffmpeg y ffprobe la lean de corrido en vez de intentar saltar.
-		if rng := r.Header.Get("Range"); rng != "" && rng != "bytes=0-" {
-			http.Error(w, "la fuente no admite saltos", http.StatusRequestedRangeNotSatisfiable)
-			return
-		}
-		if n := p.Length(); n > 0 {
-			w.Header().Set("Content-Length", strconv.FormatInt(n, 10))
-		}
-		w.Header().Set("Content-Type", "application/octet-stream")
-		w.WriteHeader(http.StatusOK)
-		_, _ = io.Copy(w, reader)
-		return
-	}
-	http.ServeContent(w, r, p.FileName(), time.Now(), reader)
-}
-
-// SequentialSource: una fuente que solo se puede leer de corrido (el
-// origen no admite rangos). Se reempaqueta siempre y no salta.
-type SequentialSource interface {
-	Sequential() bool
-}
-
-func isSequential(p Playable) bool {
-	s, ok := p.(SequentialSource)
-	return ok && s.Sequential()
-}
-
 // Prepare probes the session's file and returns how to play it, spawning the
 // remux transcoder when needed. Safe to call repeatedly for the same content
 // (an active remux session is reused).
@@ -350,17 +194,9 @@ func (m *VODTransmux) Prepare(ctx context.Context, sess Playable) (PlayResult, e
 			info.AudioCodec = info.Audio[i].Codec
 		}
 	}
-	mode := DecidePlayMode(info)
-	// Directo suena la primera pista: con otra elegida (el idioma de la
-	// app) se reempaqueta copiando, o sonaría en inglés.
-	if mode == PlayDirect && info.AudioIndex != 0 {
-		mode = PlayRemux
-	}
 	// De corrido: el directo exige saltar, así que siempre HLS.
 	sequential := isSequential(sess)
-	if sequential && mode == PlayDirect {
-		mode = PlayRemux
-	}
+	mode, out := decide(sess, info, sequential)
 
 	// Reencode is opt-out: a 4K HEVC software transcode is brutal on weak
 	// hosts, so an operator can disable it and have those sources reported as
@@ -380,7 +216,7 @@ func (m *VODTransmux) Prepare(ctx context.Context, sess Playable) (PlayResult, e
 			info.Start = k
 		}
 		seeked := m.now()
-		if err := m.startTranscode(ctx, s, mode, info); err != nil {
+		if err := m.startTranscode(ctx, s, mode, info, out); err != nil {
 			return finish(PlayResult{}, err, false)
 		}
 		// Dónde se va el tiempo hasta la imagen (salto: ~11–20 s en el
@@ -397,8 +233,36 @@ func (m *VODTransmux) Prepare(ctx context.Context, sess Playable) (PlayResult, e
 	default:
 		// Direct play needs no running transcoder. Las pistas van igual:
 		// la web ofrece cambiarla (otra pista = remux).
-		return finish(PlayResult{Mode: mode, InfoHash: ih, Audio: info.Audio, Duration: info.Duration}, nil, false)
+		return finish(PlayResult{Mode: mode, InfoHash: ih, Audio: info.Audio, AudioIndex: info.AudioIndex, Duration: info.Duration}, nil, false)
 	}
+}
+
+// decide: directo, remux o recodificar, y cómo sale el audio si se convierte.
+func decide(sess Playable, info MediaInfo, sequential bool) (PlayMode, AudioOut) {
+	if p, ok := sess.(Planner); ok {
+		if plan, ok := p.Plan(info); ok {
+			switch {
+			case plan.Direct && !sequential:
+				return PlayDirect, AudioOut{}
+			case plan.Remux:
+				return PlayRemux, plan.Audio
+			}
+			if plan.Audio.Codec == "" { // recodificando no se copia: se desincroniza
+				plan.Audio = AudioOut{Codec: "aac", Channels: 2}
+			}
+			return PlayReencode, plan.Audio
+		}
+	}
+	mode := DecidePlayMode(info)
+	// Directo suena la primera pista: con otra elegida (el idioma de la
+	// app) se reempaqueta copiando, o sonaría en inglés.
+	if mode == PlayDirect && (info.AudioIndex != 0 || sequential) {
+		mode = PlayRemux
+	}
+	if mode == PlayRemux && !AudioNeedsTranscode(info.AudioCodec) {
+		return mode, AudioOut{}
+	}
+	return mode, AudioOut{Codec: "aac", Channels: 2}
 }
 
 // awaitSession blocks until the session's startup decision is final and
@@ -417,147 +281,6 @@ func (m *VODTransmux) awaitSession(ctx context.Context, s *vodSession) (PlayResu
 		s.lastAccess.set(m.now())
 	}
 	return s.result, nil
-}
-
-func (m *VODTransmux) probe(ctx context.Context, ih string, sess Playable) (MediaInfo, error) {
-	source := ih
-	if k, ok := sess.(ProbeKeyer); ok && k.ProbeKey() != "" {
-		source = strings.ToLower(k.ProbeKey())
-	}
-	m.mu.Lock()
-	info, ok := m.probed[source]
-	m.mu.Unlock()
-	if ok {
-		return info, nil
-	}
-	res, err := m.prober.Probe(ctx, m.baseURL+"/r/"+ih)
-	if err != nil {
-		return MediaInfo{}, err
-	}
-	info = mediaInfoFromProbe(res)
-	m.mu.Lock()
-	if len(m.probed) >= probedMax {
-		clear(m.probed)
-	}
-	m.probed[source] = info
-	m.mu.Unlock()
-	return info, nil
-}
-
-// probedMax: fuentes analizadas que se recuerdan (unos cientos de bytes
-// cada una).
-const probedMax = 256
-
-// ProbeKeyer: varias sesiones (un salto, otra pista de audio) de la misma
-// fuente comparten su análisis: ffprobe por la red cuesta segundos.
-type ProbeKeyer interface {
-	ProbeKey() string
-}
-
-// mediaInfoFromProbe extracts the play-decision inputs from a probe result:
-// the container and the primary (non-cover-art) video + first audio codec.
-func mediaInfoFromProbe(res *probe.Result) MediaInfo {
-	mi := MediaInfo{Container: res.Format.FormatName, Duration: res.Format.Duration.Seconds()}
-	for _, s := range res.Streams {
-		switch s.CodecType {
-		case "video":
-			if mi.VideoCodec == "" && !s.IsAttachedPic {
-				mi.VideoCodec = s.CodecName
-			}
-		case "audio":
-			if mi.AudioCodec == "" {
-				mi.AudioCodec = s.CodecName
-			}
-			mi.Audio = append(mi.Audio, AudioTrack{
-				Index: len(mi.Audio), Language: s.Language, Title: s.Title,
-				Codec: s.CodecName, Channels: s.Channels, Default: s.IsDefault,
-			})
-		}
-	}
-	return mi
-}
-
-func (m *VODTransmux) startTranscode(ctx context.Context, s *vodSession, mode PlayMode, info MediaInfo) error {
-	ih := s.infoHash
-	workDir := filepath.Join(m.workRoot, ih)
-	// A previous session for this infohash may have left files behind (e.g.
-	// a Windows "file in use" during cleanup); start from a clean dir so a
-	// stale playlist from the old run can't satisfy waitFirstSegment.
-	_ = os.RemoveAll(workDir)
-	if err := os.MkdirAll(workDir, 0o755); err != nil {
-		return fmt.Errorf("torrentstream: vod session dir: %w", err)
-	}
-	inputURL := m.baseURL + "/r/" + ih
-	var args []string
-	if mode == PlayReencode {
-		args = buildVODReencodeArgs(inputURL, workDir, info.AudioIndex, info.Start, m.encoder, m.hwAccelInputArgs)
-	} else {
-		args = buildVODRemuxArgs(inputURL, workDir, info.AudioIndex, info.Start, AudioNeedsTranscode(info.AudioCodec))
-	}
-	// Detached context: the transcode outlives the request that triggered it
-	// (other viewers join the same HLS output); the reaper stops it on idle.
-	stop, wait, err := m.start(context.WithoutCancel(ctx), args, workDir)
-	if err != nil {
-		_ = os.RemoveAll(workDir)
-		return fmt.Errorf("torrentstream: vod start: %w", err)
-	}
-	// The placeholder was registered by Prepare; fill in the live bits under
-	// the lock so Stop/reaper see a consistent session.
-	m.mu.Lock()
-	s.workDir = workDir
-	s.stop = stop
-	m.mu.Unlock()
-	go m.watchExit(s, wait)
-
-	// Wait for the first segment so the handler can return a playable
-	// playlist (bounded; the caller's ctx also applies).
-	if err := m.waitFirstSegment(ctx, workDir); err != nil {
-		m.Stop(ih)
-		return err
-	}
-	return nil
-}
-
-// watchExit tears the session down if ffmpeg dies on its own with an error.
-// A clean exit (whole file transcoded) keeps the session: the playlist and
-// segments on disk stay servable until the idle reaper collects them. A
-// kill requested via Stop is not a crash (stopping flag).
-func (m *VODTransmux) watchExit(s *vodSession, wait func() error) {
-	err := wait()
-	if err == nil || s.stopping.Load() {
-		return
-	}
-	m.mu.Lock()
-	live := m.sessions[s.infoHash] == s
-	m.mu.Unlock()
-	if !live {
-		return
-	}
-	m.logger.Warn("torrentstream: vod transcoder exited with error; dropping session",
-		"infohash", s.infoHash, "error", err)
-	m.Stop(s.infoHash)
-}
-
-// waitFirstSegment polls until ffmpeg has written at least one segment and the
-// playlist exists, or ctx/timeout fires.
-func (m *VODTransmux) waitFirstSegment(ctx context.Context, workDir string) error {
-	deadline := time.NewTimer(30 * time.Second)
-	defer deadline.Stop()
-	tick := time.NewTicker(100 * time.Millisecond)
-	defer tick.Stop()
-	playlist := filepath.Join(workDir, "index.m3u8")
-	for {
-		if fileExists(playlist) && hasSegment(workDir) {
-			return nil
-		}
-		select {
-		case <-ctx.Done():
-			return ctx.Err()
-		case <-deadline.C:
-			return errors.New("torrentstream: vod transcode produced no segments in time")
-		case <-tick.C:
-		}
-	}
 }
 
 // PlaylistPath returns the index.m3u8 path for an active remux session and
@@ -581,7 +304,7 @@ func (m *VODTransmux) PlaylistPath(infohash string) (string, bool) {
 func (m *VODTransmux) liveSessionLocked(infohash string) (*vodSession, bool) {
 	ih := strings.ToLower(infohash)
 	s, ok := m.sessions[ih]
-	if !ok || s.workDir == "" {
+	if !ok || s.workDir == "" || s.broken.Load() {
 		return nil, false
 	}
 	s.lastAccess.set(m.now())
@@ -603,6 +326,7 @@ func (m *VODTransmux) SegmentPath(infohash, segment string) (string, bool) {
 	if !ok {
 		return "", false
 	}
+	s.pace.requested(segmentIndex(segment))
 	return filepath.Join(s.workDir, segment), true
 }
 
@@ -680,61 +404,4 @@ func (m *VODTransmux) reapIdle(now time.Time) {
 		m.Stop(ih)
 		m.logger.Info("torrentstream: vod session reaped (idle)", "infohash", ih)
 	}
-}
-
-// startFFmpeg is the default transcodeStarter: it launches ffmpeg with the
-// given argv and returns a stop func that kills it.
-func (m *VODTransmux) startFFmpeg(ctx context.Context, args []string, workDir string) (func(), func() error, error) {
-	cmd := exec.CommandContext(ctx, "ffmpeg", args...)
-	stderr := newVODStderr(m.logger, filepath.Base(workDir))
-	cmd.Stderr = stderr
-	if err := cmd.Start(); err != nil {
-		_ = stderr.Close()
-		return nil, nil, err
-	}
-	exited := make(chan struct{})
-	var waitErr error
-	go func() {
-		waitErr = cmd.Wait()
-		// Closing the pipe writer lets the stderr scanner goroutine finish;
-		// without it one goroutine per transcode stays blocked in Read.
-		_ = stderr.Close()
-		close(exited)
-	}()
-	stop := func() {
-		if cmd.Process != nil {
-			_ = cmd.Process.Kill()
-		}
-		// Kill is asynchronous: wait (bounded) so the caller can remove the
-		// work dir without racing a still-writing ffmpeg (Windows would
-		// fail with "file in use"; Linux could leak a late .tmp segment).
-		select {
-		case <-exited:
-		case <-time.After(5 * time.Second):
-			m.logger.Warn("torrentstream: vod ffmpeg did not exit after kill", "workDir", workDir)
-		}
-	}
-	wait := func() error {
-		<-exited
-		return waitErr
-	}
-	return stop, wait, nil
-}
-
-func fileExists(p string) bool {
-	st, err := os.Stat(p)
-	return err == nil && !st.IsDir()
-}
-
-func hasSegment(workDir string) bool {
-	entries, err := os.ReadDir(workDir)
-	if err != nil {
-		return false
-	}
-	for _, e := range entries {
-		if !e.IsDir() && IsValidSegmentName(e.Name()) {
-			return true
-		}
-	}
-	return false
 }

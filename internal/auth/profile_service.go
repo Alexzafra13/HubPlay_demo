@@ -98,8 +98,8 @@ func (s *ProfileService) SwitchProfile(
 	if currentOwner != targetOwner {
 		return nil, fmt.Errorf("switch profile: %w", domain.ErrForbidden)
 	}
-	if !target.IsActive {
-		return nil, fmt.Errorf("switch profile: %w", domain.ErrAccountDisabled)
+	if err := checkAccount(ctx, s.users, target, s.clock.Now()); err != nil {
+		return nil, fmt.Errorf("switch profile: %w", err)
 	}
 	// PIN gate. Hash vacío = "sin PIN, cualquiera puede switchear".
 	// Hash non-empty = el caller tiene que dar un PIN que bcrypt-
