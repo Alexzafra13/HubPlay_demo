@@ -34,8 +34,8 @@ actualizando servidor y app a la vez. Los pasos (servidor, app por adb,
 lista de pruebas y qué guardar si falla) están en el §0 de
 `docs/memory/project-status.md` del repo de la app.
 
-**Después**, por orden: lo que falle al probar; los PRs de Dependabot;
-"Revisión del proyecto" (abajo).
+**Después**, por orden: lo que falle al probar; "Revisión del
+proyecto" (abajo).
 
 **Sin probar en casa** (con sus tests; lo que pide tele o internet no se ve aquí):
 - Canales de HubPlay TV, falta la tele, YouTube y TMDb: "A continuación" la
@@ -192,9 +192,6 @@ Claridad, lo siguiente si se sigue por ahí (funciona, sin prisa):
 - TypeScript se queda en 6.0: typescript-eslint aún no admite TS 7.
 - 4 avisos moderados de glob/minimatch dentro de `workbox-build` (solo
   build); se van cuando workbox suba glob.
-- PRs de Dependabot abiertos: #568 (Go) y #567 (19 paquetes web, ya con el
-  arreglo de `matchMedia` en `main`), #561, #562 y #563 (acciones de
-  GitHub). Todos son de antes: rebasarlos sobre `main` y unir los verdes.
 - Release: los dos de macOS se compilan en Linux (los Macs de GitHub a
   menudo no se asignaban y cancelaban la release); el instalador de
   Windows descomprime con 7z.
