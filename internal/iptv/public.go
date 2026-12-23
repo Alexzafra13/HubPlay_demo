@@ -1,6 +1,9 @@
 package iptv
 
-import "strings"
+import (
+	"slices"
+	"strings"
+)
 
 // PublicCountry represents a country with available public IPTV channels.
 type PublicCountry struct {
@@ -44,8 +47,24 @@ func (c PublicCountry) Sources() []PublicSource {
 			EPGCatalog: []string{"tdtchannels"},
 			Keep:       tdtSpainOnly,
 		}
+		pluto := PublicSource{
+			ID:          "plutotv",
+			Name:        "Pluto TV",
+			Description: "Series, cine, anime e infantil gratis con anuncios. Solo canales en español. Lista no oficial.",
+			M3UURL:      fastPlaylists + "plutotv_es.m3u",
+			EPGCatalog:  []string{"plutotv-es"},
+			Keep:        dropNames(plutoOtherLanguages),
+		}
+		samsung := PublicSource{
+			ID:          "samsungtvplus",
+			Name:        "Samsung TV Plus",
+			Description: "Cine, series y documentales gratis con anuncios, con los de Rakuten TV y Runtime. Solo canales en español y sin los de la TDT. Lista no oficial.",
+			M3UURL:      fastPlaylists + "samsungtvplus_es.m3u",
+			EPGCatalog:  []string{"samsungtvplus-es"},
+			Keep:        dropNames(samsungOtherLanguagesOrTDT),
+		}
 		iptvOrg.EPGCatalog = []string{"davidmuma-guiatv"}
-		return []PublicSource{tdt, iptvOrg}
+		return []PublicSource{tdt, pluto, samsung, iptvOrg}
 	}
 	return []PublicSource{iptvOrg}
 }
@@ -64,6 +83,40 @@ var tdtInternationalGroups = map[string]bool{
 // Musicales y Religiosos, que son internacionales).
 func tdtSpainOnly(ch M3UChannel) bool {
 	return !tdtInternationalGroups[ch.GroupName] || strings.Contains(ch.Name, "España")
+}
+
+// fastPlaylists publica a diario las listas de las plataformas gratis con
+// anuncios. La de Plex se deja fuera: sus URLs llevan el token de otra
+// persona y casi todo está en inglés.
+const fastPlaylists = "https://raw.githubusercontent.com/BuddyChewChew/app-m3u-generator/main/playlists/"
+
+// Estas listas no dicen el idioma. Lo que no está en español se sacó
+// mirando en qué idioma viene la guía de cada canal (2026-12-23); un canal
+// nuevo en otro idioma entrará hasta que se apunte aquí.
+var plutoOtherLanguages = []string{
+	"CBS News 24/7", "CNN Headlines International", "FIFA+", "FailArmy",
+	"MODUS Super Series Darts", "NFL Channel", "Pluto TV Snooker 900",
+	"Rally TV", "South Park Versión Original",
+}
+
+var samsungOtherLanguagesOrTDT = []string{
+	"Action Movie Channel", "Al Jazeera", "Bloomberg TV+", "CJ ENM K-POP",
+	"CNBC", "CNN Headlines International", "Christmas Vibes", "Concerto",
+	"Cool Summer Channel", "Cozy Vibes", "DFB Play TV", "Deluxe Lounge HD",
+	"Dhar Mann TV", "ELEVN", "FailArmy", "Fireplace Vibes",
+	"H2O & Friends", "Holiday Fireplace Vibes", "INTER 24/7",
+	"Island Vibes", "Just For Laughs", "Manchester City", "Metal.Rocks",
+	"NEW KPOP", "Ocean Vibes", "People Are Awesome", "Rainy Day Vibes",
+	"Rally.TV FAST+", "SMTOWN", "Sky News International", "Space Live",
+	"Storm Vibes", "Tennis Channel", "Tennis+", "The Pet Collective",
+	"Trace Urban", "WaterBear", "Winter Vibes",
+	// Ya los trae TDTChannels, de su emisión oficial.
+	"24H", "Canal Sur Andalucía", "Clan", "La 1", "La 2", "Teledeporte",
+	"Telemadrid",
+}
+
+func dropNames(names []string) func(M3UChannel) bool {
+	return func(ch M3UChannel) bool { return !slices.Contains(names, ch.Name) }
 }
 
 // PublicSourceFilter devuelve el filtro de la lista pública con esa URL, o

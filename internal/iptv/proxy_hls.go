@@ -41,7 +41,10 @@ func isHLSURL(streamURL string) bool {
 	if idx := strings.IndexByte(lower, '?'); idx >= 0 {
 		lower = lower[:idx]
 	}
-	return strings.HasSuffix(lower, ".m3u8") || strings.HasSuffix(lower, ".m3u")
+	// jmp2.uk redirige a la lista HLS de Pluto y Samsung TV Plus, y los de
+	// Samsung no llevan extensión: sin esto cada canal abriría un ffmpeg.
+	return strings.HasSuffix(lower, ".m3u8") || strings.HasSuffix(lower, ".m3u") ||
+		strings.HasPrefix(lower, "https://jmp2.uk/")
 }
 
 // IsHLSURL is the exported view of isHLSURL for code outside the

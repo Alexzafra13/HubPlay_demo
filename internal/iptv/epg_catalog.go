@@ -48,6 +48,22 @@ var publicEPGSources = []PublicEPGSource{
 		URL:         "https://www.tdtchannels.com/epg/TV.xml.gz",
 	},
 	{
+		ID:          "plutotv-es",
+		Name:        "Pluto TV (España)",
+		Description: "La guía de la lista de Pluto TV, con sus mismos ids. Comprimida (.gz).",
+		Language:    "es",
+		Countries:   []string{"es"},
+		URL:         "https://raw.githubusercontent.com/matthuisman/i.mjh.nz/master/PlutoTV/es.xml.gz",
+	},
+	{
+		ID:          "samsungtvplus-es",
+		Name:        "Samsung TV Plus (España)",
+		Description: "La guía de la lista de Samsung TV Plus, con sus mismos ids. Comprimida (.gz).",
+		Language:    "es",
+		Countries:   []string{"es"},
+		URL:         "https://raw.githubusercontent.com/matthuisman/i.mjh.nz/master/SamsungTVPlus/es.xml.gz",
+	},
+	{
 		ID:          "davidmuma-guiatv",
 		Name:        "davidmuma — Guía TV (España)",
 		Description: "TDT y cadenas IPTV españolas. Comprimida (.gz), actualización diaria.",

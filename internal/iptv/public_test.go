@@ -65,3 +65,36 @@ func TestPublicSourceFilter_TDTSoloEspaña(t *testing.T) {
 		t.Error("una lista propia no se filtra")
 	}
 }
+
+func TestPublicSourceFilter_ListasFASTSoloEspañol(t *testing.T) {
+	es, _ := FindCountry("es")
+	cases := []struct {
+		source, name string
+		want         bool
+	}{
+		{"plutotv", "Curro Jiménez", true},
+		{"plutotv", "CBS News 24/7", false},
+		{"samsungtvplus", "Cine Español - Rakuten TV", true},
+		{"samsungtvplus", "Al Jazeera", false},
+		{"samsungtvplus", "La 1", false}, // la trae TDTChannels
+	}
+	for _, c := range cases {
+		src, ok := es.FindSource(c.source)
+		if !ok {
+			t.Fatalf("España sin la lista %s", c.source)
+		}
+		if got := PublicSourceFilter(src.M3UURL)(M3UChannel{Name: c.name}); got != c.want {
+			t.Errorf("%s: %s = %v, quería %v", c.source, c.name, got, c.want)
+		}
+	}
+}
+
+// Los enlaces de Samsung TV Plus no llevan extensión, pero son HLS.
+func TestIsHLSURL_RedirectorDeListasFAST(t *testing.T) {
+	if !IsHLSURL("https://jmp2.uk/stvp-ES260001081") {
+		t.Error("un canal de Samsung TV Plus pasaría por ffmpeg")
+	}
+	if IsHLSURL("https://otra.example/stvp-ES260001081") {
+		t.Error("sin extensión y de otro sitio no se sabe si es HLS")
+	}
+}
