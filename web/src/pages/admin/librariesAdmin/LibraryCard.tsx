@@ -22,7 +22,7 @@ import {
 } from "@/api/hooks";
 import type { Library } from "@/api/types";
 import { useCan } from "@/hooks/useCan";
-import { originLabel, originTitle } from "./helpers";
+import { importSummary, originLabel, originTitle } from "./helpers";
 import { formatBytes } from "@/utils/formatBytes";
 import type { TFunction } from "i18next";
 import { GlassPanel } from "@/components/common/GlassPanel";
@@ -86,7 +86,7 @@ export function LibraryCard({
   const doRefreshM3U = () =>
     refreshM3U.mutate(lib.id, {
       onSuccess: (data) =>
-        report("success", t("admin.libraries.refreshM3USuccess", { count: data.channels_imported })),
+        report("success", importSummary(data, t)),
       onError: () => report("error", t("admin.libraries.refreshM3UFailed")),
     });
 

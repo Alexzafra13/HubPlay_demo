@@ -920,6 +920,8 @@
       "refreshEPGSuccess_other": "{{count}} programas importados",
       "refreshM3USuccess_one": "{{count}} canal importado",
       "refreshM3USuccess_other": "{{count}} canales importados",
+      "refreshM3USkipped_one": "{{count}} canal no se puede ver (rtmp, rtsp o udp) y se ha saltado",
+      "refreshM3USkipped_other": "{{count}} canales no se pueden ver (rtmp, rtsp o udp) y se han saltado",
       "addFolder": "Añadir carpeta"
     },
     "providers": {

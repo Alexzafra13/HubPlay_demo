@@ -27,9 +27,20 @@ var errNoChannels = errors.New("la fuente no devolvió ningún canal")
 // errAllFiltered: lo mismo, pero porque los filtros los quitan todos.
 var errAllFiltered = errors.New("los filtros (idioma, películas y series, adultos) no dejan ningún canal: no se ha cambiado nada, revisa el idioma de la biblioteca")
 
+// errAllUnplayable: la lista solo trae canales que no se pueden ver.
+var errAllUnplayable = errors.New("ningún canal de la lista se puede ver: usan rtmp, rtsp o udp, y solo valen los http")
+
+// fetched: lo que sale de la fuente de una biblioteca.
+type fetched struct {
+	channels []*iptvmodel.Channel
+	epgURL   string // la guía que anuncia la lista
+	// unplayable: canales saltados por no ser http (rtmp, rtsp, udp).
+	unplayable int
+}
+
 // fetchChannels baja los canales de la fuente de la biblioteca. La URL de la
 // guía solo la anuncian las listas M3U.
-func (s *Service) fetchChannels(ctx context.Context, lib *librarymodel.Library) ([]*iptvmodel.Channel, string, error) {
+func (s *Service) fetchChannels(ctx context.Context, lib *librarymodel.Library) (fetched, error) {
 	var (
 		chs []M3UChannel
 		err error
@@ -43,10 +54,10 @@ func (s *Service) fetchChannels(ctx context.Context, lib *librarymodel.Library) 
 		return s.fetchAndParseM3U(ctx, lib.ID, lib)
 	}
 	if err != nil {
-		return nil, "", err
+		return fetched{}, err
 	}
 	if len(chs) == 0 {
-		return nil, "", errNoChannels
+		return fetched{}, errNoChannels
 	}
 
 	langs := parseLanguageFilter(lib.LanguageFilter)
@@ -58,11 +69,11 @@ func (s *Service) fetchChannels(ctx context.Context, lib *librarymodel.Library) 
 		kept = append(kept, ch)
 	}
 	if len(kept) == 0 {
-		return nil, "", errAllFiltered
+		return fetched{}, errAllFiltered
 	}
 	s.logger.Info("IPTV source read", "library", lib.ID, "source", lib.SourceType,
 		"channels", len(kept), "skipped", len(chs)-len(kept))
-	return toDBChannels(lib.ID, kept, time.Now()), "", nil
+	return fetched{channels: toDBChannels(lib.ID, kept, time.Now())}, nil
 }
 
 func (s *Service) fetchJSON(ctx context.Context, rawURL string, tlsInsecure bool, dst any) error {
