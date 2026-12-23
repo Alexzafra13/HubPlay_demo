@@ -5,6 +5,7 @@ import QRCode from "qrcode";
 import { useStartDeviceCode, usePollDeviceCode } from "@/api/hooks/deviceAuth";
 import { Button } from "@/components/common";
 import { BrandWordmark } from "@/components/layout/BrandWordmark";
+import { useAuthStore } from "@/store/auth";
 
 // PairThisDevice — public /pair route. Renders on a TV / console
 // browser when the operator doesn't want to type a password on a
@@ -30,6 +31,7 @@ export default function PairThisDevice() {
   const navigate = useNavigate();
   const start = useStartDeviceCode();
   const poll = usePollDeviceCode();
+  const setAuth = useAuthStore((s) => s.setAuth);
 
   const deviceName = useMemo(() => detectDeviceName(), []);
   const [pair, setPair] = useState<{
@@ -132,10 +134,11 @@ export default function PairThisDevice() {
 
     const onApproved = () => {
       setStatus("approved");
-      // One poll consumes the code + sets the auth cookies. After
-      // that the browser is logged in for every subsequent /api/v1.
+      // Un solo canje: gasta el código y pone las cookies. Sin setAuth, la
+      // web no sabe que hay sesión y ProtectedRoute la manda a /login.
       pollMutate(pair.deviceCode, {
-        onSuccess: () => {
+        onSuccess: (user) => {
+          setAuth(user);
           navigate("/", { replace: true });
         },
         onError: (err) => {
@@ -167,7 +170,7 @@ export default function PairThisDevice() {
       src.close();
       sourceRef.current = null;
     };
-  }, [pair, pollMutate, navigate]);
+  }, [pair, pollMutate, navigate, setAuth]);
 
   return (
     <main className="mx-auto flex min-h-viewport max-w-2xl flex-col items-center gap-6 p-6 sm:p-10">

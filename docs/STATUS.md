@@ -189,6 +189,7 @@ Claridad, lo siguiente si se sigue por ahí (funciona, sin prisa):
   repasado: los de limpieza de efectos (`useHls`, `useLiveHls`,
   `useSourceAttach`) son falsas alarmas. Quedan ahí los diálogos sin foco
   atrapado.
+  Los 7 de datos sin refrescar, mirados: ninguno deja datos viejos.
   Sin mirar: administración y `liquid-glass`.
 - Babel se queda en la 7 hasta que el compilador de React soporte la 8.
 - 35 `time.Sleep` en tests (la convención pide no usarlos).
@@ -215,6 +216,12 @@ Los heredados de audits antiguos están sin verificar.
 - IPTV con QSV no fija `-b:v`: desde ffmpeg 7 eso es CQP, no VBR.
 - Un nombre de canal con coma se corta (se toma lo de tras la última).
 - Tests que faltan: trickplay TryLock.
+
+- El asistente de instalación pregunta por la aceleración por hardware y
+  `POST /setup/settings` no la guarda, solo la escribe en el log: hay que
+  activarla luego en Administración. Además ofrece los nombres de ffmpeg
+  (`cuda`, `vulkan`...) y no los de HubPlay (`nvenc`...), y aplicarla pide
+  reiniciar.
 
 **Biblioteca**
 - Carpeta vaciada del todo: sus items no pasan a "no disponible" (a
