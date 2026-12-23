@@ -328,6 +328,8 @@ export interface StreamInfo {
   method: "DirectPlay" | "DirectStream" | "Transcode";
   /** La pista de audio (por tipo) que suena en el fichero tal cual. */
   default_audio: number;
+  /** Calidades que se pueden pedir, de mayor a menor; vacío si el servidor no convierte. */
+  profiles: string[];
 }
 
 // ─── Portada ───

@@ -83,6 +83,7 @@ type ItemVisibility interface {
 // StreamManagerService define las operaciones de streaming que necesitan los handlers.
 type StreamManagerService interface {
 	StartSession(ctx context.Context, req stream.StartSessionRequest) (*stream.ManagedSession, error)
+	Variants(ctx context.Context, item *librarymodel.Item, mediaStreams []*librarymodel.MediaStream, req stream.StartSessionRequest) []string
 	GetSession(key string) (*stream.ManagedSession, bool)
 	// Watching: ese aparato ha abierto esa sesión.
 	Watching(key, userID, viewer string) bool

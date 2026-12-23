@@ -26,101 +26,47 @@ un servidor ya instalado no cambia hasta que se actualiza (ver abajo).
 
 ## Próxima sesión
 
-**Auditoría por bloques** (2026-12-22). En `main`: repaso general, bloque 1
-(conversión, "Seguir viendo", reproductor), 2 (usuarios, permisos y
-subidas), 3 (escáner, metadatos y base de datos) y 4 (resto de IPTV y
-federación), 5 (web de admin) y 6 (app de TV, repo `Hubplay_Demo_Android`).
+La auditoría por bloques está terminada en los dos repos (el detalle, en el
+git log).
 
-**Ahora: instalar y probar**, con Claude Code en el PC del usuario. Los
-pasos (servidor, app por adb, lista de pruebas y qué guardar si falla)
-están en el §0 de `docs/memory/project-status.md` del repo de la app; lo
-del servidor y la web, en la lista de abajo y el punto 1.
+**Ahora: instalar y probar**, con Claude Code en el PC del usuario,
+actualizando servidor y app a la vez. Los pasos (servidor, app por adb,
+lista de pruebas y qué guardar si falla) están en el §0 de
+`docs/memory/project-status.md` del repo de la app.
 
-Primera prueba en la tele (2026-12-23), arreglado y en `main` de los dos
-repos, **sin probar** (actualizar servidor y app a la vez):
-- "A continuación" sale la última media hora (salía 3 min).
-- Las películas de los canales se cortan 10 s después de empezar los
-  créditos. El servidor los busca tras el primer escaneo, en segundo plano
-  (la primera vez, horas con una biblioteca grande): log "credits detection
-  done" (`looked`, `found`). La parrilla de hoy no cambia; se nota desde el
-  día siguiente. Mirar que ninguna corte antes del final: si pasa, apuntar
-  el título. Créditos sobre imagen o de colores no se detectan y salen
-  enteros. Los episodios siguen enteros (sus créditos ya se conocen,
-  `episode_segments`: decidir si también se cortan).
-- Un tráiler solo se ve si cabe entero, y uno colgado se quita a los 6 s
-  (se quedaba la pantalla gris).
+**Después**, por orden: lo que falle al probar; los PRs de Dependabot;
+"Revisión del proyecto" (abajo).
 
-También en `main` de los dos repos, **sin probar en la tele ni con YouTube**:
-(Probado el 2026-12-23 en Chrome con el servidor real, películas de 4 min y
-un YouTube simulado: corte en los créditos, las dos pausas y la película
-siguiente a su hora. Falta la app en la tele y YouTube y TMDb de verdad.)
-- Pausa entre películas elegible en cada canal (Admin → HubPlay TV →
-  Ajustes): sin pausa, corta (3 min, el tráiler de la siguiente) o como en
-  el cine (8 min: estrenos de TMDb y al final el de la siguiente). HubPlay
-  Cine y los canales de cine ya creados la llevan de cine sin tocar nada; se
-  nota desde el día siguiente. Mirar que los tráileres no salgan cortados.
-- La conversión se detiene con 5 min de adelanto, y quienes ven el mismo
-  canal comparten una. Probado con el servidor real y dos usuarios; falta
-  con dos aparatos de verdad (tele y móvil) y con conversión por gráfica.
-- Entrar a un canal a mitad de película podía dar error al convertir (el
-  salto se tomaba por una avería de ffmpeg). Arreglado.
-
-**Después**, por orden: lo que falle al probar; encadenar temporadas; el menú de
-calidad; apagar sin esperar 30 s; igualar "visto" (app 95 %, servidor
-90 %); Dependabot; partir ficheros grandes de la app; podar este fichero.
-
-Las tres decisiones del 2026-12-22, hechas en la rama
-`claude/intelligent-lovelace-z802hn`, **sin PR todavía**. Probadas con dos
-servidores reales actualizados desde la versión de `main`:
-- Ajustes del sistema, fuentes y canales de HubPlay TV: solo el propietario
-  (los demás admins dejan de ver esas secciones, "Red y acceso" incluida).
-- Los canales `rtmp`/`rtsp`/`udp` no se importan y al actualizar la lista se
-  dice cuántos se han saltado.
-- Fuera las peticiones de emparejamiento (migración 069): quedan los enlaces
-  de invitación. La campana avisa a quien invitó cuando su amigo se conecta.
-
-Lo que nota quien lo usa, por probar en el servidor:
-- La web ya dice qué sabe reproducir: HEVC sin convertir donde se pueda, y
-  5.1. Tele y navegador con la misma cuenta no comparten conversión.
-- Anime en 10 bits convertido se ve (salía H.264 que nadie lee); el cine a
-  24 fps ya no da tirones al convertir; subtítulos ASS con apóstrofo en la
-  ruta.
-- Un MP4 con dos idiomas deja elegir; Opus ya no sale mudo.
-- Salir en los créditos (90 %) marca visto y ofrece el siguiente episodio;
-  "A continuación" funciona en Postgres; quitar visto no quita el favorito.
-- Dos aparatos con el mismo título online: cerrar uno no corta al otro.
-- Al cerrar el reproductor se guarda dónde ibas (se perdían hasta 10 s en
-  la biblioteca y 15 s en online).
-- Una lista M3U que llega vacía ya no borra los canales.
-- Subir archivos funciona (daba error 500 siempre). El permiso y el espacio
-  se dan en Admin → Usuarios → menú → "Subidas"; el propietario no tiene tope.
-- "Seguir viendo", favoritos, sagas y estudios ya no enseñan lo de una
-  biblioteca que se dejó de compartir ni lo que pasa del límite de edad.
-- Un segundo admin ya no puede borrar, bloquear ni cambiar la clave al
-  propietario ni a otros admins, y cambiar carátulas pide su permiso.
-- Desactivar una cuenta o cambiarle la clave echa también a sus perfiles.
-- El límite de edad de un perfil funciona: ninguna película tenía
-  clasificación y no veía nada. La rellena el siguiente escaneo (una
-  petición a TMDb por título: el primero tarda más).
-- Lo borrado del disco deja de salir (vuelve si vuelve el fichero).
-  Renombrar o mover conserva progreso y favoritos; si el nombre nuevo dice
-  otra película, se identifica de nuevo.
-- "Actualizar metadatos" no pierde carátulas si TMDb falla y respeta las
-  puestas a mano. "Identificar" una serie rehace también sus episodios.
-- "Saltar intro" ya no se salta la escena de antes de la cabecera.
-- "Porque viste…" vuelve a salir (daba error 500 desde el bloque 2).
-- Una serie sin empezar arranca en la temporada 1, no en Especiales.
-- TV en directo: la guía de una biblioteca no mezcla la de otra ni repite
-  programas; un canal que falla un rato no se queda marcado como caído.
-- Servidores amigos (actualizar los dos): se ve la biblioteca entera (a la
-  segunda visita salían solo 50 títulos), se puede saltar a cualquier punto
-  del vídeo, y un amigo desconectado puede volver (hay que desconectarlo
-  en los dos lados y compartir de nuevo).
-
-- Panel de admin: cada admin ve solo las secciones que puede usar; los
-  fallos al cambiar algo se ven; Registros enseña lo de todos los módulos;
-  editar una biblioteca ya no pierde sus demás carpetas; la web en inglés
-  ya no sale medio en español.
+**Sin probar en casa** (con sus tests; lo que pide tele o internet no se ve aquí):
+- Canales de HubPlay TV, falta la tele, YouTube y TMDb: "A continuación" la
+  última media hora; ningún tráiler cortado ni pantalla gris (uno colgado se
+  quita a los 6 s); pausa de cine de 8 min en HubPlay Cine (se elige en
+  Ajustes del canal; se nota desde el día siguiente).
+- Corte 10 s después de empezar los créditos. Se buscan en segundo plano
+  tras el primer escaneo (horas con una biblioteca grande; log "credits
+  detection done"). Si alguna corta antes del final, apuntar el título.
+  Sobre imagen o de colores no se detectan. Decidir si también se cortan
+  los episodios (`episode_segments`).
+- Una sola conversión para quienes ven el mismo canal, en tele y móvil, y
+  con conversión por gráfica.
+- Menú de calidad (web y tele): elegir 720p convierte y sigue en el mismo
+  punto; "Automática" vuelve al original.
+- Web: al acabar una temporada sigue la siguiente. Al apagar o actualizar
+  el servidor tarda 3 s, no 30.
+- Reproducir: HEVC y 5.1 sin convertir donde se pueda; anime en 10 bits;
+  cine a 24 fps sin tirones; Opus con sonido; elegir idioma en un MP4.
+- "Seguir viendo": se guarda al cerrar; salir en los créditos (90 %, igual
+  en la tele) marca visto y ofrece el siguiente.
+- Permisos: el segundo admin no toca al propietario ni ve Ajustes del
+  sistema, fuentes ni canales de HubPlay TV; límite de edad de un perfil (el
+  primer escaneo pide la clasificación a TMDb y tarda más).
+- Biblioteca: lo borrado del disco deja de salir y vuelve con el fichero;
+  renombrar conserva el progreso; subir archivos (permiso y espacio en
+  Admin → Usuarios → menú → "Subidas").
+- Listas IPTV: los canales `rtmp`/`rtsp`/`udp` se saltan y se dice cuántos.
+- Servidores amigos (los dos al día): se conectan solo por enlace y la
+  campana avisa a quien invitó; biblioteca entera, saltos en el vídeo, y
+  volver tras desconectarse (en los dos lados, y compartir de nuevo).
 
 Camino a 1.0: `docs/ROADMAP.md` → "Versión 1.0".
 
@@ -197,12 +143,9 @@ Camino a 1.0: `docs/ROADMAP.md` → "Versión 1.0".
      encadenar; avisar de que editar cuenta desde mañana y "Rehacer desde
      ahora"; números de canal repetidos; "T1 · E2" en inglés; misma
      película en dos canales el mismo día.
-4. **App de TV** (`Hubplay_Demo_Android`):
-   HubPlay TV está completo (canales, cortinilla con sintonía, logo, "A
-   continuación", cartel y tráileres en los huecos), **sin probar en la
-   tele**: lo siguiente es probarlo (lista en sus notas). Al empezar, pedir que se añada ese repo (con
-   escritura) y leer su `docs/memory/project-status.md`. En la nube hay
-   que instalar SDK y Gradle (su §2).
+4. **App de TV** (`Hubplay_Demo_Android`): añadir ese repo con escritura y
+   leer su `docs/memory/project-status.md` (en la nube hay que instalar SDK y
+   Gradle, su §2).
 5. **Cristal líquido** (cómo está hecho: `ARCHITECTURE.md`; reglas:
    `CONVENTIONS.md` → Frontend). Queda con el aspecto viejo, de más a menos
    visible: tablas y cajas internas de admin (`bg-bg-card`), diálogos de
@@ -244,11 +187,9 @@ Claridad, lo siguiente si se sigue por ahí (funciona, sin prisa):
 - TypeScript se queda en 6.0: typescript-eslint aún no admite TS 7.
 - 4 avisos moderados de glob/minimatch dentro de `workbox-build` (solo
   build); se van cuando workbox suba glob.
-- PRs de Dependabot abiertos a 2026-12-22: #568 (Go, en verde: se puede
-  unir); #567 (19 paquetes web) fallaba porque el jsdom nuevo trae su
-  `matchMedia`: arreglado en `test/setup.ts`, actualizarlo cuando esto esté
-  en `main`; #561, #562 y #563 (acciones de GitHub) fallan en `sqlc drift
-  guard`, que no tocan: son del 14 de diciembre, relanzarlos sobre `main`.
+- PRs de Dependabot abiertos: #568 (Go) y #567 (19 paquetes web, ya con el
+  arreglo de `matchMedia` en `main`), #561, #562 y #563 (acciones de
+  GitHub). Todos son de antes: rebasarlos sobre `main` y unir los verdes.
 - Release: los dos de macOS se compilan en Linux (los Macs de GitHub a
   menudo no se asignaban y cancelaban la release); el instalador de
   Windows descomprime con 7z.
@@ -258,9 +199,6 @@ Claridad, lo siguiente si se sigue por ahí (funciona, sin prisa):
 Los heredados de audits antiguos están sin verificar.
 
 **Reproducción e IPTV**
-- El menú de calidad no baja la calidad si el vídeo se sirve copiado: todas
-  las variantes son la misma copia.
-- En el último episodio de una temporada no se encadena la siguiente.
 - Descarga de imágenes: resuelve y luego conecta (DNS rebinding); con
   `HTTP(S)_PROXY` el dialer vería la IP del proxy. Decidir.
 - Upstream IPTV finito que ffmpeg procesa entero → 502.
@@ -295,8 +233,7 @@ Los heredados de audits antiguos están sin verificar.
 **Torrent**
 - Dos pestañas del mismo navegador con el mismo título cuentan como un
   aparato: cerrar una corta la otra.
-- El reaper del torrent puede
-  adelantarse al del VOD (T-6).
+- El reaper del torrent puede adelantarse al del VOD (T-6).
 - Dos torrents con el mismo `Name` comparten carpeta temporal.
 - `DownloadAll` baja también basura; una copia a medias deja ficheros.
 
@@ -308,8 +245,6 @@ Los heredados de audits antiguos están sin verificar.
 - El historial y el aviso de fin llevan la ruta absoluta del servidor.
 
 **Config y operación**
-- Apagar con la web abierta espera los 30 s (SSE abiertos). Decidir cómo
-  cortarlos.
 - `config.Save` guarda la config entera: los `${VAR}` quedan sustituidos.
   Decidir: guardar solo lo tocado.
 - `trusted_proxies` incluye la red de Docker: con userland-proxy se cree

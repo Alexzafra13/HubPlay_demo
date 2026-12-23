@@ -57,6 +57,11 @@ func (m *fakeStreamManager) StartSession(ctx context.Context, req stream.StartSe
 	return nil, errors.New("not configured")
 }
 
+// Variants: la de verdad, que no necesita ffmpeg.
+func (m *fakeStreamManager) Variants(ctx context.Context, item *librarymodel.Item, streams []*librarymodel.MediaStream, req stream.StartSessionRequest) []string {
+	return (&stream.Manager{}).Variants(ctx, item, streams, req)
+}
+
 func (m *fakeStreamManager) GetSession(key string) (*stream.ManagedSession, bool) {
 	m.mu.Lock()
 	defer m.mu.Unlock()

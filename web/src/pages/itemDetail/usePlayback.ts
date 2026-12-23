@@ -2,11 +2,12 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useQueryClient } from "@tanstack/react-query";
 import { api } from "@/api/client";
-import { queryKeys, useItem, useItemChildren } from "@/api/hooks";
-import type { ItemDetail, MediaItem, PlaybackMethod } from "@/api/types";
+import { queryKeys, useItem } from "@/api/hooks";
+import type { ItemDetail, PlaybackMethod } from "@/api/types";
 import type { PlayChoice } from "@/components/media/useTrackChoice";
 import { useAudioLang } from "@/components/online/audioLang";
 import { pickAudioStreamIndex } from "@/utils/playbackPrefs";
+import { useNextEpisode } from "./useNextEpisode";
 
 // HLS protocol map shared between initial play and auto-advance.
 const PLAYBACK_METHOD_MAP: Record<string, PlaybackMethod> = {
@@ -30,6 +31,10 @@ export interface PlayerSourceInfo {
   // pick up the same value. Drives the picker's "selected"
   // indicator for burn-in entries (PGS / DVDSUB / ASS).
   burnSubtitleIndex: number;
+  /** Calidades que ofrece el menú. */
+  qualities: string[];
+  /** La elegida ("720p"); null = automática. */
+  quality: string | null;
   // Subtítulo de texto elegido en la ficha antes de reproducir (índice
   // absoluto del stream): el reproductor arranca con él puesto.
   initialTextSubtitleIndex?: number;
@@ -48,13 +53,17 @@ export interface PlayerSourceInfo {
 //   - ?audio=N for the user's preferred-language pick (-1 = file default)
 //   - ?subtitle=N for an active PGS / DVDSUB / ASS burn-in (-1 = off)
 //   - ?shared=1 en un canal de HubPlay TV: la misma conversión para todos
+//   - ?quality=720p si se elige calidad: el servidor convierte aunque el
+//     navegador sepa reproducir el fichero, que es como de verdad baja
 //
 // Both go through the master playlist so the manager session key
 // and the per-variant URLs hls.js fetches all agree on the same
 // session — without this, an ABR switch would lose the burn-in (or
 // the dub) silently.
-export async function resolvePlayerSource(itemId: string, audioStreamIndex: number, burnSubtitleIndex: number, shared = false): Promise<PlayerSourceInfo> {
+export async function resolvePlayerSource(itemId: string, audioStreamIndex: number, burnSubtitleIndex: number, { shared = false, quality: wanted = null }: { shared?: boolean; quality?: string | null } = {}): Promise<PlayerSourceInfo> {
   const info = await api.getStreamInfo(itemId);
+  // La del episodio anterior puede no existir en este.
+  const quality = wanted && info.profiles.includes(wanted) ? wanted : null;
   let method: PlaybackMethod = PLAYBACK_METHOD_MAP[info.method] ?? "transcode";
   // El fichero tal cual suena con su pista por defecto y el navegador no sabe
   // cambiarla: un MP4 dual sonaba en inglés aunque se eligiera español.
@@ -69,10 +78,12 @@ export async function resolvePlayerSource(itemId: string, audioStreamIndex: numb
   if (burnSubtitleIndex >= 0 && method === "direct_play") {
     method = "transcode";
   }
+  if (quality) method = "transcode";
   const params: string[] = [];
   if (audioStreamIndex >= 0) params.push(`audio=${audioStreamIndex}`);
   if (burnSubtitleIndex >= 0) params.push(`subtitle=${burnSubtitleIndex}`);
   if (shared) params.push("shared=1");
+  if (quality) params.push(`quality=${quality}`);
   const query = params.length > 0 ? `?${params.join("&")}` : "";
   return {
     playbackMethod: method,
@@ -81,6 +92,8 @@ export async function resolvePlayerSource(itemId: string, audioStreamIndex: numb
     directUrl: method === "direct_play" ? `/api/v1/stream/${itemId}/direct` : null,
     audioStreamIndex,
     burnSubtitleIndex,
+    qualities: info.profiles,
+    quality,
   };
 }
 
@@ -146,7 +159,7 @@ export interface UsePlaybackResult extends PlayerOverlayState {
    *  instead of the page's default item (used by EpisodeRow on
    *  season pages). */
   handlePlay: (targetId?: string, choice?: PlayChoice) => Promise<void>;
-  /** Hooked into VideoPlayer.onEnded — finds the next sibling
+  /** Hooked into VideoPlayer.onEnded — finds the next
    *  episode and advances to it without closing the overlay. */
   handlePlayerEnded: () => void;
   /** Hooked into VideoPlayer.onClose — tears the overlay down and
@@ -165,8 +178,10 @@ export interface UsePlaybackResult extends PlayerOverlayState {
    *  burnSubtitleIndex=-1) and primes a resume at the current
    *  playhead so the user doesn't notice the seam. */
   switchBurnSubtitle: (subtitleIndex: number, resumeAtSeconds: number) => Promise<void>;
+  /** Lo mismo para la calidad; null vuelve a la automática. */
+  switchQuality: (quality: string | null, resumeAtSeconds: number) => Promise<void>;
   /** Up-next promo card data for the player overlay. undefined when
-   *  there's no next sibling. */
+   *  there's no next episode. */
   nextUpInfo: NextUpInfo | undefined;
   /** Detalle del item EN REPRODUCCIÓN (≠ item de la página cuando se
    *  reproduce un episodio desde la temporada/serie o tras un
@@ -187,7 +202,7 @@ export interface UsePlaybackResult extends PlayerOverlayState {
  *   - Resolve the right HLS / direct URL for the chosen item.
  *   - Track which item is currently playing (may differ from the
  *     page's URL id when an episode row is clicked on a season page).
- *   - Auto-advance to the next sibling episode on `onEnded`.
+ *   - Auto-advance to the next episode on `onEnded`.
  *   - Prefetch the next episode's detail so the up-next overlay has
  *     a warm cache.
  *   - DELETE the streaming session on close + on retarget so the
@@ -227,22 +242,6 @@ export function usePlayback({
   // "siguiente episodio". Cache-hit gratis: handlePlay siembra esta
   // query y el prefetch del siguiente episodio la calienta de antemano.
   const { data: playingItem } = useItem(playingItemId ?? "");
-
-  // Episodios hermanos para next-up/auto-advance: hijos de la
-  // temporada del episodio EN REPRODUCCIÓN. Para películas (o nada
-  // sonando) el parent queda null y la query ni se dispara — el
-  // pipeline de next-up se apaga solo.
-  const siblingParentId =
-    playingItem?.type === "episode" ? playingItem.parent_id : null;
-  const { data: siblings } = useItemChildren(siblingParentId ?? "", {
-    enabled: !!siblingParentId,
-  });
-  const siblingEpisodes = useMemo<MediaItem[]>(() => {
-    if (!siblings || siblings.length === 0) return [];
-    return siblings
-      .filter((s) => s.type === "episode")
-      .sort((a, b) => (a.episode_number ?? 0) - (b.episode_number ?? 0));
-  }, [siblings]);
 
   const cleanup = useCallback(async (itemId: string) => {
     await cleanupSession(itemId);
@@ -311,11 +310,7 @@ export function usePlayback({
   // the current episode starts playing (warmer cache for the auto-
   // advance round-trip) and to feed the up-next overlay so it knows
   // what to promote when the current video ends.
-  const nextEpisode = useMemo<MediaItem | undefined>(() => {
-    if (!playingItemId || siblingEpisodes.length === 0) return undefined;
-    const idx = siblingEpisodes.findIndex((ep) => ep.id === playingItemId);
-    return idx >= 0 ? siblingEpisodes[idx + 1] : undefined;
-  }, [playingItemId, siblingEpisodes]);
+  const nextEpisode = useNextEpisode(playingItem);
 
   useEffect(() => {
     if (!nextEpisode) return;
@@ -347,14 +342,19 @@ export function usePlayback({
     playerInfoRef.current = playerInfo;
   }, [playerInfo]);
 
-  // Cambiar de pista es volver a abrir el mismo vídeo en el mismo punto. Si
+  // Cambiar de pista o de calidad es volver a abrir el mismo vídeo en el mismo punto. Si
   // falla se queda la que sonaba, en vez de echar al usuario a la ficha.
   const switchTracks = useCallback(
-    async (audio: number, burnSubtitle: number, resumeAtSeconds: number) => {
-      if (!playingItemId) return;
+    async (
+      change: Partial<Pick<PlayerSourceInfo, "audioStreamIndex" | "burnSubtitleIndex" | "quality">>,
+      resumeAtSeconds: number,
+    ) => {
+      const current = playerInfoRef.current;
+      if (!playingItemId || !current) return;
+      const { audioStreamIndex, burnSubtitleIndex, quality } = { ...current, ...change };
       try {
-        const source = await resolvePlayerSource(playingItemId, audio, burnSubtitle);
-        const wasHls = !!playerInfoRef.current?.masterPlaylistUrl;
+        const source = await resolvePlayerSource(playingItemId, audioStreamIndex, burnSubtitleIndex, { quality });
+        const wasHls = !!current.masterPlaylistUrl;
         setPlayerInfo({ ...source, startPosition: resumeAtSeconds });
         // Entre variantes HLS el servidor para la anterior; al pasar al
         // fichero tal cual no se entera, y seguía convirtiendo 5 minutos.
@@ -368,21 +368,24 @@ export function usePlayback({
 
   const switchAudioStream = useCallback(
     (streamIndex: number, resumeAtSeconds: number) =>
-      switchTracks(streamIndex, playerInfoRef.current?.burnSubtitleIndex ?? -1, resumeAtSeconds),
+      switchTracks({ audioStreamIndex: streamIndex }, resumeAtSeconds),
     [switchTracks],
   );
 
   const switchBurnSubtitle = useCallback(
     (subtitleIndex: number, resumeAtSeconds: number) =>
-      switchTracks(playerInfoRef.current?.audioStreamIndex ?? -1, subtitleIndex, resumeAtSeconds),
+      switchTracks({ burnSubtitleIndex: subtitleIndex }, resumeAtSeconds),
+    [switchTracks],
+  );
+
+  const switchQuality = useCallback(
+    (quality: string | null, resumeAtSeconds: number) => switchTracks({ quality }, resumeAtSeconds),
     [switchTracks],
   );
 
   const handlePlayerEnded = useCallback(() => {
-    if (!playingItemId || siblingEpisodes.length === 0) return;
-    const idx = siblingEpisodes.findIndex((ep) => ep.id === playingItemId);
-    const nextEp = idx >= 0 ? siblingEpisodes[idx + 1] : undefined;
-    if (!nextEp) return;
+    if (!playingItemId || !nextEpisode) return;
+    const nextEp = nextEpisode;
 
     setPlayingItemId(nextEp.id);
     void (async () => {
@@ -394,8 +397,10 @@ export function usePlayback({
         // Auto-advance to the next episode clears any burn-in choice:
         // a PGS / ASS pick on the current episode rarely makes sense
         // for the next one (different release, different streams).
-        // -1 lets the next episode start clean.
-        const source = await resolvePlayerSource(nextEp.id, audioIdx, -1);
+        // -1 lets the next episode start clean. La calidad sí se queda: la
+        // conexión sigue siendo la misma.
+        const quality = playerInfoRef.current?.quality;
+        const source = await resolvePlayerSource(nextEp.id, audioIdx, -1, { quality });
         isPlayingRef.current = true;
         setPlayerInfo(source);
       } catch {
@@ -403,7 +408,7 @@ export function usePlayback({
         setPlayerInfo(null);
       }
     })();
-  }, [playingItemId, siblingEpisodes, cleanup, preferredAudio]);
+  }, [playingItemId, nextEpisode, cleanup, preferredAudio]);
 
   const handleClosePlayer = useCallback(async () => {
     setShowPlayer(false);
@@ -426,5 +431,6 @@ export function usePlayback({
     handleClosePlayer,
     switchAudioStream,
     switchBurnSubtitle,
+    switchQuality,
   };
 }

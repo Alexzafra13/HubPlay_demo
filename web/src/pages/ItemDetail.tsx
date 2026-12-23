@@ -75,6 +75,7 @@ export default function ItemDetail() {
     handlePlayerEnded,
     handleClosePlayer,
     switchAudioStream,
+    switchQuality,
     switchBurnSubtitle,
   } = usePlayback({ pageItemId: id });
 
@@ -351,6 +352,9 @@ export default function ItemDetail() {
           audioStreamIndex={playerInfo.audioStreamIndex}
           startPosition={playerInfo.startPosition}
           onAudioStreamSelected={switchAudioStream}
+          qualities={playerInfo.qualities}
+          quality={playerInfo.quality}
+          onQualitySelected={switchQuality}
           subtitleStreams={surfaceItem.media_streams?.filter((s) => s.type === "subtitle")}
           burnSubtitleIndex={playerInfo.burnSubtitleIndex}
           initialTextSubtitleIndex={playerInfo.initialTextSubtitleIndex}

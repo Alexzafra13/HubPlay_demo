@@ -31,8 +31,8 @@ type stopHook struct {
 //     evita que un refresh recién arrancado choque contra una DB
 //     que está a punto de cerrarse.
 //
-//  2. **HTTP server** — drain. `server.Shutdown(ctx)` espera a que
-//     los requests in-flight terminen (bounded por shutdownCtx). Se
+//  2. **HTTP server** — drain. `drainHTTP` da unos segundos a los
+//     requests in-flight y cancela los que sigan (SSE). Se
 //     ejecuta entre workers y services porque los workers ya están
 //     parados (no van a chocar) y los services todavía hacen falta
 //     para que los requests in-flight respondan.

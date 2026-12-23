@@ -57,12 +57,12 @@ async function generateVideo(
   outPath: string,
   seconds: number,
   audioTracks = 1,
-  gopFrames?: number,
+  { gopFrames, size = "320x180" }: { gopFrames?: number; size?: string } = {},
 ): Promise<void> {
   if (await exists(outPath)) return; // cache entre runs locales
   await mkdir(path.dirname(outPath), { recursive: true });
 
-  const args = ["-y", "-f", "lavfi", "-i", `testsrc2=size=320x180:rate=10:duration=${seconds}`];
+  const args = ["-y", "-f", "lavfi", "-i", `testsrc2=size=${size}:rate=10:duration=${seconds}`];
   const langs = ["eng", "spa", "fre"];
   for (let i = 0; i < audioTracks; i++) {
     args.push("-f", "lavfi", "-i", `sine=frequency=${440 * (i + 1)}:duration=${seconds}`);
@@ -102,6 +102,9 @@ export async function generateFixtures(): Promise<void> {
   await generateVideo(
     path.join(SHOWS_DIR, "Test Show", "Season 01", "Test Show - S01E01 - Pilot.mp4"),
     EPISODE_DURATION,
+    1,
+    // 480p: el smoke de calidad necesita tener a dónde bajar.
+    { size: "854x480" },
   );
   await generateVideo(
     path.join(SHOWS_DIR, "Test Show", "Season 01", "Test Show - S01E02 - Second.mp4"),
@@ -112,5 +115,5 @@ export async function generateFixtures(): Promise<void> {
   // Keyframe cada 2 s, como un canal real: el transmux copia el vídeo y
   // solo puede cortar segmentos HLS en keyframes; con los 25 s por
   // defecto el primer segmento de un directo a ritmo real tardaría ~15 s.
-  await generateVideo(LIVE_TS_FILE, LIVE_TS_DURATION, 1, 20);
+  await generateVideo(LIVE_TS_FILE, LIVE_TS_DURATION, 1, { gopFrames: 20 });
 }

@@ -28,6 +28,7 @@ import { BackdropLoadingOverlay } from "./BackdropLoadingOverlay";
 import { ErrorOverlay } from "./ErrorOverlay";
 import { useSubtitleSelection } from "@/hooks/useSubtitleSelection";
 import { useAudioSelection } from "@/hooks/useAudioSelection";
+import { useQualitySelection } from "@/hooks/useQualitySelection";
 import type { VideoPlayerProps } from "./videoPlayerProps";
 
 // Soporte PiP del navegador, evaluado una vez. Firefox estable y los
@@ -47,6 +48,9 @@ const VideoPlayer: FC<VideoPlayerProps> = ({
   peerItem,
   audioStreamIndex = -1,
   onAudioStreamSelected,
+  qualities,
+  quality,
+  onQualitySelected,
   masterPlaylistUrl,
   directUrl,
   playbackMethod,
@@ -129,13 +133,13 @@ const VideoPlayer: FC<VideoPlayerProps> = ({
     error,
     audioTracks,
     subtitleTracks,
-    qualityLevels,
+    qualityLevels: hlsLevels,
     currentAudioTrack,
     currentSubtitleTrack,
-    currentQuality,
+    currentQuality: currentHlsLevel,
     setAudioTrack,
     setSubtitleTrack,
-    setQuality,
+    setQuality: setHlsLevel,
   } = useHls({
     videoRef,
     masterPlaylistUrl,
@@ -354,6 +358,16 @@ const VideoPlayer: FC<VideoPlayerProps> = ({
     onAudioStreamSelected,
   });
 
+  const { qualityLevels, currentQuality, handleQualityChange } = useQualitySelection({
+    videoRef,
+    hlsLevels,
+    currentHlsLevel,
+    setHlsLevel,
+    qualities,
+    quality,
+    onQualitySelected,
+  });
+
   useFullscreenSync(setFullscreen);
 
   // ─── Render ──────────────────────────────────────────────────────────────
@@ -500,7 +514,7 @@ const VideoPlayer: FC<VideoPlayerProps> = ({
           onToggleFullscreen={handleToggleFullscreen}
           onAudioTrackChange={handleAudioTrackChange}
           onSubtitleTrackChange={handleSubtitleTrackChange}
-          onQualityChange={setQuality}
+          onQualityChange={handleQualityChange}
           onPlaybackRateChange={setPlaybackRate}
           onMenuOpenChange={(open) => {
             // Con un menú abierto los controles no se ocultan; al

@@ -429,6 +429,7 @@ func run(configPath string) error {
 	})
 
 	server := newHTTPServer(cfg.Server.Addr(), router)
+	cancelRequests := cancelableRequests(server)
 
 	// ═══ Arranque ═══
 	go func() {
@@ -440,7 +441,7 @@ func run(configPath string) error {
 	}()
 
 	// ═══ Espera al apagado ═══
-	return waitForShutdown(ctx, cancel, server, lc, database, cfg.Database.Driver, logger)
+	return waitForShutdown(ctx, cancel, server, cancelRequests, lc, database, cfg.Database.Driver, logger)
 }
 
 // waitForShutdown bloquea hasta SIGINT/SIGTERM o ctx-cancel, luego
@@ -451,6 +452,7 @@ func waitForShutdown(
 	ctx context.Context,
 	cancel context.CancelFunc,
 	server *http.Server,
+	cancelRequests context.CancelFunc,
 	lc *lifecycle,
 	database *sql.DB,
 	dbDriver string,
@@ -476,13 +478,8 @@ func waitForShutdown(
 	// los services se van bajando.
 	lc.stopWorkers(shutdownCtx, logger)
 
-	// Fase 2 — HTTP drain. Espera a que los requests in-flight
-	// terminen; bounded por shutdownCtx (los handlers streaming
-	// llaman a DisableWriteDeadline pero el ctx del request se
-	// cancela igual al expirar el shutdown budget).
-	if err := server.Shutdown(shutdownCtx); err != nil {
-		logger.Error("HTTP server shutdown error", "error", err)
-	}
+	// Fase 2 — HTTP drain.
+	drainHTTP(shutdownCtx, server, cancelRequests, drainGrace, logger)
 	logger.Info("HTTP server stopped")
 
 	// Fase 3 — services HTTP-coupled en LIFO. El último registrado es

@@ -122,6 +122,9 @@ func newFakeStreamManager() *fakeStreamManager {
 func (f *fakeStreamManager) StartSession(_ context.Context, _ stream.StartSessionRequest) (*stream.ManagedSession, error) {
 	return nil, nil
 }
+func (f *fakeStreamManager) Variants(context.Context, *librarymodel.Item, []*librarymodel.MediaStream, stream.StartSessionRequest) []string {
+	return nil
+}
 func (f *fakeStreamManager) GetSession(string) (*stream.ManagedSession, bool) { return nil, false }
 func (f *fakeStreamManager) RestartSessionAt(string, int, float64) error      { return nil }
 func (f *fakeStreamManager) Watching(string, string, string) bool             { return false }

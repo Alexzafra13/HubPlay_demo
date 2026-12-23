@@ -1,24 +1,30 @@
 package stream_test
 
 import (
+	"strings"
 	"testing"
 
+	librarymodel "hubplay/internal/library/model"
 	"hubplay/internal/stream"
 )
 
-func TestProfiles_AllDefined(t *testing.T) {
-	names := stream.ProfileNames()
-	if len(names) != 5 {
-		t.Fatalf("expected 5 profiles, got %d", len(names))
-	}
-
-	for _, name := range names {
-		p, ok := stream.Profiles[name]
-		if !ok {
-			t.Errorf("profile %q listed in ProfileNames() but not in Profiles map", name)
-		}
-		if p.Name != name {
-			t.Errorf("profile %q has mismatched Name field %q", name, p.Name)
+func TestQualities(t *testing.T) {
+	for _, c := range []struct {
+		name          string
+		width, height int
+		want          string
+	}{
+		{"4K", 3840, 2160, "1080p 720p 480p 360p"},
+		{"panorámico 1080p", 1920, 800, "1080p 720p 480p 360p"},
+		{"4:3 en 1080p", 1440, 1080, "1080p 720p 480p 360p"},
+		{"720p", 1280, 720, "720p 480p 360p"},
+		{"DVD", 720, 480, "480p 360p"},
+		{"más pequeño que todas", 320, 240, "360p"},
+		{"sin datos", 0, 0, "1080p 720p 480p 360p"},
+	} {
+		video := []*librarymodel.MediaStream{{StreamType: "video", Width: c.width, Height: c.height}}
+		if got := strings.Join(stream.Qualities(video), " "); got != c.want {
+			t.Errorf("%s: %s, quiero %s", c.name, got, c.want)
 		}
 	}
 }
@@ -67,19 +73,5 @@ func TestDefaultProfile(t *testing.T) {
 	p := stream.DefaultProfile()
 	if p.Name != "720p" {
 		t.Errorf("expected default profile '720p', got %q", p.Name)
-	}
-}
-
-func TestProfileNames_ContainsOriginal(t *testing.T) {
-	names := stream.ProfileNames()
-	found := false
-	for _, n := range names {
-		if n == "original" {
-			found = true
-			break
-		}
-	}
-	if !found {
-		t.Error("ProfileNames() should include 'original'")
 	}
 }

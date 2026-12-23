@@ -137,6 +137,12 @@ export interface VideoPlayerProps {
     subtitleIndex: number,
     currentTimeSeconds: number,
   ) => void;
+  /** Calidades a elegir y la elegida (null = automática). Elegir vuelve a
+   *  abrir el vídeo en el mismo punto, como el audio. Sin esto (servidor de un
+   *  amigo) el menú ofrece las variantes de la playlist. */
+  qualities?: string[];
+  quality?: string | null;
+  onQualitySelected?: (quality: string | null, currentTimeSeconds: number) => void;
   onClose: () => void;
   onEnded?: () => void;
 }

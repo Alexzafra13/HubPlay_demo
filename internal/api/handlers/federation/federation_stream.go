@@ -183,8 +183,13 @@ func (h *FederationStreamHandler) MasterPlaylist(w http.ResponseWriter, r *http.
 
 	// URLs relativas: el reproductor las resuelve contra la dirección desde
 	// la que cargó esta playlist, que en casa del amigo es la suya.
-	playlist := stream.MasterPlaylist(handlers.MasterPlaylistProfiles,
-		handlers.SourceHeight(r.Context(), h.mediaStreams, item.ID),
+	mediaStreams, err := h.mediaStreams.ListByItem(r.Context(), item.ID)
+	if err != nil {
+		handlers.HandleServiceError(w, r, err)
+		return
+	}
+	playlist := stream.MasterPlaylist(
+		h.streams.Variants(r.Context(), item, mediaStreams, sessionRequest(sess, "")),
 		func(name string) string { return name + "/index.m3u8" })
 	handlers.WritePlaylistHeaders(w)
 	_, _ = fmt.Fprint(w, playlist)

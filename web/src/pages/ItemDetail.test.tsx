@@ -307,7 +307,7 @@ describe("ItemDetail", () => {
         ? [epRow("ep-1", 1, "Episode 1"), epRow("ep-2", 2, "Episode 2")]
         : [],
     );
-    apiMock.getStreamInfo.mockResolvedValue({ method: "Transcode" });
+    apiMock.getStreamInfo.mockResolvedValue({ method: "Transcode", profiles: [] });
 
     renderItemDetail("season-1");
 
@@ -352,7 +352,7 @@ describe("ItemDetail", () => {
         makeItemDetail({ media_streams: streams } as Partial<ItemDetailT>),
       );
       apiMock.getItemChildren.mockResolvedValue([]);
-      apiMock.getStreamInfo.mockResolvedValue({ method: "Transcode" });
+      apiMock.getStreamInfo.mockResolvedValue({ method: "Transcode", profiles: [] });
       renderItemDetail("ep-1");
       await pick(/^audio:/i, audio);
       await pick(/^(subtítulos|subtitles):/i, subtitle);
