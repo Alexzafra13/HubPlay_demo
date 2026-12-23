@@ -10,6 +10,7 @@ import (
 	"github.com/go-chi/chi/v5"
 
 	"hubplay/internal/api/handlers"
+	"hubplay/internal/hubtv"
 	"hubplay/internal/provider"
 )
 
@@ -44,11 +45,17 @@ type premiereOut struct {
 // langRe: un idioma ISO 639-1; otra cosa, el de la instalación.
 var langRe = regexp.MustCompile(`^[a-z]{2}$`)
 
-// premiereCache: por idioma. El candado cubre también la búsqueda: si
+// premiereKind: qué estrenos: en un canal infantil, solo los familiares.
+type premiereKind struct {
+	lang   string
+	family bool
+}
+
+// premiereCache: por idioma y tipo. El candado cubre también la búsqueda: si
 // entran varios a la vez, uno busca y los demás lo aprovechan.
 type premiereCache struct {
 	mu     sync.Mutex
-	byLang map[string]premiereEntry
+	byKind map[premiereKind]premiereEntry
 }
 
 type premiereEntry struct {
@@ -70,33 +77,34 @@ func (h *Handler) Premieres(w http.ResponseWriter, r *http.Request) {
 		if !langRe.MatchString(lang) {
 			lang = ""
 		}
-		list = h.premieresIn(r.Context(), lang)
+		family := ch.Template == hubtv.TemplateKids || ch.Content.MaxContentRating != ""
+		list = h.premieresOf(r.Context(), premiereKind{lang: lang, family: family})
 	}
 	handlers.RespondData(w, http.StatusOK, list)
 }
 
-func (h *Handler) premieresIn(ctx context.Context, lang string) []premiereOut {
+func (h *Handler) premieresOf(ctx context.Context, kind premiereKind) []premiereOut {
 	h.premieres.mu.Lock()
 	defer h.premieres.mu.Unlock()
-	if e, ok := h.premieres.byLang[lang]; ok && h.clock().Before(e.until) {
+	if e, ok := h.premieres.byKind[kind]; ok && h.clock().Before(e.until) {
 		return e.list
 	}
 	// Lo que se busca queda para todos: que se vaya quien lo pidió no lo corta.
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), premiereTimeout)
 	defer cancel()
-	list := h.findPremieres(ctx, lang)
+	list := h.findPremieres(ctx, kind)
 	ttl := premiereTTL
 	if len(list) == 0 {
 		ttl = premiereRetryTTL
 	}
-	if h.premieres.byLang == nil {
-		h.premieres.byLang = map[string]premiereEntry{}
+	if h.premieres.byKind == nil {
+		h.premieres.byKind = map[premiereKind]premiereEntry{}
 	}
-	h.premieres.byLang[lang] = premiereEntry{until: h.clock().Add(ttl), list: list}
+	h.premieres.byKind[kind] = premiereEntry{until: h.clock().Add(ttl), list: list}
 	return list
 }
 
-func (h *Handler) findPremieres(ctx context.Context, lang string) []premiereOut {
+func (h *Handler) findPremieres(ctx context.Context, want premiereKind) []premiereOut {
 	cat, finder := h.tmdb.Catalog(), h.tmdb.Localizer()
 	if cat == nil || finder == nil {
 		return []premiereOut{}
@@ -107,7 +115,7 @@ func (h *Handler) findPremieres(ctx context.Context, lang string) []premiereOut 
 	// en el idioma), alternadas para que salga de las dos.
 	var lists [2][]provider.CatalogTitle
 	for i, kind := range []provider.CatalogKind{provider.CatalogUpcoming, provider.CatalogNowPlaying} {
-		items, _, err := cat.Catalog(ctx, provider.CatalogRequest{Kind: kind, Media: provider.ItemMovie, Region: cat.Region(), Lang: lang, Page: 1})
+		items, _, err := cat.Catalog(ctx, provider.CatalogRequest{Kind: kind, Media: provider.ItemMovie, Region: cat.Region(), Lang: want.lang, Page: 1})
 		if err != nil {
 			h.logger.Warn("hubtv premieres", "list", kind, "error", err)
 			continue
@@ -118,7 +126,7 @@ func (h *Handler) findPremieres(ctx context.Context, lang string) []premiereOut 
 	seen := map[string]bool{}
 	for i := range max(len(lists[0]), len(lists[1])) {
 		for _, l := range lists {
-			if i < len(l) && !seen[l[i].TMDbID] && l[i].ReleaseDate >= oldest {
+			if i < len(l) && !seen[l[i].TMDbID] && l[i].ReleaseDate >= oldest && (l[i].Family || !want.family) {
 				seen[l[i].TMDbID] = true
 				titles = append(titles, l[i])
 			}
@@ -134,7 +142,7 @@ func (h *Handler) findPremieres(ctx context.Context, lang string) []premiereOut 
 			defer wg.Done()
 			slots <- struct{}{}
 			defer func() { <-slots }()
-			d, err := finder.Details(ctx, it.TMDbID, provider.ItemMovie, lang)
+			d, err := finder.Details(ctx, it.TMDbID, provider.ItemMovie, want.lang)
 			if err != nil || d == nil || d.TrailerKey == "" {
 				return
 			}
@@ -149,6 +157,6 @@ func (h *Handler) findPremieres(ctx context.Context, lang string) []premiereOut 
 			out = append(out, *p)
 		}
 	}
-	h.logger.Info("hubtv premieres", "lang", lang, "looked_up", len(titles), "with_trailer", len(out))
+	h.logger.Info("hubtv premieres", "lang", want.lang, "family", want.family, "looked_up", len(titles), "with_trailer", len(out))
 	return out
 }

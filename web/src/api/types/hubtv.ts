@@ -64,8 +64,10 @@ interface HubTVOptions {
   advance_episodes: boolean;
   no_repeat_days: number;
   on_the_hour: boolean;
-  /** Pausa entre películas con tráileres de estrenos. */
+  /** Pausa con tráileres entre películas. */
   trailers: boolean;
+  /** Esa pausa, larga: varios estrenos, como en el cine. */
+  long_break: boolean;
 }
 
 /** Un canal con su configuración (admin). */

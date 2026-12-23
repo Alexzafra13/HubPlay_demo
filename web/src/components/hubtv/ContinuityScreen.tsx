@@ -6,7 +6,8 @@ import { useUserPreference } from "@/api/hooks";
 import { useNowTick } from "@/hooks/useNowTick";
 import { TRAILERS_ENABLED_PREF_KEY } from "@/utils/playbackPrefs";
 import { shouldSkipTrailer } from "@/utils/trailers";
-import { clockLabel, dateLabel, gapItem, promoLabel, secondsLeft } from "./broadcast";
+import { clockLabel, dateLabel, nextGapTurn, promoLabel, secondsLeft } from "./broadcast";
+import type { GapTurn } from "./broadcast";
 import { NextBanner } from "./NextBanner";
 import { FULL_TUNE_MS } from "./useIdentMusic";
 import { PromoTrailer } from "./PromoTrailer";
@@ -14,17 +15,13 @@ import { TitleMark } from "./TitleMark";
 import { TonightBoard } from "./TonightBoard";
 
 // El hueco antes de un programa que empieza en punto, como en la tele:
-// van pasando promos. Primero lo que viene y luego las películas de más
-// tarde, cada una con su logo y su hora, y con el tráiler si lo hay (una
-// vez cada uno; después, la imagen moviéndose despacio). En los canales
-// de cine se alternan con tráileres de estrenos, como antes de una
-// película. No gasta nada en el servidor.
+// van pasando promos, cada una con su logo y su hora: lo que viene y las
+// películas de más tarde, con su tráiler si lo hay. En los canales que lo
+// llevan salen también tráileres de estrenos. Lo último, como en el cine,
+// el de lo que está a punto de empezar. No gasta nada en el servidor.
 
 /** Lo que dura una promo sin tráiler. */
 const CARD_MS = 12_000;
-/** Con menos tiempo que esto ni se prueba un tráiler: duran unos 2 minutos
- *  y solo se ven los que caben enteros. */
-const MIN_TRAILER_S = 90;
 
 function SoundButton({ sound, onSound }: { sound: boolean; onSound: () => void }) {
   const { t } = useTranslation();
@@ -169,20 +166,20 @@ export function ContinuityScreen({ channelName, filler, skew, promos, premieres,
 }) {
   const [trailersEnabled] = useUserPreference<boolean>(TRAILERS_ENABLED_PREF_KEY, true);
   const [sound, setSound] = useState(false);
-  const pick = (turn: number) => ({
-    turn,
-    ...gapItem(turn, promos, premieres, filler.start, secondsLeft(filler, Date.now() - skew) >= MIN_TRAILER_S),
-  });
-  // Lo que se ve queda fijado al empezar: si los estrenos llegan a mitad
-  // no cambian lo que hay en pantalla.
-  const [current, setCurrent] = useState(() => pick(0));
-  const next = () => setCurrent(pick(current.turn + 1));
-  const { turn, item, withTrailer } = current;
-
   // Los tráileres acaban antes que el hueco; si viene una cita, antes de
   // su presentación.
-  const endsBy = new Date(filler.end).getTime() + skew - (promos[0]?.session ? FULL_TUNE_MS : 0);
-  const shared = { endsBy, sound, onSound: () => setSound((s) => !s), onDone: next, chrome };
+  const trailersEnd = new Date(filler.end).getTime() + skew - (promos[0]?.session ? FULL_TUNE_MS : 0);
+  const trailers = !shouldSkipTrailer(!trailersEnabled);
+  const trailerOf = (slot?: HubTVSlot) => (trailers && slot?.trailer?.site === "YouTube" ? slot.trailer.key : null);
+  const pick = (prev: GapTurn | null) =>
+    nextGapTurn(prev, promos, premieres, filler.start, (trailersEnd - Date.now()) / 1000, trailerOf(promos[0]) !== null);
+  // Lo que se ve queda fijado al empezar: si los estrenos llegan a mitad
+  // no cambian lo que hay en pantalla.
+  const [current, setCurrent] = useState(() => pick(null));
+  const next = () => setCurrent(pick(current));
+  const { turn, item, withTrailer } = current;
+
+  const shared = { endsBy: trailersEnd - current.reserve * 1000, sound, onSound: () => setSound((s) => !s), onDone: next, chrome };
   return (
     <div className="absolute inset-0 overflow-hidden bg-black">
       {item && "premiere" in item && <Premiere key={turn} premiere={item.premiere} {...shared} />}
@@ -196,7 +193,7 @@ export function ContinuityScreen({ channelName, filler, skew, promos, premieres,
           first={item.first}
           filler={filler}
           skew={skew}
-          trailerKey={withTrailer && item.promo.trailer?.site === "YouTube" && !shouldSkipTrailer(!trailersEnabled) ? item.promo.trailer.key : null}
+          trailerKey={withTrailer ? trailerOf(item.promo) : null}
           {...shared}
         />
       )}

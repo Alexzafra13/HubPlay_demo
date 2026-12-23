@@ -103,9 +103,22 @@ type Options struct {
 	NoRepeatDays int `json:"no_repeat_days"`
 	// OnTheHour: las franjas Fixed empiezan a su hora, con hueco antes.
 	OnTheHour bool `json:"on_the_hour"`
-	// Trailers: una pausa entre película y película, como en el cine, con
-	// tráileres de estrenos.
+	// Trailers: una pausa entre película y película, con tráileres.
 	Trailers bool `json:"trailers"`
+	// LongBreak: esa pausa, como en el cine: varios estrenos y, al final,
+	// el tráiler de la que empieza.
+	LongBreak bool `json:"long_break"`
+}
+
+// pause: lo que se deja detrás de cada película.
+func (o Options) pause() time.Duration {
+	switch {
+	case !o.Trailers:
+		return 0
+	case o.LongBreak:
+		return longBreakLen
+	}
+	return breakLen
 }
 
 // Slot: un programa de la parrilla. Lo de relleno no tiene ItemID.
@@ -207,9 +220,9 @@ func (g *generator) next(cursor, dayEnd time.Time) Slot {
 		room = limit.Sub(cursor)
 	}
 
-	if g.opts.Trailers && g.afterMovie && g.anyFits(room-breakLen) {
+	if pause := g.opts.pause(); pause > 0 && g.afterMovie && g.anyFits(room-pause) {
 		g.afterMovie = false
-		return Slot{Start: cursor, End: cursor.Add(breakLen), Kind: KindFiller}
+		return Slot{Start: cursor, End: cursor.Add(pause), Kind: KindFiller}
 	}
 	if slot, ok := g.pick(b, cursor, room); ok {
 		g.afterMovie = slot.Kind == KindMovie
@@ -308,11 +321,7 @@ func (g *generator) pickMovie(p Pick, room time.Duration) (Movie, bool) {
 		})
 		fresh = fresh[:min(len(fresh), 5)]
 	} else {
-		pause := time.Duration(0)
-		if g.opts.Trailers {
-			pause = breakLen
-		}
-		fresh = packing(fresh, room, pause)
+		fresh = packing(fresh, room, g.opts.pause())
 	}
 	return fresh[g.rng.IntN(len(fresh))], true
 }
@@ -323,9 +332,11 @@ const goodGap = 10 * time.Minute
 // breakLen: la pausa de tráileres: cabe uno entero (2-2:30 min) y poco más.
 const breakLen = 3 * time.Minute
 
-// guideBreak: hasta aquí un hueco no sale en la guía (la pausa era de 4 min
-// y sigue así en los días ya guardados).
-const guideBreak = 4 * time.Minute
+// longBreakLen: la pausa de cine: dos o tres estrenos y el de la siguiente.
+const longBreakLen = 8 * time.Minute
+
+// guideBreak: hasta aquí un hueco no sale en la guía.
+const guideBreak = longBreakLen
 
 // packing deja las películas con las que se puede llegar a la hora en
 // punto con poco hueco. Al azar, un canal de solo películas dejaba 35 min

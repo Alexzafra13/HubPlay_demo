@@ -1610,8 +1610,13 @@
         "days_other": "{{count}} days",
         "onTheHour": "Start on the hour",
         "onTheHourHint": "The 15:00 and 22:00 movies start on time; continuity before them.",
-        "trailers": "Trailers of new movies",
-        "trailersHint": "A 4-minute break between movies, like at the cinema, with what's in theaters and coming soon."
+        "trailers": "Break between movies",
+        "trailersHint": "Short: 3 minutes, with the trailer of the next movie. Like at the cinema: 8 minutes, with new movies and then the next one.",
+        "breaks": {
+          "none": "No break",
+          "short": "Short",
+          "cinema": "Like at the cinema"
+        }
       },
       "loadError": "Couldn't load the channels"
     },

@@ -334,21 +334,28 @@ func TestGenerate_HuecosCortosEnUnCanalDePeliculas(t *testing.T) {
 // Con tráileres hay una pausa entre película y película, nunca dos huecos
 // seguidos, y lo que se anuncia es la película, no la pausa.
 func TestGenerate_PausaDeTraileresEntrePeliculas(t *testing.T) {
+	for want, long := range map[time.Duration]bool{breakLen: false, longBreakLen: true} {
+		t.Run(want.String(), func(t *testing.T) { checkBreaks(t, want, long) })
+	}
+}
+
+func checkBreaks(t *testing.T, want time.Duration, long bool) {
+	t.Helper()
 	blocks, _ := TemplateBlocks(TemplateCinema)
 	cat := Catalog{Movies: testCatalog(60, time.Time{}).Movies}
 	d1 := day(2027, 3, 10)
-	d := Generate("cine", d1, d1, blocks, Options{OnTheHour: true, Trailers: true}, cat, State{})
+	d := Generate("cine", d1, d1, blocks, Options{OnTheHour: true, Trailers: true, LongBreak: long}, cat, State{})
 	checkContiguous(t, d, d1)
 	pauses, short := 0, 0 // short: también los huecos menores antes de la hora
 	for i := 1; i < len(d.Slots); i++ {
 		prev, s := d.Slots[i-1], d.Slots[i]
-		if s.Kind == KindFiller && s.End.Sub(s.Start) <= breakLen {
+		if s.Kind == KindFiller && s.End.Sub(s.Start) <= guideBreak {
 			short++
 		}
 		if prev.Kind == s.Kind {
 			t.Errorf("dos seguidas de %s a las %v", s.Kind, s.Start.Format("15:04"))
 		}
-		if s.Kind == KindFiller && s.End.Sub(s.Start) == breakLen {
+		if s.Kind == KindFiller && s.End.Sub(s.Start) == want {
 			pauses++
 		}
 		if s.Kind == KindFiller && s.End.Sub(s.Start) > 20*time.Minute {

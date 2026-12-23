@@ -42,7 +42,13 @@ type CatalogTitle struct {
 	// ReleaseDate: "2026-12-25", la de esa región.
 	ReleaseDate string
 	Popularity  float64
+	// Family: del género familiar.
+	Family bool
 }
+
+// tmdbFamily: el género "Familia" de TMDb. "Animación" no basta: la hay
+// para adultos.
+const tmdbFamily = 10751
 
 // WatchProvider: una plataforma de streaming en un país.
 type WatchProvider struct {
@@ -91,6 +97,7 @@ type tmdbListHit struct {
 	ReleaseDate  string  `json:"release_date"`
 	FirstAirDate string  `json:"first_air_date"`
 	Popularity   float64 `json:"popularity"`
+	GenreIDs     []int   `json:"genre_ids"`
 }
 
 type tmdbListPage struct {
@@ -132,7 +139,7 @@ func (t *TMDbProvider) Catalog(ctx context.Context, req CatalogRequest) ([]Catal
 			if h.PosterPath == "" || h.MediaType == "person" {
 				continue
 			}
-			ct := CatalogTitle{Series: series, Popularity: h.Popularity, RelatedTitle: RelatedTitle{
+			ct := CatalogTitle{Series: series, Popularity: h.Popularity, Family: slices.Contains(h.GenreIDs, tmdbFamily), RelatedTitle: RelatedTitle{
 				TMDbID: strconv.Itoa(h.ID), Title: coalesce(h.Title, h.Name),
 				PosterURL: tmdbImageURL + "w342" + h.PosterPath,
 			}}

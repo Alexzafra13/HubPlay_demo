@@ -65,8 +65,8 @@ describe("ContinuityScreen", () => {
     expect(screen.getByText("Origen")).toBeInTheDocument();
   });
 
-  it("con tráiler: se ve cuando arranca, se le puede dar sonido y al acabar pasa a la siguiente", () => {
-    show([promo("Origen", 15, "yt1"), promo("Dune", 18)]);
+  it("una pausa corta es el tráiler de lo que viene, con sonido si se pide; luego, las imágenes", () => {
+    show([promo("Origen", 15, "yt1"), promo("Dune", 18)], 3);
     expect(frame()!.src).toContain("/embed/yt1");
     expect(screen.queryByRole("button")).toBeNull();
     plays(1);
@@ -76,26 +76,29 @@ describe("ContinuityScreen", () => {
     plays(60);
     expect(screen.getByText("Origen")).toBeInTheDocument();
     youtube({ event: "infoDelivery", info: { playerState: 0 } });
-    expect(screen.getByText("Dune")).toBeInTheDocument();
-    // Cada tráiler, una vez: a la vuelta, la imagen.
-    act(() => void vi.advanceTimersByTime(12_000));
+    // Cada tráiler, una vez.
+    expect(frame()).toBeNull();
     expect(screen.getByText("Origen")).toBeInTheDocument();
+    act(() => void vi.advanceTimersByTime(12_000));
+    expect(screen.getByText("Dune")).toBeInTheDocument();
     expect(frame()).toBeNull();
   });
 
   it("si el tráiler no se puede ver, se queda la promo con su imagen", () => {
-    show([promo("Origen", 15, "yt1"), promo("Dune", 18)]);
+    show([promo("Origen", 15, "yt1"), promo("Dune", 18)], 3);
     youtube({ event: "onError", info: 150 }, "https://otra.web");
     expect(frame()).not.toBeNull(); // de otro sitio no se hace caso
     youtube({ event: "onError", info: 150 });
     expect(frame()).toBeNull();
     expect(screen.getByText("Origen")).toBeInTheDocument();
     act(() => void vi.advanceTimersByTime(12_000));
+    act(() => void vi.advanceTimersByTime(12_000));
     expect(screen.getByText("Dune")).toBeInTheDocument();
   });
 
   it("si no arranca en 8 s (red, bloqueador), también", () => {
-    show([promo("Origen", 15, "yt1")]);
+    show([promo("Origen", 15, "yt1")], 3);
+    expect(frame()).not.toBeNull();
     act(() => void vi.advanceTimersByTime(8_000));
     expect(frame()).toBeNull();
     expect(screen.getByText("Origen")).toBeInTheDocument();
@@ -124,44 +127,59 @@ describe("ContinuityScreen", () => {
   });
 
   it("se quita justo antes de la pantalla final de YouTube", () => {
-    show([promo("Origen", 15, "yt1"), promo("Dune", 18)]);
+    show([promo("Origen", 15, "yt1"), promo("Dune", 18)], 3);
     plays(118, 120);
     expect(frame()).not.toBeNull();
     youtube({ event: "infoDelivery", info: { currentTime: 119.1 } });
     expect(frame()).toBeNull();
-    expect(screen.getByText("Dune")).toBeInTheDocument();
+    expect(screen.getByText("15:00")).toBeInTheDocument();
   });
 
   it("un tráiler que se queda colgado no deja la pantalla parada", () => {
-    show([promo("Origen", 15, "yt1"), promo("Dune", 18)]);
+    show([promo("Origen", 15, "yt1"), promo("Dune", 18)], 3);
     plays(20);
     act(() => void vi.advanceTimersByTime(6_000));
     expect(frame()).toBeNull();
-    expect(screen.getByText("Dune")).toBeInTheDocument();
+    expect(screen.getByText("15:00")).toBeInTheDocument();
   });
 
-  it("como en el cine: lo que viene y, entre medias, tráileres de estrenos", () => {
-    const premiere = (title: string, in_theaters: boolean): HubTVPremiere => ({ title, in_theaters, release_date: "2027-04-02", trailer: { site: "YouTube", key: `yt-${title}` } });
-    show([promo("Origen", 15, "yt1"), promo("Dune", 18)], 10, [premiere("Estreno", false), premiere("Cartelera", true)]);
-    // La que está a punto de empezar, sin su tráiler.
+  const premiere = (title: string, in_theaters = false): HubTVPremiere => ({ title, in_theaters, release_date: "2027-04-02", trailer: { site: "YouTube", key: `yt-${title}` } });
+
+  it("como en el cine: los estrenos y, al final, el tráiler de la que empieza", () => {
+    show([promo("Origen", 15, "yt1"), promo("Dune", 18)], 8, [premiere("Estreno"), premiere("Cartelera", true), premiere("Verano")]);
+    // Primero se anuncia sin su tráiler.
     expect(screen.getByText("Origen")).toBeInTheDocument();
     expect(frame()).toBeNull();
     act(() => void vi.advanceTimersByTime(12_000));
-    const titles = ["Estreno", "Cartelera"];
-    const first = titles.find((x) => screen.queryByText(x))!;
-    expect(frame()!.src).toContain(`/embed/yt-${first}`);
-    plays(1);
-    expect(screen.getByText(first === "Estreno" ? "2 de abril" : "En cines")).toBeInTheDocument();
-    youtube({ event: "onStateChange", info: 0 });
-    // El cartel (tercero) y luego la siguiente promo.
-    expect(screen.getAllByRole("listitem")).toHaveLength(2);
-    act(() => void vi.advanceTimersByTime(14_000));
-    expect(screen.getByText("Dune")).toBeInTheDocument();
+    const seen: string[] = [];
+    while (frame()) {
+      seen.push(frame()!.src.match(/embed\/([^?]+)/)![1]);
+      plays(1);
+      if (seen.at(-1) === "yt-Estreno") expect(screen.getByText("2 de abril")).toBeInTheDocument();
+      if (seen.at(-1) === "yt-Cartelera") expect(screen.getByText("En cines")).toBeInTheDocument();
+      plays(140, 140);
+      if (seen.length === 2 && !frame()) act(() => void vi.advanceTimersByTime(14_000)); // el cartel
+    }
+    expect(seen).toHaveLength(3);
+    expect(new Set(seen.slice(0, 2)).size).toBe(2);
+    expect(seen[2]).toBe("yt1");
+    expect(screen.getByText("15:00")).toBeInTheDocument();
+  });
+
+  it("un estreno que no dejaría sitio al tráiler de la que empieza no se ve", () => {
+    show([promo("Origen", 15, "yt1")], 5, [premiere("Largo")]);
     act(() => void vi.advanceTimersByTime(12_000));
-    expect(screen.getByText(titles.find((x) => x !== first)!)).toBeInTheDocument();
-    // Si no se puede ver, a lo siguiente.
-    youtube({ event: "onError", info: 150 });
-    expect(screen.getByText("Origen")).toBeInTheDocument();
+    expect(frame()!.src).toContain("yt-Largo");
+    plays(1, 145);
+    expect(frame()).toBeNull();
+    for (let i = 0; i < 6 && !frame(); i++) act(() => void vi.advanceTimersByTime(12_000));
+    expect(frame()!.src).toContain("/embed/yt1");
+  });
+
+  it("si la que empieza no tiene tráiler, los estrenos llegan hasta el final", () => {
+    show([promo("Origen", 15)], 3, [premiere("Estreno")]);
+    act(() => void vi.advanceTimersByTime(12_000));
+    expect(frame()!.src).toContain("yt-Estreno");
   });
 
   it("sin tiempo para un estreno, lo que viene", () => {

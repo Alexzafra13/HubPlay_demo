@@ -1610,8 +1610,13 @@
         "days_other": "{{count}} días",
         "onTheHour": "Empezar en punto",
         "onTheHourHint": "Las películas de las 15:00 y las 22:00 empiezan a su hora; antes, continuidad.",
-        "trailers": "Tráileres de estrenos",
-        "trailersHint": "Una pausa de 4 minutos entre películas, como en el cine, con lo que hay en cartelera y lo que viene."
+        "trailers": "Pausa entre películas",
+        "trailersHint": "Corta: 3 minutos, con el tráiler de la siguiente. Como en el cine: 8 minutos, con estrenos y, al final, el de la siguiente.",
+        "breaks": {
+          "none": "Sin pausa",
+          "short": "Corta",
+          "cinema": "Como en el cine"
+        }
       },
       "loadError": "No se pudieron cargar los canales"
     },
