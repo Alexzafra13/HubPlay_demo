@@ -130,8 +130,13 @@ func TestHLS_ReescribeLaListaYPasaCabecerasHastaElSegmento(t *testing.T) {
 
 	// Ni firma tocada ni referencia de otra fuente: no es un proxy abierto.
 	otra := s.registerStream(Stream{URL: srv.URL + "/otra.m3u8"})
+	enc, sig, _ := strings.Cut(media[3], ".")
+	first := "A" // otra letra que la suya, o a veces la firma sería la buena
+	if sig[0] == 'A' {
+		first = "B"
+	}
 	for _, c := range []struct{ key, ref string }{
-		{key, media[3][:len(media[3])-2] + "AA"},
+		{key, enc + "." + first + sig[1:]},
 		{otra, media[3]},
 		{key, "aHR0cDovLzEyNy4wLjAuMS8.AAAA"},
 	} {
