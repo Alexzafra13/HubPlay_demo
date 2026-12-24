@@ -17,10 +17,6 @@ import { HubGlass } from "@/components/liquid-glass/HubGlass";
 // fondo se recorta por el centro: pegado a la derecha cortaba al
 // protagonista, que suele estar en medio.
 
-const BACKDROP_MASK_MOBILE = "linear-gradient(to bottom, black 60%, rgba(0,0,0,0.4) 85%, transparent 100%)";
-const BACKDROP_MASK_DESKTOP =
-  "linear-gradient(to right, transparent 0%, rgba(0,0,0,0.5) 12%, black 35%), linear-gradient(to bottom, black 55%, rgba(0,0,0,0.2) 92%, transparent 100%)";
-
 // La sombra también se funde por abajo: si no, se veía su borde.
 const SCRIM_MASK = "linear-gradient(to bottom, black 60%, transparent)";
 
@@ -64,28 +60,9 @@ export const DetailHero: FC<DetailHeroProps> = ({
   >
     <div className="absolute inset-x-0 top-0 h-[min(56.25vw,460px)] md:inset-y-0 md:h-auto">
       {backdropUrl ? (
-        <>
-          <img
-            src={backdropUrl}
-            alt=""
-            loading="eager"
-            className={`absolute inset-0 size-full object-cover transition-opacity duration-700 md:hidden ${backdropHidden ? "opacity-0" : "opacity-100"}`}
-            style={{ objectPosition: "center top", maskImage: BACKDROP_MASK_MOBILE, WebkitMaskImage: BACKDROP_MASK_MOBILE }}
-          />
-          <img
-            src={backdropUrl}
-            alt=""
-            loading="eager"
-            className={`absolute inset-y-0 right-0 hidden h-full w-4/5 object-cover transition-opacity duration-700 md:block lg:w-2/3 ${backdropHidden ? "opacity-0" : "opacity-100"}`}
-            style={{
-              objectPosition: "center top",
-              maskImage: BACKDROP_MASK_DESKTOP,
-              WebkitMaskImage: BACKDROP_MASK_DESKTOP,
-              maskComposite: "intersect",
-              WebkitMaskComposite: "source-in",
-            }}
-          />
-        </>
+        <div className={`hero-backdrop-box transition-opacity duration-700 ${backdropHidden ? "opacity-0" : "opacity-100"}`}>
+          <img src={backdropUrl} alt="" loading="eager" className="size-full object-cover object-top" />
+        </div>
       ) : (
         <div className="absolute inset-0 bg-gradient-to-b from-bg-elevated to-transparent" />
       )}

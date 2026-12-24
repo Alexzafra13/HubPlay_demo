@@ -1,311 +1,136 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { shouldSkipTrailer, TRAILER_DISMISSED_KEY } from "@/utils/trailers";
+import { YouTubeFrame, type YouTubeStatus } from "./YouTubeFrame";
 
 export interface HeroTrailerProps {
   siteKey: string;
   videoKey: string;
-  /**
-   * Cross-session user preference (`playback.trailers_enabled`). When
-   * the user disabled trailers in Settings the parent passes `false`
-   * and the component renders nothing. The session-only "Skip" button
-   * is layered on top of this, in sessionStorage, so a single dismissal
-   * suppresses every subsequent hero in the same tab without
-   * persisting to the server.
-   */
+  /** Tráileres apagados en Ajustes: no se pinta nada. */
   userOptedOut?: boolean;
-  /** Fired the first time the trailer becomes visible (post-reveal
-   *  timer). Lets the parent fade the static backdrop out so the
-   *  two layers don't fight for attention. */
+  /** Ya se ve: el padre desvanece la imagen de fondo. */
   onReveal?: () => void;
-  /** Fired when the user clicks "Skip trailer" or the component
-   *  decides to bail. Parent should fade the backdrop back in. */
+  /** Se quitó, acabó o se paró: vuelve la imagen. */
   onDismiss?: () => void;
 }
 
+/** La portada se ve un momento antes de empezar a cargar nada. */
+const LOAD_MS = 2_500;
+/** Si en este rato no se ve (red, bloqueador, móvil en ahorro de batería que
+ *  no deja arrancar vídeos solos), se deja la imagen. */
+const START_MS = 12_000;
+/** Se quita esto antes del final: detrás va la pantalla de YouTube. */
+const END_LEAD_S = 1.5;
+
 /**
- * HeroTrailer — Netflix-style autoplay-muted preview that fades in
- * over the backdrop a couple of seconds after the hero enters view.
- *
- * Cost-savings over a naive `<iframe src=embedUrl>`:
- *
- *   1. We never mount the iframe at all if the user opted out of
- *      animation, is on Save-Data/2G, or already dismissed a trailer
- *      earlier in this session.
- *   2. IntersectionObserver gates the load on the hero actually being
- *      visible — opening a series page and immediately scrolling away
- *      never triggers a YouTube round-trip.
- *   3. A `<link rel="preconnect">` is dropped on the document head
- *      while we wait, so by the time the iframe src flips, the TLS
- *      handshake to youtube-nocookie.com is already done.
- *   4. The two-stage reveal (load at +2.5s, fade at +3.7s) hides
- *      YouTube's pre-roll click-to-play overlay; the user never sees
- *      static placeholder UI.
- *
- * Embed URLs are platform-specific; YouTube and Vimeo only (the picker
- * on the Go side filters anything else). The iframe stays
- * `pointer-events: none` so a click anywhere in the hero hits the Play
- * button, never the embedded player.
+ * El tráiler en silencio de la portada de una ficha, en el sitio de la imagen
+ * de fondo y con su mismo recorte. Es un adorno: ante la duda se queda la
+ * imagen, y un clic nunca llega al reproductor.
  */
-export function HeroTrailer({
-  siteKey,
-  videoKey,
-  userOptedOut = false,
-  onReveal,
-  onDismiss,
-}: HeroTrailerProps) {
+export function HeroTrailer(props: HeroTrailerProps) {
+  // Se decide una vez, al montar.
+  const [skipped] = useState(() => shouldSkipTrailer(props.userOptedOut ?? false));
+  const [gone, setGone] = useState(false);
+  if (skipped || gone || (props.siteKey !== "YouTube" && props.siteKey !== "Vimeo")) return null;
+  return (
+    <ActiveTrailer
+      {...props}
+      onGone={() => {
+        setGone(true);
+        props.onDismiss?.();
+      }}
+    />
+  );
+}
+
+function ActiveTrailer({ siteKey, videoKey, onReveal, onDismiss, onGone }: HeroTrailerProps & { onGone: () => void }) {
   const { t } = useTranslation();
-
-  // Decide once at mount whether we should even start the dance. The
-  // initialiser only runs on the first render; subsequent renders
-  // observe the cached value, so the suppression decision is stable
-  // for the life of the component.
-  const [skipped] = useState(() => shouldSkipTrailer(userOptedOut));
-
-  // Two-stage reveal solves the "click-to-play overlay leaks through"
-  // problem with naive autoplay embeds:
-  //
-  //   1. `loaded` flips ~2.5s after we decide to load → the iframe
-  //      gets its real src and YouTube starts initialising. The
-  //      wrapper is still opacity-0 here, so the user never sees
-  //      YouTube's pre-play poster-frame + centred play button that
-  //      briefly flashes while the player buffers.
-  //   2. `revealed` flips another ~1.2s later → wrapper fades in.
-  //      By then the trailer is actually playing, so what surfaces
-  //      is the moving image, not the static placeholder UI.
-  const [inViewport, setInViewport] = useState(false);
+  const wrapper = useRef<HTMLDivElement>(null);
+  const [seen, setSeen] = useState(() => typeof IntersectionObserver === "undefined");
   const [loaded, setLoaded] = useState(false);
-  // iframeLoaded flips true on the iframe's onLoad event (the YouTube /
-  // Vimeo embed page actually fetched). Used to gate the reveal: we
-  // wait for proof of life before fading out the backdrop, so a slow
-  // CDN or a blocked-frame error doesn't leave the user staring at a
-  // half-loaded player while the static hero is gone. A watchdog
-  // dismisses if this never flips.
-  const [iframeLoaded, setIframeLoaded] = useState(false);
   const [revealed, setRevealed] = useState(false);
-  const [dismissed, setDismissed] = useState(false);
-  const wrapperRef = useRef<HTMLDivElement>(null);
-
-  // Embeddability pre-flight. YouTube returns 401 when a video is
-  // region-restricted or its owner disabled embedding, and 404 when
-  // the video was removed; without checking we'd render the iframe
-  // anyway and the user would see YouTube's "Este vídeo no está
-  // disponible" error inside our hero. The oEmbed endpoint is CORS-
-  // enabled and tiny (a few hundred bytes), so we treat it as a
-  // gating fetch before mounting the player. `null` = still
-  // checking, `true` = mount the iframe, `false` = silently bail.
-  const [embeddable, setEmbeddable] = useState<boolean | null>(null);
-
-  // IntersectionObserver: only kick off the load timer when the hero
-  // is at least 25% visible. Once we've seen it, we stop observing —
-  // re-entering the viewport later doesn't restart the show, which
-  // keeps the "Skip trailer" decision sticky within the same mount.
+  const gone = useRef(onGone);
   useEffect(() => {
-    if (skipped || dismissed) return;
-    const node = wrapperRef.current;
-    if (!node || typeof IntersectionObserver === "undefined") {
-      // Fallback for jsdom + ancient browsers: just load immediately.
-      // The synchronous setState inside the effect is intentional —
-      // without IO we have no event source to subscribe to, so this
-      // effect's only job IS to flip the gating state once. The lint
-      // rule's "cascading renders" concern doesn't apply: the next
-      // render of this same component is exactly what we want.
-      setInViewport(true);
-      return;
-    }
-    const observer = new IntersectionObserver(
-      (entries) => {
-        for (const e of entries) {
-          if (e.isIntersecting) {
-            setInViewport(true);
-            observer.disconnect();
-            return;
-          }
-        }
-      },
-      { threshold: 0.25 },
-    );
-    observer.observe(node);
+    gone.current = onGone;
+  });
+
+  // No se pide nada a YouTube si la portada no llega a verse.
+  useEffect(() => {
+    if (seen || !wrapper.current) return;
+    const observer = new IntersectionObserver((entries) => entries.some((e) => e.isIntersecting) && setSeen(true), {
+      threshold: 0.25,
+    });
+    observer.observe(wrapper.current);
     return () => observer.disconnect();
-  }, [skipped, dismissed]);
+  }, [seen]);
 
-  // Embeddability check, gated on viewport so we don't pay the round
-  // trip for trailers the user may never see (scrolling away from a
-  // hero before it enters view). Aborts on unmount + on dismiss so a
-  // fast nav doesn't leak in-flight requests. Failures (network,
-  // 401, 404) all collapse to "not embeddable" — the trailer is a
-  // decorative affordance, falling back to the static backdrop is
-  // strictly better than showing a YouTube error frame.
+  // Antes se pregunta si se puede incrustar: si no, saldría el error de
+  // YouTube en la portada.
   useEffect(() => {
-    if (!inViewport || skipped || dismissed) return;
-    if (embeddable !== null) return;
+    if (!seen) return;
     const ctl = new AbortController();
-    checkEmbeddable(siteKey, videoKey, ctl.signal)
-      .then((ok) => setEmbeddable(ok))
-      .catch(() => setEmbeddable(false));
-    return () => ctl.abort();
-  }, [inViewport, skipped, dismissed, siteKey, videoKey, embeddable]);
-
-  // Preconnect hint while the timers tick. Dropping it on mount of
-  // the in-viewport phase saves ~150ms of TLS handshake when the
-  // iframe finally requests the embed page.
-  useEffect(() => {
-    if (!inViewport || skipped || dismissed) return;
-    const origins = siteKey === "Vimeo"
-      ? ["https://player.vimeo.com"]
-      : ["https://www.youtube-nocookie.com", "https://i.ytimg.com"];
-    const links: HTMLLinkElement[] = origins.map((href) => {
-      const link = document.createElement("link");
-      link.rel = "preconnect";
-      link.href = href;
-      link.crossOrigin = "";
-      document.head.appendChild(link);
-      return link;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const at = Date.now();
+    void canEmbed(siteKey, videoKey, ctl.signal).then((ok) => {
+      if (ctl.signal.aborted) return;
+      if (!ok) return gone.current();
+      timer = setTimeout(() => setLoaded(true), Math.max(0, LOAD_MS - (Date.now() - at)));
     });
     return () => {
-      for (const l of links) l.remove();
+      ctl.abort();
+      clearTimeout(timer);
     };
-  }, [inViewport, skipped, dismissed, siteKey]);
+  }, [seen, siteKey, videoKey]);
 
-  // Mount the iframe ~2.5s after the hero enters view, gated on the
-  // oEmbed pre-flight passing. Without the embeddability gate we'd
-  // fire this timer immediately, and a failed oEmbed coming back
-  // later would have to tear it down — simpler to wait for the
-  // green light.
+  // También si se para a mitad y no vuelve.
   useEffect(() => {
-    if (!inViewport || skipped || dismissed) return;
-    if (embeddable !== true) return;
-    const loadTimer = setTimeout(() => setLoaded(true), 2500);
-    return () => clearTimeout(loadTimer);
-  }, [inViewport, skipped, dismissed, embeddable]);
+    if (!loaded || revealed) return;
+    const id = setTimeout(() => gone.current(), START_MS);
+    return () => clearTimeout(id);
+  }, [loaded, revealed]);
 
-  // Reveal is gated on the iframe actually loading, not on a fixed
-  // wall-clock timer. Once iframeLoaded flips true we add a 1.2s
-  // settle buffer to hide YouTube's pre-play overlay before the
-  // wrapper fades in, then notify the parent so the static backdrop
-  // can fade out in step. If the iframe never loads (CSP block,
-  // network failure, frame-ancestors mismatch from upstream, browser
-  // extension breaking the embed) the watchdog effect below
-  // dismisses and the backdrop stays — strictly better than fading
-  // the hero into a half-loaded player or a blocked-frame error.
-  // onReveal vive en un ref para no rearmar el timeout cada vez que el
-  // padre re-renderiza con una identidad nueva de la callback.
-  const onRevealRef = useRef(onReveal);
-  useEffect(() => {
-    onRevealRef.current = onReveal;
-  }, [onReveal]);
+  const show = (on: boolean) => {
+    if (on === revealed) return;
+    setRevealed(on);
+    (on ? onReveal : onDismiss)?.();
+  };
+  const onStatus = ({ time, duration, clean, ended }: YouTubeStatus) => {
+    if (ended || (duration > 0 && time >= duration - END_LEAD_S)) onGone();
+    else show(clean);
+  };
 
-  useEffect(() => {
-    if (!loaded || !iframeLoaded || revealed || dismissed || skipped) return;
-    const revealTimer = setTimeout(() => {
-      setRevealed(true);
-      onRevealRef.current?.();
-    }, 1200);
-    return () => clearTimeout(revealTimer);
-  }, [loaded, iframeLoaded, revealed, dismissed, skipped]);
-
-  const handleDismiss = useCallback(() => {
-    setDismissed(true);
-    // Restore the static backdrop in the parent so the page doesn't
-    // go blank on the right when the trailer disappears.
-    onDismiss?.();
+  const skip = () => {
     try {
       sessionStorage.setItem(TRAILER_DISMISSED_KEY, "1");
     } catch {
-      // No storage = no persistence; the dismissal still holds for
-      // this mount via the dismissed state.
+      // Sin almacenamiento vale para esta ficha.
     }
-  }, [onDismiss]);
-
-  // Watchdog: if the iframe doesn't fire onLoad within 6s of mount
-  // we treat it as a hard fail and dismiss. Cross-origin iframes
-  // don't always fire onError on CSP / X-Frame-Options blocks
-  // (browsers vary), so this timer is the reliable signal — onError
-  // is a belt-and-suspenders nice-to-have, not the primary gate.
-  // 6s comfortably exceeds a slow-network embed page fetch (~3s p99
-  // on YouTube nocookie) without making a real failure hang the
-  // hero indefinitely.
-  // handleDismiss vía ref por el mismo motivo: el watchdog no debe
-  // re-armarse cuando cambia la identidad de la callback (depende de
-  // onDismiss del padre, que rota cada render).
-  const handleDismissRef = useRef(handleDismiss);
-  useEffect(() => {
-    handleDismissRef.current = handleDismiss;
-  }, [handleDismiss]);
-
-  useEffect(() => {
-    if (!loaded || iframeLoaded || dismissed || skipped) return;
-    const watchdog = setTimeout(() => {
-      handleDismissRef.current();
-    }, 6000);
-    return () => clearTimeout(watchdog);
-  }, [loaded, iframeLoaded, dismissed, skipped]);
-
-  const embedUrl = trailerEmbedURL(siteKey, videoKey);
-  if (!embedUrl || dismissed || skipped || embeddable === false) {
-    return null;
-  }
-
-  // 2D mask applied DIRECTLY to the iframe (not the wrapper). The
-  // wrapper spans the full hero, but the iframe only occupies the
-  // right ~60% — if the mask is on the wrapper, "0% transparent"
-  // lives at the wrapper's left edge (far outside the iframe), so
-  // the iframe's own left edge lands at ~30% mask opacity and the
-  // rectangle outline stays visible.
-  //
-  // Putting the mask on the iframe makes the gradient stops relative
-  // to the IFRAME'S bounds: 0% IS the iframe's left edge, fully
-  // transparent there, fading to opaque past ~50%. Top stays opaque,
-  // bottom fades. Composited via mask-composite: intersect so the
-  // image is only solid where both gradients agree.
-  // El vídeo es más alto que la franja (130 %) y se recorta por abajo:
-  // ahí salen los subtítulos que YouTube pone al ir en silencio, y en
-  // móvil caían encima del título. El fundido termina en el borde visible.
-  const fadeMask =
-    "linear-gradient(to right, transparent 0%, rgba(0,0,0,0.25) 20%, rgba(0,0,0,0.85) 50%, black 75%), linear-gradient(to bottom, black 0%, black 52%, rgba(0,0,0,0.25) 70%, transparent 77%)";
+    onGone();
+  };
 
   return (
-    <div
-      ref={wrapperRef}
-      className={[
-        "absolute inset-0 transition-opacity duration-700",
-        revealed ? "opacity-100" : "opacity-0 pointer-events-none",
-      ].join(" ")}
-    >
-      <div className="absolute inset-0 overflow-hidden">
-        {loaded && (
-          <iframe
-            src={embedUrl}
-            title={t("itemDetail.trailer")}
-            allow="autoplay; encrypted-media; picture-in-picture"
-            referrerPolicy="strict-origin-when-cross-origin"
-            loading="lazy"
-            onLoad={() => setIframeLoaded(true)}
-            onError={handleDismiss}
-            className="absolute right-0 top-0 border-0 pointer-events-none"
-            style={{
-              height: "130%",
-              aspectRatio: "16 / 9",
-              width: "auto",
-              maskImage: fadeMask,
-              WebkitMaskImage: fadeMask,
-              maskComposite: "intersect",
-              WebkitMaskComposite: "source-in",
-            }}
-          />
-        )}
-      </div>
+    <div ref={wrapper} className="absolute inset-0">
+      {loaded && (
+        <div
+          className={`hero-backdrop-box pointer-events-none transition-opacity duration-700 ${revealed ? "opacity-100" : "opacity-0"}`}
+        >
+          {siteKey === "Vimeo" ? (
+            <VimeoFrame videoKey={videoKey} onReady={() => show(true)} />
+          ) : (
+            <YouTubeFrame videoKey={videoKey} fit="cover" onStatus={onStatus} onError={onGone} />
+          )}
+        </div>
+      )}
 
       {/* En móvil arriba, bajo la barra: al pie de la franja tapaba el
           título. */}
       {revealed && (
         <button
           type="button"
-          onClick={handleDismiss}
-          aria-label={t("itemDetail.dismissTrailer")}
-          className="absolute right-4 top-[calc(var(--topbar-height)_+_0.75rem)] z-20 flex md:top-auto md:bottom-4 h-9 items-center gap-1.5 rounded-full bg-black/60 px-3 text-xs font-medium text-white backdrop-blur-sm transition-colors hover:bg-black/80 cursor-pointer"
+          onClick={skip}
+          className="absolute right-4 top-[calc(var(--topbar-height)_+_0.75rem)] z-20 flex h-9 cursor-pointer items-center gap-1.5 rounded-full bg-black/60 px-3 text-xs font-medium text-white backdrop-blur-sm transition-colors hover:bg-black/80 md:bottom-4 md:top-auto"
         >
-          <svg className="size-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2}>
+          <svg className="size-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} aria-hidden>
             <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />
           </svg>
           {t("itemDetail.dismissTrailer")}
@@ -315,63 +140,42 @@ export function HeroTrailer({
   );
 }
 
-// checkEmbeddable returns true when the platform's oEmbed endpoint
-// confirms the video is publicly embeddable, false when it 401s
-// (region-restricted / embed-disabled), 404s (removed), or any other
-// error. The caller treats false the same as "no trailer at all" —
-// silently fall back to the static backdrop instead of rendering an
-// iframe that will surface YouTube's "Este vídeo no está disponible"
-// error inside the hero.
-//
-// oEmbed is CORS-enabled on both YouTube and Vimeo so we don't need a
-// server-side proxy. The response payload (a few hundred bytes) is
-// thrown away — we only care about the HTTP status.
-async function checkEmbeddable(
-  site: string,
-  key: string,
-  signal: AbortSignal,
-): Promise<boolean> {
-  let url: string;
-  switch (site) {
-    case "YouTube":
-      url = `https://www.youtube.com/oembed?url=${encodeURIComponent(
-        `https://youtu.be/${key}`,
-      )}&format=json`;
-      break;
-    case "Vimeo":
-      url = `https://vimeo.com/api/oembed.json?url=${encodeURIComponent(
-        `https://vimeo.com/${key}`,
-      )}`;
-      break;
-    default:
-      // Unknown site — trailerEmbedURL will reject it anyway, but
-      // returning false here short-circuits the gating effect so we
-      // don't even start timers.
-      return false;
-  }
-  try {
-    const res = await fetch(url, { signal, method: "GET" });
-    return res.ok;
-  } catch {
-    return false;
-  }
+/** Vimeo sí tiene un modo sin nada encima (background=1). */
+function VimeoFrame({ videoKey, onReady }: { videoKey: string; onReady: () => void }) {
+  const [up, setUp] = useState(false);
+  const ready = useRef(onReady);
+  useEffect(() => {
+    ready.current = onReady;
+  });
+  useEffect(() => {
+    if (!up) return;
+    const id = setTimeout(() => ready.current(), 1_200);
+    return () => clearTimeout(id);
+  }, [up]);
+  return (
+    <iframe
+      src={`https://player.vimeo.com/video/${encodeURIComponent(videoKey)}?background=1&autoplay=1&muted=1&loop=1`}
+      title=""
+      aria-hidden
+      tabIndex={-1}
+      allow="autoplay; encrypted-media"
+      referrerPolicy="strict-origin-when-cross-origin"
+      onLoad={() => setUp(true)}
+      className="absolute inset-0 size-full border-0"
+    />
+  );
 }
 
-// trailerEmbedURL maps a (site, key) pair to the right embed URL. The
-// site list mirrors the picker in `internal/provider/tmdb.go::pickTrailer`
-// — adding a third platform means extending both. Returns null for
-// unknown sites so the hero falls back to the static backdrop.
-function trailerEmbedURL(site: string, key: string): string | null {
-  switch (site) {
-    case "YouTube":
-      // mute=1 + playsinline=1 are required for autoplay on every
-      // major browser as of 2024. modestbranding/rel/iv_load_policy
-      // strip the YouTube chrome we don't want bleeding into the
-      // hero — same flags Plex / Jellyfin pass to their embeds.
-      return `https://www.youtube-nocookie.com/embed/${encodeURIComponent(key)}?autoplay=1&mute=1&controls=0&loop=1&playlist=${encodeURIComponent(key)}&modestbranding=1&playsinline=1&rel=0&iv_load_policy=3&disablekb=1`;
-    case "Vimeo":
-      return `https://player.vimeo.com/video/${encodeURIComponent(key)}?autoplay=1&muted=1&loop=1&controls=0&background=1`;
-    default:
-      return null;
+/** oEmbed responde 401 si no se puede incrustar o no se ve en el país, y 404
+ *  si se retiró. */
+async function canEmbed(site: string, key: string, signal: AbortSignal): Promise<boolean> {
+  const url =
+    site === "Vimeo"
+      ? `https://vimeo.com/api/oembed.json?url=${encodeURIComponent(`https://vimeo.com/${key}`)}`
+      : `https://www.youtube.com/oembed?url=${encodeURIComponent(`https://youtu.be/${key}`)}&format=json`;
+  try {
+    return (await fetch(url, { signal })).ok;
+  } catch {
+    return false;
   }
 }
