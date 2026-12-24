@@ -36,7 +36,7 @@ function FilmographyTile({ entry }: { entry: FilmographyEntry }) {
       to={`/items/${entry.item_id}`}
       className="group flex flex-col gap-2 outline-none focus-visible:ring-2 focus-visible:ring-accent rounded-(--radius-lg)"
     >
-      <div className="card-lift relative aspect-[2/3] overflow-hidden rounded-(--radius-lg) bg-bg-elevated ring-1 ring-border/40 group-hover:ring-accent/40">
+      <div className="card-lift relative aspect-[2/3] overflow-hidden rounded-(--radius-lg) bg-bg-elevated ring-1 ring-border/40">
         {showPoster ? (
           <img
             src={entry.poster_url}

@@ -144,15 +144,16 @@ y `EnforcePasswordChange`.
   audio, AC3 5.1; en directo elige él la pista (`audio_index`) y sus
   conversiones no se comparten con la web. Un navegador sigue con
   `DecidePlayMode`.
-- **Inicio.** Inicio se ordena desde "Personalizar inicio"
-  (`/me/home/layout`): además de las filas de la biblioteca, las de
-  recomendaciones, colecciones, canales favoritos y servidores amigos son
-  secciones, y las online también (`online_rail` con la fila de /home,
-  `online_list` con `addon/tipo/id`); las online las conoce la web y las
-  junta con lo guardado (`components/home/homeSections.ts`: las nuevas antes
-  de "Porque viste", las que ya no existen fuera). `unavailable` marca las
-  que no pueden tener nada (TV en directo sin canales); una lista vacía
-  tampoco se enciende.
+- **Inicio.** Ocho filas fijas (`components/home/homeRows.ts`): seguir
+  viendo, en directo, recién añadido, recomendados, tendencias, cine,
+  plataformas y amigos; más las listas de los add-ons, apagadas de entrada.
+  Cada persona las ordena o apaga en "Personalizar inicio" y se guarda en la
+  preferencia `home.rows`. "Seguir viendo" junta por fecha lo de la
+  biblioteca, lo online, lo empezado en servidores amigos y el siguiente
+  episodio (`continueEntries.ts`). "Cine" y "Plataformas" son una fila con
+  botones y solo piden la lista elegida, al acercarse a la pantalla.
+  `/me/home/layout` es la lista larga de antes: la sigue usando la app de la
+  tele, y la web la lee una vez para respetar lo que estaba apagado.
 - **Listas de TMDb y de los add-ons.** Antes van las filas de TMDb
   (`online/tmdb_lists.go`, add-on "tmdb", tipo `all` si mezclan películas y
   series): tendencias de la semana, en cines, próximamente y "Popular en

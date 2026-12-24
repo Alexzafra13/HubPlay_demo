@@ -85,17 +85,18 @@
     "errorGeneric": "Could not change password. Please try again."
   },
   "home": {
+    "recent": "Recently added",
+    "rowTrending": "Trending",
+    "rowCinema": "Movies in theaters",
+    "rowPlatforms": "Streaming services",
+    "rowEmpty": "Nothing here right now.",
     "continueWatching": "Continue Watching",
-    "nextUp": "Next Up",
     "trending": "Trending this week",
     "liveNow": "Live now",
-    "favoriteChannels": "Favorite channels",
     "remainingMinutes": "{{minutes}}min left",
     "remainingSeconds": "{{seconds}}s left",
     "remainingHours": "{{hours}}h {{minutes}}min left",
-    "latestIn": "Latest in {{library}}",
-    "peerRecent": "Recently added on peers",
-    "peerContinueWatching": "Continue watching on peers",
+    "peerRecent": "From your friends",
     "viewDetails": "View details",
     "failedToLoad": "Failed to load content. Check your server connection.",
     "heroReason": {
@@ -105,8 +106,6 @@
       "genre": "Because you like {{genre}}",
       "genres": "Because you like {{first}} and {{second}}"
     },
-    "becauseYouWatchedLoading": "Because you watched…",
-    "becauseYouWatched": "Because you watched {{title}}",
     "recommendedForYou": "Recommended for you",
     "markWatched": "Mark as watched",
     "removeFromContinueWatching": "Remove from Continue Watching"
@@ -549,24 +548,23 @@
     "title": "Settings",
     "homeLayout": {
       "title": "Customise home",
-      "intro": "Reorder and toggle the sections that appear on your Home page. Changes save instantly and only affect your account.",
-      "listLabel": "Home sections",
       "regionTitle": "Platforms country",
       "regionHint": "Netflix, Prime Video, in theaters… rows show what there is in this country.",
       "regionAuto": "Automatic ({{country}})",
-      "regionAutoPlain": "Automatic",
-      "kindLiveTV": "Live TV",
-      "kindPeers": "Friend servers",
-      "kindLibrary": "Your library",
-      "kindOnline": "Online",
       "empty": "No content",
       "moveUp": "Move up",
       "moveDown": "Move down",
-      "libraryRail": "Library rail",
-      "saving": "Saving...",
-      "saveFailed": "Save failed — retry the change.",
-      "savedHint": "Changes save automatically.",
-      "reset": "Reset to defaults"
+      "reset": "Reset to defaults",
+      "hintContinue": "What you left halfway and the next episode of your series",
+      "hintLive": "What is on your channels, favorites first",
+      "hintRecent": "The latest arrivals in your libraries",
+      "hintRecommended": "Based on what you watch",
+      "hintTrending": "Most watched this week everywhere",
+      "hintCinema": "Now showing and coming soon",
+      "hintPlatforms": "Popular on Netflix, Prime Video, Disney+…",
+      "hintFriends": "The latest on your friends' servers",
+      "intro": "Sort the rows of your Home and turn off the ones you don't want. Changes save by themselves and only apply to your account.",
+      "listLabel": "Home rows"
     },
     "playback": {
       "title": "Playback",
@@ -774,6 +772,8 @@
       "watchedBy": "Watched by: {{names}}",
       "videosCaption_one": "{{count}} video",
       "videosCaption_other": "{{count}} videos",
+      "channelsCaption_one": "{{count}} channel",
+      "channelsCaption_other": "{{count}} channels",
       "fullestDiskUsage": "Fullest disk: {{used}} of {{total}} ({{pct}}%)"
     },
     "dashboard": {
@@ -2026,8 +2026,6 @@
   },
   "online": {
     "railTrending": "Trending",
-    "railNew": "New",
-    "railTop": "Most watched",
     "sourceLocal": "In your library",
     "sourceOnline": "Online",
     "notFound": "Could not load this title",

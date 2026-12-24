@@ -1,5 +1,5 @@
 import { useTranslation } from "react-i18next";
-import type { OnlineList, OnlineRailID, OnlineListRef } from "@/api/types";
+import type { OnlineList, OnlineListRef } from "@/api/types";
 
 export function onlineListHref(l: OnlineListRef): string {
   return `/online/list/${encodeURIComponent(l.addon)}/${encodeURIComponent(l.type)}/${encodeURIComponent(l.id)}`;
@@ -17,15 +17,4 @@ export function useListTitle(l: Pick<OnlineList, "name" | "type"> & { addon?: st
       ? t("online.typeSeries", { defaultValue: "Series" })
       : t("online.typeMovie", { defaultValue: "Películas" });
   return t("online.listTitle", { name: l.name, type, defaultValue: `${l.name} · ${type}` });
-}
-
-/** El título de una fila de los catálogos (trending | new | top). */
-export function useRailTitle(id: string): string {
-  const { t } = useTranslation();
-  const titles: Record<OnlineRailID, string> = {
-    trending: t("online.railTrending", { defaultValue: "Tendencias" }),
-    new: t("online.railNew", { defaultValue: "Nuevos" }),
-    top: t("online.railTop", { defaultValue: "Lo más visto" }),
-  };
-  return titles[id as OnlineRailID] ?? id;
 }

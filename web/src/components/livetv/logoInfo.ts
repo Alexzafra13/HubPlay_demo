@@ -34,9 +34,20 @@ export function readLogoInfo(url: string, img: HTMLImageElement): LogoInfo {
 }
 
 /** Si un color es tan oscuro que se pierde sobre el fondo de la app. */
-export function isDark(hex: string): boolean {
+function isDark(hex: string): boolean {
   const v = (i: number) => parseInt(hex.slice(i, i + 2), 16);
   return 0.299 * v(1) + 0.587 * v(3) + 0.114 * v(5) < 55;
+}
+
+/** Fondo de una tarjeta con ese logo; `color`, el que lleva si no hay logo. */
+export function logoBackground(info: LogoInfo | undefined, color: string | null): string | undefined {
+  // El logo trae su propio fondo liso: la tarjeta lo continúa y no se ve el recorte.
+  if (info?.backdrop) return info.backdrop;
+  // Un logo negro sobre fondo oscuro no se lee.
+  if (info?.tint && isDark(info.tint)) return "linear-gradient(160deg, #eef1f5, #c9d0d9)";
+  const tint = info?.tint ?? color;
+  if (!tint) return undefined;
+  return `radial-gradient(130% 130% at 50% 0%, ${tint}47, ${tint}14 75%), #0e1217`;
 }
 
 const SIZE = 8;

@@ -85,17 +85,18 @@
     "errorGeneric": "No se pudo cambiar la contraseña. Inténtalo de nuevo."
   },
   "home": {
+    "recent": "Recién añadido",
+    "rowTrending": "Tendencias",
+    "rowCinema": "Cine",
+    "rowPlatforms": "Plataformas",
+    "rowEmpty": "Ahora mismo no hay nada aquí.",
     "continueWatching": "Seguir viendo",
-    "nextUp": "Siguiente",
     "trending": "Tendencia esta semana",
     "liveNow": "En directo ahora",
-    "favoriteChannels": "Canales favoritos",
     "remainingMinutes": "Queda {{minutes}}min",
     "remainingSeconds": "Queda {{seconds}}s",
     "remainingHours": "Queda {{hours}}h {{minutes}}min",
-    "latestIn": "Reciente en {{library}}",
-    "peerRecent": "Recientes en tus pares",
-    "peerContinueWatching": "Sigue viendo en tus pares",
+    "peerRecent": "De tus amigos",
     "viewDetails": "Ver detalles",
     "failedToLoad": "Error al cargar el contenido. Comprueba la conexión del servidor.",
     "heroReason": {
@@ -105,8 +106,6 @@
       "genre": "Porque te gusta {{genre}}",
       "genres": "Porque te gusta {{first}} y {{second}}"
     },
-    "becauseYouWatchedLoading": "Porque viste…",
-    "becauseYouWatched": "Porque viste {{title}}",
     "recommendedForYou": "Recomendados para ti",
     "markWatched": "Marcar como visto",
     "removeFromContinueWatching": "Quitar de Seguir viendo"
@@ -549,24 +548,23 @@
     "title": "Ajustes",
     "homeLayout": {
       "title": "Personalizar inicio",
-      "intro": "Reordena y activa/desactiva las secciones que aparecen en tu página de Inicio. Los cambios se guardan al instante y se aplican solo a tu cuenta.",
-      "listLabel": "Secciones del inicio",
       "regionTitle": "País de las plataformas",
       "regionHint": "Las filas de Netflix, Prime Video, cines… salen con lo que hay en este país.",
       "regionAuto": "Automático ({{country}})",
-      "regionAutoPlain": "Automático",
-      "kindLiveTV": "TV en directo",
-      "kindPeers": "Servidores amigos",
-      "kindLibrary": "Tu biblioteca",
-      "kindOnline": "Online",
       "empty": "Sin contenido",
       "moveUp": "Mover arriba",
       "moveDown": "Mover abajo",
-      "libraryRail": "Rail por biblioteca",
-      "saving": "Guardando...",
-      "saveFailed": "No se pudo guardar — reintenta el cambio.",
-      "savedHint": "Los cambios se guardan automáticamente.",
-      "reset": "Restaurar valores por defecto"
+      "reset": "Restaurar valores por defecto",
+      "hintContinue": "Lo que tienes a medias y el siguiente episodio de tus series",
+      "hintLive": "Lo que echan en tus canales, primero los favoritos",
+      "hintRecent": "Lo último que ha llegado a tus bibliotecas",
+      "hintRecommended": "Según lo que ves",
+      "hintTrending": "Lo más visto esta semana en todas partes",
+      "hintCinema": "En cartelera y próximos estrenos",
+      "hintPlatforms": "Lo popular en Netflix, Prime Video, Disney+…",
+      "hintFriends": "Lo último en los servidores de tus amigos",
+      "intro": "Ordena las filas de tu Inicio y apaga las que no quieras. Los cambios se guardan solos y son solo para tu cuenta.",
+      "listLabel": "Filas de Inicio"
     },
     "playback": {
       "title": "Reproducción",
@@ -774,6 +772,8 @@
       "watchedBy": "Lo ha visto: {{names}}",
       "videosCaption_one": "{{count}} vídeo",
       "videosCaption_other": "{{count}} vídeos",
+      "channelsCaption_one": "{{count}} canal",
+      "channelsCaption_other": "{{count}} canales",
       "fullestDiskUsage": "Disco más lleno: {{used}} de {{total}} ({{pct}}%)"
     },
     "dashboard": {
@@ -2026,8 +2026,6 @@
   },
   "online": {
     "railTrending": "Tendencias",
-    "railNew": "Nuevos",
-    "railTop": "Lo más visto",
     "sourceLocal": "En tu biblioteca",
     "sourceOnline": "Online",
     "notFound": "No se pudo cargar este título",

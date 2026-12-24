@@ -1,56 +1,79 @@
 import { useEffect, useRef, useState } from "react";
-import { useOnlineHome, useOnlineListRail } from "@/api/hooks";
-import type { OnlineList } from "@/api/types";
-import { Skeleton } from "@/components/common";
+import { useTranslation } from "react-i18next";
+import { useOnlineHome, useOnlineListRail, useUserPreference } from "@/api/hooks";
+import type { OnlineList, OnlineTitle } from "@/api/types";
+import { GlassPills } from "@/components/common/GlassPills";
 import { HomeRail } from "@/components/home/HomeRail";
-import { OnlineCard } from "./OnlineCard";
-import { onlineListHref, useListTitle, useRailTitle } from "./onlineList";
-import { listKey } from "@/components/home/homeSections";
+import { addonLists, listKey, platformLists, tmdbList } from "@/components/home/homeRows";
+import { PosterSkeletons } from "@/components/home/PosterRail";
 import { POSTER_ITEM } from "@/components/home/railSizes";
+import { OnlineCard } from "./OnlineCard";
+import { onlineListHref, useListTitle } from "./onlineList";
 
-function SkeletonCards() {
-  return Array.from({ length: 7 }, (_, i) => (
-    <div key={i} className={POSTER_ITEM}>
-      <Skeleton variant="rectangular" className="aspect-[2/3] w-full rounded-lg" />
-    </div>
-  ));
-}
+// Las filas online de Inicio. Cada lista se pide al acercarse a la pantalla:
+// abrir Inicio no las pide todas.
 
-// Las filas online de Inicio, cada una en el sitio que le da el ajuste
-// ("Personalizar inicio"): las de los catálogos (Tendencias, Nuevos, Lo
-// más visto) y las listas de los add-ons y de TMDb.
-
-/** Una fila de /home (trending | new | top). Sin títulos no pinta nada. */
-export function OnlineRailSection({ id }: { id: string }) {
+/** Lo que está de moda: la lista semanal de TMDb o, sin TMDb, la de los
+ *  catálogos, que ya viene con /home. */
+export function TrendingRow() {
+  const { t } = useTranslation();
   const { data } = useOnlineHome();
-  const title = useRailTitle(id);
-  const rail = data?.rails.find((r) => r.id === id);
-  if (!rail || rail.items.length === 0) return null;
+  const list = tmdbList(data, "trending");
+  if (list) return <ListRail title={t("home.rowTrending")} lists={[{ list, label: list.name }]} />;
+  const rail = data?.rails.find((r) => r.items.length > 0);
+  if (!rail) return null;
   return (
-    <HomeRail title={title}>
-      {rail.items.map((it) => (
-        <div key={it.id} className={POSTER_ITEM}>
-          <OnlineCard title={it} />
-        </div>
-      ))}
+    <HomeRail title={t("home.rowTrending")}>
+      <Titles items={rail.items} />
     </HomeRail>
   );
 }
 
-/** Una lista de /home por su clave (addon/tipo/id). */
-export function OnlineListSection({ listKey: key }: { listKey: string }) {
+/** En cartelera y próximos estrenos. */
+export function CinemaRow() {
+  const { t } = useTranslation();
   const { data } = useOnlineHome();
-  const list = data?.lists.find((l) => listKey(l) === key);
-  return list ? <ListRail list={list} /> : null;
+  const lists = ["now_playing", "upcoming"]
+    .map((id) => tmdbList(data, id))
+    .filter((l) => l !== undefined)
+    .map((list) => ({ list, label: list.name }));
+  const [chosen, setChosen] = useState("");
+  return <ListRail title={t("home.rowCinema")} lists={lists} chosen={chosen} onChoose={setChosen} />;
 }
 
-// Una lista de un add-on: se pide al acercarse a la pantalla, así diez
-// listas no son diez peticiones al abrir Inicio.
-function ListRail({ list }: { list: OnlineList }) {
+/** Lo popular en la plataforma elegida; se recuerda cuál. */
+export function PlatformsRow() {
+  const { t } = useTranslation();
+  const { data } = useOnlineHome();
+  const [chosen, setChosen] = useUserPreference<string>("home.platform", "");
+  const lists = platformLists(data).map((list) => ({ list, label: list.platform ?? list.name }));
+  return <ListRail title={t("home.rowPlatforms")} lists={lists} chosen={chosen} onChoose={setChosen} />;
+}
+
+/** Una lista de un add-on (Trakt…) por su clave. */
+export function AddonListRow({ id }: { id: string }) {
+  const { data } = useOnlineHome();
+  const list = addonLists(data).find((l) => listKey(l) === id);
+  const title = useListTitle(list ?? { name: "", type: "movie" });
+  return list ? <ListRail title={title} lists={[{ list, label: title }]} /> : null;
+}
+
+interface ListRailProps {
+  title: string;
+  lists: { list: OnlineList; label: string }[];
+  /** Id de la lista elegida; si no está entre ellas, la primera. */
+  chosen?: string;
+  onChoose?: (id: string) => void;
+}
+
+/** Una fila de una lista, o de varias con botones para elegir cuál. */
+function ListRail({ title, lists, chosen, onChoose }: ListRailProps) {
+  const { t } = useTranslation();
   const ref = useRef<HTMLDivElement>(null);
   const [near, setNear] = useState(false);
-  const title = useListTitle(list);
-  const { data } = useOnlineListRail(list, near);
+  const list = (lists.find((l) => l.list.id === chosen) ?? lists[0])?.list;
+  const { data, isError } = useOnlineListRail(list ?? { addon: "", type: "", id: "" }, near && !!list);
+  const some = !!list;
 
   useEffect(() => {
     const el = ref.current;
@@ -63,23 +86,45 @@ function ListRail({ list }: { list: OnlineList }) {
     );
     io.observe(el);
     return () => io.disconnect();
-  }, [near]);
+  }, [near, some]);
 
-  // Sin nada con fuente, la fila sobra.
-  if (data && data.items.length === 0) return null;
+  if (!list) return null;
+  const pick = lists.length > 1 && onChoose;
+  const empty = isError || data?.items.length === 0;
+  // Sin nada que enseñar la fila sobra; con botones, puede haberlo en otro.
+  if (empty && !pick) return null;
   return (
     <div ref={ref}>
-      <HomeRail title={title} linkTo={onlineListHref(list)}>
-        {data ? (
-          data.items.map((it) => (
-            <div key={it.id} className={POSTER_ITEM}>
-              <OnlineCard title={it} />
-            </div>
-          ))
+      <HomeRail
+        title={title}
+        linkTo={onlineListHref(list)}
+        controls={
+          pick && (
+            <GlassPills
+              label={title}
+              options={lists.map((l) => ({ value: l.list.id, label: l.label }))}
+              value={list.id}
+              onChange={pick}
+            />
+          )
+        }
+      >
+        {empty ? (
+          <p className="py-10 text-sm text-text-muted">{t("home.rowEmpty")}</p>
+        ) : data ? (
+          <Titles items={data.items} />
         ) : (
-          <SkeletonCards />
+          <PosterSkeletons />
         )}
       </HomeRail>
     </div>
   );
+}
+
+function Titles({ items }: { items: OnlineTitle[] }) {
+  return items.map((it) => (
+    <div key={it.id} className={POSTER_ITEM}>
+      <OnlineCard title={it} />
+    </div>
+  ));
 }

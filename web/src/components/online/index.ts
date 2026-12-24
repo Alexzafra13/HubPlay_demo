@@ -1,4 +1,4 @@
-export { OnlineListSection, OnlineRailSection } from "./OnlineRails";
+export { AddonListRow, CinemaRow, PlatformsRow, TrendingRow } from "./OnlineRails";
 export { SourceBadge } from "./SourceBadge";
 export { onlineHref } from "./onlineHref";
 export { OnlinePlayer } from "./OnlinePlayer";

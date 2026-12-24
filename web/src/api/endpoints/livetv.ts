@@ -114,7 +114,6 @@ export function livetvApi(h: Http) {
     // ─── Favoritos (distintos de los favoritos de items) ───
 
     getChannelFavoriteIDs: () => h.get<string[]>("/favorites/channels/ids"),
-    getChannelFavorites: () => h.get<Channel[]>("/favorites/channels"),
     addChannelFavorite: async (channelId: string) => {
       await h.put(`/favorites/channels/${channelId}`);
     },

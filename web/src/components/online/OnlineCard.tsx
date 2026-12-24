@@ -16,7 +16,7 @@ export const OnlineCard = memo(function OnlineCard({ title }: { title: OnlineTit
       data-testid="online-card"
       className="group flex flex-col rounded-(--radius-lg) outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 focus-visible:ring-offset-bg-card"
     >
-      <div className="card-lift relative aspect-[2/3] overflow-hidden rounded-(--radius-lg) bg-bg-elevated ring-1 ring-border/40 group-hover:ring-accent/40">
+      <div className="card-lift relative aspect-[2/3] overflow-hidden rounded-(--radius-lg) bg-bg-elevated ring-1 ring-border/40">
         {title.poster_url && !broken ? (
           <img
             src={title.poster_url}

@@ -8,6 +8,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "../client";
 import { queryKeys } from "../queryKeys";
 import type {
+  PeerContinueWatchingItem,
   FederationConnectedPeer,
   FederationInvite,
   FederationLibraryShare,
@@ -297,9 +298,11 @@ export function usePeersSearch(
 // the federated search response, so the rail reuses the existing
 // FederationSearchHit type.
 export function usePeerRecent(perPeerLimit = 12) {
+  const { data: libraries } = useAllPeerLibraries();
   return useQuery<FederationSearchResponse>({
     queryKey: queryKeys.myPeersRecent,
     queryFn: () => api.getPeerRecent(perPeerLimit),
+    enabled: !!libraries?.length,
     // Recently-added moves on a slow tempo (new scans land minutes
     // apart at most). Cache for a minute so rapid Home re-renders
     // don't stampede the fan-out.
@@ -320,5 +323,16 @@ export function useRefreshPeerLibrary(peerID: string, libraryID: string) {
         queryKey: ["me", "peers", peerID, "libraries", libraryID, "items"],
       });
     },
+  });
+}
+
+/** Lo que está a medias en servidores amigos; sin ninguno, no pregunta. */
+export function usePeerContinueWatching() {
+  const { data: libraries } = useAllPeerLibraries();
+  return useQuery<PeerContinueWatchingItem[]>({
+    queryKey: queryKeys.myPeersContinueWatching,
+    queryFn: () => api.getPeerContinueWatching(),
+    enabled: !!libraries?.length,
+    staleTime: 30_000,
   });
 }

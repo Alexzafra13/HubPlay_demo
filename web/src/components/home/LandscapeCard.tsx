@@ -36,6 +36,9 @@ interface LandscapeCardProps {
   // makes sense in context.
   onMarkWatched?: (item: MediaItem) => void;
   onRemove?: (item: MediaItem) => void;
+  /** Lo de un servidor amigo: su ficha y de quién es. */
+  href?: string;
+  peerName?: string;
 }
 
 export function LandscapeCard({
@@ -43,6 +46,8 @@ export function LandscapeCard({
   autoPlay = false,
   onMarkWatched,
   onRemove,
+  href: hrefOverride,
+  peerName,
 }: LandscapeCardProps) {
   const { t } = useTranslation();
   const isEpisode = item.type === "episode";
@@ -62,19 +67,19 @@ export function LandscapeCard({
             ? `/items/${item.parent_id}`
             : `/items/${item.id}`
         : `/movies/${item.id}`;
-  const href = autoPlay ? `${baseHref}?play=1` : baseHref;
+  const href = hrefOverride ?? (autoPlay ? `${baseHref}?play=1` : baseHref);
 
   // Image priority depends on type:
   //   episode → backdrop_url (the per-episode screencap the scanner
   //             pulled from the still). Already 16:9 native.
   //   movie   → thumb_url first (the 16:9 "miniatura" providers ship
   //             with the cartel — purpose-built for landscape
-  //             listing cards), then backdrop, then poster as the
-  //             last resort. Older catalog entries without a thumb
-  //             still get something usable.
+  //             listing cards), then backdrop.
+  // Con solo el póster (vertical), va entero sobre sí mismo desenfocado:
+  // a lo ancho se quedaría en una franja.
   const image = isEpisode
-    ? (item.backdrop_url ?? item.poster_url)
-    : (item.thumb_url ?? item.backdrop_url ?? item.poster_url);
+    ? item.backdrop_url
+    : (item.thumb_url ?? item.backdrop_url);
 
   // Title strategy — for episodes the "main" label is the series
   // name (which the API returns in `series_title` when available;
@@ -103,6 +108,11 @@ export function LandscapeCard({
             loading="lazy"
             className="size-full object-cover"
           />
+        ) : item.poster_url ? (
+          <>
+            <img src={item.poster_url} alt="" loading="lazy" className="absolute inset-0 size-full scale-110 object-cover opacity-50 blur-xl" />
+            <img src={item.poster_url} alt="" loading="lazy" className="relative size-full object-contain" />
+          </>
         ) : (
           <div className="flex size-full items-center justify-center bg-gradient-to-br from-bg-elevated to-bg-card">
             <span className="text-2xl font-bold text-text-muted">
@@ -157,6 +167,16 @@ export function LandscapeCard({
               </button>
             )}
           </div>
+        )}
+
+        {peerName && (
+          <span
+            className="absolute top-2 right-2 inline-flex max-w-[60%] items-center gap-1 rounded-full bg-black/65 px-2 py-0.5 text-[11px] font-medium text-white backdrop-blur-sm"
+            title={t("peers.sharedBy", { name: peerName })}
+          >
+            <span className="size-1.5 shrink-0 rounded-full bg-emerald-400" aria-hidden />
+            <span className="truncate">{peerName}</span>
+          </span>
         )}
 
         {/* Rating badge */}

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { PeerContinueWatchingItem } from "@/api/types";
-import { episodeSubtitle, hrefFor } from "./peerContinueWatching";
+import { hrefFor, peerToMediaItem } from "./peerContinueWatching";
 
 const base: PeerContinueWatchingItem = {
   id: "ep-1",
@@ -22,12 +22,11 @@ const base: PeerContinueWatchingItem = {
 describe("seguir viendo de amigos", () => {
   it("un episodio abre su serie en su temporada", () => {
     expect(hrefFor(base)).toBe("/peers/p1/libraries/lib/items/s1?episode=ep-1&season=2");
-    expect(episodeSubtitle(base)).toBe("T2 · E5 · El piloto");
+    expect(peerToMediaItem(base)).toMatchObject({ type: "episode", series_title: "Mi serie", title: "El piloto" });
   });
 
-  it("una película abre su ficha y no lleva subtítulo", () => {
+  it("una película abre su ficha", () => {
     const movie = { ...base, id: "m1", type: "movie", series_id: undefined };
     expect(hrefFor(movie)).toBe("/peers/p1/libraries/lib/items/m1");
-    expect(episodeSubtitle(movie)).toBeUndefined();
   });
 });

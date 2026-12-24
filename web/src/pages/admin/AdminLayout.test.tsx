@@ -40,11 +40,10 @@ describe("AdminLayout en móvil", () => {
     expect(screen.getByText("usuarios-page")).toBeInTheDocument();
   });
 
-  it("dentro de una sección hay vuelta a la lista", () => {
+  it("dentro de una sección no hay otro volver: el de la barra de arriba basta", () => {
     phone.value = true;
     renderAt("/admin/users");
-    fireEvent.click(screen.getByRole("link", { name: "Administration" }));
-    expect(screen.getByRole("heading", { name: "Administration", level: 1 })).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Administration" })).toBeNull();
   });
 
   it("en PC la portada sigue siendo el panel", () => {

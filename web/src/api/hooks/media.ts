@@ -339,24 +339,10 @@ export function useSearch(
   });
 }
 
-export function useLatestItems(
-  libraryId?: string,
-  options?: Partial<UseQueryOptions<MediaItem[]>> & {
-    type?: "movie" | "series" | "season" | "episode";
-  },
-) {
-  // The "Reciente en <library>" rail on a shows library uses this
-  // hook with type="series" so the SQL query already filters out
-  // episodes (which dominate `added_at DESC` because new episodes are
-  // the most common write to the library, leaving the rail with
-  // almost no series-row hits otherwise).
-  const type = options?.type;
+export function useLatestTitles() {
   return useQuery<MediaItem[]>({
-    queryKey: type
-      ? [...queryKeys.latestItems(libraryId), type]
-      : queryKeys.latestItems(libraryId),
-    queryFn: () => api.getLatestItems(libraryId, undefined, type),
-    ...options,
+    queryKey: queryKeys.latestTitles,
+    queryFn: () => api.getLatestTitles(),
   });
 }
 
@@ -427,7 +413,6 @@ export function useSetLibraryDisabled() {
     onSuccess: (_data, { id }) => {
       // Sus canales salen también en favoritos, "seguir viendo" y el Inicio.
       invalidateLiveTvLibrary(queryClient, id);
-      queryClient.invalidateQueries({ queryKey: queryKeys.channelFavorites });
       queryClient.invalidateQueries({ queryKey: queryKeys.continueWatchingChannels });
       queryClient.invalidateQueries({ queryKey: queryKeys.homeLiveNow });
     },

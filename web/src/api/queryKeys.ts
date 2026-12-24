@@ -40,7 +40,7 @@ export const queryKeys = {
   collections: ["collections"] as const,
   collection: (id: string) => ["collections", id] as const,
   search: (q: string) => ["search", q] as const,
-  latestItems: (libraryId?: string) => ["items", "latest", libraryId] as const,
+  latestTitles: ["items", "latest"] as const,
   continueWatching: ["continue-watching"] as const,
   nextUp: ["next-up"] as const,
   /** Prefijo de todo lo de canales: invalidarlo los refresca en todas partes. */
@@ -50,7 +50,6 @@ export const queryKeys = {
   channel: (id: string) => ["channels", id] as const,
   channelSchedule: (id: string) => ["channels", id, "schedule"] as const,
   channelFavoriteIDs: ["channel-favorites", "ids"] as const,
-  channelFavorites: ["channel-favorites", "list"] as const,
   channelGroups: (libraryId?: string) => ["channels", "groups", libraryId] as const,
   publicCountries: ["public-countries"] as const,
   epgCatalog: ["epg-catalog"] as const,
@@ -110,7 +109,6 @@ export const queryKeys = {
   onlineStreams: (type: string, id: string, anyLang = false) =>
     ["online", "streams", type, id, ...(anyLang ? ["any"] : [])] as const,
   homeRecommended: ["home", "recommended"] as const,
-  homeBecauseYouWatched: ["home", "because-you-watched"] as const,
   homeLiveNow: ["home", "live-now"] as const,
   systemStats: ["system-stats"] as const,
   systemStorageDisks: ["system-storage", "disks"] as const,

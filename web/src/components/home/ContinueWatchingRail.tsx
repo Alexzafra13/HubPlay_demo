@@ -1,52 +1,38 @@
-// ContinueWatchingRail — landscape rail powered by the existing
-// /me/continue-watching endpoint. Hides itself when empty, renders
-// skeletons while loading, and uses the smart LandscapeCard so
-// episodes show "S0XE0Y · Title" with the series name as the lead.
-
 import { useTranslation } from "react-i18next";
-import type { MediaItem } from "@/api/types";
 import {
   useContinueWatching,
   useMarkPlayed,
+  useNextUp,
   useRemoveFromContinueWatching,
 } from "@/api/hooks";
-import { Skeleton } from "@/components/common";
+import { usePeerContinueWatching } from "@/api/hooks/federation";
 import { useDeleteOnlineProgress, useOnlineContinue } from "@/api/hooks/online";
+import { Skeleton } from "@/components/common";
 import { OnlineContinueCard } from "@/components/online/OnlineContinueCard";
+import { continueEntries } from "./continueEntries";
 import { HomeRail } from "./HomeRail";
 import { LandscapeCard } from "./LandscapeCard";
+import { hrefFor, peerToMediaItem } from "./peerContinueWatching";
 import { WIDE_ITEM } from "./railSizes";
 
+/** Lo que está a medias (aquí, online y en servidores amigos) y el episodio
+ *  que toca de cada serie; lo último visto, primero. */
 export function ContinueWatchingRail() {
   const { t } = useTranslation();
-  const { data, isLoading, isError } = useContinueWatching();
+  const local = useContinueWatching();
+  const nextUp = useNextUp();
+  const online = useOnlineContinue();
+  const peers = usePeerContinueWatching();
   const markPlayed = useMarkPlayed();
   const remove = useRemoveFromContinueWatching();
-  // Lo online (add-ons) va en la misma fila, por fecha con lo local.
-  const online = useOnlineContinue();
   const removeOnline = useDeleteOnlineProgress();
 
-  const handleMarkWatched = (item: MediaItem) => {
-    markPlayed.mutate(item.id);
-  };
-  const handleRemove = (item: MediaItem) => {
-    remove.mutate(item.id);
-  };
-
-  // Hide the rail entirely on error — the home page already shows
-  // a generic error toast / refetch button if every query failed.
-  // A single rail's failure shouldn't blank the whole shell.
-  if (isError) return null;
-
-  if (isLoading) {
+  if (local.isLoading || nextUp.isLoading) {
     return (
       <HomeRail title={t("home.continueWatching")}>
         {Array.from({ length: 5 }, (_, i) => (
-          <div key={`continue-skeleton-${i}`} className={WIDE_ITEM}>
-            <Skeleton
-              variant="rectangular"
-              className="aspect-[16/9] w-full rounded-md"
-            />
+          <div key={i} className={WIDE_ITEM}>
+            <Skeleton variant="rectangular" className="aspect-[16/9] w-full rounded-md" />
             <Skeleton variant="text" width="80%" className="mt-2" />
           </div>
         ))}
@@ -54,45 +40,49 @@ export function ContinueWatchingRail() {
     );
   }
 
-  const items = data ?? [];
-  const onlineItems = online.data ?? [];
-  if (items.length === 0 && onlineItems.length === 0) return null;
-
-  // Una sola fila por fecha: lo último visto primero, sea local u online.
-  type Entry = { at: number; local?: MediaItem; online?: (typeof onlineItems)[number] };
-  const entries: Entry[] = [
-    ...items.map((item, i) => ({ at: Date.parse(item.user_data?.last_played_at ?? "") || -i, local: item })),
-    ...onlineItems.map((o) => ({ at: Date.parse(o.updated_at ?? "") || 0, online: o })),
-  ].sort((a, b) => b.at - a.at);
+  const entries = continueEntries({
+    local: local.data ?? [],
+    nextUp: nextUp.data ?? [],
+    online: online.data ?? [],
+    peers: peers.data ?? [],
+  });
+  if (entries.length === 0) return null;
 
   return (
     <HomeRail title={t("home.continueWatching")}>
-      {entries.map(({ local: item, online: o }) =>
-        o ? (
-          <OnlineContinueCard
-            key={`online:${o.type}:${o.title_id}`}
-            entry={o}
-            onRemove={(e) => removeOnline.mutate({ type: e.type, id: e.title_id })}
-          />
-        ) : item ? (
-        // One uniform 16:9 shape for the whole rail — episodes use
-        // their per-episode screencap, movies use their thumb_url
-        // ("miniatura"), the landscape still TMDb / Fanart ship
-        // alongside the cartel for exactly this kind of listing.
-        // LandscapeCard handles the per-type image selection
-        // internally so the rail itself stays trivial. Auto-play
-        // on click because every card here is mid-watch by
-        // definition — dropping the user on the detail page first
-        // is friction nobody wants on a "resume" surface.
-        <LandscapeCard
-          key={item.id}
-          item={item}
-          autoPlay
-          onMarkWatched={handleMarkWatched}
-          onRemove={handleRemove}
-        />
-        ) : null,
-      )}
+      {entries.map((e) => {
+        switch (e.kind) {
+          case "online":
+            return (
+              <OnlineContinueCard
+                key={`online:${e.item.type}:${e.item.title_id}`}
+                entry={e.item}
+                onRemove={(o) => removeOnline.mutate({ type: o.type, id: o.title_id })}
+              />
+            );
+          case "peer":
+            return (
+              <LandscapeCard
+                key={`peer:${e.item.peer_id}:${e.item.id}`}
+                item={peerToMediaItem(e.item)}
+                href={hrefFor(e.item)}
+                peerName={e.item.peer_name}
+              />
+            );
+          default:
+            // autoPlay: al pulsar arranca donde se quedó, sin pasar por la ficha.
+            return (
+              <LandscapeCard
+                key={e.item.id}
+                item={e.item}
+                autoPlay
+                onMarkWatched={(item) => markPlayed.mutate(item.id)}
+                // Un episodio sin empezar no está a medias: no hay nada que quitar.
+                onRemove={e.kind === "local" ? (item) => remove.mutate(item.id) : undefined}
+              />
+            );
+        }
+      })}
     </HomeRail>
   );
 }
