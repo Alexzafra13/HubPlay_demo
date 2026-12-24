@@ -193,6 +193,11 @@ qué.
   HUBPLAY_TEST_POSTGRES_DSN=postgres://…/postgres go test ./...`. En el
   contenedor de Claude hay Postgres 16 (`/usr/lib/postgresql/16/bin`):
   `initdb` y `pg_ctl` como usuario `postgres` en un dir suyo.
+- Base de datos en tests: siempre `testutil.NewTestDB`, que copia una
+  plantilla ya migrada (migrar en cada test eran 2 s con `-race`). Hashes
+  de contraseña con coste 4.
+- CI: cada trabajo de Go con su caché (`.github/actions/setup-go`). La de
+  `setup-go` es una para todos y se guardaba casi vacía.
 - Windows: Go por zip en `~/sdk/go`; `CI=true pnpm install
   --frozen-lockfile`; `gofmt -l` da ruido por CRLF (usar `gofmt -d` sobre
   los ficheros tocados).

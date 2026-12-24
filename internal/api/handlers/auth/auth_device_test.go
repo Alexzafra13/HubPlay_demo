@@ -49,7 +49,7 @@ func newDeviceAuthEnv(t *testing.T) *deviceAuthEnv {
 
 	cfg := config.AuthConfig{
 		JWTSecret:          "test-secret-32-bytes-long-enough!",
-		BCryptCost:         10,
+		BCryptCost:         4,
 		AccessTokenTTL:     15 * time.Minute,
 		RefreshTokenTTL:    720 * time.Hour,
 		MaxSessionsPerUser: 5,
