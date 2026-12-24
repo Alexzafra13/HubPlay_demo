@@ -63,7 +63,8 @@ type LibraryStatsProvider interface {
 //     types that match what the React panel actually consumes.
 type SystemHandler struct {
 	health         db.HealthChecker // optional — nil makes the DB.OK field stay false without erroring
-	activity       activityRepo     // optional — nil makes Stream/TopItems return 503
+	activity       activityRepo     // optional — nil makes StreamActivity return 503
+	images         posterRepo       // optional — nil: sin carátulas
 	streams        SystemStatsProvider
 	libs           LibraryStatsProvider
 	settings       SettingsReader
@@ -81,12 +82,15 @@ type SystemHandler struct {
 }
 
 // activityRepo es el contrato estrecho que SystemHandler usa del repo
-// de activity (TopItems sparkline + watch buckets chart). Interface
+// de activity. Interface
 // local (en lugar del `*db.ActivityRepository` concreto) para cerrar
 // la "doble expresión" del contrato — olor H fase 2 del audit.
 type activityRepo interface {
-	DailyWatchActivity(ctx context.Context, cutoff time.Time) ([]librarymodel.DailyWatchBucket, error)
-	TopItems(ctx context.Context, cutoff time.Time, limit int) ([]librarymodel.TopItemRow, error)
+	DailyWatchActivity(ctx context.Context, cutoff time.Time) ([]librarymodel.DailyWatchRow, error)
+}
+
+type posterRepo interface {
+	GetPrimaryURLs(ctx context.Context, itemIDs []string) (map[string]map[string]librarymodel.PrimaryImageRef, error)
 }
 
 // SettingsReader is the slice of the settings repository system + other
@@ -105,10 +109,10 @@ type SystemHandlerConfig struct {
 	// Health is the DB liveness probe for the admin Stats panel.
 	// Optional — nil leaves DB.OK = false and DB.Error empty.
 	Health db.HealthChecker
-	// Activity is the typed repo backing the StreamActivity sparkline
-	// and TopItems chart. Optional — nil makes those endpoints return
-	// 503 "activity unavailable" rather than panic.
+	// Activity is the typed repo backing StreamActivity. Optional — nil
+	// makes it return 503 rather than panic.
 	Activity       activityRepo
+	Images         posterRepo
 	Streams        SystemStatsProvider
 	Libraries      LibraryStatsProvider
 	Settings       SettingsReader
@@ -136,6 +140,7 @@ func NewSystemHandler(cfg SystemHandlerConfig) *SystemHandler {
 	return &SystemHandler{
 		health:         cfg.Health,
 		activity:       cfg.Activity,
+		images:         cfg.Images,
 		streams:        cfg.Streams,
 		libs:           cfg.Libraries,
 		settings:       cfg.Settings,

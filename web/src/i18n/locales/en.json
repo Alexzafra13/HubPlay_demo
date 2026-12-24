@@ -758,8 +758,9 @@
       "sessionsCaption_other": "{{count}} sessions",
       "mostWatched": "Most watched",
       "noPlaysYet": "No plays yet this week.",
-      "playCount_one": "{{count}} play",
-      "playCount_other": "{{count}} plays",
+      "noPlaysThatDay": "Nothing was watched that day.",
+      "onDays_one": "{{count}} day",
+      "onDays_other": "{{count}} days",
       "catalogue": "Catalogue",
       "manageLibraries": "Manage libraries",
       "databaseSize": "Database: {{size}}",
@@ -1637,11 +1638,15 @@
       "gpuSoftware": "No dedicated GPU",
       "ram": "RAM"
     },
-    "systemKpi": {
-      "sessions": "Sessions",
-      "sessionsHint": "{{a}} active · {{m}} max",
-      "sessionsUnlimitedHint": "No limit set",
-      "title": "Overview"
+    "systemRings": {
+      "title": "Server usage",
+      "usage": "{{used}} of {{total}}",
+      "threads_one": "{{count}} thread",
+      "threads_other": "{{count}} threads",
+      "disk": "Disk",
+      "conversions": "Conversions",
+      "conversionsMax": "of {{max}} at once",
+      "conversionsUnlimited": "no limit"
     },
     "updates": {
       "available": "New version available: {{latest}}",

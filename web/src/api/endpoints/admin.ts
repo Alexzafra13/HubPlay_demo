@@ -9,7 +9,6 @@ import type {
   AdminStorageDisksResponse,
   AdminStreamActivityResponse,
   AdminStreamSession,
-  AdminTopItemsResponse,
   AddonSource,
   TorrentSwitch,
   SourceLanguages,
@@ -41,8 +40,6 @@ export function adminApi(h: Http) {
     getAdminStorageDisks: () => h.get<AdminStorageDisksResponse>("/admin/system/storage/disks"),
     getAdminStreamActivity: (days = 14) =>
       h.get<AdminStreamActivityResponse>("/admin/system/stream-activity", { days }),
-    getAdminTopItems: (days = 7, limit = 5) =>
-      h.get<AdminTopItemsResponse>("/admin/system/top-items", { days, limit }),
 
     // ─── Ajustes en caliente (lista blanca en el servidor) ───
 

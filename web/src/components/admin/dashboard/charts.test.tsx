@@ -1,27 +1,46 @@
 import { fireEvent, render, screen } from "@testing-library/react";
-import { describe, expect, it, vi } from "vitest";
-import { DayBars } from "./DayBars";
+import { MemoryRouter } from "react-router";
+import { describe, expect, it } from "vitest";
 import { PercentTimeline } from "./PercentTimeline";
 import { smoothPath } from "./smoothPath";
+import { WeekPanels } from "./WeekPanels";
 
-describe("DayBars", () => {
-  const days = [
-    { key: "a", label: "lun", value: 60, detail: "lunes: 1 h, 2 sesiones" },
-    { key: "b", label: "mar", value: 0, detail: "martes: 0 min, 0 sesiones" },
+describe("WeekPanels", () => {
+  const serie = { id: "s", type: "series" as const, title: "Serie", minutes: 60 };
+  const week = [
+    { date: "2026-12-21", watch_minutes: 60, session_count: 2, items: [serie] },
+    { date: "2026-12-22", watch_minutes: 0, session_count: 0, items: [] },
+    {
+      date: "2026-12-23",
+      watch_minutes: 210,
+      session_count: 3,
+      items: [
+        { id: "p", type: "movie" as const, title: "Peli", minutes: 120, poster_url: "/api/v1/images/file/p" },
+        { ...serie, minutes: 90 },
+      ],
+    },
   ];
+  const titles = () => screen.queryAllByRole("link").map((a) => a.textContent);
 
-  it("avisa del día señalado, con ratón o con teclado", () => {
-    const onActive = vi.fn();
-    render(<DayBars days={days} active={null} onActive={onActive} />);
-    fireEvent.focus(screen.getByRole("button", { name: "martes: 0 min, 0 sesiones" }));
-    expect(onActive).toHaveBeenLastCalledWith(1);
-    fireEvent.pointerEnter(screen.getByRole("button", { name: /lunes/ }));
-    expect(onActive).toHaveBeenLastCalledWith(0);
+  it("suma la semana y, al señalar un día, habla solo de ese día", () => {
+    render(<MemoryRouter><WeekPanels week={week} /></MemoryRouter>);
+    expect(titles()).toHaveLength(2);
+    expect(titles()[0]).toContain("Serie"); // 60 + 90 gana a 120
+
+    const [, tuesday, wednesday] = screen.getAllByRole("button");
+    fireEvent.focus(wednesday);
+    expect(titles()[0]).toContain("Peli");
+    fireEvent.focus(tuesday);
+    expect(titles()).toHaveLength(0);
+    fireEvent.blur(tuesday);
+    expect(titles()).toHaveLength(2);
   });
 
   it("sin nada visto en la semana no divide por cero", () => {
     const { container } = render(
-      <DayBars days={days.map((d) => ({ ...d, value: 0 }))} active={null} onActive={vi.fn()} />,
+      <MemoryRouter>
+        <WeekPanels week={week.map((d) => ({ ...d, watch_minutes: 0, items: [] }))} />
+      </MemoryRouter>,
     );
     expect(container.innerHTML).not.toContain("NaN");
   });

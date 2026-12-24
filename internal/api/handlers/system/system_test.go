@@ -10,6 +10,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -530,77 +531,83 @@ func TestSystemHandler_StreamActivity_BackfillsEmptyDays(t *testing.T) {
 	}
 }
 
-// TestSystemHandler_TopItems_EpisodesRolledUpToSeries ensures the
-// admin "most watched" list rolls up episode plays to their parent
-// series instead of polluting the chart with individual episodes.
-func TestSystemHandler_TopItems_EpisodesRolledUpToSeries(t *testing.T) {
+// Cada día trae sus títulos: los episodios se agrupan en la serie, y lo visto
+// entero (que deja la posición a cero) cuenta lo que dura, no cero minutos.
+func TestSystemHandler_StreamActivity_TitulosDelDia(t *testing.T) {
 	database := testutil.NewTestDB(t)
 	repos := db.NewRepositories(testutil.Driver(), database)
 	ctx := context.Background()
 	now := time.Now().UTC()
+	const minute = 60 * 10_000_000
 
 	if err := repos.Users.Create(ctx, &authmodel.User{
 		ID: "u-1", Username: "u", PasswordHash: "h",
 		Role: "user", CreatedAt: now, IsActive: true,
 	}); err != nil {
-		t.Fatalf("create user: %v", err)
+		t.Fatal(err)
 	}
 	if err := repos.Libraries.Create(ctx, &librarymodel.Library{
 		ID: "lib-1", Name: "L", ContentType: "shows", CreatedAt: now, UpdatedAt: now,
 	}); err != nil {
-		t.Fatalf("create library: %v", err)
+		t.Fatal(err)
 	}
-	mustItem := func(id, parent, kind, title string) {
+	item := func(id, parent, kind string, minutes int64, available bool) {
+		t.Helper()
 		if err := repos.Items.Create(ctx, &librarymodel.Item{
-			ID: id, LibraryID: "lib-1", ParentID: parent, Type: kind, Title: title, SortTitle: title,
-			DurationTicks: 1, AddedAt: now, UpdatedAt: now, IsAvailable: true,
+			ID: id, LibraryID: "lib-1", ParentID: parent, Type: kind, Title: id, SortTitle: id,
+			DurationTicks: minutes * minute, AddedAt: now, UpdatedAt: now, IsAvailable: available,
 		}); err != nil {
-			t.Fatalf("create %s: %v", id, err)
+			t.Fatal(err)
 		}
 	}
-	mustItem("series-1", "", "series", "Mr Robot")
-	mustItem("season-1", "series-1", "season", "S1")
-	mustItem("ep-1", "season-1", "episode", "S1E1")
-	mustItem("ep-2", "season-1", "episode", "S1E2")
+	item("serie", "", "series", 0, true)
+	item("temporada", "serie", "season", 0, true)
+	item("ep-1", "temporada", "episode", 50, true)
+	item("ep-2", "temporada", "episode", 50, true)
+	item("peli", "", "movie", 120, true)
+	item("borrada", "", "movie", 90, false)
 
-	if _, err := repos.UserData.UpdateProgress(ctx, "u-1", "ep-1", 1, false); err != nil {
-		t.Fatalf("progress ep-1: %v", err)
+	if _, err := repos.UserData.UpdateProgress(ctx, "u-1", "ep-1", 30*minute, false); err != nil {
+		t.Fatal(err)
 	}
-	if _, err := repos.UserData.UpdateProgress(ctx, "u-1", "ep-2", 1, false); err != nil {
-		t.Fatalf("progress ep-2: %v", err)
+	if _, err := repos.UserData.UpdateProgress(ctx, "u-1", "ep-2", 20*minute, false); err != nil {
+		t.Fatal(err)
+	}
+	if err := repos.UserData.MarkPlayed(ctx, "u-1", "peli"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := repos.UserData.UpdateProgress(ctx, "u-1", "borrada", 10*minute, false); err != nil {
+		t.Fatal(err)
+	}
+	if err := repos.Images.Create(ctx, &librarymodel.Image{
+		ID: "img-1", ItemID: "peli", Type: "primary", Path: "/api/v1/images/file/img-1", IsPrimary: true, AddedAt: now,
+	}); err != nil {
+		t.Fatal(err)
 	}
 
-	h := NewSystemHandler(SystemHandlerConfig{Health: db.NewMaintenance(testutil.Driver(), database), Activity: db.NewActivityRepository(testutil.Driver(), database), Version: "v", Logger: newQuietLogger()})
-
-	req := httptest.NewRequest(http.MethodGet, "/api/v1/admin/system/top-items?days=7&limit=5", nil)
+	h := NewSystemHandler(SystemHandlerConfig{
+		Activity: db.NewActivityRepository(testutil.Driver(), database), Images: repos.Images, Logger: newQuietLogger(),
+	})
 	rr := httptest.NewRecorder()
-	h.TopItems(rr, req)
-	if rr.Code != http.StatusOK {
-		t.Fatalf("status: %d body: %s", rr.Code, rr.Body.String())
-	}
+	h.StreamActivity(rr, httptest.NewRequest(http.MethodGet, "/api/v1/admin/system/stream-activity?days=2", nil))
 	var resp struct {
 		Data struct {
-			Items []struct {
-				ID        string `json:"id"`
-				Type      string `json:"type"`
-				Title     string `json:"title"`
-				PlayCount int    `json:"play_count"`
-			} `json:"items"`
+			Buckets []activityDay `json:"buckets"`
 		} `json:"data"`
 	}
 	if err := json.NewDecoder(rr.Body).Decode(&resp); err != nil {
-		t.Fatalf("decode: %v", err)
+		t.Fatal(err)
 	}
-	if len(resp.Data.Items) != 1 {
-		t.Fatalf("expected 1 rolled-up entry, got %d: %+v", len(resp.Data.Items), resp.Data.Items)
+	today := resp.Data.Buckets[1]
+	if today.WatchMinutes != 180 || today.SessionCount != 4 {
+		t.Errorf("total del dia = %d min, %d sesiones; quiero 180 y 4", today.WatchMinutes, today.SessionCount)
 	}
-	row := resp.Data.Items[0]
-	if row.ID != "series-1" || row.Type != "series" {
-		t.Errorf("expected series-1, got %+v", row)
+	want := []activityItem{
+		{ID: "peli", Type: "movie", Title: "peli", PosterURL: "/api/v1/images/file/img-1", Minutes: 120},
+		{ID: "serie", Type: "series", Title: "serie", Minutes: 50},
 	}
-	// Two episodes by the same user roll up to one distinct play.
-	if row.PlayCount != 1 {
-		t.Errorf("play_count = %d, want 1 (DISTINCT user_id per rollup)", row.PlayCount)
+	if !slices.Equal(today.Items, want) {
+		t.Errorf("titulos = %+v, quiero %+v", today.Items, want)
 	}
 }
 

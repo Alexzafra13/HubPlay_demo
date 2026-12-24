@@ -195,13 +195,23 @@ export interface AdminStreamSession {
 export interface AdminStreamActivityResponse {
   days: number;
   /** Un día por cubo, también los que no tienen reproducciones. */
-  buckets: { date: string; watch_minutes: number; session_count: number }[];
+  buckets: AdminActivityDay[];
 }
 
-export interface AdminTopItemsResponse {
-  days: number;
-  /** Los episodios se agrupan en su serie. */
-  items: { id: string; type: "movie" | "series"; title: string; play_count: number }[];
+export interface AdminActivityDay {
+  date: string;
+  watch_minutes: number;
+  session_count: number;
+  /** De más a menos visto. Los episodios se agrupan en su serie. */
+  items: AdminActivityItem[];
+}
+
+export interface AdminActivityItem {
+  id: string;
+  type: "movie" | "series";
+  title: string;
+  poster_url?: string;
+  minutes: number;
 }
 
 export interface AdminDisk {

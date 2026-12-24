@@ -21,7 +21,6 @@ import type {
   AdminStorageDisksResponse,
   AdminStreamActivityResponse,
   AdminStreamSession,
-  AdminTopItemsResponse,
   AuthKey,
   HealthResponse,
   RotateAuthKeyResponse,
@@ -64,7 +63,7 @@ export function useAdminStorageDisks(
   });
 }
 
-// Per-day watch-activity rollup powering the Resumen sparkline. Ten-
+// Per-day watch-activity rollup powering the Resumen bars. Ten-
 // minute stale window: the data only changes when someone presses
 // play, and refetch on tab focus already covers an admin returning
 // from a different surface.
@@ -75,21 +74,6 @@ export function useAdminStreamActivity(
   return useQuery<AdminStreamActivityResponse>({
     queryKey: ["admin", "stream-activity", days],
     queryFn: () => api.getAdminStreamActivity(days),
-    staleTime: 10 * 60 * 1000,
-    ...options,
-  });
-}
-
-// Top-watched leaderboard powering the Resumen "Más visto" panel.
-// Same staleTime rationale as stream activity.
-export function useAdminTopItems(
-  days = 7,
-  limit = 5,
-  options?: Partial<UseQueryOptions<AdminTopItemsResponse>>,
-) {
-  return useQuery<AdminTopItemsResponse>({
-    queryKey: ["admin", "top-items", days, limit],
-    queryFn: () => api.getAdminTopItems(days, limit),
     staleTime: 10 * 60 * 1000,
     ...options,
   });

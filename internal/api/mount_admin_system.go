@@ -57,6 +57,7 @@ func mountAdminSystem(r chi.Router, deps Dependencies) {
 	sysHandler := system.NewSystemHandler(system.SystemHandlerConfig{
 		Health:         deps.Admin.DB,
 		Activity:       deps.Admin.Activity,
+		Images:         deps.Catalog.Images,
 		Streams:        sysStreams,
 		Libraries:      sysLibs,
 		Settings:       deps.Admin.Settings,
@@ -74,14 +75,12 @@ func mountAdminSystem(r chi.Router, deps Dependencies) {
 
 	r.Route("/admin/system", func(r chi.Router) {
 		// /admin/system es mixed bag (migración 055): la mayoría
-		// son reads del dashboard (stats, stream-activity,
-		// top-items, storage) — fine para cualquier admin. Lo que
+		// son reads del dashboard (stats, stream-activity, storage) — fine para cualquier admin. Lo que
 		// cambia el servidor (ajustes, fuentes, copias, base de
 		// datos, reinicio) pide además RequireOwner.
 		r.Use(auth.RequireAdmin)
 		r.Get("/stats", sysHandler.Stats)
 		r.Get("/stream-activity", sysHandler.StreamActivity)
-		r.Get("/top-items", sysHandler.TopItems)
 		// Update checker (PR2 update-notifier). Si deps.Admin.Updates
 		// es nil (dev build / repo no configurado) las rutas
 		// devuelven cached zero-state vía el handler.
