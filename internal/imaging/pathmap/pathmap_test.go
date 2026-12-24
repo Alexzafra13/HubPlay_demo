@@ -6,14 +6,13 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
-
-	"github.com/google/uuid"
+	"uuid"
 )
 
 func TestStore_WriteReadRoundTrip(t *testing.T) {
 	dir := t.TempDir()
 	s := New(dir)
-	id := uuid.NewString()
+	id := uuid.NewV4().String()
 	target := filepath.Join(dir, "item", "poster.jpg")
 
 	if err := s.Write(id, target); err != nil {
@@ -30,7 +29,7 @@ func TestStore_WriteReadRoundTrip(t *testing.T) {
 
 func TestStore_RemoveIdempotent(t *testing.T) {
 	s := New(t.TempDir())
-	id := uuid.NewString()
+	id := uuid.NewV4().String()
 
 	// Remove without prior Write — should be a no-op, not an error.
 	if err := s.Remove(id); err != nil {
@@ -54,7 +53,7 @@ func TestStore_RemoveIdempotent(t *testing.T) {
 
 func TestStore_Read_Missing_ReturnsErrNotFound(t *testing.T) {
 	s := New(t.TempDir())
-	_, err := s.Read(uuid.NewString())
+	_, err := s.Read(uuid.NewV4().String())
 	if !errors.Is(err, ErrNotFound) {
 		t.Fatalf("want ErrNotFound, got %v", err)
 	}

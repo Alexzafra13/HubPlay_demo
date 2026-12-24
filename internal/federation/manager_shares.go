@@ -7,8 +7,7 @@ package federation
 
 import (
 	"context"
-
-	"github.com/google/uuid"
+	"uuid"
 
 	"hubplay/internal/domain"
 )
@@ -33,7 +32,7 @@ func (m *Manager) ShareLibrary(ctx context.Context, peerID, libraryID, createdBy
 		return nil, domain.ErrPeerUnauthorized
 	}
 	share := &LibraryShare{
-		ID:              uuid.NewString(),
+		ID:              uuid.NewV4().String(),
 		PeerID:          peerID,
 		LibraryID:       libraryID,
 		CanBrowse:       scopes.CanBrowse,

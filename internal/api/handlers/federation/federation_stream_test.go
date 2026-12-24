@@ -34,9 +34,9 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"uuid"
 
 	"github.com/go-chi/chi/v5"
-	"github.com/google/uuid"
 
 	"hubplay/internal/api/handlers"
 	"hubplay/internal/api/handlers/media"
@@ -94,8 +94,8 @@ func newFedTestEnv(t *testing.T) *fedTestEnv {
 		t.Fatalf("generate ed25519: %v", err)
 	}
 	now := clk.Now()
-	peerID := uuid.NewString()
-	peerSrvUUID := uuid.NewString()
+	peerID := uuid.NewV4().String()
+	peerSrvUUID := uuid.NewV4().String()
 	peer := &federation.Peer{
 		ID:         peerID,
 		ServerUUID: peerSrvUUID,
@@ -118,11 +118,11 @@ func newFedTestEnv(t *testing.T) *fedTestEnv {
 	// Local content. Library + a single movie item; library_id is
 	// what shares key on, item.parent_id is NULL so the catalog
 	// browse path includes it.
-	userID := uuid.NewString()
+	userID := uuid.NewV4().String()
 	testutil.Exec(t, rawDB, `INSERT INTO users (id, username, display_name, password_hash, role, created_at) VALUES (?, 'admin', 'Admin', 'x', 'admin', ?)`, userID, now)
-	libraryID := uuid.NewString()
+	libraryID := uuid.NewV4().String()
 	testutil.Exec(t, rawDB, `INSERT INTO libraries (id, name, content_type) VALUES (?, 'Movies', 'movies')`, libraryID)
-	itemID := uuid.NewString()
+	itemID := uuid.NewV4().String()
 	testutil.Exec(t, rawDB, `
 		INSERT INTO items (id, library_id, type, title, sort_title, year, path)
 		VALUES (?, ?, 'movie', 'Test Movie', 'test movie', 2026, '/tmp/test.mkv')
@@ -469,7 +469,7 @@ func TestFederationStream_Subtitles_UnknownSession_Returns404(t *testing.T) {
 
 	// Session UUID conflated to "not found" -- otherwise a peer
 	// could enumerate other peers' active sessions.
-	resp := env.getSubtitles(t, uuid.NewString())
+	resp := env.getSubtitles(t, uuid.NewV4().String())
 	defer resp.Body.Close() //nolint:errcheck
 	if resp.StatusCode != http.StatusNotFound {
 		t.Fatalf("status = %d, want 404", resp.StatusCode)
@@ -491,8 +491,8 @@ func TestFederationStream_Subtitles_ForeignPeerSession_Returns404(t *testing.T) 
 		t.Fatalf("ed25519: %v", err)
 	}
 	now := env.clk.Now()
-	peer2ID := uuid.NewString()
-	peer2SrvUUID := uuid.NewString()
+	peer2ID := uuid.NewV4().String()
+	peer2SrvUUID := uuid.NewV4().String()
 	if err := federationstorage.NewRepository(testutil.Driver(), env.rawDB).InsertPeer(context.Background(), &federation.Peer{
 		ID:         peer2ID,
 		ServerUUID: peer2SrvUUID,

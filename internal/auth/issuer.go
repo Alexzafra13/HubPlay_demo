@@ -6,8 +6,7 @@ import (
 	"encoding/hex"
 	"fmt"
 	"log/slog"
-
-	"github.com/google/uuid"
+	"uuid"
 
 	authmodel "hubplay/internal/auth/model"
 	"hubplay/internal/clock"
@@ -80,7 +79,7 @@ func (i *sessionIssuer) issue(
 	if err != nil {
 		return nil, fmt.Errorf("issue session: %w", err)
 	}
-	sessionID := uuid.New().String()
+	sessionID := uuid.NewV4().String()
 	accessToken, expiresAt, err := generateAccessToken(
 		primary, user.ID, user.Username, user.Role, sessionID, i.cfg.AccessTokenTTL, i.clock.Now(),
 	)

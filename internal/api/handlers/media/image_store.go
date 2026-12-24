@@ -8,8 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"time"
-
-	"github.com/google/uuid"
+	"uuid"
 
 	"hubplay/internal/imaging"
 	librarymodel "hubplay/internal/library/model"
@@ -83,7 +82,7 @@ func (h *ImageHandler) persistManualImage(
 	bhash := imaging.ComputeBlurhash(data, h.logger)
 	vibrant, muted := imaging.ExtractDominantColors(data, h.logger)
 
-	imgID := uuid.NewString()
+	imgID := uuid.NewV4().String()
 	img := &librarymodel.Image{
 		ID:        imgID,
 		ItemID:    itemID,

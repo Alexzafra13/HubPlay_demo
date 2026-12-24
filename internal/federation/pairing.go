@@ -4,8 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
-
-	"github.com/google/uuid"
+	"uuid"
 
 	"hubplay/internal/domain"
 )
@@ -31,7 +30,7 @@ func (m *Manager) checkPairable(serverUUID string) error {
 func (m *Manager) newPairedPeer(info *ServerInfo, baseURL string) *Peer {
 	now := m.clock.Now()
 	return &Peer{
-		ID:             uuid.NewString(),
+		ID:             uuid.NewV4().String(),
 		ServerUUID:     info.ServerUUID,
 		Name:           info.Name,
 		BaseURL:        baseURL,

@@ -5,8 +5,7 @@ import (
 	"fmt"
 	"strconv"
 	"sync"
-
-	"github.com/google/uuid"
+	"uuid"
 
 	librarymodel "hubplay/internal/library/model"
 )
@@ -72,7 +71,7 @@ func (s *Scanner) ensureSeriesRow(ctx context.Context, lib *librarymodel.Library
 	}
 	cache.mu.Unlock()
 
-	id := uuid.NewString()
+	id := uuid.NewV4().String()
 	now := s.clock.Now()
 	item := &librarymodel.Item{
 		ID:          id,
@@ -126,7 +125,7 @@ func (s *Scanner) ensureSeasonRow(ctx context.Context, lib *librarymodel.Library
 	}
 	cache.mu.Unlock()
 
-	id := uuid.NewString()
+	id := uuid.NewV4().String()
 	now := s.clock.Now()
 	title := fmt.Sprintf("Season %d", seasonNum)
 	sn := seasonNum

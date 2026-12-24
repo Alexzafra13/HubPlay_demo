@@ -22,9 +22,9 @@ import (
 	"strings"
 	"testing"
 	"time"
+	"uuid"
 
 	"github.com/go-chi/chi/v5"
-	"github.com/google/uuid"
 
 	"hubplay/internal/auth"
 	authmodel "hubplay/internal/auth/model"
@@ -113,7 +113,7 @@ func (e *libIntegEnv) createLibrary(name, contentType string) *librarymodel.Libr
 	e.t.Helper()
 	lib, err := e.svc.Create(context.Background(), library.CreateRequest{
 		Name: name, ContentType: contentType, ScanMode: "manual",
-		Paths: []string{"/tmp/hubplay-integ-" + uuid.NewString()},
+		Paths: []string{"/tmp/hubplay-integ-" + uuid.NewV4().String()},
 	})
 	if err != nil {
 		e.t.Fatalf("createLibrary(%q): %v", name, err)
@@ -125,7 +125,7 @@ func (e *libIntegEnv) createLibrary(name, contentType string) *librarymodel.Libr
 func (e *libIntegEnv) insertItem(libID, title, itemType, contentRating string, addedAt time.Time) *librarymodel.Item {
 	e.t.Helper()
 	it := &librarymodel.Item{
-		ID:            uuid.NewString(),
+		ID:            uuid.NewV4().String(),
 		LibraryID:     libID,
 		Type:          itemType,
 		Title:         title,

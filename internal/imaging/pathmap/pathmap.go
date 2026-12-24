@@ -19,8 +19,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
-
-	"github.com/google/uuid"
+	"uuid"
 )
 
 // ErrInvalidID se devuelve cuando el ID no es un UUID válido. Como no

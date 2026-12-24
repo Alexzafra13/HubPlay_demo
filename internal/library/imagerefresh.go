@@ -7,8 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"time"
-
-	"github.com/google/uuid"
+	"uuid"
 
 	"hubplay/internal/imaging"
 	"hubplay/internal/imaging/pathmap"
@@ -317,7 +316,7 @@ func (r *ImageRefresher) downloadAndPersist(ctx context.Context, itemID, imgType
 		return false
 	}
 
-	imgID := uuid.NewString()
+	imgID := uuid.NewV4().String()
 	dbImg := &librarymodel.Image{
 		ID:                 imgID,
 		ItemID:             itemID,

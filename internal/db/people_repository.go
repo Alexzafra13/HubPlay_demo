@@ -5,8 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
-
-	"github.com/google/uuid"
+	"uuid"
 
 	"hubplay/internal/db/sqlc"
 	"hubplay/internal/db/sqlc_pg"
@@ -55,7 +54,7 @@ func (r *PeopleRepository) EnsureByName(ctx context.Context, name, personType st
 		if !errors.Is(gerr, sql.ErrNoRows) {
 			return "", false, fmt.Errorf("get person: %w", gerr)
 		}
-		newID := uuid.NewString()
+		newID := uuid.NewV4().String()
 		if err := r.sq.CreatePerson(ctx, sqlc.CreatePersonParams{
 			ID:        newID,
 			Name:      name,
@@ -74,7 +73,7 @@ func (r *PeopleRepository) EnsureByName(ctx context.Context, name, personType st
 	if !errors.Is(gerr, sql.ErrNoRows) {
 		return "", false, fmt.Errorf("get person: %w", gerr)
 	}
-	newID := uuid.NewString()
+	newID := uuid.NewV4().String()
 	if err := r.pq.CreatePerson(ctx, sqlc_pg.CreatePersonParams{
 		ID:        newID,
 		Name:      name,

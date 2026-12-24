@@ -5,8 +5,7 @@ import (
 	"encoding/base32"
 	"strings"
 	"time"
-
-	"github.com/google/uuid"
+	"uuid"
 
 	"hubplay/internal/clock"
 	"hubplay/internal/domain"
@@ -55,7 +54,7 @@ func NewInvite(clk clock.Clock, createdByUserID string, ttl time.Duration) (*Inv
 	}
 	now := clk.Now()
 	return &Invite{
-		ID:              uuid.NewString(),
+		ID:              uuid.NewV4().String(),
 		Code:            code,
 		CreatedByUserID: createdByUserID,
 		CreatedAt:       now,
