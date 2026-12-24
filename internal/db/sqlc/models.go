@@ -660,6 +660,16 @@ type UserPreference struct {
 	UpdatedAt time.Time `json:"updated_at"`
 }
 
+type WatchLog struct {
+	UserID    string `json:"user_id"`
+	Day       string `json:"day"`
+	Kind      string `json:"kind"`
+	MediaID   string `json:"media_id"`
+	Title     string `json:"title"`
+	PosterUrl string `json:"poster_url"`
+	Seconds   int64  `json:"seconds"`
+}
+
 type WebhookConfig struct {
 	ID           string         `json:"id"`
 	Name         string         `json:"name"`

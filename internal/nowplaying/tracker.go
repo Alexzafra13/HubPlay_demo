@@ -41,6 +41,7 @@ type Playing struct {
 	PositionTicks int64
 	DurationTicks int64
 	StartedAt     time.Time
+	LastSeen      time.Time // último aviso; ahora, si se está enviando
 	// Served: el vídeo sale de aquí. En falso solo se sabe la posición: lo
 	// está sirviendo el gestor de streaming.
 	Served bool
@@ -125,7 +126,12 @@ func (t *Tracker) List() []Playing {
 	t.pruneLocked()
 	out := make([]Playing, 0, len(t.live))
 	for _, e := range t.live {
-		out = append(out, e.Playing)
+		p := e.Playing
+		p.LastSeen = e.seen
+		if e.open > 0 {
+			p.LastSeen = t.clock.Now()
+		}
+		out = append(out, p)
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].StartedAt.After(out[j].StartedAt) })
 	return out

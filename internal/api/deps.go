@@ -17,6 +17,7 @@ import (
 	"hubplay/internal/library"
 	"hubplay/internal/logging"
 	"hubplay/internal/notification"
+	"hubplay/internal/nowplaying"
 	"hubplay/internal/observability"
 	"hubplay/internal/provider"
 	"hubplay/internal/scanner"
@@ -151,6 +152,7 @@ type HubTVDeps struct {
 // direct stream). nil deshabilita /stream/* completo.
 type StreamingDeps struct {
 	StreamManager *stream.Manager
+	Playing       *nowplaying.Tracker // opcional: nil no apunta nada
 }
 
 // IPTVDeps agrupa todo Live TV: service principal, proxy de stream,

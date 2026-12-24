@@ -207,6 +207,16 @@ export interface AdminStreamActivityResponse {
   days: number;
   /** Un día por cubo, también los que no tienen reproducciones. */
   buckets: AdminActivityDay[];
+  /** Quienes vieron algo en esos días. */
+  users: AdminActivityUser[];
+}
+
+export interface AdminActivityUser {
+  id: string;
+  username: string;
+  display_name: string;
+  avatar_color?: string;
+  avatar_image_url?: string;
 }
 
 export interface AdminActivityDay {
@@ -219,10 +229,11 @@ export interface AdminActivityDay {
 
 export interface AdminActivityItem {
   id: string;
-  type: "movie" | "series";
+  type: "movie" | "series" | "channel" | "online" | "peer";
   title: string;
   poster_url?: string;
   minutes: number;
+  user_ids: string[];
 }
 
 export interface AdminDisk {

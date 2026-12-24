@@ -85,6 +85,7 @@ func defaults() *Config {
 		Retention: RetentionConfig{
 			EPGPrograms:        24 * time.Hour,
 			FederationAuditLog: 30 * 24 * time.Hour,
+			WatchLog:           365 * 24 * time.Hour,
 			SweepInterval:      24 * time.Hour,
 		},
 		Upload: UploadConfig{

@@ -10,13 +10,14 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
-	"slices"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
 
 	authmodel "hubplay/internal/auth/model"
 	"hubplay/internal/db"
+	iptvmodel "hubplay/internal/iptv/model"
 	librarymodel "hubplay/internal/library/model"
 	"hubplay/internal/stream"
 	"hubplay/internal/sysmetrics"
@@ -472,153 +473,111 @@ func TestSystemHandler_Stats_LibrariesRollup_SkipsCountErrors(t *testing.T) {
 	}
 }
 
-// TestSystemHandler_StreamActivity_BackfillsEmptyDays exercises the
-// admin Resumen sparkline endpoint. The query must always emit a
-// contiguous date series — gaps would render as visual breaks
-// rather than "no plays that day".
-func TestSystemHandler_StreamActivity_BackfillsEmptyDays(t *testing.T) {
+// La serie sale seguida: un hueco se vería como un corte en la gráfica. Cada
+// día trae sus títulos, los episodios juntos en su serie y con quién los vio.
+func TestSystemHandler_StreamActivity(t *testing.T) {
 	database := testutil.NewTestDB(t)
 	repos := db.NewRepositories(testutil.Driver(), database)
 	ctx := context.Background()
 	now := time.Now().UTC()
 
-	if err := repos.Users.Create(ctx, &authmodel.User{
-		ID: "u-1", Username: "u", PasswordHash: "h",
-		Role: "user", CreatedAt: now, IsActive: true,
-	}); err != nil {
-		t.Fatalf("create user: %v", err)
-	}
-	if err := repos.Libraries.Create(ctx, &librarymodel.Library{
-		ID: "lib-1", Name: "L", ContentType: "movies", CreatedAt: now, UpdatedAt: now,
-	}); err != nil {
-		t.Fatalf("create library: %v", err)
-	}
-	if err := repos.Items.Create(ctx, &librarymodel.Item{
-		ID: "movie-1", LibraryID: "lib-1", Type: "movie", Title: "M", SortTitle: "m",
-		DurationTicks: 60 * 60 * 10_000_000, AddedAt: now, UpdatedAt: now, IsAvailable: true,
-	}); err != nil {
-		t.Fatalf("create item: %v", err)
-	}
-	// Plant one progress row in the user_data table so today's
-	// bucket carries non-zero numbers; previous days stay empty.
-	if _, err := repos.UserData.UpdateProgress(ctx, "u-1", "movie-1", 30*60*10_000_000, false); err != nil {
-		t.Fatalf("update progress: %v", err)
-	}
-
-	h := NewSystemHandler(SystemHandlerConfig{Health: db.NewMaintenance(testutil.Driver(), database), Activity: db.NewActivityRepository(testutil.Driver(), database), Version: "v", Logger: newQuietLogger()})
-
-	req := httptest.NewRequest(http.MethodGet, "/api/v1/admin/system/stream-activity?days=7", nil)
-	rr := httptest.NewRecorder()
-	h.StreamActivity(rr, req)
-	if rr.Code != http.StatusOK {
-		t.Fatalf("status: %d body: %s", rr.Code, rr.Body.String())
-	}
-	var resp struct {
-		Data struct {
-			Days    int `json:"days"`
-			Buckets []struct {
-				Date         string `json:"date"`
-				WatchMinutes int    `json:"watch_minutes"`
-				SessionCount int    `json:"session_count"`
-			} `json:"buckets"`
-		} `json:"data"`
-	}
-	if err := json.NewDecoder(rr.Body).Decode(&resp); err != nil {
-		t.Fatalf("decode: %v", err)
-	}
-	if resp.Data.Days != 7 {
-		t.Errorf("days = %d, want 7", resp.Data.Days)
-	}
-	if len(resp.Data.Buckets) != 7 {
-		t.Fatalf("expected contiguous 7 buckets, got %d", len(resp.Data.Buckets))
-	}
-	// Last bucket = today, has the play. The other six are zero-padded.
-	last := resp.Data.Buckets[len(resp.Data.Buckets)-1]
-	if last.SessionCount != 1 {
-		t.Errorf("today session_count = %d, want 1 (full series: %+v)", last.SessionCount, resp.Data.Buckets)
-	}
-	if last.WatchMinutes != 30 {
-		t.Errorf("today watch_minutes = %d, want 30 (30 min play)", last.WatchMinutes)
-	}
-}
-
-// Cada día trae sus títulos: los episodios se agrupan en la serie, y lo visto
-// entero (que deja la posición a cero) cuenta lo que dura, no cero minutos.
-func TestSystemHandler_StreamActivity_TitulosDelDia(t *testing.T) {
-	database := testutil.NewTestDB(t)
-	repos := db.NewRepositories(testutil.Driver(), database)
-	ctx := context.Background()
-	now := time.Now().UTC()
-	const minute = 60 * 10_000_000
-
-	if err := repos.Users.Create(ctx, &authmodel.User{
-		ID: "u-1", Username: "u", PasswordHash: "h",
-		Role: "user", CreatedAt: now, IsActive: true,
-	}); err != nil {
-		t.Fatal(err)
+	for _, id := range []string{"ana", "luis"} {
+		if err := repos.Users.Create(ctx, &authmodel.User{
+			ID: id, Username: id, DisplayName: strings.ToUpper(id), PasswordHash: "h",
+			Role: "user", CreatedAt: now, IsActive: true,
+		}); err != nil {
+			t.Fatal(err)
+		}
 	}
 	if err := repos.Libraries.Create(ctx, &librarymodel.Library{
 		ID: "lib-1", Name: "L", ContentType: "shows", CreatedAt: now, UpdatedAt: now,
 	}); err != nil {
 		t.Fatal(err)
 	}
-	item := func(id, parent, kind string, minutes int64, available bool) {
+	item := func(id, parent, kind string, available bool) {
 		t.Helper()
 		if err := repos.Items.Create(ctx, &librarymodel.Item{
 			ID: id, LibraryID: "lib-1", ParentID: parent, Type: kind, Title: id, SortTitle: id,
-			DurationTicks: minutes * minute, AddedAt: now, UpdatedAt: now, IsAvailable: available,
+			AddedAt: now, UpdatedAt: now, IsAvailable: available,
 		}); err != nil {
 			t.Fatal(err)
 		}
 	}
-	item("serie", "", "series", 0, true)
-	item("temporada", "serie", "season", 0, true)
-	item("ep-1", "temporada", "episode", 50, true)
-	item("ep-2", "temporada", "episode", 50, true)
-	item("peli", "", "movie", 120, true)
-	item("borrada", "", "movie", 90, false)
-
-	if _, err := repos.UserData.UpdateProgress(ctx, "u-1", "ep-1", 30*minute, false); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := repos.UserData.UpdateProgress(ctx, "u-1", "ep-2", 20*minute, false); err != nil {
-		t.Fatal(err)
-	}
-	if err := repos.UserData.MarkPlayed(ctx, "u-1", "peli"); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := repos.UserData.UpdateProgress(ctx, "u-1", "borrada", 10*minute, false); err != nil {
-		t.Fatal(err)
-	}
+	item("serie", "", "series", true)
+	item("temporada", "serie", "season", true)
+	item("ep-1", "temporada", "episode", true)
+	item("ep-2", "temporada", "episode", true)
+	item("peli", "", "movie", true)
+	item("borrada", "", "movie", false)
 	if err := repos.Images.Create(ctx, &librarymodel.Image{
 		ID: "img-1", ItemID: "peli", Type: "primary", Path: "/api/v1/images/file/img-1", IsPrimary: true, AddedAt: now,
 	}); err != nil {
 		t.Fatal(err)
 	}
+	if err := repos.Channels.ReplaceForLibrary(ctx, "lib-1", []*iptvmodel.Channel{
+		{ID: "c-1", LibraryID: "lib-1", Name: "La 1", LogoURL: "http://x/l.png", StreamURL: "http://x/1", IsActive: true, AddedAt: now},
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	activity := db.NewActivityRepository(testutil.Driver(), database)
+	watch := func(at time.Time, userID, kind, id, title string, seconds int64) {
+		t.Helper()
+		if err := activity.AddWatchTime(ctx, at, []librarymodel.WatchedTime{
+			{UserID: userID, Kind: kind, MediaID: id, Title: title, Seconds: seconds},
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	watch(now, "ana", "item", "ep-1", "", 30*60)
+	watch(now, "ana", "item", "ep-2", "", 19*60+30)
+	watch(now, "luis", "item", "ep-1", "", 30)
+	watch(now, "ana", "item", "peli", "", 60*60)
+	watch(now, "ana", "item", "peli", "", 60*60) // se suma a lo anterior
+	watch(now, "ana", "item", "borrada", "", 10*60)
+	watch(now, "luis", "channel", "La 1", "La 1", 40*60)
+	watch(now, "luis", "peer", "amigo/1", "Otra", 5*60)
+	watch(now, "luis", "peer", "amigo/2", "Otra", 5*60)
+	watch(now, "peer:amigo", "item", "peli", "", 60*60) // no es de esta casa
+	watch(now.AddDate(0, 0, -3), "ana", "item", "peli", "", 60*60)
 
 	h := NewSystemHandler(SystemHandlerConfig{
-		Activity: db.NewActivityRepository(testutil.Driver(), database), Images: repos.Images, Logger: newQuietLogger(),
+		Activity: activity, Images: repos.Images, Users: repos.Users, Logger: newQuietLogger(),
 	})
 	rr := httptest.NewRecorder()
-	h.StreamActivity(rr, httptest.NewRequest(http.MethodGet, "/api/v1/admin/system/stream-activity?days=2", nil))
+	h.StreamActivity(rr, httptest.NewRequest(http.MethodGet, "/api/v1/admin/system/stream-activity?days=3", nil))
 	var resp struct {
 		Data struct {
-			Buckets []activityDay `json:"buckets"`
+			Days    int            `json:"days"`
+			Buckets []activityDay  `json:"buckets"`
+			Users   []activityUser `json:"users"`
 		} `json:"data"`
 	}
 	if err := json.NewDecoder(rr.Body).Decode(&resp); err != nil {
 		t.Fatal(err)
 	}
-	today := resp.Data.Buckets[1]
-	if today.WatchMinutes != 180 || today.SessionCount != 4 {
-		t.Errorf("total del dia = %d min, %d sesiones; quiero 180 y 4", today.WatchMinutes, today.SessionCount)
+	days := resp.Data.Buckets
+	if resp.Data.Days != 3 || len(days) != 3 || days[0].WatchMinutes != 0 || days[2].Date != now.Format(time.DateOnly) {
+		t.Fatalf("días = %+v, quiero tres seguidos hasta hoy", days)
+	}
+	if days[2].WatchMinutes != 230 || days[2].SessionCount != 6 {
+		t.Errorf("hoy = %d min, %d vídeos; quiero 230 y 6", days[2].WatchMinutes, days[2].SessionCount)
 	}
 	want := []activityItem{
-		{ID: "peli", Type: "movie", Title: "peli", PosterURL: "/api/v1/images/file/img-1", Minutes: 120},
-		{ID: "serie", Type: "series", Title: "serie", Minutes: 50},
+		{ID: "peli", Type: "movie", Title: "peli", PosterURL: "/api/v1/images/file/img-1", Minutes: 120, UserIDs: []string{"ana"}},
+		{ID: "serie", Type: "series", Title: "serie", Minutes: 50, UserIDs: []string{"ana", "luis"}},
+		{ID: "channel:La 1", Type: "channel", Title: "La 1", PosterURL: "/api/v1/channels/c-1/logo", Minutes: 40, UserIDs: []string{"luis"}},
+		{ID: "peer:Otra", Type: "peer", Title: "Otra", Minutes: 10, UserIDs: []string{"luis"}},
 	}
-	if !slices.Equal(today.Items, want) {
-		t.Errorf("titulos = %+v, quiero %+v", today.Items, want)
+	if !reflect.DeepEqual(days[2].Items, want) {
+		t.Errorf("títulos = %+v\nquiero %+v", days[2].Items, want)
+	}
+	if len(resp.Data.Users) != 2 {
+		t.Errorf("personas = %+v, quiero dos", resp.Data.Users)
+	}
+
+	if n, err := activity.PruneWatchLogBefore(ctx, now.AddDate(0, 0, -1)); err != nil || n != 1 {
+		t.Errorf("borradas = %d (%v), quiero solo la de hace tres días", n, err)
 	}
 }
 

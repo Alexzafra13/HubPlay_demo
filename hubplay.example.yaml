@@ -73,6 +73,7 @@ observability:
 retention:
   epg_programs: "24h"            # drop EPG rows whose end_time is older
   federation_audit_log: "720h"   # 30 days of cross-peer audit history
+  watch_log: "8760h"             # 1 year of who watched what (admin dashboard)
   sweep_interval: "24h"
 
 # Media uploads (feature PR2). Subidas resumables via protocolo tus

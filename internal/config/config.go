@@ -105,6 +105,9 @@ type RetentionConfig struct {
 	// cross-peer (search, stream, progress, share). Default 30d.
 	FederationAuditLog time.Duration `yaml:"federation_audit_log"`
 
+	// WatchLog: cuánto se guarda lo visto por cada persona. Default 1 año.
+	WatchLog time.Duration `yaml:"watch_log"`
+
 	// SweepInterval: cadencia del ticker. Default 24h. Más bajo = carga
 	// DB más estable; más alto = más deletes batch por tick.
 	SweepInterval time.Duration `yaml:"sweep_interval"`
