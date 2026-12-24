@@ -227,6 +227,18 @@ Claridad, lo siguiente si se sigue por ahí (funciona, sin prisa):
 ## Dependencias
 
 - TypeScript se queda en 6.0: typescript-eslint aún no admite TS 7.
+- Revisadas todas el 2026-12-24: al día y sin avisos de seguridad. Por
+  decidir, de más a menos útil:
+  - Imagen `hwaccel` a Ubuntu 26.04 (ffmpeg 6.1 → 8): mejor con gráficas
+    nuevas, pero hay que probarla con la gráfica real y mirar antes lo de
+    `-b:v` con QSV.
+  - `grandcat/zeroconf` (anuncio en la red local) sin versión desde 2020:
+    funciona; probar un cambio pide la tele en la misma red.
+  - `google/uuid` → `uuid` de la librería estándar (Go 1.27). Mecánico.
+  - pnpm 10 → 12: mueve la configuración de `package.json` a
+    `pnpm-workspace.yaml`.
+  - `recharts` pesa 400 KB para una sola gráfica de administración.
+- Go 1.28 y sqlc 1.32 recién salidos o en pruebas: esperar a Dependabot.
 - 4 avisos moderados de glob/minimatch dentro de `workbox-build` (solo
   build); se van cuando workbox suba glob.
 - Release: los dos de macOS se compilan en Linux (los Macs de GitHub a
