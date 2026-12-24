@@ -11,10 +11,11 @@
 # install, segundos) se ejecutan en la arquitectura destino.
 FROM --platform=$BUILDPLATFORM node:24-alpine@sha256:c20202e30389495313c0525dea9595a486ff2b09dda6bdf40bf95706e2498a54 AS frontend
 
-RUN corepack enable && corepack prepare pnpm@10 --activate
+# corepack baja la versión de pnpm que fija package.json.
+RUN corepack enable
 
 WORKDIR /web
-COPY web/package.json web/pnpm-lock.yaml ./
+COPY web/package.json web/pnpm-lock.yaml web/pnpm-workspace.yaml ./
 RUN --mount=type=cache,target=/root/.local/share/pnpm/store \
     pnpm install --frozen-lockfile
 COPY web/ .

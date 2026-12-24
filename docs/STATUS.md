@@ -57,6 +57,9 @@ proyecto" (abajo).
   cine a 24 fps sin tirones; Opus con sonido; elegir idioma en un MP4.
 - "Seguir viendo": se guarda al cerrar; salir en los créditos (90 %, igual
   en la tele) marca visto y ofrece el siguiente.
+- Administración: gráficas nuevas de Inicio y Estado (tocar un día cambia la
+  cabecera). Ideas que piden servidor: carátulas en "Más visto" y guardar el
+  histórico de CPU/RAM, que hoy empieza al abrir la página.
 - Permisos: el segundo admin no toca al propietario ni ve Ajustes del
   sistema, fuentes ni canales de HubPlay TV; límite de edad de un perfil (el
   primer escaneo pide la clasificación a TMDb y tarda más).
@@ -227,6 +230,8 @@ Claridad, lo siguiente si se sigue por ahí (funciona, sin prisa):
 ## Dependencias
 
 - TypeScript se queda en 6.0: typescript-eslint aún no admite TS 7.
+- pnpm se queda en 11: con la 12, Dependabot no crea avisos de seguridad
+  para proyectos que fijan versión (limitación anunciada por GitHub).
 - Revisadas todas el 2026-12-24: al día y sin avisos de seguridad. Por
   decidir, de más a menos útil:
   - Imagen `hwaccel` a Ubuntu 26.04 (ffmpeg 6.1 → 8): mejor con gráficas
@@ -234,13 +239,7 @@ Claridad, lo siguiente si se sigue por ahí (funciona, sin prisa):
     `-b:v` con QSV.
   - `grandcat/zeroconf` (anuncio en la red local) sin versión desde 2020:
     funciona; probar un cambio pide la tele en la misma red.
-  - `google/uuid` → `uuid` de la librería estándar (Go 1.27). Mecánico.
-  - pnpm 10 → 12: mueve la configuración de `package.json` a
-    `pnpm-workspace.yaml`.
-  - `recharts` pesa 400 KB para una sola gráfica de administración.
 - Go 1.28 y sqlc 1.32 recién salidos o en pruebas: esperar a Dependabot.
-- 4 avisos moderados de glob/minimatch dentro de `workbox-build` (solo
-  build); se van cuando workbox suba glob.
 - Release: los dos de macOS se compilan en Linux (los Macs de GitHub a
   menudo no se asignaban y cancelaban la release); el instalador de
   Windows descomprime con 7z.

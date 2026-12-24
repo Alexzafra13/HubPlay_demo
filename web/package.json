@@ -4,19 +4,7 @@
   "version": "0.1.0",
   "license": "GPL-3.0-or-later",
   "type": "module",
-  "packageManager": "pnpm@10.34.10",
-  "pnpm": {
-    "onlyBuiltDependencies": [
-      "sharp",
-      "esbuild"
-    ],
-    "overrides": {
-      "brace-expansion@1": "^1.1.13",
-      "file-type@>=13.0.0 <21.3.1": ">=21.3.1",
-      "glob@<14.0.6": "^14.0.6",
-      "minimatch@>=7.0.0 <11.0.10": "^11.0.10"
-    }
-  },
+  "packageManager": "pnpm@11.29.1",
   "scripts": {
     "dev": "vite",
     "build": "tsc -b && vite build",

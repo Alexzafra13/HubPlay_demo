@@ -74,7 +74,7 @@ datos SQLite se crea junto a la config; no hace falta nada más.
 
 ## Desarrollo
 
-Requisitos: Go 1.27, Node 24 + pnpm 10, FFmpeg.
+Requisitos: Go 1.27, Node 24 + pnpm 11, FFmpeg.
 
 ```bash
 cd web && pnpm install && pnpm build && cd ..   # SPA (se embebe en el binario)

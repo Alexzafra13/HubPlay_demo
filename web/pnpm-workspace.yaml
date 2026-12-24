@@ -1,0 +1,10 @@
+# Únicos paquetes que pueden ejecutar scripts al instalarse.
+allowBuilds:
+  esbuild: true
+  sharp: true
+
+overrides:
+  brace-expansion@1: ^1.1.13
+  file-type@>=13.0.0 <21.3.1: ">=21.3.1"
+  glob@<14.0.6: ^14.0.6
+  minimatch@>=7.0.0 <11.0.10: ^11.0.10
