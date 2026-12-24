@@ -62,12 +62,18 @@ updates:
       - dependency-name: "@babel/core"
         update-types: [version-update:semver-major]
 
+  # Todas juntas: de una en una y con tope de 3, checkout y setup-node se
+  # habían quedado varias versiones mayores atrás.
   - package-ecosystem: github-actions
-    directory: /
+    directories:
+      - /
+      - /.github/actions/*
     schedule:
       interval: weekly
       day: monday
-    open-pull-requests-limit: 3
+    groups:
+      actions:
+        patterns: ["*"]
 
   - package-ecosystem: docker
     directory: /
