@@ -90,8 +90,6 @@
     "trending": "Tendencia esta semana",
     "liveNow": "En directo ahora",
     "favoriteChannels": "Canales favoritos",
-    "live": "En directo",
-    "noProgramInfo": "Sin información de programa",
     "remainingMinutes": "Queda {{minutes}}min",
     "remainingSeconds": "Queda {{seconds}}s",
     "remainingHours": "Queda {{hours}}h {{minutes}}min",

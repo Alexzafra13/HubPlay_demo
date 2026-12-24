@@ -299,6 +299,48 @@ func (h *iptvChannelHandler) ChannelLogo(w http.ResponseWriter, r *http.Request)
 		return
 	}
 
+	h.serveCachedImage(w, r, channelID, path)
+}
+
+// ProgramImage sirve la imagen que da la guía para lo que se emite ahora en
+// el canal, desde nuestro origen como los logos. 404 si no hay.
+func (h *iptvChannelHandler) ProgramImage(w http.ResponseWriter, r *http.Request) {
+	_ = handlers.DisableWriteDeadline(w)
+	channelID := handlers.RequireParam(w, r, "channelId")
+	if channelID == "" {
+		return
+	}
+	ch, err := h.svc.GetChannel(r.Context(), channelID)
+	if err != nil {
+		handlers.HandleServiceError(w, r, err)
+		return
+	}
+	if !canAccessLibrary(r, h.access, h.logger, ch.LibraryID) {
+		iptvDenyForbidden(w, r)
+		return
+	}
+	noImage := func() {
+		w.Header().Set("Cache-Control", handlers.CacheControlNegative)
+		handlers.RespondError(w, r, http.StatusNotFound, "NO_PROGRAM_IMAGE", "no image for the current program")
+	}
+	program, err := h.svc.NowPlaying(r.Context(), channelID)
+	if err != nil {
+		handlers.HandleServiceError(w, r, err)
+		return
+	}
+	if h.logoCache == nil || program == nil || program.IconURL == "" {
+		noImage()
+		return
+	}
+	path, err := h.logoCache.ProgramPath(r.Context(), program.IconURL)
+	if err != nil {
+		noImage()
+		return
+	}
+	h.serveCachedImage(w, r, channelID, path)
+}
+
+func (h *iptvChannelHandler) serveCachedImage(w http.ResponseWriter, r *http.Request, channelID, path string) {
 	f, err := os.Open(path)
 	if err != nil {
 		h.logger.Error("logo cache read", "channel", channelID, "path", path, "error", err)

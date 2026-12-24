@@ -193,6 +193,13 @@ LEFT JOIN epg_programs ep
 	)
 LEFT JOIN user_channel_favorites cf
 	ON cf.channel_id = c.id AND cf.user_id = ?
+LEFT JOIN (
+	-- Por nombre: el id de un canal cambia al refrescar la lista.
+	SELECT media_id, SUM(seconds) AS seconds
+	FROM watch_log
+	WHERE user_id = ? AND kind = 'channel' AND day >= ?
+	GROUP BY media_id
+) seen ON seen.media_id = c.name
 WHERE c.is_active
   AND c.consecutive_failures < ?
   AND EXISTS (
@@ -201,7 +208,7 @@ WHERE c.is_active
 	WHERE la.library_id = c.library_id
 	  AND la.user_id = COALESCE(u.parent_user_id, u.id)
   )
-ORDER BY is_fav DESC, has_now DESC, c.name ASC
+ORDER BY is_fav DESC, COALESCE(seen.seconds, 0) DESC, has_now DESC, c.number ASC, c.name ASC
 LIMIT ?`
 
 func NewHomeRepository(driver string, database *sql.DB) *HomeRepository {

@@ -15,7 +15,7 @@ import { useTranslation } from "react-i18next";
 import { useChannelFavorites } from "@/api/hooks/channels";
 import type { Channel } from "@/api/types";
 import { Skeleton } from "@/components/common";
-import { ChannelLogo } from "@/components/livetv/ChannelLogo";
+import { ChannelTile } from "./ChannelTile";
 import { HomeRail } from "./HomeRail";
 
 const RAIL_ITEM = "w-[160px] md:w-[180px] lg:w-[200px] shrink-0";
@@ -65,18 +65,7 @@ function FavoriteChannelCard({ channel }: { channel: Channel }) {
   const href = `/live-tv?channel=${encodeURIComponent(channel.id)}`;
   return (
     <Link to={href} className="group flex flex-col gap-2">
-      <div className="card-lift relative flex aspect-video items-center justify-center overflow-hidden rounded-(--radius-md) bg-bg-elevated ring-1 ring-border-subtle/50 transition-colors group-hover:ring-accent/40">
-        <ChannelLogo
-          logoUrl={channel.logo_url}
-          initials={channel.logo_initials}
-          bg={channel.logo_bg}
-          fg={channel.logo_fg}
-          name={channel.name}
-          className="aspect-square h-[70%] rounded-md"
-          textClassName="text-2xl font-extrabold tracking-wide"
-        />
-        <div className="absolute inset-0 bg-black/0 transition-colors duration-200 group-hover:bg-black/20" />
-      </div>
+      <ChannelTile name={channel.name} logoUrl={channel.logo_url} color={channel.logo_bg} />
       <p className="truncate px-0.5 text-sm font-medium text-text-primary transition-colors group-hover:text-white">
         {channel.name}
       </p>

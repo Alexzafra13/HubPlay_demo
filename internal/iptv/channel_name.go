@@ -3,7 +3,26 @@ package iptv
 import (
 	"regexp"
 	"strings"
+
+	"golang.org/x/text/unicode/norm"
 )
+
+// countryPrefixRe: "ES: LA 1", "ES| LA 1". Solo en mayúsculas y pegado a dos
+// puntos o barra: "TV - X" o "It: Capítulo" pueden ser el nombre.
+var countryPrefixRe = regexp.MustCompile(`^\s*([A-Z]{2}|ESP|LAT|USA)\s*[:|]\s*`)
+
+// DisplayChannelName es el nombre para enseñar: sin el país que ponen delante
+// las listas de pago (se devuelve aparte) y entendiendo la calidad escrita en
+// letra voladita ("ᴴᴰ"). Al importar se usa SanitizeChannelName: juntar ahí
+// "ES: X" y "FR: X" borraría canales.
+func DisplayChannelName(raw string) (name, quality, country string) {
+	s := norm.NFKC.String(raw)
+	if m := countryPrefixRe.FindStringSubmatch(s); m != nil && len(m[0]) < len(s) {
+		country, s = m[1], s[len(m[0]):]
+	}
+	name, quality = SanitizeChannelName(s)
+	return name, quality, country
+}
 
 // SanitizeChannelName limpia el nombre crudo del M3U para que el
 // frontend tenga un display name presentable, y extrae la calidad

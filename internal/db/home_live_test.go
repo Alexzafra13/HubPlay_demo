@@ -95,4 +95,29 @@ func TestHomeRepository_LiveNow_OneRowPerChannelWithOverlappingEPG(t *testing.T)
 	if rows[0].ChannelID != "ch-a" {
 		t.Errorf("first row = %s, want ch-a (has_now DESC)", rows[0].ChannelID)
 	}
+
+	// Lo que uno ha visto hace poco va por delante de la guía.
+	watch := func(user, day string) {
+		t.Helper()
+		if _, err := database.ExecContext(ctx, db.RewritePlaceholders(testutil.Driver(),
+			`INSERT INTO watch_log (user_id, day, kind, media_id, seconds) VALUES (?, ?, 'channel', 'Canal B', 600)`), user, day); err != nil {
+			t.Fatal(err)
+		}
+	}
+	first := func() string {
+		t.Helper()
+		rows, err := home.LiveNow(ctx, "u-1", 10)
+		if err != nil || len(rows) != 2 {
+			t.Fatalf("LiveNow: %d filas, %v", len(rows), err)
+		}
+		return rows[0].ChannelID
+	}
+	watch("u-1", now.AddDate(0, 0, -60).Format(time.DateOnly))
+	if got := first(); got != "ch-a" {
+		t.Errorf("visto hace dos meses: primero %s, quiero ch-a", got)
+	}
+	watch("u-1", now.Format(time.DateOnly))
+	if got := first(); got != "ch-b" {
+		t.Errorf("visto hoy: primero %s, quiero ch-b", got)
+	}
 }

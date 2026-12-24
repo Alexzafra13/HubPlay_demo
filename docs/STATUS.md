@@ -68,6 +68,12 @@ proyecto" (abajo).
   cada día, con el motivo en una línea; en el móvil, el póster a todo lo ancho, que se desliza.
   Ver con cuentas distintas que lo que sale tiene sentido, y si los títulos
   en texto (cuando el logo está en otro idioma) gustan.
+- "En directo ahora" y "Canales favoritos" de Inicio: logo entero sobre un
+  fondo de su color o, si la guía la trae, la foto de lo que se emite; sin
+  "ES:" ni "ᴴᴰ" en el nombre; tras los favoritos, los que más ve cada uno
+  (30 días). Ver con la lista real qué logos vienen mal de origen (se
+  cambian en el editor del canal). No se capturan los canales: cada captura
+  gastaría una conexión de la lista.
 - Permisos: el segundo admin no toca al propietario ni ve Ajustes del
   sistema, fuentes ni canales de HubPlay TV; límite de edad de un perfil (el
   primer escaneo pide la clasificación a TMDb y tarda más).

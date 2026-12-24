@@ -9,6 +9,7 @@ import (
 	"io"
 	"log/slog"
 	"mime/multipart"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"slices"
@@ -24,6 +25,7 @@ import (
 	"hubplay/internal/clock"
 	"hubplay/internal/db"
 	"hubplay/internal/domain"
+	"hubplay/internal/imaging"
 	"hubplay/internal/iptv"
 	iptvmodel "hubplay/internal/iptv/model"
 	librarymodel "hubplay/internal/library/model"
@@ -804,6 +806,7 @@ func newIPTVTestEnvLogger(t *testing.T, logger *slog.Logger) *iptvTestEnv {
 		r.Get("/channels/{channelId}", env.handler.GetChannel)
 		r.Get("/channels/{channelId}/stream", env.handler.Stream)
 		r.Get("/channels/{channelId}/logo", env.handler.ChannelLogo)
+		r.Get("/channels/{channelId}/program-image", env.handler.ProgramImage)
 		r.Get("/channels/{channelId}/proxy", env.handler.ProxyURL)
 		r.Get("/channels/{channelId}/schedule", env.handler.Schedule)
 		r.Get("/me/iptv/channels/on-air", env.handler.OnAir)
@@ -985,6 +988,45 @@ func TestIPTVHandler_ChannelLogo_NegativeCacheOn404(t *testing.T) {
 	}
 	if got := rr.Header().Get("Cache-Control"); got != handlers.CacheControlNegative {
 		t.Errorf("Cache-Control: got %q want %q", got, handlers.CacheControlNegative)
+	}
+}
+
+// La imagen de lo que se emite sale de nuestro origen, y solo para quien
+// puede ver la lista.
+func TestIPTVHandler_ProgramImage(t *testing.T) {
+	prev := imaging.BlockedIP
+	imaging.BlockedIP = func(net.IP) bool { return false }
+	t.Cleanup(func() { imaging.BlockedIP = prev })
+	png := append([]byte("\x89PNG\r\n\x1a\n"), make([]byte, 32)...)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "image/png")
+		_, _ = w.Write(png)
+	}))
+	t.Cleanup(srv.Close)
+
+	env := newIPTVTestEnv(t)
+	cache, err := iptv.NewLogoCache(t.TempDir(), testutil.NopLogger())
+	if err != nil {
+		t.Fatal(err)
+	}
+	env.handler.logoCache = cache
+	env.svc.channelByID["c-1"] = &iptvmodel.Channel{ID: "c-1", LibraryID: "lib-1", IsActive: true}
+	icon := ""
+	env.svc.nowPlayingFn = func(context.Context, string) (*iptvmodel.EPGProgram, error) {
+		return &iptvmodel.EPGProgram{Title: "Ahora", IconURL: icon}, nil
+	}
+
+	if rr := env.do(http.MethodGet, "/api/v1/channels/c-1/program-image", ""); rr.Code != http.StatusNotFound {
+		t.Fatalf("sin imagen en la guía: %d, quiero 404", rr.Code)
+	}
+	icon = srv.URL + "/p.png"
+	rr := env.do(http.MethodGet, "/api/v1/channels/c-1/program-image", "")
+	if rr.Code != http.StatusOK || rr.Header().Get("Content-Type") != "image/png" {
+		t.Fatalf("con imagen: %d %q", rr.Code, rr.Header().Get("Content-Type"))
+	}
+	env.access.accessFn = func(string, string) (bool, error) { return false, nil }
+	if rr := env.doAs(http.MethodGet, "/api/v1/channels/c-1/program-image", "", &auth.Claims{UserID: "u", Role: "user"}); rr.Code != http.StatusForbidden && rr.Code != http.StatusNotFound {
+		t.Fatalf("sin acceso: %d", rr.Code)
 	}
 }
 

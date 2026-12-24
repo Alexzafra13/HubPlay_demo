@@ -90,7 +90,10 @@ func toChannelDTO(ch *iptvmodel.Channel, streamPath string) channelDTO {
 	if ch == nil {
 		return channelDTO{}
 	}
-	displayName, quality := iptv.SanitizeChannelName(ch.Name)
+	displayName, quality, country := iptv.DisplayChannelName(ch.Name)
+	if ch.Country != "" {
+		country = ch.Country
+	}
 	// Las iniciales del fallback se derivan del nombre LIMPIO — sin
 	// esto un canal "[VIP] ESPN HD" daría iniciales "[V" que sale fatal.
 	logo := iptv.DeriveLogoFallback(displayName)
@@ -124,7 +127,7 @@ func toChannelDTO(ch *iptvmodel.Channel, streamPath string) channelDTO {
 		LibraryID:    ch.LibraryID,
 		TvgID:        ch.TvgID,
 		Language:     ch.Language,
-		Country:      ch.Country,
+		Country:      country,
 		IsActive:     ch.IsActive,
 		AddedAt:      addedAt,
 		HealthStatus: deriveHealthStatus(ch),

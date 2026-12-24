@@ -76,3 +76,19 @@ func TestSanitizeChannelName(t *testing.T) {
 		})
 	}
 }
+
+func TestDisplayChannelName(t *testing.T) {
+	for _, tc := range []struct{ raw, name, quality, country string }{
+		{"ES: MOVISTAR ACCION ᴴᴰ", "MOVISTAR ACCION", "HD", "ES"},
+		{"ES| LA 1 ᶠᴴᴰ", "LA 1", "FHD", "ES"},
+		{"DAZN ⁴ᴷ", "DAZN", "UHD", ""},
+		{"La 1 HD", "La 1", "HD", ""},
+		{"TV - Canal Sur", "TV - Canal Sur", "", ""},
+		{"ES:", "ES:", "", ""},
+	} {
+		name, quality, country := DisplayChannelName(tc.raw)
+		if name != tc.name || quality != tc.quality || country != tc.country {
+			t.Errorf("%q = %q %q %q, quiero %q %q %q", tc.raw, name, quality, country, tc.name, tc.quality, tc.country)
+		}
+	}
+}

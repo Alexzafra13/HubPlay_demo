@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+	"time"
 
 	librarymodel "hubplay/internal/library/model"
 )
@@ -12,8 +13,9 @@ import (
 // program. Order:
 //
 //  1. User's favourited channels (user_channel_favorites) first
-//  2. Then channels with a program currently airing
-//  3. Then anything else, by name
+//  2. Then what the user watched most in the last 30 days
+//  3. Then channels with a program currently airing
+//  4. Then anything else, by channel number
 //
 // Restricted to libraries the user can access. Inactive channels
 // (is_active = false) are skipped — they're disabled at the source.
@@ -28,7 +30,8 @@ func (r *HomeRepository) LiveNow(ctx context.Context, userID string, limit int) 
 	}
 	now := timeNow().UTC()
 
-	rows, err := r.db.QueryContext(ctx, r.liveNowSQL, now, now, userID, UnhealthyThreshold, userID, limit)
+	rows, err := r.db.QueryContext(ctx, r.liveNowSQL, now, now, userID,
+		userID, now.AddDate(0, 0, -30).Format(time.DateOnly), UnhealthyThreshold, userID, limit)
 	if err != nil {
 		return nil, fmt.Errorf("live now: %w", err)
 	}

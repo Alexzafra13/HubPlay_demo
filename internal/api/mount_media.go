@@ -261,6 +261,7 @@ func mountIPTVChannels(r chi.Router, deps Dependencies, fedImageDir string) {
 		// `self` y los external image hosts no pueden
 		// trackear al user.
 		r.Get("/logo", iptvHandler.ChannelLogo)
+		r.Get("/program-image", iptvHandler.ProgramImage)
 	})
 
 	r.Get("/channels/schedule", iptvHandler.BulkSchedule)
