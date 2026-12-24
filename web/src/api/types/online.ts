@@ -20,7 +20,7 @@ export interface OnlineTitle {
   other_lang?: boolean;
 }
 
-export type OnlineRailID = "trending" | "new" | "top";
+type OnlineRailID = "trending" | "new" | "top";
 
 interface OnlineRail {
   id: OnlineRailID;
@@ -41,7 +41,9 @@ export interface OnlineList {
   genres: string[];
   /** Admite más páginas ("ver todo" sigue cargando). */
   paged: boolean;
-  /** Sale apagada hasta encenderla en "Personalizar inicio". */
+  /** Solo en "Popular en Netflix": "Netflix". */
+  platform?: string;
+  /** Plataforma menos conocida del país. */
   default_hidden?: boolean;
 }
 

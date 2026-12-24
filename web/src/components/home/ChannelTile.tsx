@@ -5,7 +5,7 @@
 
 import { useState } from "react";
 import { hasLogoFailed, markLogoFailed } from "@/components/livetv/logoFailureCache";
-import { cachedLogoInfo, isDark, readLogoInfo, type LogoInfo } from "@/components/livetv/logoInfo";
+import { cachedLogoInfo, logoBackground, readLogoInfo } from "@/components/livetv/logoInfo";
 
 interface ChannelTileProps {
   name: string;
@@ -28,7 +28,7 @@ export function ChannelTile({ name, logoUrl, color, programImage, progress }: Ch
   return (
     <div
       className="card-lift relative aspect-video overflow-hidden rounded-(--radius-md) bg-bg-elevated"
-      style={photo ? undefined : { background: tileBackground(logo ? info : undefined, logo ? null : color) }}
+      style={photo ? undefined : { background: logoBackground(logo ? info : undefined, logo ? null : color) }}
     >
       {photo && (
         <>
@@ -82,14 +82,4 @@ export function ChannelTile({ name, logoUrl, color, programImage, progress }: Ch
       )}
     </div>
   );
-}
-
-function tileBackground(info: LogoInfo | undefined, color: string | null): string | undefined {
-  // El logo trae su propio fondo liso: la tarjeta lo continúa y no se ve el recorte.
-  if (info?.backdrop) return info.backdrop;
-  // Un logo negro sobre fondo oscuro no se lee.
-  if (info?.tint && isDark(info.tint)) return "linear-gradient(160deg, #eef1f5, #c9d0d9)";
-  const tint = info?.tint ?? color;
-  if (!tint) return undefined;
-  return `radial-gradient(130% 130% at 50% 0%, ${tint}47, ${tint}14 75%), #0e1217`;
 }

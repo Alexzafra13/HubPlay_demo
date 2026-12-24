@@ -11,9 +11,12 @@ vi.mock("@/api/hooks", () => ({
     isLoading: false,
     isError: false,
   }),
+  useNextUp: () => ({ data: [], isLoading: false }),
   useMarkPlayed: () => ({ mutate: vi.fn() }),
   useRemoveFromContinueWatching: () => ({ mutate: vi.fn() }),
 }));
+
+vi.mock("@/api/hooks/federation", () => ({ usePeerContinueWatching: () => ({ data: undefined }) }));
 
 vi.mock("@/api/hooks/online", () => ({
   useOnlineContinue: () => ({

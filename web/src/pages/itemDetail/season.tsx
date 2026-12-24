@@ -107,7 +107,7 @@ function SeasonCard({ season }: SeasonCardProps) {
       <div
         className={[
           "card-lift relative aspect-[2/3] overflow-hidden rounded-(--radius-lg) bg-bg-elevated",
-          "ring-1 ring-transparent group-hover:ring-border group-hover:shadow-lg",
+          "group-hover:shadow-lg",
         ].join(" ")}
       >
         {season.poster_url ? (

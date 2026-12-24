@@ -1,6 +1,6 @@
 import { Link, Navigate, Outlet, useLocation } from "react-router";
 import { useTranslation } from "react-i18next";
-import { ChevronLeft, ChevronRight } from "lucide-react";
+import { ChevronRight } from "lucide-react";
 
 import { useMe } from "@/api/hooks";
 import { EmptyState } from "@/components/common";
@@ -10,7 +10,8 @@ import { useIsMobile } from "@/hooks/useIsMobile";
 import { ADMIN_NAV, canOpenSection, visibleAdminNav, type AdminSection } from "./adminNav";
 
 // Admin shell: a grouped sidebar on wide screens. En móvil /admin es la
-// lista de secciones y cada sección enlaza de vuelta a ella. See adminNav.ts.
+// lista de secciones; se vuelve a ella con la flecha de la barra de arriba
+// (BackButton). See adminNav.ts.
 
 /** Longest-prefix match so /admin/system/playback activates
  *  "Reproducción" and not "Estado" (/admin/system). */
@@ -141,23 +142,6 @@ function AdminMenuList() {
   );
 }
 
-/** Móvil, dentro de una sección: vuelta a la lista. Sirve también al
- *  entrar por enlace directo, donde la flecha de arriba lleva a inicio. */
-function MobileBack() {
-  const { t } = useTranslation();
-  const { pathname } = useLocation();
-  if (pathname === "/admin" || pathname === "/admin/") return null;
-  return (
-    <Link
-      to="/admin"
-      className="-ml-1 inline-flex items-center gap-0.5 self-start py-1 text-sm text-accent lg:hidden"
-    >
-      <ChevronLeft className="size-4" aria-hidden="true" />
-      {t("admin.title")}
-    </Link>
-  );
-}
-
 export default function AdminLayout() {
   const { t } = useTranslation();
   const active = useActiveSection();
@@ -166,14 +150,13 @@ export default function AdminLayout() {
   return (
     <div className="mx-auto w-full max-w-[1400px] px-4 py-6 sm:px-8 sm:py-8">
       <div className="flex flex-col gap-5 lg:grid lg:grid-cols-[208px_minmax(0,1fr)] lg:gap-10">
-        <aside className="lg:sticky lg:top-[calc(var(--topbar-height)+2rem)] lg:self-start">
-          <p className="mb-4 hidden px-2.5 text-[15px] font-semibold text-text-primary lg:block">
+        <aside className="hidden lg:sticky lg:block lg:top-[calc(var(--topbar-height)+2rem)] lg:self-start">
+          <p className="mb-4 px-2.5 text-[15px] font-semibold text-text-primary">
             {t("admin.title")}
           </p>
-          <nav aria-label={t("admin.title")} className="hidden pl-3 lg:block">
+          <nav aria-label={t("admin.title")} className="pl-3">
             <NavGroups />
           </nav>
-          <MobileBack />
         </aside>
 
         <div className="min-w-0">

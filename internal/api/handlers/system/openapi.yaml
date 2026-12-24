@@ -536,6 +536,7 @@ paths:
                             name: { type: string }
                             genres: { type: array, items: { type: string }, description: "Genre filter options; empty if none" }
                             paged: { type: boolean, description: "The catalog supports skip: more pages can be fetched" }
+                            platform: { type: string, description: "Platform name; only in the per-platform rows" }
                             default_hidden: { type: boolean, description: "Shown off until enabled in the home layout (less known platforms of the country)" }
         "401": { $ref: "#/components/responses/Unauthorized" }
 
@@ -1832,12 +1833,14 @@ paths:
         episodes), and each entry carries an extra
         `new_episodes_count` (episodes added in the last 14 days)
         plus `latest_activity_at` so the rail can render a "+N
-        nuevos episodios" hint. Movies / mixed / global queries
-        keep the simple ordering.
+        nuevos episodios" hint. `type=title` does the same over movies
+        and series together (each series once), in every visible
+        library or in the given one. Anything else keeps the simple
+        ordering.
       parameters:
         - { name: limit, in: query, schema: { type: integer, default: 20 } }
         - { name: library_id, in: query, schema: { type: string } }
-        - { name: type, in: query, schema: { type: string, enum: [movie, series, season, episode] } }
+        - { name: type, in: query, schema: { type: string, enum: [movie, series, season, episode, title] } }
       responses:
         "200":
           description: Items
@@ -4245,6 +4248,7 @@ components:
         series_poster_url:   { type: string }
         series_backdrop_url: { type: string }
         series_logo_url:     { type: string }
+        last_played_at:      { type: string, format: date-time, description: When the previous episode was watched }
 
     ItemSummary:
       type: object

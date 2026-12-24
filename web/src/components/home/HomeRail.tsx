@@ -15,14 +15,16 @@ interface HomeRailProps {
   title: string;
   /** Optional "see all" link target rendered next to the title. */
   linkTo?: string;
+  /** Botones junto al título (en el móvil, debajo). */
+  controls?: ReactNode;
   children: ReactNode;
 }
 
-export function HomeRail({ title, linkTo, children }: HomeRailProps) {
+export function HomeRail({ title, linkTo, controls, children }: HomeRailProps) {
   const { t } = useTranslation();
   return (
     <section className="flex flex-col gap-4">
-      <div className="flex items-center justify-between gap-3">
+      <div className="flex flex-wrap items-center gap-x-5 gap-y-3">
         {linkTo ? (
           // Whole title is a link when the rail has a destination —
           // the underline grows L→R on hover (Netflix-style row
@@ -50,11 +52,12 @@ export function HomeRail({ title, linkTo, children }: HomeRailProps) {
         {linkTo && (
           <Link
             to={linkTo}
-            className="flex-shrink-0 text-xs text-white/40 transition-colors hover:text-white/70"
+            className="ml-auto flex-shrink-0 text-xs text-white/40 transition-colors hover:text-white/70 md:order-last"
           >
             {t("common.seeAll")}
           </Link>
         )}
+        {controls && <div className="w-full min-w-0 md:w-auto md:flex-1">{controls}</div>}
       </div>
       <ScrollRow>{children}</ScrollRow>
     </section>

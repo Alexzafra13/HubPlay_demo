@@ -1,6 +1,6 @@
 import { useTranslation } from "react-i18next";
-import type { AdminActivityDay } from "@/api/types";
-import { thumb } from "@/utils/imageUrl";
+import type { AdminActivityDay, AdminActivityItem } from "@/api/types";
+import { ItemArt } from "./ItemArt";
 import { useWatchTime } from "./useWatchTime";
 
 // Más trozos por barra no se distinguen: el resto va junto, en cristal.
@@ -48,32 +48,15 @@ export function DayBars({
                 <span
                   className={`flex w-3/4 max-w-12 origin-bottom flex-col-reverse gap-0.5 transition-[scale,opacity] duration-300 ease-out starting:scale-y-0 motion-reduce:transition-none ${
                     active === null || active === i ? "" : "opacity-35"
-                  }`}
-                  style={{ height: `${(d.watch_minutes / max) * 100}%` }}
+                  } ${d.watch_minutes > 0 ? "min-h-1.5" : "h-1 rounded-full bg-white/8"}`}
+                  style={d.watch_minutes > 0 ? { height: `${(d.watch_minutes / max) * 100}%` } : undefined}
                 >
-                  {posters.map((item) => {
-                    const poster = thumb(item.poster_url, 120);
-                    return (
-                      <span
-                        key={item.id}
-                        className="relative min-h-0 overflow-hidden rounded-md bg-white/12"
-                        style={{ flex: `${item.minutes} 0 0` }}
-                      >
-                        {poster && (
-                          <img
-                            src={poster}
-                            alt=""
-                            loading="lazy"
-                            className={`absolute inset-0 size-full ${item.type === "channel" ? "object-contain p-1" : "object-cover"}`}
-                          />
-                        )}
-                        <span className="absolute inset-0 rounded-md ring-1 ring-white/15 ring-inset" />
-                      </span>
-                    );
-                  })}
+                  {posters.map((item) => (
+                    <Piece key={item.id} item={item} />
+                  ))}
                   {rest > 0 && (
                     <span
-                      className="min-h-0 rounded-md bg-white/12 ring-1 ring-white/15 ring-inset"
+                      className="min-h-0 rounded-md bg-white/25"
                       style={{ flex: `${rest} 0 0` }}
                     />
                   )}
@@ -94,5 +77,19 @@ export function DayBars({
         );
       })}
     </ul>
+  );
+}
+
+// Un título dentro de la barra. Con menos de 24 px de alto la imagen sería
+// una rendija: se queda el trozo liso.
+function Piece({ item }: { item: AdminActivityItem }) {
+  return (
+    <span
+      className="relative min-h-0 overflow-hidden rounded-md bg-white/25 [container-type:size]"
+      style={{ flex: `${item.minutes} 0 0` }}
+    >
+      <ItemArt item={item} width={120} className="hidden [@container(min-height:1.5rem)]:block" />
+      <span className="absolute inset-0 rounded-md ring-1 ring-white/15 ring-inset" />
+    </span>
   );
 }

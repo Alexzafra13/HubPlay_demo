@@ -1,6 +1,7 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import { MemoryRouter } from "react-router";
 import { describe, expect, it } from "vitest";
+import "@/i18n";
 import { PercentTimeline } from "./PercentTimeline";
 import { smoothPath } from "./smoothPath";
 import { WeekPanels } from "./WeekPanels";
@@ -54,6 +55,8 @@ describe("WeekPanels", () => {
       </MemoryRouter>,
     );
     expect(screen.getByText("La 1")).toBeInTheDocument();
+    // Sin canales la cabecera decía "0 vídeos" con 40 minutos vistos.
+    expect(screen.getByText("1 channel")).toBeInTheDocument();
     expect(titles()).toEqual([]);
   });
 

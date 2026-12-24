@@ -250,31 +250,22 @@ func (h *LibraryHandler) LatestItems(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// Activity-aware shows rail: when the caller asks for the latest
-	// series scoped to one library, we route to a dedicated query
-	// that orders by recent episode activity and includes the
-	// per-series new-episode count. Lets the home rail say "Mr Robot
-	// got 3 new episodes this week" without a follow-up roundtrip.
-	// Movies / mixed / global queries keep the simple `ORDER BY
-	// added_at DESC` path.
-	if itemType == "series" && libraryID != "" {
-		rows, err := h.lib.LatestSeriesByActivity(r.Context(), libraryID, limit)
-		if err != nil {
-			handlers.HandleServiceError(w, r, err)
-			return
+	// type=title: películas y series mezcladas, cada serie una vez ("Recién
+	// añadido"). type=series de una biblioteca: lo mismo, solo series. Ambas
+	// ordenan por el último episodio y dicen cuántos son nuevos.
+	if itemType == "title" || (itemType == "series" && libraryID != "") {
+		ids := accessIDs
+		if libraryID != "" {
+			ids = []string{libraryID}
 		}
-		// Apply the per-profile content-rating cap in memory. The
-		// activity-aware query doesn't accept an allow-list because
-		// the SQL is already busy joining episodes; filtering N≤20
-		// rows post-fetch is cheaper than restructuring the query.
-		if cap != "" {
-			filtered := rows[:0]
-			for _, row := range rows {
-				if librarymodel.AllowedRating(row.ContentRating, cap) {
-					filtered = append(filtered, row)
-				}
+		var rows []*librarymodel.LatestTitle
+		if unrestricted || len(ids) > 0 { // sin ninguna biblioteca, nada: vacío sería "todas"
+			var err error
+			rows, err = h.lib.LatestTitles(r.Context(), ids, itemType == "title", limit, cap)
+			if err != nil {
+				handlers.HandleServiceError(w, r, err)
+				return
 			}
-			rows = filtered
 		}
 		// Adapter layer: we still want the standard image / metadata
 		// enrichment that operates on []*librarymodel.Item, then we splice the

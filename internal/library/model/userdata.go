@@ -57,6 +57,8 @@ type NextUpItem struct {
 	DurationTicks int64
 	SeriesTitle   string
 	SeriesID      string
+	// LastPlayedAt: cuándo se vio el episodio anterior.
+	LastPlayedAt time.Time
 }
 
 // UserPreference es una preferencia clave/valor per-usuario (layout

@@ -11,10 +11,10 @@ import { api } from "@/api/client";
 vi.mock("@/api/client", () => ({
   api: {
     getHomeLayout: vi.fn(),
-    putHomeLayout: vi.fn(),
     getOnlineHome: vi.fn(),
-    getOnlineList: vi.fn(),
-    getMyPreferences: vi.fn().mockResolvedValue({}),
+    getLibraries: vi.fn(),
+    listAllPeerLibraries: vi.fn(),
+    getMyPreferences: vi.fn(),
     setMyPreference: vi.fn(),
   },
 }));
@@ -28,58 +28,69 @@ function wrap(ui: React.ReactNode) {
   );
 }
 
+const KEY = "home.rows";
+const saved = () => JSON.parse(vi.mocked(api.setMyPreference).mock.calls.at(-1)![1]) as { id: string; visible: boolean }[];
+
 beforeEach(() => {
   vi.clearAllMocks();
   vi.mocked(api.getMyPreferences).mockResolvedValue({});
+  vi.mocked(api.setMyPreference).mockResolvedValue(undefined as never);
+  vi.mocked(api.getLibraries).mockResolvedValue([]);
+  vi.mocked(api.listAllPeerLibraries).mockResolvedValue([]);
+  // Lo que tenía en la lista larga de antes: las recomendaciones, apagadas.
   vi.mocked(api.getHomeLayout).mockResolvedValue({
     version: 1,
     sections: [
-      { id: "continue_watching", type: "continue_watching", visible: true },
-      { id: "live_now", type: "live_now", visible: true, unavailable: true },
-      { id: "because_you_watched", type: "because_you_watched", visible: true },
+      { id: "recommended", type: "recommended", visible: false },
+      { id: "live_now", type: "live_now", visible: false, unavailable: true },
     ],
   });
   vi.mocked(api.getOnlineHome).mockResolvedValue({
     region: "ES",
     rails: [],
     lists: [
-      { addon: "tmdb", addon_name: "TMDb", type: "all", id: "provider:8", name: "Popular en Netflix", genres: [], paged: true },
-      { addon: "tmdb", addon_name: "TMDb", type: "all", id: "provider:999", name: "Popular en Vacía", genres: [], paged: true, default_hidden: true },
+      { addon: "tmdb", addon_name: "TMDb", type: "all", id: "provider:8", name: "Popular en Netflix", platform: "Netflix", genres: [], paged: true },
+      { addon: "a1", addon_name: "Trakt", type: "movie", id: "w", name: "Pendientes", genres: [], paged: true },
     ],
   });
-  vi.mocked(api.getOnlineList).mockImplementation(async (l) =>
-    l.id === "provider:8"
-      ? { items: [{ id: "tmdb:1", type: "movie", title: "A", source: "online" }], next: null }
-      : { items: [], next: null },
-  );
 });
 
 describe("Personalizar inicio", () => {
-  it("enseña todas las filas, también las online, y las que no tienen nada no se pueden encender", async () => {
+  it("son ocho filas y las listas de add-ons, apagadas; lo que no puede tener nada no se enciende", async () => {
     render(wrap(<HomeLayoutSettings />));
-    const netflix = await screen.findByRole("switch", { name: "Popular en Netflix" });
-    expect(netflix).toBeEnabled();
-    expect(netflix).toHaveAttribute("aria-checked", "true");
-
-    // La plataforma vacía y la TV en directo sin canales: "Sin contenido".
-    const empty = await screen.findByRole("switch", { name: "Popular en Vacía" });
-    await vi.waitFor(() => expect(empty).toBeDisabled());
-    expect(screen.getByRole("switch", { name: /En directo|Live now/ })).toBeDisabled();
-    expect(screen.getAllByText(/Sin contenido|No content/).length).toBeGreaterThanOrEqual(2);
+    const list = await screen.findByRole("switch", { name: /Pendientes/ });
+    expect(screen.getAllByRole("switch")).toHaveLength(9);
+    expect(list).toHaveAttribute("aria-checked", "false");
+    expect(screen.getByRole("switch", { name: "Streaming services" })).toHaveAttribute("aria-checked", "true");
+    // Lo apagado antes sigue apagado, y se puede encender.
+    const recommended = screen.getByRole("switch", { name: /Recommended/ });
+    expect(recommended).toHaveAttribute("aria-checked", "false");
+    expect(recommended).toBeEnabled();
+    // Sin canales, sin amigos y sin cartelera.
+    for (const name of [/Live now/i, /friends/i, "Movies in theaters"]) {
+      expect(screen.getByRole("switch", { name })).toBeDisabled();
+    }
   });
 
-  it("encender o apagar una fila online la guarda con su clave", async () => {
-    vi.mocked(api.putHomeLayout).mockImplementation(async (l) => l);
+  it("apagar y mover se guarda entero, y ya no se mira la lista de antes", async () => {
     const user = userEvent.setup();
     render(wrap(<HomeLayoutSettings />));
-    await user.click(await screen.findByRole("switch", { name: "Popular en Netflix" }));
-    const saved = vi.mocked(api.putHomeLayout).mock.calls[0][0];
-    const row = saved.sections.find((s) => s.key === "tmdb/all/provider:8");
-    expect(row).toMatchObject({ type: "online_list", visible: false });
-    // Las online van donde iba el bloque: antes de "Porque viste".
-    expect(saved.sections.map((s) => s.id).indexOf("online:tmdb/all/provider:8")).toBeLessThan(
-      saved.sections.map((s) => s.id).indexOf("because_you_watched"),
-    );
+    await screen.findByRole("switch", { name: /Pendientes/ });
+    await user.click(screen.getByRole("switch", { name: "Recently added" }));
+    expect(vi.mocked(api.setMyPreference).mock.calls[0][0]).toBe(KEY);
+    expect(saved().find((r) => r.id === "recent")?.visible).toBe(false);
+    expect(saved().find((r) => r.id === "recommended")?.visible).toBe(false);
+
+    await user.click(screen.getByRole("button", { name: /Move down: Continue watching/i }));
+    expect(saved().map((r) => r.id).slice(0, 2)).toEqual(["live", "continue"]);
+  });
+
+  it("con las filas ya guardadas no pide la lista de antes", async () => {
+    vi.mocked(api.getMyPreferences).mockResolvedValue({ [KEY]: JSON.stringify([{ id: "cinema", visible: true }]) });
+    render(wrap(<HomeLayoutSettings />));
+    const switches = await screen.findAllByRole("switch");
+    expect(switches[0]).toHaveAccessibleName("Movies in theaters");
+    expect(api.getHomeLayout).not.toHaveBeenCalled();
   });
 
   it("deja elegir el país de las plataformas", async () => {

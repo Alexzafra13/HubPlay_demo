@@ -91,3 +91,17 @@ describe("LandscapeCard row actions", () => {
     expect(onRemove).toHaveBeenCalledTimes(1);
   });
 });
+
+describe("LandscapeCard de un servidor amigo", () => {
+  it("lleva a la ficha del amigo, dice de quién es y enseña el póster entero", () => {
+    const { container } = renderCard({
+      item: makeItem({ poster_url: "/p.jpg" }),
+      href: "/peers/ana/libraries/l/items/x",
+      peerName: "Ana",
+    });
+    expect(screen.getByRole("link")).toHaveAttribute("href", "/peers/ana/libraries/l/items/x");
+    expect(screen.getByText("Ana")).toBeInTheDocument();
+    // Solo hay póster vertical: a lo ancho se quedaba en una franja.
+    expect(container.querySelector("img.object-contain")).toHaveAttribute("src", "/p.jpg");
+  });
+});

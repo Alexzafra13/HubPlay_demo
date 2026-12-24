@@ -339,6 +339,8 @@ export interface StreamInfo {
 
 // ─── Portada ───
 
+// El orden de Inicio de antes, que aún usa la app de la tele. La web solo lo
+// lee para respetar lo que la persona tuviera apagado (ver homeRows.ts).
 export interface HomeSection {
   id: string;
   type:
@@ -359,7 +361,7 @@ export interface HomeSection {
     | "online_list";
   /** Solo en latest_in_library. */
   library_id?: string;
-  /** Lo rellena el servidor; se ignora al guardar. */
+  /** Lo rellena el servidor. */
   library_name?: string;
   /** Solo en online_rail y online_list. */
   key?: string;
@@ -375,7 +377,7 @@ export interface HomeLayout {
 
 export interface HomeTrendingItem {
   id: string;
-  type: string;
+  type: "movie" | "series";
   title: string;
   library_id: string;
   play_count: number;
@@ -430,19 +432,22 @@ export interface HomeHeroItem {
   reason: { kind: "new" | "popular" | "recommended" | "top_rated"; genres?: string[] | null };
 }
 
-export interface HomeBecauseResponse {
-  /** null si el usuario aún no ha terminado nada. */
-  seed: {
-    id: string;
-    type: "movie" | "series";
-    title: string;
-    library_id: string;
-    year?: number;
-    poster_url?: string;
-    poster_blurhash?: string;
-    poster_color?: string;
-  } | null;
-  items: HomeRecommendedItem[];
+/** El siguiente episodio de una serie empezada (/me/next-up). */
+export interface NextUpEpisode {
+  id: string;
+  episode_title: string;
+  season_number: number | null;
+  episode_number: number | null;
+  duration_ticks: number;
+  series_id: string;
+  series_title: string;
+  poster_url?: string;
+  backdrop_url?: string;
+  series_poster_url?: string;
+  series_backdrop_url?: string;
+  series_logo_url?: string;
+  /** Cuándo se vio el episodio anterior. */
+  last_played_at: string;
 }
 
 export interface HomeLiveNowChannel {

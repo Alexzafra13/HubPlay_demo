@@ -1,22 +1,12 @@
-// Hooks for the configurable home page.
-//
-// The Home shell only needs three queries (layout + trending +
-// live-now) plus one mutation (save layout). Per-library "latest"
-// rails reuse the existing `useLatestItems(libraryId)` hook from
-// media.ts — no new endpoint required there.
+// Lo que pide Inicio.
 
-import {
-  useMutation,
-  useQuery,
-  useQueryClient,
-} from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import type { UseQueryOptions } from "@tanstack/react-query";
 import { api } from "../client";
 import { queryKeys } from "../queryKeys";
 import type {
   HomeLayout,
   HomeLiveNowChannel,
-  HomeBecauseResponse,
   HomeHeroItem,
   HomeRecommendedItem,
   HomeTrendingItem,
@@ -34,16 +24,6 @@ export function useHomeLayout(
     // anyway.
     staleTime: 5 * 60 * 1000,
     ...options,
-  });
-}
-
-export function usePutHomeLayout() {
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: (layout: HomeLayout) => api.putHomeLayout(layout),
-    onSuccess: (saved) => {
-      qc.setQueryData(queryKeys.homeLayout, saved);
-    },
   });
 }
 
@@ -80,23 +60,6 @@ export function useHomeRecommended(
     // which only shifts when they finish (or significantly start)
     // something new. A five-minute stale window matches Trending,
     // and the home page refetches anyway when the layout changes.
-    staleTime: 5 * 60 * 1000,
-    ...options,
-  });
-}
-
-// "Porque viste X" rail. Returns the seed (latest completed watch)
-// + recommendations sharing genres with it. Same staleTime as
-// Recommended (5 min) since the seed only flips when the user
-// finishes another item; refetchOnMount stays default ("if stale")
-// so re-entering Home from a navigation doesn't fire an extra
-// request mid-session.
-export function useHomeBecauseYouWatched(
-  options?: Partial<UseQueryOptions<HomeBecauseResponse>>,
-) {
-  return useQuery<HomeBecauseResponse>({
-    queryKey: queryKeys.homeBecauseYouWatched,
-    queryFn: () => api.getHomeBecauseYouWatched(),
     staleTime: 5 * 60 * 1000,
     ...options,
   });

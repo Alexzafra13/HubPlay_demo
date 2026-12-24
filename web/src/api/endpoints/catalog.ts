@@ -4,7 +4,7 @@ import type {
   CollectionDetail,
   CollectionListEntry,
   CreateLibraryRequest,
-  HomeBecauseResponse,
+  NextUpEpisode,
   HomeHeroItem,
   HomeLayout,
   HomeLiveNowChannel,
@@ -34,6 +34,7 @@ import type {
   UserData,
 } from "../types";
 import type { Http, Params } from "../http";
+import { nextUpToMediaItem } from "../mediaItem";
 
 // El servidor manda stream_type/stream_index y omite los vacíos; la UI usa
 // type/index con nulls. Sin esto los selectores de audio y subtítulos salían vacíos.
@@ -128,8 +129,8 @@ export function catalogApi(h: Http) {
       h.get<MediaItem[]>("/items/search", { q, type, limit }),
 
 
-    getLatestItems: (libraryId?: string, limit?: number, type?: "movie" | "series" | "season" | "episode") =>
-      items<MediaItem>("/items/latest", { library_id: libraryId, limit, type }),
+    /** Películas y series de todas las bibliotecas, por lo último añadido. */
+    getLatestTitles: () => items<MediaItem>("/items/latest", { type: "title" }),
 
     getPerson: (id: string) => h.get<PersonDetail>(`/people/${id}`),
 
@@ -232,7 +233,7 @@ export function catalogApi(h: Http) {
 
     getContinueWatching: () => h.get<MediaItem[]>("/me/continue-watching"),
     removeFromContinueWatching: (itemId: string) => h.del(`/me/continue-watching/${itemId}`),
-    getNextUp: () => h.get<MediaItem[]>("/me/next-up"),
+    getNextUp: async () => (await h.get<NextUpEpisode[]>("/me/next-up")).map(nextUpToMediaItem),
 
     // ─── Portada configurable ───
 
@@ -306,13 +307,9 @@ export function catalogApi(h: Http) {
         ...(torrent ? { timeoutMs: 60_000 } : {}),
       }),
     getHomeLayout: () => h.get<HomeLayout>("/me/home/layout"),
-    putHomeLayout: (layout: HomeLayout) => h.put<HomeLayout>("/me/home/layout", layout),
     getHomeHero: () => items<HomeHeroItem>("/me/home/hero"),
     getHomeTrending: (limit?: number) => items<HomeTrendingItem>("/me/home/trending", { limit }),
     getHomeRecommended: (limit?: number) => items<HomeRecommendedItem>("/me/home/recommended", { limit }),
-    /** `seed` es null si el usuario no ha terminado nada aún. */
-    getHomeBecauseYouWatched: (limit?: number) =>
-      h.get<HomeBecauseResponse>("/me/home/because-you-watched", { limit }),
     getHomeLiveNow: (limit?: number) => items<HomeLiveNowChannel>("/me/home/live-now", { limit }),
   };
 }

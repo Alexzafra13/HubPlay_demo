@@ -31,4 +31,9 @@ describe("clases de Tailwind con variables CSS", () => {
     const bad = Object.keys(sources).filter((file) => /object-cover[^"`]*group-hover:scale-/.test(sources[file]));
     expect(bad).toEqual([]);
   });
+
+  it("no le ponen un borde de color al pasar el ratón", () => {
+    const bad = Object.keys(sources).filter((file) => /card-lift[^"`]*group-hover:(ring|border)-/.test(sources[file]));
+    expect(bad).toEqual([]);
+  });
 });

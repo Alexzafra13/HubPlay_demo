@@ -41,7 +41,7 @@ const EpisodeCard: FC<EpisodeCardProps> = ({ item, progress, onClick }) => {
       className="group flex flex-col gap-2 outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 focus-visible:ring-offset-bg-card rounded-(--radius-lg)"
     >
       {/* Thumbnail */}
-      <div className="card-lift relative aspect-video overflow-hidden rounded-(--radius-lg) bg-bg-elevated group-hover:shadow-lg group-hover:shadow-accent/10">
+      <div className="card-lift relative aspect-video overflow-hidden rounded-(--radius-lg) bg-bg-elevated group-hover:shadow-lg">
         {item.backdrop_url ?? item.poster_url ? (
           <img
             src={

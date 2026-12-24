@@ -68,7 +68,10 @@ proyecto" (abajo).
   cada día, con el motivo en una línea; en el móvil, el póster a todo lo ancho, que se desliza.
   Ver con cuentas distintas que lo que sale tiene sentido, y si los títulos
   en texto (cuando el logo está en otro idioma) gustan.
-- "En directo ahora" y "Canales favoritos" de Inicio: logo entero sobre un
+- Inicio con ocho filas (cómo: `ARCHITECTURE.md`): ver que "Seguir viendo"
+  trae el siguiente episodio y lo de amigos, que Cine y Plataformas cambian
+  al pulsar y que lo que estaba apagado sigue apagado.
+- "En directo ahora" de Inicio: logo entero sobre un
   fondo de su color o, si la guía la trae, la foto de lo que se emite; sin
   "ES:" ni "ᴴᴰ" en el nombre; tras los favoritos, los que más ve cada uno
   (30 días). Ver con la lista real qué logos vienen mal de origen (se
@@ -97,7 +100,7 @@ proyecto" (abajo).
   ha quitado los suyos. Probado con un reproductor simulado.
 - Carátulas de Inicio: un solo tamaño (220 px en PC, 140 en móvil; se
   cambia en `railSizes.ts`) y al pasar el ratón crece la tarjeta entera
-  sin recortar la imagen. Ver si en el móvil gustan así de pequeñas.
+  sin recortar la imagen, ni borde de color. Ver si en el móvil gustan así de pequeñas.
 - Películas y series de una cuenta Xtream real: filas en Inicio, Descubrir,
   ficha, reproducir y saltar; que no salga nada de adultos ni de otro
   idioma (si pasa, apuntar el nombre de la categoría). Log "lista de la
@@ -186,6 +189,10 @@ Camino a 1.0: `docs/ROADMAP.md` → "Versión 1.0".
 4. **App de TV** (`Hubplay_Demo_Android`): añadir ese repo con escritura y
    leer su `docs/memory/project-status.md` (en la nube hay que instalar SDK y
    Gradle, su §2). La guía también va ya por partes (sin probar en la tele).
+   **Pendiente: las ocho filas de Inicio en la tele.** Sigue con la lista
+   larga (`/me/home/layout`), así que ordenar en la web no cambia la tele.
+   Pasarla a la preferencia `home.rows` y entonces borrar del servidor
+   `me_home_layout.go` y `because-you-watched`.
 5. **Cristal líquido** (cómo está hecho: `ARCHITECTURE.md`; reglas:
    `CONVENTIONS.md` → Frontend). Queda con el aspecto viejo, de más a menos
    visible: tablas y cajas internas de admin (`bg-bg-card`), diálogos de

@@ -168,17 +168,6 @@ export function useChannelFavoriteIDs(
   });
 }
 
-export function useChannelFavorites(
-  options?: Partial<UseQueryOptions<Channel[]>>,
-) {
-  return useQuery<Channel[]>({
-    queryKey: queryKeys.channelFavorites,
-    queryFn: () => api.getChannelFavorites(),
-    staleTime: 60_000,
-    ...options,
-  });
-}
-
 // useFavoriteMutation factors out the optimistic-update plumbing
 // shared by add and remove: same query keys, same rollback context,
 // same settled-invalidation. Only the API call and the local-set
@@ -215,7 +204,7 @@ function useFavoriteMutation(
     },
     onSettled: () => {
       queryClient.invalidateQueries({ queryKey: queryKeys.channelFavoriteIDs });
-      queryClient.invalidateQueries({ queryKey: queryKeys.channelFavorites });
+      queryClient.invalidateQueries({ queryKey: queryKeys.homeLiveNow });
     },
   });
 }

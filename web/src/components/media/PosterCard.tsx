@@ -74,13 +74,10 @@ const PosterCard: FC<PosterCardProps> = memo(({ item, progress, href, cornerBadg
       {/* Poster image stack:
           1. Wrapper tinted con el dominant colour pre-calculado.
           2. BlurHash placeholder mientras el <img> decodifica.
-          3. Real <img>. El wrapper escala + el ring cambia de border
-             a accent en hover — mismo "feel" que las cards de
-             /collections, que el usuario notó como más vivo que
-             "sólo agrandar la imagen". El ring es lo que hace que
-             la card parezca responder en su totalidad. */}
+          3. Real <img>. Al pasar el ratón crece el marco entero
+             (card-lift), sin borde de color ni mover la imagen. */}
       <div
-        className="card-lift relative aspect-[2/3] overflow-hidden rounded-(--radius-lg) bg-bg-elevated ring-1 ring-border/40 group-hover:ring-accent/40"
+        className="card-lift relative aspect-[2/3] overflow-hidden rounded-(--radius-lg) bg-bg-elevated ring-1 ring-border/40"
         style={item.poster_color ? { backgroundColor: item.poster_color } : undefined}
       >
         {item.poster_blurhash && !imageLoaded && (

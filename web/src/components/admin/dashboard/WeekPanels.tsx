@@ -4,8 +4,8 @@ import { useTranslation } from "react-i18next";
 import type { AdminActivityDay, AdminActivityItem, AdminActivityUser } from "@/api/types";
 import { GlassPanel } from "@/components/common/GlassPanel";
 import { UserAvatar } from "@/components/common/UserAvatar";
-import { thumb } from "@/utils/imageUrl";
 import { DayBars } from "./DayBars";
+import { ItemArt } from "./ItemArt";
 import { useWatchTime } from "./useWatchTime";
 import { topTitles } from "./topTitles";
 
@@ -23,6 +23,9 @@ export function WeekPanels({ week, people }: { week: AdminActivityDay[]; people:
   const shown = day ? [day] : week;
   const minutes = shown.reduce((s, d) => s + d.watch_minutes, 0);
   const sessions = shown.reduce((s, d) => s + d.session_count, 0);
+  // La tele no cuenta como vídeo: sin los canales, "1 vídeo" no cuadraba
+  // con casi dos horas de visionado.
+  const channels = new Set(shown.flatMap((d) => d.items.filter((i) => i.type === "channel").map((i) => i.id))).size;
   // Corta: la fecha larga partía la cabecera en dos líneas en el móvil.
   const period = day
     ? new Date(`${day.date}T00:00`).toLocaleDateString(i18n.language, {
@@ -44,7 +47,12 @@ export function WeekPanels({ week, people }: { week: AdminActivityDay[]; people:
             {watchTime(minutes)}
           </span>
           <span className="text-xs text-text-muted">
-            {t("admin.summary.videosCaption", { count: sessions })}
+            {[
+              (sessions > 0 || channels === 0) && t("admin.summary.videosCaption", { count: sessions }),
+              channels > 0 && t("admin.summary.channelsCaption", { count: channels }),
+            ]
+              .filter(Boolean)
+              .join(" · ")}
           </span>
         </div>
         <DayBars days={week} active={active} onActive={setActive} />
@@ -90,19 +98,11 @@ function TitleRow({
 }) {
   const { t } = useTranslation();
   const watchTime = useWatchTime();
-  const poster = thumb(title.poster_url, 80);
   const page = { movie: `/movies/${title.id}`, series: `/series/${title.id}` }[title.type as string];
   const row = (
     <>
-      <span className="grid h-14 w-[2.375rem] shrink-0 place-items-center overflow-hidden rounded-md bg-white/12">
-        {poster && (
-          <img
-            src={poster}
-            alt=""
-            loading="lazy"
-            className={title.type === "channel" ? "w-full object-contain p-0.5" : "size-full object-cover"}
-          />
-        )}
+      <span className="relative h-14 w-[2.375rem] shrink-0 overflow-hidden rounded-md bg-white/12">
+        <ItemArt item={title} width={80} />
       </span>
       <span className="min-w-0 flex-1">
         <span className="block truncate text-sm font-medium text-text-primary transition-colors group-hover:text-accent">

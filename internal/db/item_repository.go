@@ -17,7 +17,7 @@ import (
 // methods (Create / GetByID / GetByPath / Update / Delete /
 // DeleteByLibrary / CountByLibrary / GetChildren) branch per-call on
 // `useSQLite()`. The four dynamic-SQL methods (List, ChildCountsByParents,
-// LatestItems, LatestSeriesByActivity) build their query strings on
+// LatestItems, LatestTitles) build their query strings on
 // the fly and call `r.db` directly with `rewritePlaceholders` to handle
 // `?` → `$N` for Postgres.
 //

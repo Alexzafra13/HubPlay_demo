@@ -1,4 +1,5 @@
-import type { PeerContinueWatchingItem } from "@/api/types";
+import { toMediaItem } from "@/api/mediaItem";
+import type { MediaItem, PeerContinueWatchingItem } from "@/api/types";
 
 // Un episodio abre la ficha de su serie, en su temporada, listo para
 // reanudar.
@@ -13,12 +14,28 @@ export function hrefFor(row: PeerContinueWatchingItem): string {
   return `${base}/${row.id}`;
 }
 
-// "T2 · E5 · Título"; nada si no es un episodio.
-export function episodeSubtitle(row: PeerContinueWatchingItem): string | undefined {
-  if (row.type !== "episode") return undefined;
-  const code =
-    row.season_number != null && row.episode_number != null
-      ? `T${row.season_number} · E${row.episode_number}`
-      : "";
-  return [code, row.series_title ? row.title : ""].filter(Boolean).join(" · ") || undefined;
+/** Con qué se pinta su tarjeta: como lo local, con su barra de progreso. */
+export function peerToMediaItem(row: PeerContinueWatchingItem): MediaItem {
+  return toMediaItem({
+    id: row.id,
+    type: row.type === "episode" ? "episode" : "movie",
+    title: row.title,
+    series_title: row.series_title,
+    year: row.year,
+    poster_url: row.poster_url,
+    season_number: row.season_number,
+    episode_number: row.episode_number,
+    user_data: {
+      progress: {
+        position_ticks: row.position_ticks,
+        percentage: row.percentage,
+        audio_stream_index: null,
+        subtitle_stream_index: null,
+      },
+      is_favorite: false,
+      played: false,
+      play_count: 0,
+      last_played_at: row.last_played_at,
+    },
+  });
 }

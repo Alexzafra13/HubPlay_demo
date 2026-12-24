@@ -118,12 +118,9 @@ func (h *Handler) tmdbLists(ctx context.Context, lang, askedRegion string) []add
 		n := min(len(others), maxPlatforms)
 		picked, others = others[:n], others[n:]
 	}
-	for _, wp := range picked {
-		out = append(out, mk("all", "provider:"+wp.ID, strings.Replace(names["provider"], "%s", wp.Name, 1)))
-	}
-	for _, wp := range others {
+	for i, wp := range append(picked, others...) {
 		l := mk("all", "provider:"+wp.ID, strings.Replace(names["provider"], "%s", wp.Name, 1))
-		l.DefaultHidden = true
+		l.Platform, l.DefaultHidden = wp.Name, i >= len(picked)
 		out = append(out, l)
 	}
 	return out

@@ -551,6 +551,7 @@ func (h *ProgressHandler) NextUp(w http.ResponseWriter, r *http.Request) {
 			"duration_ticks": item.DurationTicks,
 			"series_title":   item.SeriesTitle,
 			"series_id":      item.SeriesID,
+			"last_played_at": item.LastPlayedAt,
 		}
 		if urls, ok := imageMap[item.EpisodeID]; ok {
 			if u, ok := urls["primary"]; ok {

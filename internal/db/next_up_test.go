@@ -26,6 +26,9 @@ func TestUserDataRepository_NextUp(t *testing.T) {
 		out := ""
 		for _, i := range items {
 			out += i.EpisodeID + " "
+			if time.Since(i.LastPlayedAt) > time.Minute {
+				t.Errorf("%s: visto por última vez %v", i.EpisodeID, i.LastPlayedAt)
+			}
 		}
 		return out
 	}

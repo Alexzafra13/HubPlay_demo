@@ -141,7 +141,7 @@ export function ChannelCard({
           Border + rounded corners + overflow-hidden live here (not on
           the outer button) so only the poster looks like a tile; the
           text below sits on the page background. */}
-      <div className="relative aspect-[16/9] w-full overflow-hidden rounded-tv-md border border-tv-line bg-tv-bg-1 transition group-hover:-translate-y-0.5 group-hover:border-tv-line-strong group-hover:shadow-tv-lg group-focus-visible:ring-2 group-focus-visible:ring-tv-accent">
+      <div className="card-lift relative aspect-[16/9] w-full overflow-hidden rounded-tv-md border border-tv-line bg-tv-bg-1 group-hover:shadow-tv-lg group-focus-visible:ring-2 group-focus-visible:ring-tv-accent">
         <div
           className="pointer-events-none absolute inset-0"
           style={{ background: thumbBg }}

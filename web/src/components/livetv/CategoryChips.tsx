@@ -1,5 +1,5 @@
 import { useTranslation } from "react-i18next";
-import { GlassLens } from "@/components/liquid-glass/glass-lens";
+import { GlassPills } from "@/components/common/GlassPills";
 import type { ChannelCategory } from "@/api/types";
 import { CATEGORY_FILTER_ORDER } from "./categoryOrder";
 import { categoryLabel } from "./categoryLabels";
@@ -58,62 +58,31 @@ export function CategoryChips({
 }: CategoryChipsProps) {
   const { t } = useTranslation();
 
-  // Pista de cristal con lente (GlassLens de Liquid Glass): al cambiar de
-  // categoría la selección viaja como una lupa. La pista hace scroll en
-  // horizontal cuando no caben todas.
   return (
-    <div className="mb-2 min-w-0 overflow-x-auto rounded-full bg-white/[0.08] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-      <div
-        role="tablist"
-        aria-label={t("liveTV.categoriesAria", { defaultValue: "Categorías" })}
-        data-glass-host=""
-        className="relative isolate inline-flex w-max items-center gap-1 rounded-full p-1"
-      >
-        <GlassLens value={active} orientation="horizontal" />
-        {order.map((cat) => {
-          const count = counts[cat] ?? 0;
-          const isActive = active === cat;
-          if (cat !== "all" && count === 0 && !isActive) return null;
-          const swatch = categoryAccent[cat];
-          return (
-            <button
-              key={cat}
-              type="button"
-              role="tab"
-              aria-selected={isActive}
-              onClick={() => onChange(cat)}
-              className={[
-                "relative inline-flex h-8 shrink-0 items-center gap-2 rounded-full px-3.5 text-[13px] font-semibold whitespace-nowrap outline-none select-none transition-colors duration-200 focus-visible:ring-2 focus-visible:ring-accent [[data-glass-moving]_&]:transition-none",
-                isActive
-                  ? "text-white [[data-glass-traveling]_&]:text-neutral-400"
-                  : "text-neutral-400 hover:text-white",
-              ].join(" ")}
-            >
-              {isActive && (
-                <span
-                  aria-hidden="true"
-                  data-glass-highlight=""
-                  className="absolute inset-0 rounded-full bg-neutral-700 [[data-glass-moving]_&]:opacity-0"
-                />
-              )}
+    <GlassPills
+      className="mb-2"
+      label={t("liveTV.categoriesAria", { defaultValue: "Categorías" })}
+      value={active}
+      onChange={onChange}
+      options={order
+        .filter((cat) => cat === "all" || cat === active || (counts[cat] ?? 0) > 0)
+        .map((cat) => ({
+          value: cat,
+          label: (
+            <>
               <span
-                className="relative z-20 size-1.5 rounded-full"
+                className="size-1.5 rounded-full"
                 style={{
-                  backgroundColor: swatch,
-                  boxShadow: cat === "all" ? `0 0 6px ${swatch}` : undefined,
+                  backgroundColor: categoryAccent[cat],
+                  boxShadow: cat === "all" ? `0 0 6px ${categoryAccent[cat]}` : undefined,
                 }}
                 aria-hidden="true"
               />
-              <span className="relative z-20">
-                {categoryLabel(cat, t)}
-              </span>
-              <span className="relative z-20 font-mono text-[10px] tabular-nums opacity-60">
-                {count}
-              </span>
-            </button>
-          );
-        })}
-      </div>
-    </div>
+              {categoryLabel(cat, t)}
+              <span className="font-mono text-[10px] tabular-nums opacity-60">{counts[cat] ?? 0}</span>
+            </>
+          ),
+        }))}
+    />
   );
 }

@@ -132,11 +132,16 @@ type ItemFilter struct {
 	Cursor        string // cursor for keyset pagination (item ID after which to fetch)
 }
 
-// LatestSeriesActivity is the rail-ready row for the "series
-// recientemente activas" home rail: an Item plus a derived
-// LatestActivityAt that climbs into season + episode descendants so
-// shows with a fresh weekly episode sort above older static ones.
-type LatestSeriesActivity struct {
+// LatestTitlesFilter: qué entra en LatestTitles. Las listas vacías no filtran.
+type LatestTitlesFilter struct {
+	LibraryIDs []string
+	Ratings    []string // clasificaciones permitidas al perfil
+	Movies     bool     // además de las series
+	Limit      int
+}
+
+// LatestTitle: una película o serie de "Recién añadido".
+type LatestTitle struct {
 	Item
 	// LatestActivityAt is the most recent timestamp from either the
 	// series row's own added_at or any of its descendants' (seasons /

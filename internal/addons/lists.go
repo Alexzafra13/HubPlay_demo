@@ -23,6 +23,8 @@ type List struct {
 	Name      string   `json:"name"`
 	Genres    []string `json:"genres"`
 	Paged     bool     `json:"paged"` // admite "skip": "ver todo" sigue cargando
+	// Platform: solo en "Popular en Netflix": el nombre de la plataforma.
+	Platform string `json:"platform,omitempty"`
 	// DefaultHidden: sale apagada en Inicio hasta que se encienda en
 	// "Personalizar inicio" (plataformas menos conocidas del país).
 	DefaultHidden bool `json:"default_hidden,omitempty"`

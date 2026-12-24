@@ -92,54 +92,52 @@ func (r *ItemRepository) LatestItems(ctx context.Context, libraryID string, item
 	return items, rows.Err()
 }
 
-// LatestSeriesByActivity is the curated rail used by the home page's
-// "Reciente en <library>" tier on shows libraries. It returns series
-// rows (no episodes / seasons) ordered by the most recent activity
-// across the whole show subtree, alongside the count of episodes
-// added in the trailing 14 days so the card can render a "+N nuevos
-// episodios" hint when applicable.
+// LatestTitles devuelve series (y películas, con f.Movies) por lo último que
+// ha pasado en ellas: una serie sube cuando llega un episodio nuevo y sale
+// una sola vez, así que una temporada entera no tapa las películas. Con
+// cuántos episodios se han añadido en 14 días ("+N nuevos episodios").
 //
-// The query is structured as:
-//
-//	WITH activity AS (
-//	    SELECT s.id AS series_id,
-//	           MAX(s.added_at, MAX(e.added_at)) AS latest_at,
-//	           COUNT(e.id) FILTER (added_at >= cutoff) AS new_count
-//	    FROM series s LEFT JOIN episodes e via parent->season->series
-//	)
-//
-// SQLite doesn't support FILTER; the equivalent is a CASE/SUM trick.
-// The double-deep parent climb (season → series) is encoded with the
-// item table's own parent_id column rather than a recursive CTE,
-// since shows-only have a fixed two-level depth.
-//
-// Limit caps at 50 to match `LatestItems`.
-func (r *ItemRepository) LatestSeriesByActivity(ctx context.Context, libraryID string, limit int) ([]*librarymodel.LatestSeriesActivity, error) {
+// SUM(CASE) y no FILTER, que SQLite no tiene. El árbol serie → temporada →
+// episodio es fijo: bastan dos JOIN, sin CTE recursiva.
+func (r *ItemRepository) LatestTitles(ctx context.Context, f librarymodel.LatestTitlesFilter) ([]*librarymodel.LatestTitle, error) {
+	limit := f.Limit
 	if limit <= 0 {
 		limit = 20
 	}
-	if limit > 50 {
-		limit = 50
-	}
-	cutoff := timeNow().UTC().Add(-14 * 24 * time.Hour)
+	limit = min(limit, 50)
 
-	// libraryID == "" significa "todas las bibliotecas" - usado por
-	// el strip "Recientemente añadido" del dashboard admin, que
-	// agrega series con actividad reciente cross-library. El filtro
-	// por library se incluye solo cuando viene un id.
-	libraryFilter := ""
-	args := []any{cutoff}
-	if libraryID != "" {
-		libraryFilter = " AND s.library_id = ?"
-		args = append(args, libraryID)
+	where, whereArgs := "", []any{}
+	in := func(col string, values []string) {
+		if len(values) == 0 {
+			return
+		}
+		where += " AND s." + col + " IN (" + sqlPlaceholders(len(values)) + ")"
+		for _, v := range values {
+			whereArgs = append(whereArgs, v)
+		}
+	}
+	in("library_id", f.LibraryIDs)
+	in("content_rating", f.Ratings)
+
+	args := append([]any{timeNow().UTC().Add(-14 * 24 * time.Hour)}, whereArgs...)
+	movies := ""
+	if f.Movies {
+		movies = fmt.Sprintf(`
+			UNION ALL
+			SELECT * FROM (
+				SELECT s.id AS title_id, s.added_at AS latest_at, 0 AS new_count
+				FROM items s
+				WHERE s.type = 'movie' AND s.is_available%s
+				ORDER BY s.added_at DESC LIMIT ?
+			) movies`, where)
+		args = append(append(args, whereArgs...), limit)
 	}
 	args = append(args, limit)
 
 	query := rewritePlaceholders(r.driver(), fmt.Sprintf(`
 		WITH activity AS (
 			SELECT
-				s.id AS series_id,
-				s.added_at AS series_added_at,
+				s.id AS title_id,
 				MAX(COALESCE(e.added_at, s.added_at)) AS latest_at,
 				SUM(CASE WHEN e.added_at IS NOT NULL AND e.added_at >= ? THEN 1 ELSE 0 END) AS new_count
 			FROM items s
@@ -149,26 +147,26 @@ func (r *ItemRepository) LatestSeriesByActivity(ctx context.Context, libraryID s
 			                 AND e.is_available
 			WHERE s.type = 'series'
 			  AND s.is_available%s
-			GROUP BY s.id
+			GROUP BY s.id%s
 		)
 		SELECT s.id, s.library_id, s.parent_id, s.type, s.title, s.sort_title, s.year, s.path,
 		       s.duration_ticks, s.container, s.added_at, s.is_available,
 		       a.latest_at, a.new_count
 		FROM activity a
-		JOIN items s ON s.id = a.series_id
-		ORDER BY a.latest_at DESC, s.added_at DESC
-		LIMIT ?`, libraryFilter))
+		JOIN items s ON s.id = a.title_id
+		ORDER BY a.latest_at DESC, s.added_at DESC, s.id
+		LIMIT ?`, where, movies))
 
 	rows, err := r.db.QueryContext(ctx, query, args...)
 	if err != nil {
-		return nil, fmt.Errorf("latest series by activity: %w", err)
+		return nil, fmt.Errorf("latest titles: %w", err)
 	}
 	defer rows.Close() //nolint:errcheck
 
 	pg := !r.useSQLite()
-	var out []*librarymodel.LatestSeriesActivity
+	var out []*librarymodel.LatestTitle
 	for rows.Next() {
-		row := &librarymodel.LatestSeriesActivity{}
+		row := &librarymodel.LatestTitle{}
 		var parentID, path, container sql.NullString
 		var latestAtRaw any
 		var newCount sql.NullInt64
@@ -180,7 +178,7 @@ func (r *ItemRepository) LatestSeriesByActivity(ctx context.Context, libraryID s
 				&year, &path, &row.DurationTicks, &container, &row.AddedAt, &row.IsAvailable,
 				&latestAtRaw, &newCount,
 			); err != nil {
-				return nil, fmt.Errorf("scan latest series activity: %w", err)
+				return nil, fmt.Errorf("scan latest title: %w", err)
 			}
 			if year.Valid {
 				row.Year = int(year.Int32)
@@ -192,7 +190,7 @@ func (r *ItemRepository) LatestSeriesByActivity(ctx context.Context, libraryID s
 				&year, &path, &row.DurationTicks, &container, &row.AddedAt, &row.IsAvailable,
 				&latestAtRaw, &newCount,
 			); err != nil {
-				return nil, fmt.Errorf("scan latest series activity: %w", err)
+				return nil, fmt.Errorf("scan latest title: %w", err)
 			}
 			if year.Valid {
 				row.Year = int(year.Int64)
