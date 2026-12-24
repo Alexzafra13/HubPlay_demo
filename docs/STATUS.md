@@ -254,6 +254,9 @@ Claridad, lo siguiente si se sigue por ahí (funciona, sin prisa):
   - `grandcat/zeroconf` (anuncio en la red local) sin versión desde 2020:
     funciona; probar un cambio pide la tele en la misma red.
 - Go 1.28 y sqlc 1.32 recién salidos o en pruebas: esperar a Dependabot.
+- Release sin Windows ni Linux el 2026-12-24 (#599 y #600): FFmpeg-Builds se
+  mudó de cuenta y perdió el tag `latest`; ahora se busca su última
+  publicación con el fichero. Ver que la siguiente release sale entera.
 - Release: los dos de macOS se compilan en Linux (los Macs de GitHub a
   menudo no se asignaban y cancelaban la release); el instalador de
   Windows descomprime con 7z.

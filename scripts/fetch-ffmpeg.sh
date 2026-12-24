@@ -41,11 +41,8 @@ mkdir -p "$OUTDIR"
 tmpdir="$(mktemp -d)"
 trap 'rm -rf "$tmpdir"' EXIT
 
-# dl: descarga resiliente. El problema real no es la red local sino el
-# CDN de releases de GitHub: BtbN publica autobuilds diarios bajo el tag
-# *rolling* `latest`, y mientras re-sube ese tag el CDN devuelve 504
-# PERSISTENTE durante varios minutos (no un parpadeo). evermeet.cx tiene
-# ventanas parecidas. Un `curl --retry` con delay fijo corto (~10s) no
+# dl: descarga resiliente. El CDN de releases de GitHub y evermeet.cx
+# tienen ratos de 504 PERSISTENTE durante varios minutos (no un parpadeo). Un `curl --retry` con delay fijo corto (~10s) no
 # aguanta eso, así que aquí hacemos backoff exponencial con un
 # presupuesto total de ~4 min (8 intentos: 5,10,20,40,60,60,60s). Cada
 # intento lleva además `-C -` para reanudar descargas parciales de los
@@ -63,8 +60,6 @@ dl() {
 		# range; lo limpiamos para que el siguiente intento parta limpio.
 		if (( attempt >= max_attempts )); then
 			echo "✗ descarga fallida tras $max_attempts intentos: $url" >&2
-			echo "  (el CDN de releases de GitHub/BtbN suele dar 504 persistente" >&2
-			echo "   mientras re-publica el tag 'latest'; reintenta el job en unos minutos)" >&2
 			return 22
 		fi
 		echo "  intento $attempt/$max_attempts falló; reintento en ${delay}s…" >&2
@@ -114,35 +109,34 @@ verify() {
 	echo "✓ $label: sha256 verificado"
 }
 
-# Checksum de un asset de BtbN vía la API de releases de GitHub: el
-# campo `digest` (sha256:...) lo calcula GitHub al subir el asset, así
-# que detecta truncados/sustituciones en el CDN de descargas por una
-# vía TLS independiente. NO protege contra un compromiso de BtbN en
-# origen — eso requeriría buildear FFmpeg nosotros. El tag `latest` es
-# rolling: si BtbN re-publica entre este GET y la descarga, el mismatch
-# aborta y basta relanzar el job. Con GH_TOKEN/GITHUB_TOKEN la request
-# va autenticada (CI); anónima cae al rate-limit de 60/h por IP.
-btbn_digest() {
-	local asset="$1" auth=()
+# btbn_asset <plataforma>: "<url> <sha256>" del build LGPL estático de
+# master más reciente, p. ej. para linux64. Se busca en las últimas
+# publicaciones y no en el tag flotante `latest`: ese desaparece mientras lo
+# republican, y desapareció del todo al mudarse el proyecto de cuenta
+# (dic-2026; la API sigue la redirección de la dirección antigua). Si una
+# publicación está a medio subir y no tiene el fichero, vale la anterior.
+#
+# El sha256 (`digest`) lo calcula GitHub al subir el fichero: detecta
+# descargas truncadas o cambiadas en el CDN, no un BtbN comprometido. Con
+# GH_TOKEN/GITHUB_TOKEN la petición va autenticada (CI); anónima, 60/h por IP.
+btbn_asset() {
+	local platform="$1" auth=()
 	local token="${GH_TOKEN:-${GITHUB_TOKEN:-}}"
 	[[ -n "$token" ]] && auth=(-H "Authorization: Bearer $token")
 	# ${auth[@]+...}: expansión segura de array vacío bajo `set -u` en
 	# bash 3.2 (el /bin/bash de macOS).
-	curl -fsSL --retry 3 ${auth[@]+"${auth[@]}"} \
-		"https://api.github.com/repos/BtbN/FFmpeg-Builds/releases/tags/latest" |
+	curl -fsSL --retry 5 --retry-all-errors ${auth[@]+"${auth[@]}"} \
+		"https://api.github.com/repos/BtbN/FFmpeg-Builds/releases?per_page=10" |
 		python3 -c '
-import json, sys
-name = sys.argv[1]
-try:
-    assets = json.load(sys.stdin).get("assets", [])
-except ValueError:
-    sys.exit(0)  # respuesta no-JSON (rate-limit, red) → digest vacío
-for a in assets:
-    digest = a.get("digest") or ""
-    if a.get("name") == name and digest.startswith("sha256:"):
-        print(digest[len("sha256:"):])
-        break
-' "$asset" || true
+import json, re, sys
+name = re.compile(r"ffmpeg-N-\d+-g[0-9a-f]+-%s-lgpl\.(tar\.xz|zip)" % re.escape(sys.argv[1]))
+for release in json.load(sys.stdin):
+    for a in release["assets"]:
+        if a["state"] == "uploaded" and name.fullmatch(a["name"]):
+            print(a["browser_download_url"], (a.get("digest") or "").removeprefix("sha256:"))
+            sys.exit(0)
+sys.exit("ninguna publicación reciente de FFmpeg-Builds tiene %s" % name.pattern)
+' "$platform"
 }
 
 # Checksum que publica evermeet.cx en su API de info (campo sha256 del
@@ -171,25 +165,13 @@ except (ValueError, KeyError, TypeError):
 ' || true
 }
 
-# Releases de BtbN/FFmpeg-Builds. La carpeta `latest` (tag explícito,
-# no alias) tiene los assets con nombres canónicos `ffmpeg-master-latest-*`
-# que el script consume. **No** usar `releases/latest/download/X` —
-# eso es el alias dinámico que GitHub resuelve al último release marcado
-# "Latest", y desde mayo 2026 BtbN marca como Latest los autobuilds
-# diarios cuyos assets llevan el SHA del commit en el nombre
-# (`ffmpeg-N-124657-gfb5dd6ec60-linux64-lgpl.tar.xz` etc) → 404 en el
-# nombre canónico. El tag explícito `latest` apunta al último autobuild
-# pero mantiene los nombres estables del asset, así que la URL
-# `releases/download/latest/ffmpeg-master-latest-*` siempre funciona.
-BTBN_BASE="https://github.com/BtbN/FFmpeg-Builds/releases/download/latest"
-
 case "$GOOS-$GOARCH" in
 linux-amd64)
-	asset="ffmpeg-master-latest-linux64-lgpl.tar.xz"
-	url="${BTBN_BASE}/${asset}"
+	found="$(btbn_asset linux64)"
+	read -r url sha <<<"$found"
 	echo "→ downloading $url"
 	dl "$url" "$tmpdir/ff.tar.xz"
-	verify "$tmpdir/ff.tar.xz" "$(btbn_digest "$asset")" "$asset"
+	verify "$tmpdir/ff.tar.xz" "$sha" "${url##*/}"
 	tar -xJf "$tmpdir/ff.tar.xz" -C "$tmpdir"
 	# Estructura: ffmpeg-N-...-linux64-lgpl/bin/{ffmpeg,ffprobe}
 	dir="$(find "$tmpdir" -maxdepth 1 -type d -name 'ffmpeg-*' | head -1)"
@@ -198,11 +180,11 @@ linux-amd64)
 	chmod +x "$OUTDIR/ffmpeg" "$OUTDIR/ffprobe"
 	;;
 linux-arm64)
-	asset="ffmpeg-master-latest-linuxarm64-lgpl.tar.xz"
-	url="${BTBN_BASE}/${asset}"
+	found="$(btbn_asset linuxarm64)"
+	read -r url sha <<<"$found"
 	echo "→ downloading $url"
 	dl "$url" "$tmpdir/ff.tar.xz"
-	verify "$tmpdir/ff.tar.xz" "$(btbn_digest "$asset")" "$asset"
+	verify "$tmpdir/ff.tar.xz" "$sha" "${url##*/}"
 	tar -xJf "$tmpdir/ff.tar.xz" -C "$tmpdir"
 	dir="$(find "$tmpdir" -maxdepth 1 -type d -name 'ffmpeg-*' | head -1)"
 	cp "$dir/bin/ffmpeg" "$OUTDIR/ffmpeg"
@@ -210,11 +192,11 @@ linux-arm64)
 	chmod +x "$OUTDIR/ffmpeg" "$OUTDIR/ffprobe"
 	;;
 windows-amd64)
-	asset="ffmpeg-master-latest-win64-lgpl.zip"
-	url="${BTBN_BASE}/${asset}"
+	found="$(btbn_asset win64)"
+	read -r url sha <<<"$found"
 	echo "→ downloading $url"
 	dl "$url" "$tmpdir/ff.zip"
-	verify "$tmpdir/ff.zip" "$(btbn_digest "$asset")" "$asset"
+	verify "$tmpdir/ff.zip" "$sha" "${url##*/}"
 	unzip -q "$tmpdir/ff.zip" -d "$tmpdir"
 	dir="$(find "$tmpdir" -maxdepth 1 -type d -name 'ffmpeg-*' | head -1)"
 	cp "$dir/bin/ffmpeg.exe" "$OUTDIR/ffmpeg.exe"
