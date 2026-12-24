@@ -1,3 +1,4 @@
+import { useState } from "react";
 // DashboardAdmin — admin landing page ("Resumen") at /admin/dashboard.
 //
 // The previous iteration was a bento of stat cards: traffic-light
@@ -38,7 +39,7 @@ import type {
 } from "@/api/types";
 import { Spinner, EmptyState } from "@/components/common";
 import { SectionHeader } from "@/components/admin/SectionHeader";
-import { AreaTimeline } from "@/components/admin/dashboard/AreaTimeline";
+import { DayBars } from "@/components/admin/dashboard/DayBars";
 import { NowPlayingPanel } from "./dashboard/NowPlayingPanel";
 import { AdminPageHeader } from "./AdminPageHeader";
 import { formatBytes } from "@/utils/formatBytes";
@@ -202,16 +203,39 @@ interface ActivityPanelProps {
 }
 
 function ActivityPanel({ activity, t }: ActivityPanelProps) {
+  const { i18n } = useTranslation();
+  const [active, setActive] = useState<number | null>(null);
   const totalMinutes = activity.reduce((s, b) => s + b.watch_minutes, 0);
   const totalSessions = activity.reduce((s, b) => s + b.session_count, 0);
-  const headline = formatHoursMinutes(totalMinutes, t);
-  // Recharts come una array plana - mapeamos las buckets del backend
-  // a la shape {date, minutes} para que el tooltip muestre el dia
-  // legible y el valor formateado en minutos.
-  const chartData = activity.map((b) => ({
-    date: b.date,
-    minutes: b.watch_minutes,
-  }));
+  const today = new Date().toDateString();
+  const days = activity.map((b) => {
+    const d = new Date(`${b.date}T00:00`); // día local: sin hora sería UTC
+    const day = d.toLocaleDateString(i18n.language, { weekday: "long", day: "numeric", month: "long" });
+    const time = formatHoursMinutes(b.watch_minutes, t);
+    const sessions = t("admin.summary.sessionsCaption", { count: b.session_count });
+    return {
+      key: b.date,
+      label:
+        d.toDateString() === today
+          ? t("admin.summary.today")
+          : d.toLocaleDateString(i18n.language, { weekday: "short" }),
+      value: b.watch_minutes,
+      detail: `${day}: ${time}, ${sessions}`,
+      // Corta: la larga partía la cabecera en dos líneas en el móvil.
+      day: d.toLocaleDateString(i18n.language, { weekday: "short", day: "numeric", month: "short" }),
+      time,
+      sessions,
+    };
+  });
+  // Al señalar un día, la cabecera pasa del total de la semana al de ese día.
+  const shown =
+    active === null
+      ? {
+          day: t("admin.summary.lastDays", { count: activity.length }),
+          time: formatHoursMinutes(totalMinutes, t),
+          sessions: t("admin.summary.sessionsCaption", { count: totalSessions }),
+        }
+      : days[active];
 
   return (
     <GlassPanel className="flex flex-col gap-3 p-5">
@@ -219,39 +243,19 @@ function ActivityPanel({ activity, t }: ActivityPanelProps) {
         <span className="text-xs font-medium uppercase tracking-wider text-text-muted">
           {t("admin.summary.watchTime")}
         </span>
-        <span className="text-xs text-text-muted tabular-nums">
-          {t("admin.summary.lastDays", { count: activity.length })}
+        <span className="shrink-0 text-xs text-text-muted tabular-nums">
+          {shown.day}
         </span>
       </div>
       <div className="flex items-baseline justify-between gap-4">
         <span className="text-2xl font-semibold text-text-primary tabular-nums">
-          {headline}
+          {shown.time}
         </span>
         <span className="text-xs text-text-muted">
-          {t("admin.summary.sessionsCaption", { count: totalSessions })}
+          {shown.sessions}
         </span>
       </div>
-      {/* AreaTimeline en lugar del Sparkline puro: misma silueta
-          pero con tooltip on-hover (dia + minutos), gradient fill
-          que comunica "magnitud" sin necesitar un eje Y explicito,
-          y mismo color que el resto de charts del proyecto. */}
-      <div className="h-24 w-full">
-        <AreaTimeline
-          data={chartData}
-          xKey="date"
-          yKey="minutes"
-          color="var(--color-accent)"
-          unit=" min"
-          formatX={(v) => {
-            const d = new Date(`${String(v)}T00:00`); // día local: sin hora sería UTC
-            return d.toLocaleDateString(undefined, {
-              day: "2-digit",
-              month: "2-digit",
-            });
-          }}
-          formatY={(n) => `${n} min`}
-        />
-      </div>
+      {days.length > 0 && <DayBars days={days} active={active} onActive={setActive} />}
     </GlassPanel>
   );
 }
@@ -302,9 +306,9 @@ function TopItemsPanel({ items, t }: TopItemsPanelProps) {
                     {t("admin.summary.playCount", { count: item.play_count })}
                   </span>
                 </div>
-                <div className="h-1 ml-8 overflow-hidden rounded-full bg-bg-elevated">
+                <div className="h-1 ml-8 overflow-hidden rounded-full bg-accent/15">
                   <div
-                    className="h-full bg-accent/70 transition-all"
+                    className="h-full rounded-full bg-accent transition-all"
                     style={{ width: `${pct}%` }}
                   />
                 </div>
@@ -322,7 +326,7 @@ function TopItemsPanel({ items, t }: TopItemsPanelProps) {
 // prosa plana anterior por:
 //
 //   1. 3 mini cards (Películas / Series / Canales) con icon + count
-//      + bar relativa al mayor. Click va a /admin/libraries.
+//      Click va a /admin/libraries.
 //   2. Una linea fina con DB size + total bibliotecas + (si hay datos
 //      de storage) "X TB usados / Y TB en N discos".
 //
@@ -357,7 +361,6 @@ function CatalogueBlock({
   // Solo las buckets con items > 0 para no pintar "0 series" cuando
   // el operador todavia no ha creado esa biblioteca.
   const buckets = l.by_type.filter((b) => b.items > 0);
-  const maxItems = buckets.reduce((m, b) => Math.max(m, b.items), 1);
 
   // Agregado de discos: sumamos used + total de TODOS los mounts
   // unicos. Si una biblioteca vive en /mnt/media y otra en /mnt/livetv,
@@ -374,7 +377,6 @@ function CatalogueBlock({
             key={b.content_type}
             contentType={b.content_type}
             items={b.items}
-            max={maxItems}
             t={t}
           />
         ))}
@@ -406,6 +408,14 @@ function CatalogueBlock({
                 total: formatBytes(diskTotal, "—"),
                 pct: diskPct.toFixed(0),
               })}
+              <span aria-hidden className="h-1 w-24 overflow-hidden rounded-full bg-white/10">
+                <span
+                  className={`block h-full rounded-full ${
+                    diskPct >= 90 ? "bg-error" : diskPct >= 75 ? "bg-warning" : "bg-accent"
+                  }`}
+                  style={{ width: `${diskPct}%` }}
+                />
+              </span>
             </span>
           </>
         )}
@@ -423,21 +433,18 @@ function CatalogueBlock({
 }
 
 // ContentTypeCard — uno de los 3 mini cards del catalogo. Icono
-// tinted por tipo + count grande + bar relativa al maximo del row.
+// tinted por tipo + count grande.
 function ContentTypeCard({
   contentType,
   items,
-  max,
   t,
 }: {
   contentType: string;
   items: number;
-  max: number;
   t: TFunction;
 }) {
   const meta = contentTypeMeta(contentType, t);
   const Icon = meta.icon;
-  const pct = max > 0 ? (items / max) * 100 : 0;
   return (
     <GlassPanel>
       <Link
@@ -445,7 +452,7 @@ function ContentTypeCard({
         className="group flex flex-col gap-2.5 p-4"
       >
       <div className="flex items-center gap-2">
-        <div className="rounded-md bg-bg-elevated p-1.5 text-text-secondary group-hover:text-accent transition-colors">
+        <div className="rounded-md bg-accent/15 p-1.5 text-accent">
           <Icon className="size-3.5" />
         </div>
         <span className="text-xs font-medium uppercase tracking-wider text-text-muted">
@@ -455,12 +462,6 @@ function ContentTypeCard({
       <span className="text-2xl font-semibold text-text-primary tabular-nums">
         {items.toLocaleString()}
       </span>
-      <div className="h-1 w-full overflow-hidden rounded-full bg-bg-elevated">
-        <div
-          className="h-full bg-accent/70 transition-all"
-          style={{ width: `${pct}%` }}
-        />
-      </div>
       </Link>
     </GlassPanel>
   );

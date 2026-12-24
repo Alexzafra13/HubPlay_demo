@@ -750,6 +750,7 @@
       "viewSystem": "Ver detalles del sistema →",
       "nowPlaying": "Reproduciendo ahora",
       "thisWeek": "Esta semana",
+      "today": "Hoy",
       "watchTime": "Tiempo de visionado",
       "lastDays_one": "Último día",
       "lastDays_other": "Últimos {{count}} días",

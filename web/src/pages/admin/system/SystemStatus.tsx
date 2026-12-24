@@ -315,7 +315,6 @@ function KpiRow({
         value={cpuPct.toFixed(1)}
         unit="%"
         ratio={cpuPct / 100}
-        sparkline={history.map((h) => h.cpuPercent)}
       />
       <KpiTile
         label={t("admin.systemHost.ram", { defaultValue: "RAM" })}
@@ -323,7 +322,6 @@ function KpiRow({
         value={formatBytes(ramUsed)}
         unit={`/ ${formatBytes(ramTotal)}`}
         ratio={ramRatio}
-        sparkline={history.map((h) => h.ramPercent)}
       />
       <KpiTile
         label={t("admin.systemHost.gpu", { defaultValue: "GPU" })}

@@ -10,9 +10,8 @@
 //   │ ━━━━━━━━━━━━━━━━━━━━ │   ← bar opcional + sparkline opcional
 //   └──────────────────────┘
 //
-// Severity: la barra cambia de color segun el ratio (0.0-1.0):
-// success < 0.75, warning < 0.9, error >= 0.9. Mismo umbral que
-// la rama Host del SystemStatus original.
+// La barra solo cambia de color cuando hay algo que mirar (0.75 aviso,
+// 0.9 error): con todo en verde, el verde no decía nada.
 
 import type { ComponentType, ReactNode } from "react";
 import { Sparkline } from "@/components/admin/Sparkline";
@@ -51,7 +50,7 @@ const TONE_COLOUR: Record<NonNullable<KpiTileProps["tone"]>, string> = {
 };
 
 function severityFromRatio(r: number): NonNullable<KpiTileProps["tone"]> {
-  if (r < 0.75) return "success";
+  if (r < 0.75) return "neutral";
   if (r < 0.9) return "warning";
   return "error";
 }
@@ -89,10 +88,9 @@ export function KpiTile({
           />
         )}
       </div>
-      <div className="flex items-baseline gap-1.5">
+      <div className="flex flex-wrap items-baseline gap-x-1.5 whitespace-nowrap">
         <span
-          className="text-2xl font-semibold leading-none tabular-nums"
-          style={{ color: ratio !== undefined ? colour : "var(--color-text-primary)" }}
+          className="text-2xl font-semibold leading-none tabular-nums text-text-primary"
         >
           {value}
         </span>
@@ -101,9 +99,9 @@ export function KpiTile({
         )}
       </div>
       {ratio !== undefined && (
-        <div className="h-1 w-full overflow-hidden rounded-full bg-bg-elevated">
+        <div className="h-1 w-full overflow-hidden rounded-full bg-white/10">
           <div
-            className="h-full transition-all"
+            className="h-full rounded-full transition-all"
             style={{ width: `${pct}%`, background: colour }}
           />
         </div>

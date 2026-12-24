@@ -1,6 +1,6 @@
 import { Cpu, HardDrive, MemoryStick, Users } from "lucide-react";
 import type { SystemStats } from "@/api/types";
-import { AreaTimeline } from "@/components/admin/dashboard/AreaTimeline";
+import { PercentTimeline } from "@/components/admin/dashboard/PercentTimeline";
 import { ChartCard } from "@/components/admin/dashboard/ChartCard";
 import { KpiTile } from "@/components/admin/dashboard/KpiTile";
 import { useTranslation } from "react-i18next";
@@ -11,21 +11,6 @@ import { GlassPanel } from "@/components/common/GlassPanel";
 export function HostChartsRow({ history }: { history: MetricsSample[] }) {
   const { t } = useTranslation();
   const empty = history.length < 2;
-  // Recharts necesita data plana - mapeamos a {label, value}.
-  const cpuData = history.map((h) => ({
-    label: new Date(h.ts).toLocaleTimeString(undefined, {
-      hour: "2-digit",
-      minute: "2-digit",
-    }),
-    value: h.cpuPercent,
-  }));
-  const ramData = history.map((h) => ({
-    label: new Date(h.ts).toLocaleTimeString(undefined, {
-      hour: "2-digit",
-      minute: "2-digit",
-    }),
-    value: h.ramPercent,
-  }));
   return (
     <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
       <ChartCard
@@ -42,14 +27,9 @@ export function HostChartsRow({ history }: { history: MetricsSample[] }) {
         })}
         height={180}
       >
-        <AreaTimeline
-          data={cpuData}
-          xKey="label"
-          yKey="value"
-          color="var(--color-accent)"
-          unit="%"
-          yDomain={[0, 100]}
-          formatY={(v) => `${v.toFixed(1)}%`}
+        <PercentTimeline
+          label={t("admin.systemHost.cpu", { defaultValue: "CPU" })}
+          samples={history.map((h) => ({ ts: h.ts, value: h.cpuPercent }))}
         />
       </ChartCard>
       <ChartCard
@@ -66,14 +46,9 @@ export function HostChartsRow({ history }: { history: MetricsSample[] }) {
         })}
         height={180}
       >
-        <AreaTimeline
-          data={ramData}
-          xKey="label"
-          yKey="value"
-          color="var(--color-success)"
-          unit="%"
-          yDomain={[0, 100]}
-          formatY={(v) => `${v.toFixed(1)}%`}
+        <PercentTimeline
+          label={t("admin.systemHost.ram", { defaultValue: "RAM" })}
+          samples={history.map((h) => ({ ts: h.ts, value: h.ramPercent }))}
         />
       </ChartCard>
     </div>
@@ -182,7 +157,7 @@ function StorageBars({
                 {formatBytes(r.bytes)}
               </span>
             </div>
-            <div className="h-1 w-full overflow-hidden rounded-full bg-bg-elevated">
+            <div className="h-1 w-full overflow-hidden rounded-full bg-accent/15">
               <div
                 className="h-full bg-accent transition-all"
                 style={{ width: `${pct}%` }}
