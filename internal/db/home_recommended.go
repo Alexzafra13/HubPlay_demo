@@ -10,7 +10,7 @@ import (
 )
 
 // Recommended returns up to `limit` items the caller hasn't watched
-// (no user_data row, or watched < 5% with no completion mark) drawn
+// (nothing of it past 5%; a series counts by its episodes) drawn
 // from the genres the caller most actively engages with. Acts as the
 // "Recomendado para ti" tier of the home hero without depending on a
 // metadata provider being reachable.
@@ -66,45 +66,40 @@ func (r *HomeRepository) Recommended(ctx context.Context, userID string, limit i
 	// surface that count plus the actual matched genres so the wire
 	// can render "Porque te gusta {{genre1}}, {{genre2}}".
 	//
-	// Unwatched filter: no user_data row OR row with position_ticks <
-	// 5% of duration AND not completed. The 5% threshold matches the
-	// "user opened the player by accident" case — a 30-second play on
-	// a 2-hour movie shouldn't flag it as watched.
-	// Param order matches the placeholder order in the query body:
-	//   1. iv.value IN (?,?,?)       — top genres
-	//   2. ud.user_id = ?            — left join filter
-	//   3. la.user_id = ?            — library access guard
-	//   4. LIMIT ?
+	// Orden de los `?`: usuario (started), géneros, usuario (visibleTo), límite.
 	placeholders := sqlPlaceholders(len(topGenres))
 	args := make([]any, 0, len(topGenres)+3)
+	args = append(args, userID)
 	for _, g := range topGenres {
 		args = append(args, g)
 	}
-	args = append(args, userID, userID, limit)
+	args = append(args, userID, limit)
 
-	itemsQuery := rewritePlaceholders(r.driver, fmt.Sprintf(r.recommendedItemsTemplate, placeholders))
+	return r.queryPicks(ctx, fmt.Sprintf(r.recommendedItemsTemplate, placeholders), args...)
+}
 
-	itemsRows, err := r.db.QueryContext(ctx, itemsQuery, args...)
+// queryPicks lee películas y series propuestas; las columnas son las de las
+// plantillas de home.go y home_hero.go.
+func (r *HomeRepository) queryPicks(ctx context.Context, query string, args ...any) ([]librarymodel.HomeRecommendation, error) {
+	rows, err := r.db.QueryContext(ctx, rewritePlaceholders(r.driver, query), args...)
 	if err != nil {
-		return nil, fmt.Errorf("recommended items: %w", err)
+		return nil, fmt.Errorf("home picks: %w", err)
 	}
-	defer itemsRows.Close() //nolint:errcheck
+	defer rows.Close() //nolint:errcheck
 
-	out := make([]librarymodel.HomeRecommendation, 0, limit)
-	for itemsRows.Next() {
+	out := []librarymodel.HomeRecommendation{}
+	for rows.Next() {
 		var rec librarymodel.HomeRecommendation
 		var matched sql.NullString
-		var genreHits int64
-		if err := itemsRows.Scan(&rec.ID, &rec.Type, &rec.Title, &rec.Year, &rec.CommunityRating,
-			&rec.LibraryID, &rec.ContentRating, &genreHits, &matched); err != nil {
-			return nil, fmt.Errorf("scan recommended item: %w", err)
+		var rank any // solo ordena
+		if err := rows.Scan(&rec.ID, &rec.Type, &rec.Title, &rec.OriginalTitle, &rec.Year, &rec.CommunityRating,
+			&rec.LibraryID, &rec.ContentRating, &matched, &rank); err != nil {
+			return nil, fmt.Errorf("scan home pick: %w", err)
 		}
-		if matched.Valid && matched.String != "" {
-			rec.Because = splitGroupConcat(matched.String)
-		}
+		rec.Because = splitGroupConcat(matched.String)
 		out = append(out, rec)
 	}
-	return out, itemsRows.Err()
+	return out, rows.Err()
 }
 
 // BecauseYouWatched picks the user's most recent COMPLETED watch
@@ -183,34 +178,14 @@ func (r *HomeRepository) BecauseYouWatched(ctx context.Context, userID string, l
 	// "Porque viste X" doesn't include X.
 	placeholders := sqlPlaceholders(len(genres))
 	args := make([]any, 0, len(genres)+4)
+	args = append(args, userID)
 	for _, g := range genres {
 		args = append(args, g)
 	}
-	args = append(args, userID, userID, seed.ID, limit)
+	args = append(args, userID, seed.ID, limit)
 
-	itemsQuery := rewritePlaceholders(r.driver, fmt.Sprintf(r.becauseItemsTemplate, placeholders))
-
-	itemsRows, err := r.db.QueryContext(ctx, itemsQuery, args...)
+	out, err := r.queryPicks(ctx, fmt.Sprintf(r.becauseItemsTemplate, placeholders), args...)
 	if err != nil {
-		return nil, fmt.Errorf("because items: %w", err)
-	}
-	defer itemsRows.Close() //nolint:errcheck
-
-	out := make([]librarymodel.HomeRecommendation, 0, limit)
-	for itemsRows.Next() {
-		var rec librarymodel.HomeRecommendation
-		var matched sql.NullString
-		var genreHits int64
-		if err := itemsRows.Scan(&rec.ID, &rec.Type, &rec.Title, &rec.Year, &rec.CommunityRating,
-			&rec.LibraryID, &rec.ContentRating, &genreHits, &matched); err != nil {
-			return nil, fmt.Errorf("scan because item: %w", err)
-		}
-		if matched.Valid && matched.String != "" {
-			rec.Because = splitGroupConcat(matched.String)
-		}
-		out = append(out, rec)
-	}
-	if err := itemsRows.Err(); err != nil {
 		return nil, err
 	}
 

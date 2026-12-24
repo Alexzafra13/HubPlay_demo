@@ -3759,6 +3759,34 @@ paths:
                         items: { $ref: "#/components/schemas/TrendingItem" }
                       total: { type: integer }
 
+  /me/home/hero:
+    get:
+      tags: [home]
+      summary: Featured titles for the top of the home page
+      description: |
+        Up to five movies / series the caller has not started, each with
+        the reason it is there. Mixes recent additions, genre-affinity
+        picks and what other people on this server watched this week, and
+        falls back to the best rated titles. The selection is stable for
+        the day and differs per user. Every item has a poster and a
+        backdrop; `logo_url` is omitted when the title is translated,
+        because logos usually come in the original language.
+      responses:
+        "200":
+          description: Featured titles
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      items:
+                        type: array
+                        items: { $ref: "#/components/schemas/HeroItem" }
+                      total: { type: integer }
+
   /me/home/recommended:
     get:
       tags: [home]
@@ -4671,6 +4699,36 @@ components:
             genres:
               type: array
               description: Genres this item shares with the caller's most-watched
+              items: { type: string }
+
+    HeroItem:
+      type: object
+      required: [id, type, title, poster_url, backdrop_url, reason]
+      properties:
+        id: { type: string, format: uuid }
+        type: { type: string, enum: [movie, series] }
+        title: { type: string }
+        year: { type: integer, nullable: true }
+        community_rating: { type: number, format: float, nullable: true }
+        content_rating: { type: string }
+        library_id: { type: string, format: uuid }
+        poster_url: { type: string }
+        backdrop_url: { type: string }
+        logo_url: { type: string, nullable: true }
+        poster_blurhash: { type: string, nullable: true }
+        overview: { type: string }
+        genres:
+          type: array
+          items: { type: string }
+        reason:
+          type: object
+          required: [kind]
+          properties:
+            kind: { type: string, enum: [new, popular, recommended, top_rated] }
+            genres:
+              type: array
+              nullable: true
+              description: For `recommended`, the genres shared with what the caller watches
               items: { type: string }
 
     LiveNowEntry:

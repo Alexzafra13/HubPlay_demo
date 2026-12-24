@@ -17,6 +17,7 @@ import type {
   HomeLayout,
   HomeLiveNowChannel,
   HomeBecauseResponse,
+  HomeHeroItem,
   HomeRecommendedItem,
   HomeTrendingItem,
 } from "../types";
@@ -46,6 +47,15 @@ export function usePutHomeLayout() {
   });
 }
 
+/** La portada de Inicio; el servidor la cambia cada día. */
+export function useHomeHero() {
+  return useQuery<HomeHeroItem[]>({
+    queryKey: queryKeys.homeHero,
+    queryFn: () => api.getHomeHero(),
+    staleTime: 5 * 60 * 1000,
+  });
+}
+
 export function useHomeTrending(
   options?: Partial<UseQueryOptions<HomeTrendingItem[]>>,
 ) {
@@ -65,7 +75,7 @@ export function useHomeRecommended(
 ) {
   return useQuery<HomeRecommendedItem[]>({
     queryKey: queryKeys.homeRecommended,
-    queryFn: () => api.getHomeRecommended(),
+    queryFn: () => api.getHomeRecommended(20),
     // Recommendations are derived from the user's genre affinity,
     // which only shifts when they finish (or significantly start)
     // something new. A five-minute stale window matches Trending,

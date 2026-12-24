@@ -53,6 +53,7 @@ function invalidateImageQueries(
   queryClient.invalidateQueries({ queryKey: queryKeys.continueWatching });
   queryClient.invalidateQueries({ queryKey: queryKeys.homeRecommended });
   queryClient.invalidateQueries({ queryKey: queryKeys.homeTrending });
+  queryClient.invalidateQueries({ queryKey: queryKeys.homeHero });
   // Y bumpeamos el nonce para que los <img> hagan refetch real.
   useImageCacheNonceStore.getState().bump();
 }

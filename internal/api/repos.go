@@ -145,6 +145,9 @@ type UserPreferencesRepoForDeps interface {
 // HomeRepo expone el repo del home dashboard (Trending, Recommended,
 // BecauseYouWatched, LiveNow).
 type HomeRepo interface {
+	RecentlyAdded(ctx context.Context, userID string, since time.Time, limit int) ([]librarymodel.HomeRecommendation, error)
+	PopularWithOthers(ctx context.Context, userID string, since time.Time, limit int) ([]librarymodel.HomeRecommendation, error)
+	TopRated(ctx context.Context, userID string, limit int) ([]librarymodel.HomeRecommendation, error)
 	Trending(ctx context.Context, userID string, windowDays, limit int) ([]librarymodel.HomeTrendingItem, error)
 	Recommended(ctx context.Context, userID string, limit int) ([]librarymodel.HomeRecommendation, error)
 	BecauseYouWatched(ctx context.Context, userID string, limit int) (*librarymodel.HomeBecauseResult, error)

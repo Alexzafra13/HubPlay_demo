@@ -1,7 +1,6 @@
 package me
 
 import (
-	"encoding/json"
 	"net/http"
 	"strconv"
 
@@ -54,56 +53,9 @@ func (h *HomeHandler) Trending(w http.ResponseWriter, r *http.Request) {
 		out = append(out, entry)
 	}
 
-	// Enrich with images (poster + backdrop + logo) so the cards
-	// look identical to those rendered by /items/latest.
-	if h.images != nil {
-		ids := db.IDsFromTrending(rows)
-		imgs, ierr := h.images.GetPrimaryURLs(r.Context(), ids)
-		if ierr != nil {
-			// Debug: home polleada al abrir y al navegar; un Warn por request
-			// satura. Fail-soft cubre (cards sin poster).
-			log.Debug("trending image fetch", "error", ierr)
-		} else {
-			for i, row := range rows {
-				if urls, ok := imgs[row.ID]; ok {
-					if poster, ok := urls["primary"]; ok {
-						out[i]["poster_url"] = poster.Path
-						handlers.AttachPosterPlaceholder(out[i], poster)
-					}
-					if backdrop, ok := urls["backdrop"]; ok {
-						out[i]["backdrop_url"] = backdrop.Path
-					}
-					if logo, ok := urls["logo"]; ok {
-						out[i]["logo_url"] = logo.Path
-					}
-				}
-			}
-		}
-	}
-
-	// Enrich with overview/genres so trending cards can show the
-	// same chips as Continue Watching.
-	if h.metadata != nil {
-		ids := db.IDsFromTrending(rows)
-		metas, merr := h.metadata.GetMetadataBatch(r.Context(), ids)
-		if merr != nil {
-			log.Debug("trending metadata fetch", "error", merr)
-		} else {
-			for i, row := range rows {
-				if m, ok := metas[row.ID]; ok {
-					if m.Overview != "" {
-						out[i]["overview"] = m.Overview
-					}
-					if m.GenresJSON != "" {
-						var genres []string
-						if jerr := json.Unmarshal([]byte(m.GenresJSON), &genres); jerr == nil && len(genres) > 0 {
-							out[i]["genres"] = genres
-						}
-					}
-				}
-			}
-		}
-	}
+	ids := db.IDsFromTrending(rows)
+	h.attachImages(r.Context(), log, ids, out)
+	h.attachMetadata(r.Context(), log, ids, out)
 
 	handlers.RespondJSON(w, http.StatusOK, map[string]any{
 		"data": map[string]any{
@@ -115,15 +67,13 @@ func (h *HomeHandler) Trending(w http.ResponseWriter, r *http.Request) {
 
 // ─── GET /me/home/recommended ────────────────────────────────────────
 
-// Recommended powers the "Recomendado para ti" tier of the home hero.
+// Recommended powers the "Recomendados para ti" rail.
 // Picks unwatched movies / series that share genres with what the
 // caller most actively watches, attaching the matched genres so the
 // frontend can render a "Porque te gusta {{genre}}" subtitle.
 //
 // Returns an empty list (200) when the caller has no engagement
-// history — the cold-start case. The hero hides the slot rather than
-// erroring; falling back to a generic "newest" pick would just be
-// the New tier rendered twice with different copy.
+// history — the cold-start case, and the rail hides itself.
 //
 // `limit` caps the response size (default 5, max 20).
 func (h *HomeHandler) Recommended(w http.ResponseWriter, r *http.Request) {
@@ -168,48 +118,8 @@ func (h *HomeHandler) Recommended(w http.ResponseWriter, r *http.Request) {
 		ids = append(ids, row.ID)
 	}
 
-	if h.images != nil && len(ids) > 0 {
-		imgs, ierr := h.images.GetPrimaryURLs(r.Context(), ids)
-		if ierr != nil {
-			log.Debug("recommended image fetch", "error", ierr)
-		} else {
-			for i, row := range rows {
-				if urls, ok := imgs[row.ID]; ok {
-					if poster, ok := urls["primary"]; ok {
-						out[i]["poster_url"] = poster.Path
-						handlers.AttachPosterPlaceholder(out[i], poster)
-					}
-					if backdrop, ok := urls["backdrop"]; ok {
-						out[i]["backdrop_url"] = backdrop.Path
-					}
-					if logo, ok := urls["logo"]; ok {
-						out[i]["logo_url"] = logo.Path
-					}
-				}
-			}
-		}
-	}
-
-	if h.metadata != nil && len(ids) > 0 {
-		metas, merr := h.metadata.GetMetadataBatch(r.Context(), ids)
-		if merr != nil {
-			log.Debug("recommended metadata fetch", "error", merr)
-		} else {
-			for i, row := range rows {
-				if m, ok := metas[row.ID]; ok {
-					if m.Overview != "" {
-						out[i]["overview"] = m.Overview
-					}
-					if m.GenresJSON != "" {
-						var genres []string
-						if jerr := json.Unmarshal([]byte(m.GenresJSON), &genres); jerr == nil && len(genres) > 0 {
-							out[i]["genres"] = genres
-						}
-					}
-				}
-			}
-		}
-	}
+	h.attachImages(r.Context(), log, ids, out)
+	h.attachMetadata(r.Context(), log, ids, out)
 
 	handlers.RespondJSON(w, http.StatusOK, map[string]any{
 		"data": map[string]any{
