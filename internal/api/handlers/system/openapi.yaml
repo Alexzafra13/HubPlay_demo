@@ -3302,6 +3302,21 @@ paths:
         "204":
           description: Baja procesada (o no-op)
 
+  /channels/{channelId}/program-image:
+    parameters:
+      - { name: channelId, in: path, required: true, schema: { type: string } }
+      - { name: v, in: query, required: false, schema: { type: string }, description: Cache key; ignored by the server }
+    get:
+      tags: [livetv, images]
+      summary: Same-origin proxy for the guide's image of the program on air
+      description: 404 when nothing is on air, the guide has no image or it cannot be fetched.
+      responses:
+        "200":
+          description: Program image
+          content:
+            image/png:  { schema: { type: string, format: binary } }
+            image/jpeg: { schema: { type: string, format: binary } }
+            image/webp: { schema: { type: string, format: binary } }
   /channels/{channelId}/logo:
     parameters:
       - { name: channelId, in: path, required: true, schema: { type: string } }
@@ -4746,7 +4761,7 @@ components:
         program_title: { type: string, nullable: true }
         program_start: { type: string, format: date-time, nullable: true }
         program_end: { type: string, format: date-time, nullable: true }
-        program_icon: { type: string, nullable: true }
+        program_icon: { type: string, nullable: true, description: "Same-origin proxy URL of the guide's image for the program; absent when it has none" }
 
 # Apply bearer auth to every operation by default. Endpoints that allow
 # anonymous access opt out via `security: []` (auth flow start, /health,

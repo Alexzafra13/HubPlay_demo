@@ -108,7 +108,8 @@ func (r *EPGProgramRepository) ReplaceForChannel(ctx context.Context, channelID 
 	return tx.Commit()
 }
 
-// NowPlaying returns the currently airing program for a channel.
+// NowPlaying returns the currently airing program for a channel. Con entradas
+// solapadas, la que empezó más tarde: la misma que elige el Inicio.
 //
 // Reads via raw SQL (not sqlc) so the coerce helper can rescue rows
 // persisted by older builds in the Go-stringer time format.
@@ -119,6 +120,7 @@ func (r *EPGProgramRepository) NowPlaying(ctx context.Context, channelID string)
 		        COALESCE(icon_url,''), start_time, end_time
 		 FROM epg_programs
 		 WHERE channel_id = ? AND start_time <= ? AND end_time > ?
+		 ORDER BY start_time DESC, id ASC
 		 LIMIT 1`)
 	row := r.db.QueryRowContext(ctx, query, channelID, now, now)
 

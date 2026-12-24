@@ -1,20 +1,5 @@
-// LiveNowRail — "En directo ahora" mini-rail.
-//
-// Unlike the catalog rails, the card here represents a CHANNEL plus
-// its currently airing program (joined server-side from EPG), not a
-// MediaItem. Layout is a wider-than-tall tile dominated by the
-// channel logo with a single-line "now" caption underneath.
-//
-// When the EPG payload includes program_start / program_end the
-// card overlays a thin progress bar at the bottom of the thumbnail
-// and switches the subtitle to a "Queda 42min" countdown — same
-// language Plex uses on its Live TV rail. The countdown re-renders
-// every 30 s via useNowTick so it stays accurate without a polling
-// query.
-//
-// Clicking the card lands in the Live TV page focused on that
-// channel — that's the usual continuation, since the header is just
-// a teaser.
+// LiveNowRail — «En directo ahora»: canales con lo que emiten en este momento.
+// Primero los favoritos y los que más ve cada uno (lo ordena el servidor).
 
 import { Link } from "react-router";
 import { useTranslation } from "react-i18next";
@@ -23,7 +8,7 @@ import { useHomeLiveNow } from "@/api/hooks";
 import { useNowTick } from "@/hooks/useNowTick";
 import type { HomeLiveNowChannel } from "@/api/types";
 import { Skeleton } from "@/components/common";
-import { ChannelLogo } from "@/components/livetv/ChannelLogo";
+import { ChannelTile } from "./ChannelTile";
 import { HomeRail } from "./HomeRail";
 import { WIDE_ITEM } from "./railSizes";
 
@@ -81,68 +66,23 @@ function LiveNowCard({ channel }: LiveNowCardProps) {
       to={href}
       className={`group flex flex-col gap-2 ${WIDE_ITEM}`}
     >
-      <div className="card-lift relative aspect-video overflow-hidden rounded-(--radius-md) bg-bg-elevated flex items-center justify-center">
-        {/* ChannelLogo paints the deterministic colored tile + initials
-            underneath and overlays the upstream logo image on top when
-            it loads cleanly, swapping back to the tile on <img> error.
-            Same widget the LiveTV browser uses, so a card on this home
-            rail matches its sibling in /live-tv pixel-for-pixel for the
-            same channel. The square wrapper at ~70% height matches the
-            old design's logo footprint, so existing real logos keep
-            their breathing-room around the edge of the rail card. */}
-        <ChannelLogo
-          logoUrl={channel.channel_logo ?? null}
-          initials={channel.logo_initials}
-          bg={channel.logo_bg}
-          fg={channel.logo_fg}
-          name={channel.channel_name}
-          className="aspect-square h-[70%] rounded-md"
-          textClassName="text-3xl font-extrabold tracking-wide"
-        />
-
-        {/* Live pill */}
-        <div className="absolute top-2 left-2 flex items-center gap-1 rounded-full bg-live/90 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-white">
-          <span className="size-1.5 rounded-full bg-white animate-pulse" />
-          {t("home.live", { defaultValue: "En directo" })}
-        </div>
-
-        {/* Hover tint */}
-        <div className="absolute inset-0 bg-black/0 group-hover:bg-black/20 transition-colors duration-200" />
-
-        {/* EPG progress bar — only renders when we have a program
-            window. Sits flush against the bottom edge so it reads as
-            a "what's left of this show" sliver, matching Plex. */}
-        {epg && (
-          <div className="absolute bottom-0 left-0 right-0 h-1 bg-black/50">
-            <div
-              className="h-full bg-warning"
-              style={{ width: `${epg.progress}%` }}
-            />
-          </div>
-        )}
-      </div>
-
+      <ChannelTile
+        name={channel.channel_name}
+        logoUrl={channel.channel_logo}
+        color={channel.logo_bg}
+        programImage={channel.program_icon}
+        progress={epg?.progress}
+      />
       <div className="flex flex-col gap-0.5 px-0.5">
-        <p className="text-sm font-medium text-text-primary truncate group-hover:text-white transition-colors">
-          {channel.channel_name}
+        <p className="truncate text-sm font-medium text-text-primary transition-colors group-hover:text-white">
+          {channel.program_title ?? channel.channel_name}
         </p>
-        <div className="flex items-center gap-2 text-xs text-text-muted truncate">
-          {channel.program_title ? (
-            <span className="truncate">{channel.program_title}</span>
-          ) : (
-            <span className="truncate">
-              {t("home.noProgramInfo", { defaultValue: "Sin información de programa" })}
-            </span>
-          )}
-          {epg && (
-            <>
-              <span className="text-text-muted/40" aria-hidden>·</span>
-              <span className="shrink-0 text-text-muted/80">
-                {formatRemaining(epg.remainingMs, t)}
-              </span>
-            </>
-          )}
-        </div>
+        {channel.program_title && (
+          <p className="flex min-w-0 text-xs text-text-muted">
+            <span className="truncate">{channel.channel_name}</span>
+            {epg && <span className="shrink-0 whitespace-pre"> · {formatRemaining(epg.remainingMs, t)}</span>}
+          </p>
+        )}
       </div>
     </Link>
   );

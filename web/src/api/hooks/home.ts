@@ -107,7 +107,7 @@ export function useHomeLiveNow(
 ) {
   return useQuery<HomeLiveNowChannel[]>({
     queryKey: queryKeys.homeLiveNow,
-    queryFn: () => api.getHomeLiveNow(),
+    queryFn: () => api.getHomeLiveNow(12),
     // EPG slots flip every ~30 min in the worst case (most are
     // longer). 60s is generous; the user's manual navigation back
     // to Home will always pick up the latest anyway.

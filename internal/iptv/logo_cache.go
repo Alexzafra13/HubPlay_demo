@@ -69,7 +69,14 @@ const logoFetchTimeout = 10 * time.Second
 type LogoCache struct {
 	cacheDir string
 	logger   *slog.Logger
+	// maxAge > 0: al guardar una imagen se borran las más viejas.
+	maxAge time.Duration
+	// programs: imágenes de los programas de la guía. Cambian cada hora y
+	// aparte se pueden ir borrando; los logos se quedan.
+	programs *LogoCache
 }
+
+const programImageMaxAge = 48 * time.Hour
 
 // NewLogoCache constructs a logo cache rooted at dir. The directory
 // is created with 0o755 if missing. Returns an error if creation
@@ -83,10 +90,33 @@ func NewLogoCache(dir string, logger *slog.Logger) (*LogoCache, error) {
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return nil, fmt.Errorf("iptv-logo: mkdir %s: %w", dir, err)
 	}
+	programDir := filepath.Join(dir, "programs")
+	if err := os.MkdirAll(programDir, 0o755); err != nil {
+		return nil, fmt.Errorf("iptv-logo: mkdir %s: %w", programDir, err)
+	}
+	logger = logger.With("module", "iptv-logo-cache")
 	return &LogoCache{
 		cacheDir: dir,
-		logger:   logger.With("module", "iptv-logo-cache"),
+		logger:   logger,
+		programs: &LogoCache{cacheDir: programDir, logger: logger, maxAge: programImageMaxAge},
 	}, nil
+}
+
+// ProgramPath es Path para la imagen de un programa de la guía.
+func (c *LogoCache) ProgramPath(ctx context.Context, upstreamURL string) (string, error) {
+	return c.programs.Path(ctx, upstreamURL)
+}
+
+func (c *LogoCache) prune() {
+	entries, err := os.ReadDir(c.cacheDir)
+	if err != nil {
+		return
+	}
+	for _, e := range entries {
+		if info, err := e.Info(); err == nil && time.Since(info.ModTime()) > c.maxAge {
+			_ = os.Remove(filepath.Join(c.cacheDir, e.Name()))
+		}
+	}
 }
 
 // Path returns the on-disk path of the cached logo for upstreamURL,
@@ -130,6 +160,10 @@ func (c *LogoCache) Path(ctx context.Context, upstreamURL string) (string, error
 		// "serve from RAM": consistency between handler and cache
 		// state matters more than a single served logo.
 		return "", fmt.Errorf("iptv-logo: write cache: %w", err)
+	}
+
+	if c.maxAge > 0 {
+		c.prune()
 	}
 
 	c.logger.Debug("logo cached",

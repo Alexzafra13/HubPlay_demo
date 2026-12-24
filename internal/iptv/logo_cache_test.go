@@ -16,6 +16,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"hubplay/internal/imaging"
 )
@@ -162,11 +163,13 @@ func TestLogoCache_NonImageBody_Rejected(t *testing.T) {
 	if err != nil {
 		t.Fatalf("readdir cache: %v", err)
 	}
-	if len(entries) != 0 {
-		names := make([]string, 0, len(entries))
-		for _, e := range entries {
+	names := make([]string, 0, len(entries))
+	for _, e := range entries {
+		if !e.IsDir() { // programs/ existe siempre
 			names = append(names, e.Name())
 		}
+	}
+	if len(names) != 0 {
 		t.Errorf("cache dir not empty after rejected fetch: %v", names)
 	}
 }
@@ -191,6 +194,45 @@ func TestLogoCache_FilenameIsHexDigest(t *testing.T) {
 	for _, r := range name {
 		if !strings.ContainsRune("0123456789abcdef", r) {
 			t.Errorf("non-hex char %q in filename %q", r, name)
+		}
+	}
+}
+
+// Las imágenes de programas se renuevan solas; los logos no caducan.
+func TestLogoCache_ProgramImagesExpire(t *testing.T) {
+	allowLoopback(t)
+	body := tinyPNG(t)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write(body)
+	}))
+	t.Cleanup(srv.Close)
+	c := newTestLogoCache(t)
+	ctx := context.Background()
+
+	logo, err := c.Path(ctx, srv.URL+"/logo.png")
+	if err != nil {
+		t.Fatal(err)
+	}
+	old, err := c.ProgramPath(ctx, srv.URL+"/ayer.png")
+	if err != nil {
+		t.Fatal(err)
+	}
+	past := time.Now().Add(-programImageMaxAge - time.Hour)
+	for _, p := range []string{logo, old} {
+		if err := os.Chtimes(p, past, past); err != nil {
+			t.Fatal(err)
+		}
+	}
+	fresh, err := c.ProgramPath(ctx, srv.URL+"/hoy.png")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(old); !os.IsNotExist(err) {
+		t.Errorf("la imagen de hace dos días sigue ahí: %v", err)
+	}
+	for _, p := range []string{logo, fresh} {
+		if _, err := os.Stat(p); err != nil {
+			t.Errorf("no debía borrarse: %v", err)
 		}
 	}
 }

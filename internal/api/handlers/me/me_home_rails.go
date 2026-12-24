@@ -160,10 +160,11 @@ func (h *HomeHandler) LiveNow(w http.ResponseWriter, r *http.Request) {
 		// /live-tv don't drift in colour or letters. Always populated,
 		// even when channel_logo is present, so the onError fallback
 		// in <ChannelLogo> never has to guess.
-		logo := iptv.DeriveLogoFallback(row.ChannelName)
+		name, _, _ := iptv.DisplayChannelName(row.ChannelName)
+		logo := iptv.DeriveLogoFallback(name)
 		entry := map[string]any{
 			"channel_id":    row.ChannelID,
-			"channel_name":  row.ChannelName,
+			"channel_name":  name,
 			"library_id":    row.LibraryID,
 			"library_name":  row.LibraryName,
 			"logo_initials": logo.Initials,
@@ -186,8 +187,11 @@ func (h *HomeHandler) LiveNow(w http.ResponseWriter, r *http.Request) {
 		if row.ProgramEnd != nil {
 			entry["program_end"] = *row.ProgramEnd
 		}
-		if row.ProgramIcon != "" {
-			entry["program_icon"] = row.ProgramIcon
+		// Por nuestro origen, como el logo; ?v cambia con el programa para que
+		// el navegador no se quede con la imagen del anterior.
+		if row.ProgramIcon != "" && row.ProgramStart != nil {
+			entry["program_icon"] = "/api/v1/channels/" + row.ChannelID + "/program-image?v=" +
+				strconv.FormatInt(row.ProgramStart.Unix(), 10)
 		}
 		out = append(out, entry)
 	}
