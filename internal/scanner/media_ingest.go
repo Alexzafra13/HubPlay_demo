@@ -7,12 +7,11 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"uuid"
 
 	"hubplay/internal/imaging"
 	librarymodel "hubplay/internal/library/model"
 	"hubplay/internal/provider"
-
-	"github.com/google/uuid"
 )
 
 // fetchAndStoreImages guarda la mejor candidata de cada tipo de imagen
@@ -70,7 +69,7 @@ func (s *Scanner) storeImage(ctx context.Context, itemID string, img provider.Im
 		return
 	}
 
-	imgID := uuid.NewString()
+	imgID := uuid.NewV4().String()
 	if err := s.images.Create(ctx, &librarymodel.Image{
 		ID:                 imgID,
 		ItemID:             itemID,

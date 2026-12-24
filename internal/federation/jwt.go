@@ -5,9 +5,9 @@ import (
 	"errors"
 	"fmt"
 	"time"
+	"uuid"
 
 	"github.com/golang-jwt/jwt/v5"
-	"github.com/google/uuid"
 
 	"hubplay/internal/clock"
 	"hubplay/internal/domain"
@@ -56,9 +56,9 @@ func IssuePeerToken(clk clock.Clock, ourPriv ed25519.PrivateKey, ourServerUUID, 
 			IssuedAt:  jwt.NewNumericDate(now),
 			ExpiresAt: jwt.NewNumericDate(now.Add(peerTokenTTL)),
 			NotBefore: jwt.NewNumericDate(now.Add(-peerTokenSkew)),
-			ID:        uuid.NewString(),
+			ID:        uuid.NewV4().String(),
 		},
-		Nonce: uuid.NewString(),
+		Nonce: uuid.NewV4().String(),
 	}
 	tok := jwt.NewWithClaims(jwt.SigningMethodEdDSA, claims)
 	signed, err := tok.SignedString(ourPriv)

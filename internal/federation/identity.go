@@ -16,8 +16,7 @@ import (
 	"strings"
 	"sync"
 	"time"
-
-	"github.com/google/uuid"
+	"uuid"
 
 	"hubplay/internal/clock"
 	"hubplay/internal/domain"
@@ -249,7 +248,7 @@ func newIdentity(name string, now time.Time) (*Identity, error) {
 		return nil, fmt.Errorf("federation: generate keypair: %w", err)
 	}
 	return &Identity{
-		ServerUUID: uuid.NewString(),
+		ServerUUID: uuid.NewV4().String(),
 		Name:       name,
 		PublicKey:  pub,
 		PrivateKey: priv,

@@ -9,14 +9,13 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"uuid"
 
 	"hubplay/internal/clock"
 	"hubplay/internal/db"
 	"hubplay/internal/domain"
 	librarymodel "hubplay/internal/library/model"
 	"hubplay/internal/scanner"
-
-	"github.com/google/uuid"
 )
 
 // validateHTTPURL rejects empty / non-http(s) URLs so we don't persist
@@ -242,7 +241,7 @@ func (s *Service) Create(ctx context.Context, req CreateRequest) (*librarymodel.
 
 	now := s.clock.Now()
 	lib := &librarymodel.Library{
-		ID:             uuid.NewString(),
+		ID:             uuid.NewV4().String(),
 		Name:           req.Name,
 		ContentType:    req.ContentType,
 		ScanMode:       req.ScanMode,
@@ -299,7 +298,7 @@ func (s *Service) CreatePersonalIPTV(ctx context.Context, ownerUserID string, re
 
 	now := s.clock.Now()
 	lib := &librarymodel.Library{
-		ID:             uuid.NewString(),
+		ID:             uuid.NewV4().String(),
 		Name:           req.Name,
 		ContentType:    req.ContentType,
 		ScanMode:       req.ScanMode,

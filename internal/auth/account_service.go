@@ -5,8 +5,8 @@ import (
 	"crypto/rand"
 	"fmt"
 	"log/slog"
+	"uuid"
 
-	"github.com/google/uuid"
 	"golang.org/x/crypto/bcrypt"
 
 	authmodel "hubplay/internal/auth/model"
@@ -71,7 +71,7 @@ func (s *AccountService) Register(ctx context.Context, req RegisterRequest) (*au
 	}
 
 	user := &authmodel.User{
-		ID:                     uuid.New().String(),
+		ID:                     uuid.NewV4().String(),
 		Username:               req.Username,
 		DisplayName:            req.DisplayName,
 		PasswordHash:           string(hash),

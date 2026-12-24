@@ -3,8 +3,7 @@ package federation
 import (
 	"errors"
 	"time"
-
-	"github.com/google/uuid"
+	"uuid"
 )
 
 // ErrPeerStreamLimit is returned by AdmitPeerStream when a peer is
@@ -93,7 +92,7 @@ const peerStreamActiveWindow = 2 * time.Minute
 // Concurrency: the Manager's streamMu protects streamSessions.
 // Callers don't need to hold any lock.
 func (m *Manager) RegisterPeerStreamSession(peerID, itemID, profile string, caps *PeerStreamCapabilities) *PeerStreamSession {
-	id := uuid.NewString()
+	id := uuid.NewV4().String()
 	now := m.clock.Now()
 	s := &PeerStreamSession{
 		ID:         id,

@@ -11,13 +11,12 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"uuid"
 
 	"hubplay/internal/domain"
 	"hubplay/internal/event"
 	librarymodel "hubplay/internal/library/model"
 	"hubplay/internal/probe"
-
-	"github.com/google/uuid"
 )
 
 func (s *Scanner) processFile(ctx context.Context, run *scanRun, libRoot, path string) error {
@@ -74,7 +73,7 @@ func (s *Scanner) createItem(ctx context.Context, run *scanRun, libRoot, path, f
 
 	now := s.clock.Now()
 	title := titleFromPath(path)
-	itemID := uuid.NewString()
+	itemID := uuid.NewV4().String()
 	itemType := itemTypeFromLibrary(lib.ContentType)
 	var year int
 	if itemType == "movie" {

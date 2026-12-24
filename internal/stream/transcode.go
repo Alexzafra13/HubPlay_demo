@@ -12,8 +12,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"time"
-
-	"github.com/google/uuid"
+	"uuid"
 
 	"hubplay/internal/procutil"
 )

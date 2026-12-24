@@ -7,8 +7,7 @@ import (
 	"fmt"
 	"sync"
 	"time"
-
-	"github.com/google/uuid"
+	"uuid"
 
 	authmodel "hubplay/internal/auth/model"
 	"hubplay/internal/clock"
@@ -84,7 +83,7 @@ func Bootstrap(ctx context.Context, repo signingKeyRepo, clk clock.Clock, seed s
 		}
 	}
 	k := &authmodel.SigningKey{
-		ID:        uuid.New().String(),
+		ID:        uuid.NewV4().String(),
 		Secret:    secret,
 		CreatedAt: clk.Now(),
 	}
@@ -171,7 +170,7 @@ func (ks *KeyStore) Rotate(ctx context.Context, overlap time.Duration) (*authmod
 	}
 	now := ks.clock.Now()
 	k := &authmodel.SigningKey{
-		ID:        uuid.New().String(),
+		ID:        uuid.NewV4().String(),
 		Secret:    secret,
 		CreatedAt: now,
 	}

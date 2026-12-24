@@ -20,8 +20,8 @@ import (
 	"log/slog"
 	"os"
 	"time"
+	"uuid"
 
-	"github.com/google/uuid"
 	"golang.org/x/crypto/bcrypt"
 
 	hubplay "hubplay"
@@ -64,7 +64,7 @@ func main() {
 		fatal("hash password", err)
 	}
 	admin := &authmodel.User{
-		ID: uuid.NewString(), Username: *adminUser, DisplayName: "Seed Admin",
+		ID: uuid.NewV4().String(), Username: *adminUser, DisplayName: "Seed Admin",
 		PasswordHash: string(hash), Role: "admin", IsActive: true, IsOwner: true,
 		CreatedAt: now,
 	}
@@ -77,7 +77,7 @@ func main() {
 	// Movies library + N items (each with a video + audio stream, via the
 	// same transactional IngestItem the scanner uses).
 	movieLib := &librarymodel.Library{
-		ID: uuid.NewString(), Name: "Seed Movies", ContentType: "movies",
+		ID: uuid.NewV4().String(), Name: "Seed Movies", ContentType: "movies",
 		ScanMode: "manual", ScanInterval: "6h", CreatedAt: now, UpdatedAt: now,
 		Paths: []string{"/seed/movies"},
 	}
@@ -85,7 +85,7 @@ func main() {
 		fatal("create movie library", err)
 	}
 	for i := 0; i < *nItems; i++ {
-		id := uuid.NewString()
+		id := uuid.NewV4().String()
 		title := fmt.Sprintf("Seed Movie %05d", i)
 		it := &librarymodel.Item{
 			ID: id, LibraryID: movieLib.ID, Type: "movie",
@@ -109,7 +109,7 @@ func main() {
 
 	// LiveTV library + M channels.
 	tvLib := &librarymodel.Library{
-		ID: uuid.NewString(), Name: "Seed LiveTV", ContentType: "livetv",
+		ID: uuid.NewV4().String(), Name: "Seed LiveTV", ContentType: "livetv",
 		ScanMode: "manual", ScanInterval: "6h", CreatedAt: now, UpdatedAt: now,
 	}
 	if err := libs.Create(ctx, tvLib); err != nil {
@@ -117,7 +117,7 @@ func main() {
 	}
 	for i := 0; i < *nChannels; i++ {
 		ch := &iptvmodel.Channel{
-			ID: uuid.NewString(), LibraryID: tvLib.ID,
+			ID: uuid.NewV4().String(), LibraryID: tvLib.ID,
 			Name: fmt.Sprintf("Seed Channel %05d", i), Number: i + 1,
 			GroupName: fmt.Sprintf("Group %02d", i%50),
 			StreamURL: fmt.Sprintf("http://example.invalid/stream/%05d.ts", i),

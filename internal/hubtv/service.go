@@ -8,8 +8,7 @@ import (
 	"slices"
 	"strings"
 	"time"
-
-	"github.com/google/uuid"
+	"uuid"
 
 	"hubplay/internal/clock"
 	"hubplay/internal/db"
@@ -121,7 +120,7 @@ func (s *Service) Create(ctx context.Context, c Channel) (Channel, error) {
 	if err := validate(&c); err != nil {
 		return Channel{}, err
 	}
-	c.ID = uuid.NewString()
+	c.ID = uuid.NewV4().String()
 	row, err := toRow(c)
 	if err != nil {
 		return Channel{}, err

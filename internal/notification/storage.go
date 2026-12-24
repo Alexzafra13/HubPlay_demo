@@ -6,8 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"time"
-
-	"github.com/google/uuid"
+	"uuid"
 
 	"hubplay/internal/clock"
 	"hubplay/internal/db/sqlc"
@@ -46,7 +45,7 @@ func (r *Repository) useSQLite() bool { return r.sq != nil }
 // Insert persiste una notificacion. Genera el UUID si no viene.
 func (r *Repository) Insert(ctx context.Context, n *Notification) error {
 	if n.ID == "" {
-		n.ID = uuid.NewString()
+		n.ID = uuid.NewV4().String()
 	}
 	if n.CreatedAt.IsZero() {
 		n.CreatedAt = r.clock.Now().UTC()

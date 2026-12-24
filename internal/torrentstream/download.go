@@ -8,9 +8,9 @@ import (
 	"path/filepath"
 	"strings"
 	"time"
+	"uuid"
 
 	"github.com/anacrolix/torrent"
-	"github.com/google/uuid"
 )
 
 // StartDownload fully downloads src (magnet or http .torrent) and copies its
@@ -37,7 +37,7 @@ func (m *Manager) StartDownload(src, destDir string, onDone func(error)) Downloa
 	}
 	ctx, cancel := context.WithCancel(m.dlCtx)
 	j := &downloadJob{src: src, ctx: ctx, cancel: cancel, snap: DownloadJob{
-		ID:     uuid.NewString(),
+		ID:     uuid.NewV4().String(),
 		Dest:   destDir,
 		Status: DownloadQueued,
 	}}
@@ -86,7 +86,7 @@ func (m *Manager) startFile(src string, ft FileTarget, onDone func(error), resum
 	}
 	ctx, cancel := context.WithCancel(m.dlCtx)
 	j := &downloadJob{src: key, fileKey: ft.Spec.alias(), uri: src, ft: &ft, onDone: onDone, seq: m.dlSeq, resumed: resumed, ctx: ctx, cancel: cancel, snap: DownloadJob{
-		ID:           uuid.NewString(),
+		ID:           uuid.NewV4().String(),
 		Name:         filepath.Base(ft.Dest),
 		Dest:         ft.Dest,
 		Status:       DownloadQueued,
