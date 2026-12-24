@@ -59,8 +59,11 @@ proyecto" (abajo).
   en la tele) marca visto y ofrece el siguiente.
 - Administración: Inicio con barras de carátulas (señalar un día cambia los
   dos paneles) y Estado con anillos. Lo visto sale de `user_data`: volver a
-  ver algo mueve su día. Idea: guardar el histórico de CPU/RAM, que hoy
-  empieza al abrir la página.
+  ver algo mueve su día. "Reproduciendo ahora" enseña a todos (original,
+  canales, amigos, add-ons): probar con la tele y el móvil a la vez.
+- Siguiente en Administración, si el usuario quiere: guardar un registro de
+  reproducciones (tabla nueva: tiempo real, repeticiones, TV en directo) y
+  quién vio cada título. Después, el histórico de CPU/RAM.
 - Permisos: el segundo admin no toca al propietario ni ve Ajustes del
   sistema, fuentes ni canales de HubPlay TV; límite de edad de un perfil (el
   primer escaneo pide la clasificación a TMDb y tarda más).

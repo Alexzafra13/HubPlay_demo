@@ -472,6 +472,14 @@ func (m *TransmuxManager) ActiveReencodeSessions() int {
 	return m.countReencodeLocked()
 }
 
+// Reencoding: ¿se está recodificando este canal, en vez de copiarlo?
+func (m *TransmuxManager) Reencoding(channelID string) bool {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	s, ok := m.sessions[channelID]
+	return ok && s.mode == decodeModeReencode
+}
+
 func (m *TransmuxManager) MaxReencodeSessions() int {
 	return m.cfg.MaxReencodeSessions
 }

@@ -15,6 +15,7 @@ import (
 	"hubplay/internal/auth"
 	"hubplay/internal/db"
 	"hubplay/internal/domain"
+	"hubplay/internal/nowplaying"
 )
 
 // "Seguir viendo" de lo online: por dónde va cada usuario en cada
@@ -30,12 +31,19 @@ type ProgressStore interface {
 }
 
 type ProgressHandler struct {
-	store  ProgressStore
-	logger *slog.Logger
+	store   ProgressStore
+	logger  *slog.Logger
+	playing *nowplaying.Tracker
 }
 
 func NewProgressHandler(store ProgressStore, logger *slog.Logger) *ProgressHandler {
 	return &ProgressHandler{store: store, logger: logger.With("module", "online-progress")}
+}
+
+// WithNowPlaying apunta lo que se ve para "Reproduciendo ahora".
+func (h *ProgressHandler) WithNowPlaying(t *nowplaying.Tracker) *ProgressHandler {
+	h.playing = t
+	return h
 }
 
 const (
@@ -44,6 +52,8 @@ const (
 	finishedAt = 0.92
 	// minResume: menos que esto no es haber empezado a verla.
 	minResume = 60.0
+
+	ticksPerSecond = 10_000_000
 )
 
 var (
@@ -153,6 +163,17 @@ func (h *ProgressHandler) Put(w http.ResponseWriter, r *http.Request) {
 	case len(b.Title) > 300 || len(b.EpisodeLabel) > 200 || len(b.BingeGroup) > 200:
 		bad("texto demasiado largo")
 		return
+	}
+	// En cero no se está viendo: la web deja así el siguiente episodio.
+	if b.Position > 0 {
+		h.playing.Seen(nowplaying.Playing{
+			Key:           nowplaying.Key{UserID: claims.UserID, Kind: nowplaying.KindOnline, ID: b.Type + "/" + b.TitleID},
+			Title:         b.Title,
+			Subtitle:      b.EpisodeLabel,
+			PosterURL:     image(b.PosterURL),
+			PositionTicks: int64(b.Position * ticksPerSecond),
+			DurationTicks: int64(b.Duration * ticksPerSecond),
+		})
 	}
 	if b.Type == "movie" && b.Duration > 0 && b.Position/b.Duration >= finishedAt {
 		if err := h.store.Delete(r.Context(), claims.UserID, b.Type, b.TitleID); err != nil {

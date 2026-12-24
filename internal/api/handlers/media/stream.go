@@ -11,7 +11,9 @@ import (
 	"sync"
 
 	"hubplay/internal/api/handlers"
+	"hubplay/internal/auth"
 	librarymodel "hubplay/internal/library/model"
+	"hubplay/internal/nowplaying"
 	"hubplay/internal/stream"
 )
 
@@ -25,6 +27,7 @@ type StreamHandler struct {
 	settings       settingsReader
 	baseURLDefault string
 	logger         *slog.Logger
+	playing        *nowplaying.Tracker
 
 	// Vacío = sin caché: se extrae en cada petición.
 	subtitleCacheDir string
@@ -252,6 +255,12 @@ func (h *StreamHandler) QualityPlaylist(w http.ResponseWriter, r *http.Request) 
 	handlers.ServeQualityPlaylist(w, r, ms, item.DurationTicks, segmentTpl)
 }
 
+// WithNowPlaying apunta quién ve el fichero original: no pasa por el manager.
+func (h *StreamHandler) WithNowPlaying(t *nowplaying.Tracker) *StreamHandler {
+	h.playing = t
+	return h
+}
+
 // DirectPlay sirve el fichero original con soporte de rangos.
 func (h *StreamHandler) DirectPlay(w http.ResponseWriter, r *http.Request) {
 	longResponse(w)
@@ -269,6 +278,9 @@ func (h *StreamHandler) DirectPlay(w http.ResponseWriter, r *http.Request) {
 		handlers.RespondError(w, r, http.StatusNotFound, "FILE_NOT_FOUND", "media file not available")
 		return
 	}
+	if claims := auth.GetClaims(r.Context()); claims != nil {
+		defer h.playing.Serve(nowplaying.Key{UserID: claims.UserID, Kind: nowplaying.KindItem, ID: item.ID})()
+	}
 	w.Header().Set("Content-Type", containerToMIME(item.Container))
 	http.ServeFile(w, r, item.Path)
 }
@@ -285,6 +297,7 @@ func (h *StreamHandler) StopSession(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	h.manager.StopSessionsByItem(claims.UserID, itemID, claims.SessionID)
+	h.playing.Left(nowplaying.Key{UserID: claims.UserID, Kind: nowplaying.KindItem, ID: itemID})
 	w.WriteHeader(http.StatusNoContent)
 }
 

@@ -5,7 +5,6 @@ package hubtv
 import (
 	"context"
 	"errors"
-	"fmt"
 	"log/slog"
 	"net/http"
 	"time"
@@ -383,7 +382,7 @@ func (h *Handler) enrich(ctx context.Context, slots []hubtv.Slot) []slotOut {
 			o.BackdropURL = coalesce(img(it.ID, "backdrop"), img(it.ID, "thumb"))
 			o.LogoURL = img(it.ID, "logo")
 			if s.Kind == hubtv.KindEpisode {
-				o.Subtitle = episodeLabel(it)
+				o.Subtitle = handlers.EpisodeLabel(it.SeasonNumber, it.EpisodeNumber, it.Title)
 				if series := get(s.SeriesID); series != nil {
 					o.Title, o.Year = series.Title, series.Year
 					o.PosterURL = coalesce(img(series.ID, "primary"), o.PosterURL)
@@ -395,15 +394,6 @@ func (h *Handler) enrich(ctx context.Context, slots []hubtv.Slot) []slotOut {
 		out[i] = o
 	}
 	return out
-}
-
-// episodeLabel: "T1 · E2 · Título".
-func episodeLabel(it *librarymodel.Item) string {
-	label := it.Title
-	if it.SeasonNumber != nil && it.EpisodeNumber != nil {
-		label = fmt.Sprintf("T%d · E%d · %s", *it.SeasonNumber, *it.EpisodeNumber, it.Title)
-	}
-	return label
 }
 
 func coalesce(a, b string) string {

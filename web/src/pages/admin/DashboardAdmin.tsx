@@ -37,6 +37,7 @@ import type {
 import { Spinner, EmptyState } from "@/components/common";
 import { SectionHeader } from "@/components/admin/SectionHeader";
 import { WeekPanels } from "@/components/admin/dashboard/WeekPanels";
+import { fullestDisk } from "@/components/admin/dashboard/fullestDisk";
 import { NowPlayingPanel } from "./dashboard/NowPlayingPanel";
 import { AdminPageHeader } from "./AdminPageHeader";
 import { formatBytes } from "@/utils/formatBytes";
@@ -52,15 +53,7 @@ export default function DashboardAdmin() {
     error,
   } = useSystemStats({ refetchInterval: 30_000 });
   const { data: activity } = useAdminStreamActivity(7);
-  // Inspeccionamos las sesiones aqui solo para decidir si el bloque
-  // "Now Playing" merece existir. La query se dedupea con la que
-  // hace NowPlayingPanel internamente (TanStack Query las junta por
-  // queryKey), asi que no hay double-fetch. Si no hay nadie viendo
-  // nada, devolvemos null para esa seccion entera y la pagina pasa
-  // de health-strip directo a "Esta semana" sin un panel vacio en
-  // medio.
-  const { data: liveSessions } = useAdminStreamSessions();
-  const hasLiveSessions = (liveSessions?.length ?? 0) > 0;
+  const { data: sessions = [] } = useAdminStreamSessions();
   // Storage breakdown: peso por biblioteca + uso del disco fisico.
   // Cadencia 60s (los discos no cambian en tiempo real, solo con
   // scans). Si el endpoint falla por cualquier motivo, los bloques
@@ -124,15 +117,7 @@ export default function DashboardAdmin() {
       </header>
 
 
-
-      {/* Now Playing — solo aparece cuando hay alguien reproduciendo.
-          Si el server esta idle (caso comun en uso casero), nos
-          ahorramos un panel vacio con header + descripcion + empty
-          state, y la pagina pasa directa de "salud" a "esta semana".
-          Cuando alguien arranca un stream, la seccion entera se
-          monta (el panel internamente sigue siendo el de siempre,
-          con SSE + kill mutation propios). */}
-      {hasLiveSessions && (
+      {sessions.length > 0 && (
         <section className="flex flex-col gap-4">
           <SectionHeader
             icon={PlayCircle}
@@ -141,7 +126,7 @@ export default function DashboardAdmin() {
               defaultValue: "Reproducciones en curso ahora mismo.",
             })}
           />
-          <NowPlayingPanel />
+          <NowPlayingPanel sessions={sessions} />
         </section>
       )}
 
@@ -215,12 +200,7 @@ function CatalogueBlock({
   // el operador todavia no ha creado esa biblioteca.
   const buckets = l.by_type.filter((b) => b.items > 0);
 
-  // Agregado de discos: sumamos used + total de TODOS los mounts
-  // unicos. Si una biblioteca vive en /mnt/media y otra en /mnt/livetv,
-  // mostramos suma. Mas honesto que reportar solo un disco.
-  const diskTotal = disks.reduce((s, d) => s + d.total_bytes, 0);
-  const diskUsed = disks.reduce((s, d) => s + d.used_bytes, 0);
-  const diskPct = diskTotal > 0 ? (diskUsed / diskTotal) * 100 : 0;
+  const disk = fullestDisk(disks);
 
   return (
     <div className="flex flex-col gap-3">
@@ -250,23 +230,23 @@ function CatalogueBlock({
             size: formatBytes(stats.database.size_bytes, "—"),
           })}
         </span>
-        {disks.length > 0 && diskTotal > 0 && (
+        {disk && (
           <>
             <span>·</span>
             <span className="inline-flex items-center gap-1.5">
               <HardDrive className="size-3" />
-              {t("admin.summary.diskUsage", {
+              {t(disks.length > 1 ? "admin.summary.fullestDiskUsage" : "admin.summary.diskUsage", {
                 defaultValue: "{{used}} de {{total}} ({{pct}}%)",
-                used: formatBytes(diskUsed, "—"),
-                total: formatBytes(diskTotal, "—"),
-                pct: diskPct.toFixed(0),
+                used: formatBytes(disk.used_bytes, "—"),
+                total: formatBytes(disk.total_bytes, "—"),
+                pct: (disk.ratio * 100).toFixed(0),
               })}
               <span aria-hidden className="h-1 w-24 overflow-hidden rounded-full bg-white/10">
                 <span
                   className={`block h-full rounded-full ${
-                    diskPct >= 90 ? "bg-error" : diskPct >= 75 ? "bg-warning" : "bg-accent"
+                    disk.ratio >= 0.9 ? "bg-error" : disk.ratio >= 0.75 ? "bg-warning" : "bg-accent"
                   }`}
-                  style={{ width: `${diskPct}%` }}
+                  style={{ width: `${disk.ratio * 100}%` }}
                 />
               </span>
             </span>

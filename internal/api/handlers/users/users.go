@@ -70,7 +70,7 @@ func (h *UserHandler) Me(w http.ResponseWriter, r *http.Request) {
 			"password_change_required": u.PasswordChangeRequired,
 			"parent_user_id":           u.ParentUserID,
 			"avatar_color":             u.AvatarColor,
-			"avatar_image_url":         avatarPublicURL(u.ID, u.AvatarPath),
+			"avatar_image_url":         handlers.AvatarURL(u.ID, u.AvatarPath),
 			// Permission flags (migración 055). El frontend los usa
 			// para mostrar/esconder pestañas del panel admin sin
 			// tener que pedir /users/{id} para sí mismo. Owner los
@@ -129,7 +129,7 @@ func (h *UserHandler) List(w http.ResponseWriter, r *http.Request) {
 			"parent_user_id":           u.ParentUserID,
 			"max_content_rating":       u.MaxContentRating,
 			"avatar_color":             u.AvatarColor,
-			"avatar_image_url":         avatarPublicURL(u.ID, u.AvatarPath),
+			"avatar_image_url":         handlers.AvatarURL(u.ID, u.AvatarPath),
 			"has_pin":                  u.PINHash != "",
 			"is_primary":               primaryID != "" && u.ID == primaryID,
 			"access_expires_at":        u.AccessExpiresAt,

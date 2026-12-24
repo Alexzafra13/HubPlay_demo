@@ -24,11 +24,17 @@ import (
 // reads. Defined as an interface so tests can substitute a fake without
 // pulling in a real Manager.
 type SystemStatsProvider interface {
-	ActiveSessions() int
+	ActiveTranscodes() int
 	MaxTranscodeSessions() int
 	HWAccelInfo() stream.HWAccelResult
 	HWAccelEnabled() bool
 	CacheDir() string
+}
+
+// LiveTVStatsProvider: los canales que se recodifican, con su propio tope.
+type LiveTVStatsProvider interface {
+	ActiveReencodeSessions() int
+	MaxReencodeSessions() int
 }
 
 // HostInfoProvider is the slice of the sysmetrics sampler the system
@@ -66,6 +72,7 @@ type SystemHandler struct {
 	activity       activityRepo     // optional — nil makes StreamActivity return 503
 	images         posterRepo       // optional — nil: sin carátulas
 	streams        SystemStatsProvider
+	liveTV         LiveTVStatsProvider // optional — nil: sin canales
 	libs           LibraryStatsProvider
 	settings       SettingsReader
 	host           HostInfoProvider // optional — nil disables the host section
@@ -114,6 +121,7 @@ type SystemHandlerConfig struct {
 	Activity       activityRepo
 	Images         posterRepo
 	Streams        SystemStatsProvider
+	LiveTV         LiveTVStatsProvider
 	Libraries      LibraryStatsProvider
 	Settings       SettingsReader
 	Host           HostInfoProvider // optional — nil emits a zero-value host section
@@ -142,6 +150,7 @@ func NewSystemHandler(cfg SystemHandlerConfig) *SystemHandler {
 		activity:       cfg.Activity,
 		images:         cfg.Images,
 		streams:        cfg.Streams,
+		liveTV:         cfg.LiveTV,
 		libs:           cfg.Libraries,
 		settings:       cfg.Settings,
 		host:           cfg.Host,
@@ -251,8 +260,12 @@ func (h *SystemHandler) Stats(w http.ResponseWriter, r *http.Request) {
 
 	// ── Streaming ──────────────────────────────────────────────────────
 	if h.streams != nil {
-		out.Streaming.TranscodeSessionsActive = h.streams.ActiveSessions()
+		out.Streaming.TranscodeSessionsActive = h.streams.ActiveTranscodes()
 		out.Streaming.TranscodeSessionsMax = h.streams.MaxTranscodeSessions()
+	}
+	if h.liveTV != nil {
+		out.Streaming.ChannelTranscodesActive = h.liveTV.ActiveReencodeSessions()
+		out.Streaming.ChannelTranscodesMax = h.liveTV.MaxReencodeSessions()
 	}
 
 	// ── Host (CPU%, RAM, model strings) ────────────────────────────────

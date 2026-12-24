@@ -9,8 +9,10 @@ import (
 	"strconv"
 
 	"hubplay/internal/api/handlers"
+	"hubplay/internal/auth"
 	"hubplay/internal/iptv"
 	iptvmodel "hubplay/internal/iptv/model"
+	"hubplay/internal/nowplaying"
 )
 
 // Stream proxies a live IPTV stream to the client.
@@ -74,6 +76,7 @@ func (h *iptvChannelHandler) Stream(w http.ResponseWriter, r *http.Request) {
 	// vacíos (~15-20s de espera para algo que el server supo en 1s).
 	// El wrapper distingue "nada escrito" (→ 502 real) de "stream a
 	// medias" (→ solo loguear, las cabeceras ya volaron).
+	defer h.playing.Serve(watching(r, channelID))()
 	cw := &countingResponseWriter{ResponseWriter: w}
 	if err := h.proxy.ProxyStream(upstreamContext(r, ch), cw, channelID, ch.StreamURL); err != nil {
 		h.logger.Error("stream proxy error", "channel", channelID, "error", err)
@@ -120,6 +123,7 @@ func (h *iptvChannelHandler) HLSLeaveViewer(w http.ResponseWriter, r *http.Reque
 	if channelID == "" {
 		return
 	}
+	h.playing.Left(watching(r, channelID))
 	if h.transmux != nil {
 		if v := r.URL.Query().Get("v"); v != "" {
 			h.transmux.LeaveViewer(channelID, v)
@@ -202,6 +206,8 @@ func (h *iptvChannelHandler) HLSManifest(w http.ResponseWriter, r *http.Request)
 		return
 	}
 
+	h.playing.Serve(watching(r, channelID))()
+
 	// Registrar al viewer (PB-28): el manifest se re-pide cada ~2s así
 	// que la membresía sobrevive a respawns; sin `?v=` (clientes
 	// legacy) no se registra nada y aplica solo el idle reap.
@@ -278,6 +284,14 @@ func (h *iptvChannelHandler) HLSSegment(w http.ResponseWriter, r *http.Request) 
 	http.ServeFile(w, r, sess.SegmentPath(segment))
 }
 
+func watching(r *http.Request, channelID string) nowplaying.Key {
+	k := nowplaying.Key{Kind: nowplaying.KindChannel, ID: channelID}
+	if claims := auth.GetClaims(r.Context()); claims != nil {
+		k.UserID = claims.UserID
+	}
+	return k
+}
+
 // upstreamContext lleva al proxy y a ffmpeg las cabeceras que pide el canal.
 func upstreamContext(r *http.Request, ch *iptvmodel.Channel) context.Context {
 	return iptv.WithStreamHeaders(r.Context(), iptv.StreamHeaders{UserAgent: ch.UserAgent, Referrer: ch.Referrer})
@@ -319,6 +333,7 @@ func (h *iptvChannelHandler) ProxyURL(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	defer h.playing.Serve(watching(r, channelID))()
 	if err := h.proxy.ProxyURL(upstreamContext(r, ch), w, channelID, rawURL); err != nil {
 		// El cliente cortó (cambio de canal, cerrar el reproductor): normal.
 		if errors.Is(err, context.Canceled) {

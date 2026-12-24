@@ -76,7 +76,7 @@ func mountStreaming(r chi.Router, deps Dependencies) {
 		deps.Streaming.StreamManager, deps.Catalog.Items, deps.Catalog.MediaStreams,
 		deps.Catalog.Libraries,
 		deps.Admin.Settings, deps.Server.ServerBaseURL, deps.Infra.Logger,
-	).WithSubtitleCache(subtitleCacheDir(deps.Server))
+	).WithSubtitleCache(subtitleCacheDir(deps.Server)).WithNowPlaying(deps.playing)
 
 	r.Route("/stream/{itemId}", func(r chi.Router) {
 		r.Get("/info", streamHandler.Info)
@@ -228,7 +228,7 @@ func mountIPTVChannels(r chi.Router, deps Dependencies, fedImageDir string) {
 	// Pass deps.IPTV.Transmux as-is — cuando es nil el handler cae
 	// al raw passthrough proxy, que es el comportamiento correcto
 	// degraded-pero-funcional para deployments HLS-only sin ffmpeg.
-	iptvHandler := iptvhandler.NewIPTVHandler(deps.IPTV.Service, deps.IPTV.Proxy, deps.IPTV.Transmux, deps.IPTV.LogoCache, fedImageDir, deps.Catalog.LibraryRepo, deps.Catalog.Libraries, deps.Infra.Audit, deps.Infra.EventBus, deps.Infra.Logger)
+	iptvHandler := iptvhandler.NewIPTVHandler(deps.IPTV.Service, deps.IPTV.Proxy, deps.IPTV.Transmux, deps.IPTV.LogoCache, fedImageDir, deps.Catalog.LibraryRepo, deps.Catalog.Libraries, deps.Infra.Audit, deps.Infra.EventBus, deps.Infra.Logger).WithNowPlaying(deps.playing)
 
 	r.Route("/libraries/{id}/channels", func(r chi.Router) {
 		r.Get("/", iptvHandler.ListChannels)

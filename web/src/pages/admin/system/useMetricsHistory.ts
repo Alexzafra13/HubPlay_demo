@@ -3,7 +3,6 @@ import type { SystemStats } from "@/api/types";
 
 export interface MetricsSample {
   ts: number;
-  sessions: number;
   memMb: number;
   cpuPercent: number;
   ramPercent: number;
@@ -28,7 +27,6 @@ export function useMetricsHistory(
       const ramUsed = stats.host?.ram_used_bytes ?? 0;
       const next = prev.concat({
         ts: dataUpdatedAt,
-        sessions: stats.streaming.transcode_sessions_active,
         memMb: stats.runtime.memory_alloc_mb,
         cpuPercent: stats.host?.cpu_percent ?? 0,
         ramPercent:

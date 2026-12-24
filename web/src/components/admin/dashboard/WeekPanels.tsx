@@ -42,7 +42,7 @@ export function WeekPanels({ week }: { week: AdminActivityDay[] }) {
             {watchTime(minutes)}
           </span>
           <span className="text-xs text-text-muted">
-            {t("admin.summary.sessionsCaption", { count: sessions })}
+            {t("admin.summary.videosCaption", { count: sessions })}
           </span>
         </div>
         <DayBars days={week} active={active} onActive={setActive} />

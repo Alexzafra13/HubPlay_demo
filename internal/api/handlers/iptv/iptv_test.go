@@ -21,11 +21,13 @@ import (
 
 	"hubplay/internal/api/handlers"
 	"hubplay/internal/auth"
+	"hubplay/internal/clock"
 	"hubplay/internal/db"
 	"hubplay/internal/domain"
 	"hubplay/internal/iptv"
 	iptvmodel "hubplay/internal/iptv/model"
 	librarymodel "hubplay/internal/library/model"
+	"hubplay/internal/nowplaying"
 	"hubplay/internal/testutil"
 )
 
@@ -1018,6 +1020,33 @@ func TestIPTVHandler_Stream_ProxiesWhenActive(t *testing.T) {
 	}
 	if gotURL != "http://live/x" {
 		t.Errorf("streamURL passed: %q", gotURL)
+	}
+}
+
+// Mientras dura el canal sale en "Reproduciendo ahora", y al cerrarlo se va.
+func TestIPTVHandler_Stream_SaleEnReproduciendoAhora(t *testing.T) {
+	env := newIPTVTestEnv(t)
+	playing := nowplaying.New(clock.New())
+	env.handler.WithNowPlaying(playing)
+	env.svc.channelByID["c-1"] = &iptvmodel.Channel{ID: "c-1", IsActive: true, StreamURL: "http://live/x"}
+	var during []nowplaying.Playing
+	env.proxy.streamFn = func(http.ResponseWriter, string, string) error {
+		during = playing.List()
+		return nil
+	}
+	env.do(http.MethodGet, "/api/v1/channels/c-1/stream", "")
+	want := nowplaying.Key{UserID: "u-admin", Kind: nowplaying.KindChannel, ID: "c-1"}
+	if len(during) != 1 || during[0].Key != want {
+		t.Fatalf("got %+v", during)
+	}
+
+	req := httptest.NewRequest(http.MethodDelete, "/", nil)
+	rctx := chi.NewRouteContext()
+	rctx.URLParams.Add("channelId", "c-1")
+	ctx := auth.WithClaims(context.WithValue(req.Context(), chi.RouteCtxKey, rctx), &auth.Claims{UserID: "u-admin"})
+	env.handler.HLSLeaveViewer(httptest.NewRecorder(), req.WithContext(ctx))
+	if got := playing.List(); len(got) != 0 {
+		t.Fatalf("al cerrar debe irse: %+v", got)
 	}
 }
 

@@ -5,19 +5,19 @@ import type { SystemStats } from "@/api/types";
 import { Button, EmptyState, Spinner } from "@/components/common";
 import { UpdateBanner } from "@/components/admin/UpdateBanner";
 import { AdminPageHeader } from "../AdminPageHeader";
-import { AdminBlock } from "@/components/admin/AdminCard";
 import {
   HealthPill,
   type HealthTone,
 } from "@/components/admin/dashboard/HealthPill";
 import { Ring } from "@/components/admin/dashboard/Ring";
+import { fullestDisk } from "@/components/admin/dashboard/fullestDisk";
 import { GlassPanel } from "@/components/common/GlassPanel";
 import { useTranslation } from "react-i18next";
 import { useCan } from "@/hooks/useCan";
 import { formatBytes } from "@/utils/formatBytes";
 import { formatUptime } from "@/utils/formatUptime";
 import { useMetricsHistory } from "./useMetricsHistory";
-import { HostChartsRow, InfraRow, RuntimeRow } from "./SystemStatusRows";
+import { HostChartsRow, RuntimeRow, StorageLine } from "./SystemStatusRows";
 
 // Estado — cómo está el servidor ahora: identidad, avisos, uso y discos. El
 // histórico (1 h) lo guarda el navegador; para más, /metrics + Grafana.
@@ -87,14 +87,8 @@ export default function SystemStatus() {
         <HealthStrip stats={stats} />
         <UsageRings stats={stats} />
         <HostChartsRow history={history} />
+        <StorageLine stats={stats} />
       </div>
-      <AdminBlock
-        title={t("admin.system.sectionStorage", {
-          defaultValue: "Almacenamiento",
-        })}
-      >
-        <InfraRow stats={stats} />
-      </AdminBlock>
       {/* Go runtime internals are for troubleshooting, not for running
           the server day to day: folded at the bottom. */}
       <details className="group mt-10 rounded-(--radius-md) border border-border">
@@ -318,10 +312,11 @@ function UsageRings({ stats }: { stats: SystemStats }) {
   const ramTotal = stats.host?.ram_total_bytes ?? 0;
   const ram = ramTotal > 0 ? ramUsed / ramTotal : 0;
   const disks = storage?.disks ?? [];
-  const diskUsed = disks.reduce((s, d) => s + d.used_bytes, 0);
-  const diskTotal = disks.reduce((s, d) => s + d.total_bytes, 0);
-  const active = stats.streaming.transcode_sessions_active;
-  const max = stats.streaming.transcode_sessions_max;
+  const disk = fullestDisk(disks);
+  // Los canales de TV tienen su propio tope: el anillo es el del más apurado.
+  const { transcode_sessions_active, transcode_sessions_max, channel_transcodes_active, channel_transcodes_max } =
+    stats.streaming;
+  const load = (active: number, max: number) => (max > 0 ? active / max : 0);
 
   return (
     <GlassPanel className="p-5">
@@ -341,23 +336,28 @@ function UsageRings({ stats }: { stats: SystemStats }) {
           detail={usage(ramUsed, ramTotal)}
           ratio={ram}
         />
-        {diskTotal > 0 && (
+        {disk && (
           <Ring
-            label={t("admin.systemRings.disk")}
-            value={percent(diskUsed / diskTotal)}
-            detail={usage(diskUsed, diskTotal)}
-            ratio={diskUsed / diskTotal}
+            label={t(disks.length > 1 ? "admin.systemRings.fullestDisk" : "admin.systemRings.disk")}
+            value={percent(disk.ratio)}
+            detail={usage(disk.used_bytes, disk.total_bytes)}
+            ratio={disk.ratio}
           />
         )}
         <Ring
           label={t("admin.systemRings.conversions")}
-          value={String(active)}
+          value={String(transcode_sessions_active + channel_transcodes_active)}
           detail={
-            max > 0
-              ? t("admin.systemRings.conversionsMax", { max })
-              : t("admin.systemRings.conversionsUnlimited")
+            channel_transcodes_active > 0
+              ? t("admin.systemRings.conversionsLiveTV", { count: channel_transcodes_active })
+              : transcode_sessions_max > 0
+                ? t("admin.systemRings.conversionsMax", { max: transcode_sessions_max })
+                : t("admin.systemRings.conversionsUnlimited")
           }
-          ratio={max > 0 ? active / max : 0}
+          ratio={Math.max(
+            load(transcode_sessions_active, transcode_sessions_max),
+            load(channel_transcodes_active, channel_transcodes_max),
+          )}
         />
       </ul>
     </GlassPanel>

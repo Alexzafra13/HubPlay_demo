@@ -120,18 +120,9 @@ export function useResetSystemSetting() {
   });
 }
 
-// Active stream sessions for the admin "Now Playing" panel.
-//
-// Previously polled every 5 s — the most aggressive poll in the app,
-// hammering the manager mutex 12×/min per admin viewer. Now driven by
-// /events: the stream manager publishes transcode.started /
-// transcode.completed on every session start/stop (the event names
-// are legacy — DirectPlay bypasses the manager entirely, so the
-// events cover the same set of sessions the list endpoint returns).
-//
-// Elapsed-time display in the panel still needs a ticker — see
-// NowPlayingPanel's useNowTick for the 1 Hz re-render that keeps
-// "started 23s ago" climbing without any network traffic.
+// "Reproduciendo ahora". Las conversiones avisan por /events al empezar y al
+// acabar; lo demás (fichero original, canales) y por dónde va cada uno, cada
+// 10 s, que es lo que tardan en avisar los reproductores.
 export function useAdminStreamSessions(
   options?: Partial<UseQueryOptions<AdminStreamSession[]>>,
 ) {
@@ -144,6 +135,7 @@ export function useAdminStreamSessions(
   return useQuery<AdminStreamSession[]>({
     queryKey: queryKeys.adminStreamSessions,
     queryFn: () => api.listAdminStreamSessions(),
+    refetchInterval: 10_000,
     ...options,
   });
 }

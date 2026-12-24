@@ -31,6 +31,7 @@ import (
 	"hubplay/internal/api/handlers"
 	"hubplay/internal/domain"
 	"hubplay/internal/iptv"
+	"hubplay/internal/nowplaying"
 )
 
 // IPTVHandler es el facade que ensambla los sub-handlers del surface
@@ -112,6 +113,12 @@ func NewIPTVHandler(svc iptvOps, proxy handlers.IPTVStreamProxyService, transmux
 			svc: svc, imageDir: imageDir, logger: lg,
 		},
 	}
+}
+
+// WithNowPlaying apunta quién ve cada canal.
+func (h *IPTVHandler) WithNowPlaying(t *nowplaying.Tracker) *IPTVHandler {
+	h.playing = t
+	return h
 }
 
 // iptvDenyForbidden writes a NOT_FOUND response (not 403) so an

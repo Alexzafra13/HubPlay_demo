@@ -80,6 +80,7 @@ y `EnforcePasswordChange`.
 | `retention` | Barrido diario de tablas que solo crecen (EPG, auditoría federación, códigos de emparejado) |
 | `discovery`, `mdns` | Descubrimiento en LAN: broadcast UDP (atraviesa Docker) + mDNS |
 | `updates` | Comprueba GitHub Releases |
+| `nowplaying` | En memoria: quién ve qué sin pasar por ffmpeg (fichero original, canales, amigos, add-ons), para "Reproduciendo ahora". Caduca a los 35 s sin avisos |
 | `observability`, `sysmetrics`, `logging`, `runtimetune` | Métricas Prometheus, CPU/RAM del host, logger + buffer en memoria para el panel, ajuste del runtime a cgroups |
 | `config`, `setup` | YAML + overrides `HUBPLAY_*`, preflight (ffmpeg, permisos), ajustes runtime en `app_settings`; asistente de primera ejecución |
 | `domain`, `event`, `clock`, `procutil`, `testutil` | Errores, bus pub/sub, reloj inyectable, grupos de procesos, helpers de test |

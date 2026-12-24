@@ -7,6 +7,7 @@ import (
 
 	"hubplay/internal/api/handlers"
 	"hubplay/internal/event"
+	"hubplay/internal/nowplaying"
 )
 
 // ProgressHandler handles watch progress and user engagement endpoints.
@@ -15,6 +16,13 @@ type ProgressHandler struct {
 	images   handlers.ImageRepository
 	bus      handlers.EventBusPublisher
 	logger   *slog.Logger
+	playing  *nowplaying.Tracker
+}
+
+// WithNowPlaying apunta la posición para "Reproduciendo ahora".
+func (h *ProgressHandler) WithNowPlaying(t *nowplaying.Tracker) *ProgressHandler {
+	h.playing = t
+	return h
 }
 
 // NewProgressHandler creates a new progress handler. The bus is
@@ -123,6 +131,7 @@ func (h *ProgressHandler) UpdateProgress(w http.ResponseWriter, r *http.Request)
 		handlers.RespondError(w, r, http.StatusInternalServerError, "INTERNAL_ERROR", "failed to update progress")
 		return
 	}
+	h.playing.Position(nowplaying.Key{UserID: claims.UserID, Kind: nowplaying.KindItem, ID: itemID}, req.PositionTicks)
 	h.publish(event.ProgressUpdated, claims.UserID, itemID, map[string]any{
 		"position_ticks": req.PositionTicks,
 		"completed":      completed,

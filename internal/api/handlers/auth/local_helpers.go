@@ -6,16 +6,6 @@ import (
 	"time"
 )
 
-// avatarPublicURL returns the public URL for a user avatar given the
-// userID + relName. Embeds relName as a query param so the client can
-// use it as a cache-buster without the server dispatching by path.
-func avatarPublicURL(userID, relName string) string {
-	if relName == "" {
-		return ""
-	}
-	return "/api/v1/users/" + userID + "/avatar?v=" + relName
-}
-
 // sseKeepaliveInterval keeps an idle SSE stream below the typical
 // reverse-proxy idle cutoff (nginx default = 60s). Comment lines are
 // invisible to EventSource consumers but reset the proxy idle timer.

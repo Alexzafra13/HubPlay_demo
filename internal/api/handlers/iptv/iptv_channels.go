@@ -13,6 +13,7 @@ import (
 	"hubplay/internal/domain"
 	"hubplay/internal/iptv"
 	iptvmodel "hubplay/internal/iptv/model"
+	"hubplay/internal/nowplaying"
 )
 
 // channelBrowseOps es el contrato mínimo para el surface de canales
@@ -42,6 +43,7 @@ type iptvChannelHandler struct {
 	imageDir  string
 	access    handlers.LibraryAccessService
 	logger    *slog.Logger
+	playing   *nowplaying.Tracker
 }
 
 // ListChannels returns the channels for a library, with the caller's

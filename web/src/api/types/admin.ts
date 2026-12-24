@@ -71,6 +71,8 @@ export interface SystemStats {
   streaming: {
     transcode_sessions_active: number;
     transcode_sessions_max: number;
+    channel_transcodes_active: number;
+    channel_transcodes_max: number;
   };
   storage: {
     image_dir_path?: string;
@@ -178,18 +180,27 @@ export type AdminDatabaseMigrateEvent =
   | { event: "done"; tables_copied: number; rows_copied: number; duration_ms: number };
 
 export interface AdminStreamSession {
-  session_id: string;
+  /** Sin él no hay nada que cortar: fichero original, canales… */
+  session_id?: string;
   user_id: string;
-  // Vacíos si el usuario o el item ya se borraron.
+  // Vacíos si el usuario o el título ya se borraron.
   username?: string;
+  display_name?: string;
+  avatar_color?: string;
+  avatar_image_url?: string;
+  kind: "item" | "channel" | "peer" | "online";
   item_id: string;
   item_title?: string;
+  item_subtitle?: string;
   item_type?: string;
+  poster_url?: string;
   /** Vacío si no se transcodifica. */
   profile?: string;
-  method: "DirectPlay" | "DirectStream" | "Transcode";
+  /** Vacío si no se sabe (servidores amigos y add-ons). */
+  method?: "DirectPlay" | "DirectStream" | "Transcode";
+  position_ticks?: number;
+  duration_ticks?: number;
   started_at: string;
-  last_accessed: string;
 }
 
 export interface AdminStreamActivityResponse {

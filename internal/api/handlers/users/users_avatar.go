@@ -52,7 +52,7 @@ func (h *UserHandler) UploadMyAvatar(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	handlers.RespondJSON(w, http.StatusOK, map[string]any{
-		"avatar_image_url": avatarPublicURL(claims.UserID, relName),
+		"avatar_image_url": handlers.AvatarURL(claims.UserID, relName),
 	})
 }
 
@@ -118,15 +118,4 @@ func (h *UserHandler) ServeUserAvatar(w http.ResponseWriter, r *http.Request) {
 	// para revalidación con If-Modified-Since.
 	w.Header().Set("Cache-Control", handlers.CacheControlMediumPublic)
 	http.ServeContent(w, r, target.AvatarPath, stat.ModTime(), f)
-}
-
-// avatarPublicURL devuelve la URL pública para un avatar dado el
-// userID + relName. Embebe el relName como query param para que el
-// cliente la use como cache-buster sin que el server tenga que
-// despachar por path.
-func avatarPublicURL(userID, relName string) string {
-	if relName == "" {
-		return ""
-	}
-	return "/api/v1/users/" + userID + "/avatar?v=" + relName
 }

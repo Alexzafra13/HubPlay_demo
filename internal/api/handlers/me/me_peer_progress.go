@@ -14,6 +14,7 @@ import (
 
 	"hubplay/internal/api/handlers"
 	"hubplay/internal/federation"
+	"hubplay/internal/nowplaying"
 )
 
 type peerProgressWire struct {
@@ -140,7 +141,28 @@ func (h *MePeersHandler) UpdatePeerItemProgress(w http.ResponseWriter, r *http.R
 		handlers.RespondError(w, r, http.StatusInternalServerError, "INTERNAL_ERROR", "failed to update progress")
 		return
 	}
+	if req.PositionTicks > 0 && !completed {
+		h.playing.Seen(peerPlaying(claims.UserID, peerID, itemID, req))
+	}
 	w.WriteHeader(http.StatusNoContent)
+}
+
+func peerPlaying(userID, peerID, itemID string, req updatePeerProgressRequest) nowplaying.Playing {
+	p := nowplaying.Playing{
+		Key:           nowplaying.Key{UserID: userID, Kind: nowplaying.KindPeer, ID: peerID + "/" + itemID},
+		PositionTicks: req.PositionTicks,
+		DurationTicks: req.DurationTicks,
+	}
+	it := req.Item
+	switch {
+	case it == nil:
+	case it.SeriesTitle != "":
+		p.Title = it.SeriesTitle
+		p.Subtitle = handlers.EpisodeLabel(it.SeasonNumber, it.EpisodeNumber, it.Title)
+	default:
+		p.Title = it.Title
+	}
+	return p
 }
 
 type peerContinueWatchingItemWire struct {

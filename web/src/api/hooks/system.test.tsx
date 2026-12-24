@@ -62,20 +62,20 @@ function makeWrapper() {
 }
 
 describe("useAdminStreamSessions", () => {
-  it("does NOT poll on a refetch interval", async () => {
-    const { wrapper } = makeWrapper();
-    renderHook(() => useAdminStreamSessions(), { wrapper });
-    // The previous implementation passed refetchInterval: 5000. We
-    // can't directly read the query's options after the fact, but we
-    // can pin the contract: the API client is called exactly once
-    // even after a fake-timers-advanced multi-second pause.
-    await waitFor(() => {
+  // Quien ve el fichero original o un canal no genera eventos.
+  it("vuelve a preguntar cada 10 s", async () => {
+    vi.useFakeTimers();
+    try {
+      const { wrapper } = makeWrapper();
+      const { unmount } = renderHook(() => useAdminStreamSessions(), { wrapper });
+      await vi.advanceTimersByTimeAsync(9_000);
       expect(api.listAdminStreamSessions).toHaveBeenCalledTimes(1);
-    });
-    // No advancing of timers; the migration's success criterion is
-    // that the next refetch only fires when an event arrives, not
-    // when 5s of wall-clock elapse.
-    expect(api.listAdminStreamSessions).toHaveBeenCalledTimes(1);
+      await vi.advanceTimersByTimeAsync(2_000);
+      expect(api.listAdminStreamSessions).toHaveBeenCalledTimes(2);
+      unmount();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("subscribes to transcode.started + transcode.completed on the global /events stream", () => {
