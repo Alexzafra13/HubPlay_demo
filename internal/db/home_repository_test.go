@@ -2,6 +2,7 @@ package db_test
 
 import (
 	"context"
+	"slices"
 	"testing"
 	"time"
 
@@ -262,6 +263,77 @@ func TestHomeRepository_BecauseYouWatched(t *testing.T) {
 	}
 	if len(got.Items) != 1 || got.Items[0].ID != "drama" {
 		t.Errorf("items = %+v, want solo drama", got.Items)
+	}
+}
+
+// Una serie a medias no es una recomendación, y lo que solo ha visto uno mismo
+// no es popular. Los perfiles de la casa sí cuentan.
+func TestHomeRepository_PortadaSinLoEmpezado(t *testing.T) {
+	repos := setupHomeTrendingTest(t)
+	ctx := context.Background()
+	now := time.Now().UTC()
+	const hour = 60 * 60 * 10_000_000
+	if err := repos.Users.Create(ctx, &authmodel.User{
+		ID: "u-2", Username: "otra", PasswordHash: "h", Role: "user", CreatedAt: now, IsActive: true,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	rating := 9.0
+	for _, it := range []librarymodel.Item{
+		{ID: "serie", Type: "series", Title: "A medias", CommunityRating: &rating},
+		{ID: "temp", Type: "season", Title: "T1", ParentID: "serie"},
+		{ID: "ep", Type: "episode", Title: "E1", ParentID: "temp", DurationTicks: hour},
+		{ID: "drama", Type: "movie", Title: "Drama", OriginalTitle: "Drame", Year: 2026, DurationTicks: hour},
+		{ID: "vieja", Type: "movie", Title: "Vieja", Year: 1950, AddedAt: now.AddDate(0, -3, 0), DurationTicks: hour},
+	} {
+		if it.AddedAt.IsZero() {
+			it.AddedAt = now
+		}
+		it.LibraryID, it.SortTitle, it.UpdatedAt, it.IsAvailable = "lib-h", it.Title, now, true
+		if err := repos.Items.Create(ctx, &it); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, id := range []string{"serie", "drama"} {
+		if err := repos.ItemValues.SetGenres(ctx, id, []string{"Drama"}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	watch := func(user, item string, ticks int64) {
+		t.Helper()
+		if _, err := repos.UserData.UpdateProgress(ctx, user, item, ticks, false); err != nil {
+			t.Fatal(err)
+		}
+	}
+	watch("u-1", "ep", hour/2)
+	watch("u-2", "ep", hour/2)
+	watch("u-2", "vieja", hour/2)
+
+	check := func(what string, rows []librarymodel.HomeRecommendation, err error, want ...string) {
+		t.Helper()
+		got := []string{}
+		for _, r := range rows {
+			got = append(got, r.ID)
+		}
+		if err != nil || !slices.Equal(got, want) {
+			t.Errorf("%s = %v (%v), quiero %v", what, got, err, want)
+		}
+	}
+	week := now.AddDate(0, 0, -7)
+	rows, err := repos.Home.Recommended(ctx, "u-1", 5)
+	check("recomendado", rows, err, "drama")
+	if len(rows) == 1 && rows[0].OriginalTitle != "Drame" {
+		t.Errorf("título original = %q", rows[0].OriginalTitle)
+	}
+	rows, err = repos.Home.RecentlyAdded(ctx, "u-1", week, 5)
+	check("nuevo, el estreno primero", rows, err, "drama", "movie-trending")
+	rows, err = repos.Home.PopularWithOthers(ctx, "u-1", week, 5)
+	check("popular", rows, err, "vieja")
+	rows, err = repos.Home.PopularWithOthers(ctx, "u-2", week, 5)
+	check("popular para quien ya lo ha visto", rows, err)
+	rows, err = repos.Home.TopRated(ctx, "u-1", 5)
+	if err != nil || len(rows) != 3 || slices.ContainsFunc(rows, func(r librarymodel.HomeRecommendation) bool { return r.ID == "serie" }) {
+		t.Errorf("mejor valorado = %+v (%v), quiero todo menos la serie a medias", rows, err)
 	}
 }
 

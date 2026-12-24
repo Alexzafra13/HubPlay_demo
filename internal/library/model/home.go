@@ -20,6 +20,7 @@ type HomeRecommendation struct {
 	ID              string
 	Type            string
 	Title           string
+	OriginalTitle   string
 	Year            *int
 	CommunityRating *float64
 	LibraryID       string

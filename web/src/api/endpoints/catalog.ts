@@ -5,6 +5,7 @@ import type {
   CollectionListEntry,
   CreateLibraryRequest,
   HomeBecauseResponse,
+  HomeHeroItem,
   HomeLayout,
   HomeLiveNowChannel,
   HomeRecommendedItem,
@@ -306,6 +307,7 @@ export function catalogApi(h: Http) {
       }),
     getHomeLayout: () => h.get<HomeLayout>("/me/home/layout"),
     putHomeLayout: (layout: HomeLayout) => h.put<HomeLayout>("/me/home/layout", layout),
+    getHomeHero: () => items<HomeHeroItem>("/me/home/hero"),
     getHomeTrending: (limit?: number) => items<HomeTrendingItem>("/me/home/trending", { limit }),
     getHomeRecommended: (limit?: number) => items<HomeRecommendedItem>("/me/home/recommended", { limit }),
     /** `seed` es null si el usuario no ha terminado nada aún. */

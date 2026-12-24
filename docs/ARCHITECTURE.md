@@ -182,6 +182,11 @@ y `EnforcePasswordChange`.
   mismo para varios títulos es relleno y no cuenta); lo que no se sabe sale.
   Cada fuente lleva `langs`, los idiomas que cita su texto, y la web prueba
   antes las del idioma elegido en la ficha.
+- **Portada de Inicio.** `/me/home/hero` elige en el servidor hasta cinco
+  títulos que la persona no ha empezado (una serie cuenta por sus episodios):
+  turnos entre recién añadido, afín a lo que ve y lo que ven los demás, y se
+  completa con lo mejor valorado. El orden sale de persona + día. Solo
+  títulos con póster y fondo; sin logo si el título está traducido.
 - **Ficha online.** La ficha online usa la portada de la local
   (`DetailHero`, color de fondo sacado del fondo, `HeroTrailer`); su tráiler
   es el de TMDb en el idioma de la app (o inglés) y, sin TMDb, el de

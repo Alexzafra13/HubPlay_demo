@@ -94,6 +94,7 @@ export const queryKeys = {
     ["me", "peers", peerID, "items", itemID, "progress"] as const,
   health: ["health"] as const,
   homeLayout: ["home", "layout"] as const,
+  homeHero: ["home", "hero"] as const,
   homeTrending: ["home", "trending"] as const,
   onlineHome: (lang: string, region: string) => ["home", "online", lang, region] as const,
   onlineContinue: ["home", "online-continue"] as const,

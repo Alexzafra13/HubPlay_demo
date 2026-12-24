@@ -64,6 +64,10 @@ proyecto" (abajo).
   contar pausas; 1 año). "Más visto" enseña quién si ven cosas varios. Ver
   que el tiempo de un canal y de una película cuadra. Ideas, si el usuario
   las pide: página de historial y guardar el CPU/RAM.
+- Portada de Inicio: cinco títulos por persona que no ha empezado, distintos
+  cada día, con el motivo en una línea; en el móvil, pósteres que se deslizan.
+  Ver con cuentas distintas que lo que sale tiene sentido, y si los títulos
+  en texto (cuando el logo está en otro idioma) gustan.
 - Permisos: el segundo admin no toca al propietario ni ve Ajustes del
   sistema, fuentes ni canales de HubPlay TV; límite de edad de un perfil (el
   primer escaneo pide la clasificación a TMDb y tarda más).

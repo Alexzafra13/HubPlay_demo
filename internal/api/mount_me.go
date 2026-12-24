@@ -131,6 +131,7 @@ func mountHome(r chi.Router, deps Dependencies) {
 	)
 	r.Get("/me/home/layout", homeHandler.GetLayout)
 	r.Put("/me/home/layout", homeHandler.PutLayout)
+	r.Get("/me/home/hero", homeHandler.Hero)
 	r.Get("/me/home/trending", homeHandler.Trending)
 	r.Get("/me/home/recommended", homeHandler.Recommended)
 	r.Get("/me/home/because-you-watched", homeHandler.BecauseYouWatched)

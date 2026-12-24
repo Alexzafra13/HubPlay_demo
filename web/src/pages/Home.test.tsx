@@ -4,13 +4,11 @@ import { MemoryRouter } from "react-router";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import "@/i18n";
 
-// Los 4 hooks de datos. Cada uno devuelve un objeto al estilo TanStack
+// Los hooks de datos. Cada uno devuelve un objeto al estilo TanStack
 // Query con campos data / isLoading / isError / refetch.
 const mocks = vi.hoisted(() => ({
   useHomeLayout: vi.fn(),
-  useHomeRecommended: vi.fn(),
-  useHomeTrending: vi.fn(),
-  useLatestItems: vi.fn(),
+  useHomeHero: vi.fn(),
 }));
 
 vi.mock("@/api/hooks", async () => {
@@ -19,28 +17,15 @@ vi.mock("@/api/hooks", async () => {
   return {
     ...actual,
     useHomeLayout: mocks.useHomeLayout,
-    useHomeRecommended: mocks.useHomeRecommended,
-    useHomeTrending: mocks.useHomeTrending,
-    useLatestItems: mocks.useLatestItems,
+    useHomeHero: mocks.useHomeHero,
   };
 });
 
 // Stubs de los rails. Cada uno reporta su tipo para que podamos
 // aseverar sobre el orden y la dispatch table de renderSection.
 vi.mock("@/components/home", () => ({
-  HeroBanner: ({
-    latest,
-    trending,
-    recommended,
-  }: {
-    latest: { id: string }[];
-    trending: { id: string }[];
-    recommended: { id: string }[];
-  }) => (
-    <div data-testid="hero">
-      hero:{latest.length}|{trending.length}|{recommended.length}
-    </div>
-  ),
+  HeroBanner: ({ items }: { items: unknown[] }) => <div data-testid="hero">{items.length}</div>,
+  HeroSkeleton: () => <div data-testid="hero-skeleton" />,
   ContinueWatchingRail: () => <div data-testid="rail-continue_watching" />,
   NextUpRail: () => <div data-testid="rail-next_up" />,
   TrendingRail: () => <div data-testid="rail-trending" />,
@@ -99,46 +84,24 @@ function setQuery<T>(
 
 beforeEach(() => {
   mocks.useHomeLayout.mockReset();
-  mocks.useHomeRecommended.mockReset();
-  mocks.useHomeTrending.mockReset();
-  mocks.useLatestItems.mockReset();
+  mocks.useHomeHero.mockReset();
 
   // Defaults: todo vacío sin error y sin loading. Cada test sobreescribe
   // lo que necesite.
-  setQuery(mocks.useLatestItems, { data: [] });
-  setQuery(mocks.useHomeTrending, { data: [] });
-  setQuery(mocks.useHomeRecommended, { data: [] });
+  setQuery(mocks.useHomeHero, { data: [] });
   setQuery(mocks.useHomeLayout, { data: { sections: [] } });
 });
 
 describe("Home page", () => {
-  it("pinta el skeleton del hero mientras los 3 hooks del hero están loading", () => {
-    setQuery(mocks.useLatestItems, { isLoading: true });
-    setQuery(mocks.useHomeTrending, { isLoading: true });
-    setQuery(mocks.useHomeRecommended, { isLoading: true });
-
-    const { container } = render(
-      <Wrapper>
-        <Home />
-      </Wrapper>,
-    );
-    // No hero real, ni rails de layout. El skeleton es el único div
-    // con animate-pulse renderizado por Home en este estado.
+  it("pinta el hueco de la portada mientras carga y luego sus títulos", () => {
+    setQuery(mocks.useHomeHero, { isLoading: true });
+    const { rerender } = render(<Home />, { wrapper: Wrapper });
     expect(screen.queryByTestId("hero")).not.toBeInTheDocument();
-    expect(container.querySelector(".animate-pulse")).toBeTruthy();
-  });
+    expect(screen.getByTestId("hero-skeleton")).toBeInTheDocument();
 
-  it("renderiza el HeroBanner con los 3 datasets cuando hay datos disponibles", () => {
-    setQuery(mocks.useLatestItems, { data: [{ id: "l1" }] });
-    setQuery(mocks.useHomeTrending, { data: [{ id: "t1" }, { id: "t2" }] });
-    setQuery(mocks.useHomeRecommended, { data: [{ id: "r1" }] });
-
-    render(
-      <Wrapper>
-        <Home />
-      </Wrapper>,
-    );
-    expect(screen.getByTestId("hero")).toHaveTextContent("hero:1|2|1");
+    setQuery(mocks.useHomeHero, { data: [{ id: "a" }, { id: "b" }] });
+    rerender(<Home />);
+    expect(screen.getByTestId("hero")).toHaveTextContent("2");
   });
 
   it("dispatcha rails según `type` y respeta el orden del layout", () => {
@@ -250,48 +213,16 @@ describe("Home page", () => {
     expect(screen.queryByTestId("rail-favorite-channels")).toBeNull();
   });
 
-  it("muestra retry UI cuando los 4 hooks erraron y el hero está vacío", () => {
+  it("ofrece reintentar cuando fallan la portada y las filas", () => {
     const refetchHero = vi.fn();
-    const refetchTrending = vi.fn();
-    const refetchRec = vi.fn();
     const refetchLayout = vi.fn();
+    setQuery(mocks.useHomeHero, { isError: true, refetch: refetchHero });
+    setQuery(mocks.useHomeLayout, { isError: true, refetch: refetchLayout });
 
-    setQuery(mocks.useLatestItems, {
-      data: [],
-      isError: true,
-      refetch: refetchHero,
-    });
-    setQuery(mocks.useHomeTrending, {
-      data: [],
-      isError: true,
-      refetch: refetchTrending,
-    });
-    setQuery(mocks.useHomeRecommended, {
-      data: [],
-      isError: true,
-      refetch: refetchRec,
-    });
-    setQuery(mocks.useHomeLayout, {
-      isError: true,
-      refetch: refetchLayout,
-    });
-
-    render(
-      <Wrapper>
-        <Home />
-      </Wrapper>,
-    );
-
-    // Sólo el retry button + texto de error. Los rails / hero NO se
-    // pintan en el camino fatal.
+    render(<Home />, { wrapper: Wrapper });
     expect(screen.queryByTestId("hero")).not.toBeInTheDocument();
-    expect(screen.queryByTestId("rail-peer-recent")).not.toBeInTheDocument();
-
-    const retryBtn = screen.getByRole("button", { name: /reintentar|retry/i });
-    fireEvent.click(retryBtn);
+    fireEvent.click(screen.getByRole("button", { name: /reintentar|retry/i }));
     expect(refetchHero).toHaveBeenCalledTimes(1);
-    expect(refetchTrending).toHaveBeenCalledTimes(1);
-    expect(refetchRec).toHaveBeenCalledTimes(1);
     expect(refetchLayout).toHaveBeenCalledTimes(1);
   });
 });

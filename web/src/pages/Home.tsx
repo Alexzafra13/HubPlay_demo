@@ -1,8 +1,8 @@
 // Home — the configurable home page.
 //
-// Hero is a discovery surface: New / Trending / Recommended for you,
-// curated by `HeroBanner`. Continue Watching sits in its own rail
-// below — having it in the hero too just duplicates the experience.
+// Arriba, la portada (`HeroBanner`): títulos que el usuario no ha
+// empezado, elegidos por el servidor. "Seguir viendo" tiene su propia
+// fila debajo.
 // The rails are rendered from the user's saved home layout fetched
 // via /me/home/layout, which also tells us which library-scoped
 // "Latest in <Library>" rails to mount and what title to show. New
@@ -13,13 +13,10 @@
 // this page only orchestrates ordering. Adding a new rail type later
 // is a one-line case in `renderSection`.
 
-import { useCallback } from "react";
 import { useTranslation } from "react-i18next";
 import {
+  useHomeHero,
   useHomeLayout,
-  useHomeRecommended,
-  useHomeTrending,
-  useLatestItems,
   useOnlineHome,
 } from "@/api/hooks";
 import type { HomeSection } from "@/api/types";
@@ -28,6 +25,7 @@ import { mergeHomeSections } from "@/components/home/homeSections";
 import {
   ContinueWatchingRail,
   HeroBanner,
+  HeroSkeleton,
   LatestInLibraryRail,
   LiveNowRail,
   NextUpRail,
@@ -86,57 +84,11 @@ function renderSection(s: HomeSection) {
 
 export default function Home() {
   const { t } = useTranslation();
-  // Hero candidates — kept on this page (not a rail) because the
-  // hero is the page's "front door": we always want to surface
-  // SOMETHING above the fold even on a fresh install with no
-  // continue-watching state. Using continue + latest gives both a
-  // returning user (their last show) and a cold-start user (a
-  // freshly added title) a sensible default.
-  const latestItems = useLatestItems();
-  const trending = useHomeTrending();
-  const recommended = useHomeRecommended();
-
+  const hero = useHomeHero();
   const layout = useHomeLayout();
   const onlineHome = useOnlineHome();
 
-  // Hero builds reason copy via i18n at render time. Keeping the
-  // formatters here (vs inside HeroBanner) leaves the component
-  // i18n-pluggable and lets tests inject pure-string versions.
-  const buildNewReason = useCallback(
-    (year: number | null | undefined): string | undefined => {
-      if (year == null) return t("home.heroReasonNewFallback");
-      return t("home.heroReasonNew", { year });
-    },
-    [t],
-  );
-  const buildRecommendedReason = useCallback(
-    (genres: string[]): string | undefined => {
-      if (!genres || genres.length === 0) return undefined;
-      if (genres.length === 1) {
-        return t("home.heroReasonRecommendedSingle", { genre: genres[0] });
-      }
-      return t("home.heroReasonRecommendedPair", {
-        first: genres[0],
-        second: genres[1],
-      });
-    },
-    [t],
-  );
-
-  const heroLoading =
-    latestItems.isLoading && trending.isLoading && recommended.isLoading;
-  const heroEmpty =
-    (latestItems.data?.length ?? 0) === 0 &&
-    (trending.data?.length ?? 0) === 0 &&
-    (recommended.data?.length ?? 0) === 0;
-  const fatalError =
-    layout.isError &&
-    latestItems.isError &&
-    trending.isError &&
-    recommended.isError &&
-    heroEmpty;
-
-  if (fatalError) {
+  if (layout.isError && hero.isError) {
     return (
       <div className="flex flex-col items-center justify-center gap-4 py-32 text-center">
         <svg
@@ -152,9 +104,7 @@ export default function Home() {
         <button
           type="button"
           onClick={() => {
-            void latestItems.refetch();
-            void trending.refetch();
-            void recommended.refetch();
+            void hero.refetch();
             void layout.refetch();
           }}
           className="rounded-lg bg-white/10 px-5 py-2 text-sm font-medium text-white hover:bg-white/20 transition-colors"
@@ -171,20 +121,7 @@ export default function Home() {
   return (
     <div className="flex flex-col gap-10 bg-bg-base min-h-viewport -mx-4 -mb-4 md:-mx-6 md:-mb-6">
       <div className="mx-4 md:mx-6">
-        {heroLoading ? (
-          <div
-            className="relative -mx-4 md:-mx-6 h-[70vh] min-h-[450px] max-h-[750px] bg-bg-base animate-pulse"
-            style={{ marginTop: "calc(var(--topbar-height) * -1)" }}
-          />
-        ) : (
-          <HeroBanner
-            latest={latestItems.data ?? []}
-            trending={trending.data ?? []}
-            recommended={recommended.data ?? []}
-            buildNewReason={buildNewReason}
-            buildRecommendedReason={buildRecommendedReason}
-          />
-        )}
+        {hero.isLoading ? <HeroSkeleton /> : <HeroBanner items={hero.data ?? []} />}
       </div>
 
       {/* Una fila sin nada se pinta vacía: sin hueco del gap. */}

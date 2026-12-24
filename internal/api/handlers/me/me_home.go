@@ -27,6 +27,7 @@ package me
 import (
 	"context"
 	"log/slog"
+	"time"
 
 	"hubplay/internal/api/handlers"
 	librarymodel "hubplay/internal/library/model"
@@ -44,7 +45,7 @@ type HomeHandler struct {
 }
 
 // homeRepo es el contrato estrecho que HomeHandler usa del
-// HomeRepository de db (las cuatro rails: Trending, Recommended,
+// HomeRepository de db (la portada y las filas: Trending, Recommended,
 // LiveNow, BecauseYouWatched). Interface local en lugar del concreto
 // cierra parte del olor H del audit — el contrato queda expresado
 // UNA vez aquí.
@@ -52,6 +53,9 @@ type homeRepo interface {
 	Trending(ctx context.Context, userID string, windowDays, limit int) ([]librarymodel.HomeTrendingItem, error)
 	Recommended(ctx context.Context, userID string, limit int) ([]librarymodel.HomeRecommendation, error)
 	BecauseYouWatched(ctx context.Context, userID string, limit int) (*librarymodel.HomeBecauseResult, error)
+	RecentlyAdded(ctx context.Context, userID string, since time.Time, limit int) ([]librarymodel.HomeRecommendation, error)
+	PopularWithOthers(ctx context.Context, userID string, since time.Time, limit int) ([]librarymodel.HomeRecommendation, error)
+	TopRated(ctx context.Context, userID string, limit int) ([]librarymodel.HomeRecommendation, error)
 	LiveNow(ctx context.Context, userID string, limit int) ([]librarymodel.HomeLiveNowChannel, error)
 }
 

@@ -37,6 +37,27 @@ func groupConcatExpr(driver, col string) string {
 	return fmt.Sprintf("GROUP_CONCAT(DISTINCT %s)", col)
 }
 
+// titleOf: la película o la serie a la que pertenece el item `i`.
+const titleOf = `CASE
+			WHEN i.type = 'episode' AND i.parent_id IS NOT NULL
+				THEN COALESCE(
+					(SELECT s.parent_id FROM items s WHERE s.id = i.parent_id),
+					i.parent_id
+				)
+			ELSE i.id
+		END`
+
+// startedCTE: lo que el usuario (un `?`) ya ha empezado. Menos del 5 % es
+// haber abierto el reproductor sin querer. Las series no tienen fila propia
+// en user_data: cuentan por sus episodios.
+const startedCTE = `started AS (
+	SELECT DISTINCT ` + titleOf + ` AS id
+	FROM user_data ud
+	JOIN items i ON i.id = ud.item_id
+	WHERE ud.user_id = ?
+	  AND (ud.completed OR (i.duration_ticks > 0 AND ud.position_ticks * 100 >= i.duration_ticks * 5))
+)`
+
 // ── SQL raw (pre-rewrite) para cada rail de la home ─────────────────
 
 // sqlTrending — rail "Trending": items más reproducidos cross-user.
@@ -46,14 +67,7 @@ var sqlTrending = `
 WITH plays AS (
 	SELECT
 		ud.user_id,
-		CASE
-			WHEN i.type = 'episode' AND i.parent_id IS NOT NULL
-				THEN COALESCE(
-					(SELECT s.parent_id FROM items s WHERE s.id = i.parent_id),
-					i.parent_id
-				)
-			ELSE i.id
-		END AS rollup_id,
+		` + titleOf + ` AS rollup_id,
 		ud.last_played_at
 	FROM user_data ud
 	JOIN items i ON i.id = ud.item_id
@@ -74,17 +88,10 @@ ORDER BY votes DESC, last_played_at DESC
 LIMIT ?`
 
 // sqlRecommendedGenres — top 3 géneros del usuario por play-count.
-const sqlRecommendedGenres = `
+var sqlRecommendedGenres = `
 WITH played AS (
 	SELECT
-		CASE
-			WHEN i.type = 'episode' AND i.parent_id IS NOT NULL
-				THEN COALESCE(
-					(SELECT s.parent_id FROM items s WHERE s.id = i.parent_id),
-					i.parent_id
-				)
-			ELSE i.id
-		END AS rollup_id
+		` + titleOf + ` AS rollup_id
 	FROM user_data ud
 	JOIN items i ON i.id = ud.item_id
 	WHERE ud.user_id = ? AND ud.position_ticks > 0
@@ -100,21 +107,18 @@ LIMIT 3`
 // sqlRecommendedItemsTpl — template con %%s para IN-list de géneros y
 // %s para groupConcatExpr (inyectado al construir).
 var sqlRecommendedItemsTpl = `
+WITH ` + startedCTE + `
 SELECT
-	i.id, i.type, i.title, CAST(i.year AS BIGINT) AS year, i.community_rating, i.library_id,
-	COALESCE(i.content_rating, '') AS content_rating,
-	COUNT(DISTINCT iv.value) AS genre_hits,
-	%s AS matched_genres
+	i.id, i.type, i.title, COALESCE(i.original_title, ''), CAST(i.year AS BIGINT) AS year,
+	i.community_rating, i.library_id, COALESCE(i.content_rating, '') AS content_rating,
+	%s AS matched_genres,
+	COUNT(DISTINCT iv.value) AS genre_hits
 FROM items i
 JOIN item_value_map ivm ON ivm.item_id = i.id
 JOIN item_values iv ON iv.id = ivm.value_id AND iv.type = 'genre' AND iv.value IN (%%s)
-LEFT JOIN user_data ud ON ud.user_id = ? AND ud.item_id = i.id
 WHERE i.is_available
   AND i.type IN ('movie', 'series')
-  AND (
-	ud.item_id IS NULL
-	OR (NOT ud.completed AND (i.duration_ticks = 0 OR ud.position_ticks * 100 < i.duration_ticks * 5))
-  )
+  AND i.id NOT IN (SELECT id FROM started)
   AND ` + visibleTo + `
 GROUP BY i.id
 ORDER BY genre_hits DESC, COALESCE(i.community_rating, 0) DESC, i.added_at DESC
@@ -123,14 +127,7 @@ LIMIT ?`
 // sqlBecauseSeed — último item completado del usuario (seed para BYW).
 var sqlBecauseSeed = `
 SELECT
-	CASE
-		WHEN i.type = 'episode' AND i.parent_id IS NOT NULL
-			THEN COALESCE(
-				(SELECT s.parent_id FROM items s WHERE s.id = i.parent_id),
-				i.parent_id
-			)
-		ELSE i.id
-	END AS rollup_id,
+	` + titleOf + ` AS rollup_id,
 	ud.last_played_at
 FROM user_data ud
 JOIN items i ON i.id = ud.item_id
@@ -154,21 +151,18 @@ GROUP BY i.id`
 // sqlBecauseItemsTpl — items similares al seed. Mismo patrón template
 // que sqlRecommendedItemsTpl, con exclusión del seed id.
 var sqlBecauseItemsTpl = `
+WITH ` + startedCTE + `
 SELECT
-	i.id, i.type, i.title, CAST(i.year AS BIGINT) AS year, i.community_rating, i.library_id,
-	COALESCE(i.content_rating, '') AS content_rating,
-	COUNT(DISTINCT iv.value) AS genre_hits,
-	%s AS matched_genres
+	i.id, i.type, i.title, COALESCE(i.original_title, ''), CAST(i.year AS BIGINT) AS year,
+	i.community_rating, i.library_id, COALESCE(i.content_rating, '') AS content_rating,
+	%s AS matched_genres,
+	COUNT(DISTINCT iv.value) AS genre_hits
 FROM items i
 JOIN item_value_map ivm ON ivm.item_id = i.id
 JOIN item_values iv ON iv.id = ivm.value_id AND iv.type = 'genre' AND iv.value IN (%%s)
-LEFT JOIN user_data ud ON ud.user_id = ? AND ud.item_id = i.id
 WHERE i.is_available
   AND i.type IN ('movie', 'series')
-  AND (
-	ud.item_id IS NULL
-	OR (NOT ud.completed AND (i.duration_ticks = 0 OR ud.position_ticks * 100 < i.duration_ticks * 5))
-  )
+  AND i.id NOT IN (SELECT id FROM started)
   AND ` + visibleTo + `
   AND i.id <> ?
 GROUP BY i.id

@@ -1,4 +1,4 @@
-export { HeroBanner } from "./HeroBanner";
+export { HeroBanner, HeroSkeleton } from "./HeroBanner";
 export { ContinueWatchingRail } from "./ContinueWatchingRail";
 export { NextUpRail } from "./NextUpRail";
 export { LatestInLibraryRail } from "./LatestInLibraryRail";

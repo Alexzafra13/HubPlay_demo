@@ -410,6 +410,26 @@ export interface HomeRecommendedItem {
   recommended_because: { genres: string[] };
 }
 
+/** Un título de la portada de Inicio; siempre trae póster y fondo. */
+export interface HomeHeroItem {
+  id: string;
+  type: "movie" | "series";
+  title: string;
+  library_id: string;
+  year?: number;
+  community_rating?: number;
+  content_rating?: string;
+  poster_url: string;
+  poster_color?: string;
+  poster_color_muted?: string;
+  backdrop_url: string;
+  /** Solo si está en el idioma del título. */
+  logo_url?: string;
+  overview?: string;
+  genres?: string[];
+  reason: { kind: "new" | "popular" | "recommended" | "top_rated"; genres?: string[] | null };
+}
+
 export interface HomeBecauseResponse {
   /** null si el usuario aún no ha terminado nada. */
   seed: {
