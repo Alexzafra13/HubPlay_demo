@@ -7,6 +7,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import i18n from "@/i18n";
 import OnlineDetail from "./OnlineDetail";
 import { api } from "@/api/client";
+import { useAuthStore } from "@/store/auth";
 
 /** La respuesta de /addons/streams con estas fuentes. */
 const streamList = (candidates: StreamCandidate[], extra: Partial<OnlineStreams> = {}): OnlineStreams => ({
@@ -65,6 +66,24 @@ describe("Ficha online: idioma del audio", () => {
     expect(screen.queryByText(/^Español$/)).not.toBeInTheDocument();
   });
 
+});
+
+describe("Ficha online: descargar", () => {
+  it("no se ofrece en lo de una cuenta Xtream", async () => {
+    useAuthStore.setState({ user: { id: "u", role: "admin" } as never });
+    vi.mocked(api.getOnlineStreams).mockResolvedValue(streamList([]));
+    for (const [id, buttons] of [["tt1", 1], ["xt.l1.1", 0]] as const) {
+      vi.mocked(api.getOnlineMeta).mockResolvedValue({
+        title: { id, type: "movie", title: "Dune", source: "online" },
+        episodes: [],
+      } as never);
+      const { unmount } = renderDetail(`/online/movie/${id}`);
+      await screen.findByRole("heading", { name: "Dune" });
+      expect(screen.queryAllByRole("button", { name: /Download to|Descargar a/ })).toHaveLength(buttons);
+      unmount();
+    }
+    useAuthStore.setState({ user: null });
+  });
 });
 
 describe("Ficha online: reparto y relacionadas", () => {

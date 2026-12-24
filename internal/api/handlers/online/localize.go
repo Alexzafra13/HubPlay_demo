@@ -83,16 +83,20 @@ func (h *Handler) tmdb() provider.IMDbFinder {
 // relacionadas y el tráiler), con géneros; nil si no se puede.
 func (h *Handler) details(ctx context.Context, lang string, t Title) *provider.Localized {
 	f := h.tmdb()
-	if f == nil || t.imdb == "" {
+	if f == nil || t.imdb == "" && t.tmdb == "" {
 		return nil
 	}
 	ctx, cancel := context.WithTimeout(ctx, localizeTimeout)
 	defer cancel()
-	loc, err := f.FindByIMDb(ctx, t.imdb, itemType(t.Type), lang)
-	if err != nil || loc == nil {
-		return nil
+	id := t.tmdb
+	if t.imdb != "" {
+		loc, err := f.FindByIMDb(ctx, t.imdb, itemType(t.Type), lang)
+		if err != nil || loc == nil {
+			return nil
+		}
+		id = loc.ExternalID
 	}
-	d, err := f.Details(ctx, loc.ExternalID, itemType(t.Type), lang)
+	d, err := f.Details(ctx, id, itemType(t.Type), lang)
 	if err != nil || d == nil || d.Title == "" {
 		return nil
 	}

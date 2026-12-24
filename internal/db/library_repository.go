@@ -60,6 +60,7 @@ func (r *LibraryRepository) Create(ctx context.Context, lib *librarymodel.Librar
 			SourcePassword:  lib.SourcePassword,
 			XtreamFormat:    lib.XtreamFormat,
 			SourceUserAgent: lib.SourceUserAgent,
+			XtreamVod:       boolToInt64(lib.XtreamVOD),
 			CreatedAt:       lib.CreatedAt,
 			UpdatedAt:       lib.UpdatedAt,
 		}); err != nil {
@@ -96,6 +97,7 @@ func (r *LibraryRepository) Create(ctx context.Context, lib *librarymodel.Librar
 		SourcePassword:  lib.SourcePassword,
 		XtreamFormat:    lib.XtreamFormat,
 		SourceUserAgent: lib.SourceUserAgent,
+		XtreamVod:       int32(boolToInt64(lib.XtreamVOD)),
 		CreatedAt:       lib.CreatedAt,
 		UpdatedAt:       lib.UpdatedAt,
 	}); err != nil {
@@ -151,6 +153,7 @@ func (r *LibraryRepository) CreateWithGrant(ctx context.Context, lib *librarymod
 			SourcePassword:  lib.SourcePassword,
 			XtreamFormat:    lib.XtreamFormat,
 			SourceUserAgent: lib.SourceUserAgent,
+			XtreamVod:       boolToInt64(lib.XtreamVOD),
 			CreatedAt:       lib.CreatedAt,
 			UpdatedAt:       lib.UpdatedAt,
 		}); err != nil {
@@ -192,6 +195,7 @@ func (r *LibraryRepository) CreateWithGrant(ctx context.Context, lib *librarymod
 		SourcePassword:  lib.SourcePassword,
 		XtreamFormat:    lib.XtreamFormat,
 		SourceUserAgent: lib.SourceUserAgent,
+		XtreamVod:       int32(boolToInt64(lib.XtreamVOD)),
 		CreatedAt:       lib.CreatedAt,
 		UpdatedAt:       lib.UpdatedAt,
 	}); err != nil {
@@ -302,6 +306,7 @@ func (r *LibraryRepository) Update(ctx context.Context, lib *librarymodel.Librar
 			SourcePassword:  lib.SourcePassword,
 			XtreamFormat:    lib.XtreamFormat,
 			SourceUserAgent: lib.SourceUserAgent,
+			XtreamVod:       boolToInt64(lib.XtreamVOD),
 			Disabled:        boolToInt64(lib.Disabled),
 			UpdatedAt:       lib.UpdatedAt,
 			ID:              lib.ID,
@@ -342,6 +347,7 @@ func (r *LibraryRepository) Update(ctx context.Context, lib *librarymodel.Librar
 		SourcePassword:  lib.SourcePassword,
 		XtreamFormat:    lib.XtreamFormat,
 		SourceUserAgent: lib.SourceUserAgent,
+		XtreamVod:       int32(boolToInt64(lib.XtreamVOD)),
 		Disabled:        int32(boolToInt64(lib.Disabled)),
 		UpdatedAt:       lib.UpdatedAt,
 		ID:              lib.ID,

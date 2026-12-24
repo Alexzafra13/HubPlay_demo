@@ -160,6 +160,9 @@ func (s *Service) addonStreams(ctx context.Context, a Addon, typ, id string, bac
 	if err != nil {
 		return nil, err
 	}
+	for i := range list {
+		list[i].own = a.local
+	}
 	s.mu.Lock()
 	if len(s.streamsCache) >= streamsCacheMax {
 		for k, e := range s.streamsCache {

@@ -250,6 +250,8 @@ export interface AddonSource {
   resources: string[];
   /** Viene del yaml: no se quita desde la UI. */
   builtin: boolean;
+  /** Sale de una biblioteca de TV (cuenta Xtream): se quita allí. */
+  local?: boolean;
   /** El manifest no respondió en la última consulta. */
   error?: string;
   /** debrid: da enlaces de un debrid; torrents: solo torrents. */

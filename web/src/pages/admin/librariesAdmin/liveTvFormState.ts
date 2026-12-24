@@ -14,6 +14,8 @@ export type SourceFieldsState = {
   username: string;
   password: string;
   xtreamFormat: XtreamFormat;
+  /** También las películas y series de la cuenta. */
+  xtreamVOD: boolean;
   tunerURL: string;
   /** Archivo elegido; se sube después de guardar la biblioteca. */
   m3uFile: File | null;
@@ -26,6 +28,7 @@ export const EMPTY_SOURCE_FIELDS: SourceFieldsState = {
   username: "",
   password: "",
   xtreamFormat: "api",
+  xtreamVOD: true,
   tunerURL: "",
   m3uFile: null,
   userAgent: "",
@@ -165,6 +168,7 @@ export function resolveSource(
       username: state.username.trim(),
       password: state.password.trim() || undefined,
       xtream_format: state.xtreamFormat,
+      xtream_vod: state.xtreamVOD,
       user_agent,
     },
   };

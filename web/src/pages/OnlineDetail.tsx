@@ -91,6 +91,8 @@ export default function OnlineDetail() {
   const [autoStarted, setAutoStarted] = useState(false);
   // Descargar a la biblioteca (admin): qué se elige y lo que va bajando.
   const isAdmin = useAuthStore((s) => s.user?.role === "admin");
+  // Solo se bajan torrents: lo de una cuenta Xtream ("xt.") son enlaces.
+  const canDownload = isAdmin && !id.startsWith("xt.");
   const [toDownload, setToDownload] = useState<{ id: string; label: string } | null>(null);
   const [jobIds, setJobIds] = useState<string[]>([]);
   useEffect(() => {
@@ -256,7 +258,7 @@ export default function OnlineDetail() {
                 {t("online.fromStart", { defaultValue: "Desde el principio" })}
               </button>
             )}
-            {isAdmin && target && (
+            {canDownload && target && (
               <button
                 type="button"
                 onClick={() => setToDownload({ id: target.id, label: target.title })}
@@ -394,7 +396,7 @@ export default function OnlineDetail() {
                     </p>
                     {e.overview && <p className="mt-1 line-clamp-3 text-xs text-text-muted">{e.overview}</p>}
                   </div>
-                  {isAdmin && title.source === "online" && (
+                  {canDownload && title.source === "online" && (
                     <button
                       type="button"
                       onClick={() => setToDownload({ id: e.id, label: `${title.title} · ${episodeLabel(e)}` })}

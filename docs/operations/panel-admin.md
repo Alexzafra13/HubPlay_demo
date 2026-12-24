@@ -73,6 +73,12 @@ La guía (EPG) es opcional en todas; con Xtream se usa la de la cuenta.
 cuántos canales tiene el sintonizador. La contraseña no se vuelve a
 mostrar: al editar, déjala vacía para conservarla.
 
+Con Xtream entran también las **películas y series** de la cuenta: salen en
+Inicio y en Descubrir para quien pueda ver esa lista. Se quitan
+desmarcando "Películas y series de la cuenta" al crearla o editarla. Al
+verlas, el vídeo cuenta como una conexión de la cuenta: si solo permite
+una, no se puede ver un canal a la vez.
+
 Para esconder una lista sin borrarla: menú **⋯ → Desactivar**. Deja de
 verse para todos en la web y en la app, y no se actualiza; **Activar** la
 devuelve con sus canales, orden y favoritos.

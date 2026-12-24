@@ -84,6 +84,9 @@ func (s *Service) realStream(url, title string) bool {
 // se vuelve a comprobar, pero mientras vale lo último que se supo: así
 // lo oculto no reaparece un rato cada hora.
 func (s *Service) Availability(typ, id string) (has, known bool) {
+	if isLocalID(id) {
+		return true, true // está en la lista de la cuenta
+	}
 	key := typ + "|" + id
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -193,7 +196,7 @@ func (s *Service) hasStream(ctx context.Context, typ, id string) (has, inLang, o
 		if a.Manifest.HasResource("stream") {
 			streamers++
 		}
-		if !a.Manifest.Serves("stream", typ, sid) {
+		if !a.serves("stream", typ, sid) {
 			continue
 		}
 		n++

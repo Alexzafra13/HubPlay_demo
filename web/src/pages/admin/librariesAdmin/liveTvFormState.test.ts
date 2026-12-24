@@ -81,6 +81,7 @@ describe("resolveSource", () => {
         username: "pepe",
         password: "x",
         xtream_format: "api",
+        xtream_vod: true,
       },
     });
   });

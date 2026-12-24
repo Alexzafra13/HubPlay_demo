@@ -381,6 +381,7 @@ type Library struct {
 	XtreamFormat    string         `json:"xtream_format"`
 	SourceUserAgent string         `json:"source_user_agent"`
 	Disabled        int32          `json:"disabled"`
+	XtreamVod       int32          `json:"xtream_vod"`
 }
 
 type LibraryAccess struct {

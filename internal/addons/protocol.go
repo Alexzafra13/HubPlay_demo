@@ -199,6 +199,10 @@ type Stream struct {
 	Title         string         `json:"title,omitempty"`
 	Description   string         `json:"description,omitempty"`
 	BehaviorHints *BehaviorHints `json:"behaviorHints,omitempty"`
+
+	// own: de una fuente del propio servidor. Sin exportar: un add-on de
+	// fuera no puede decirlo.
+	own bool
 }
 
 // BehaviorHints: lo que nos importa de los avisos de la fuente.

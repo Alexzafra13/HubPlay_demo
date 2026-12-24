@@ -39,7 +39,7 @@ func TestService_FuentesIPTV(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if lib.SourceURL != xtream.BaseURL || lib.XtreamFormat != librarymodel.XtreamAPI {
+	if lib.SourceURL != xtream.BaseURL || lib.XtreamFormat != librarymodel.XtreamAPI || !lib.XtreamVOD {
 		t.Errorf("lib = %+v", lib)
 	}
 
@@ -53,6 +53,17 @@ func TestService_FuentesIPTV(t *testing.T) {
 	got, _ := svc.GetByID(ctx, lib.ID)
 	if got.SourceUsername != "nuevo" || got.SourcePassword != "p" || got.SourceURL != xtream.BaseURL {
 		t.Errorf("tras editar = %+v", got)
+	}
+
+	// Las películas y series se quitan, y editar otra cosa no las devuelve.
+	off, other := false, "otro"
+	for _, u := range []library.SourceUpdate{{XtreamVOD: &off}, {Username: &other}} {
+		if _, err := svc.Update(ctx, lib.ID, library.UpdateRequest{SourceUpdate: u}); err != nil {
+			t.Fatal(err)
+		}
+		if got, _ = svc.GetByID(ctx, lib.ID); got.XtreamVOD {
+			t.Errorf("películas y series tras %+v: siguen puestas", u)
+		}
 	}
 
 	// Cambiar de tipo borra las credenciales del anterior.

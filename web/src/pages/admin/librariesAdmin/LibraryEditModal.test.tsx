@@ -42,6 +42,16 @@ describe("LibraryEditModal con una cuenta Xtream", () => {
     expect(data.password).toBeUndefined();
   });
 
+  it("las películas y series se pueden quitar, y quitadas siguen al volver a abrir", () => {
+    const { unmount } = render(<LibraryEditModal target={xtream} onClose={() => {}} />);
+    fireEvent.click(screen.getByRole("checkbox", { name: /Películas y series/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Guardar" }));
+    expect(update.mock.calls[0][0].data.xtream_vod).toBe(false);
+    unmount();
+    render(<LibraryEditModal target={{ ...xtream, xtream_vod: false }} onClose={() => {}} />);
+    expect(screen.getByRole("checkbox", { name: /Películas y series/ })).not.toBeChecked();
+  });
+
   it("prueba la conexión con la contraseña guardada", () => {
     render(<LibraryEditModal target={xtream} onClose={() => {}} />);
     fireEvent.click(screen.getByRole("button", { name: "Probar conexión" }));

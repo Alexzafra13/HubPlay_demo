@@ -29,7 +29,11 @@ func (s *Service) SearchCached(ctx context.Context, query string) ([]MetaPreview
 	if query == "" {
 		return nil, false, nil
 	}
-	key := strings.ToLower(query)
+	scope, err := s.localScope(ctx)
+	if err != nil {
+		return nil, false, err
+	}
+	key := strings.ToLower(query) + scope
 	s.mu.Lock()
 	hit, ok := s.searches[key]
 	fresh := ok && s.now().Sub(hit.at) < searchTTL

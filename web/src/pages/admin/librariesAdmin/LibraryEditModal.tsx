@@ -75,6 +75,7 @@ export function LibraryEditModal({ target, onClose }: LibraryEditModalProps) {
       baseURL: target.base_url ?? "",
       username: target.username ?? "",
       xtreamFormat: target.xtream_format ?? "api",
+      xtreamVOD: target.xtream_vod ?? true,
       tunerURL: target.tuner_url ?? "",
       userAgent: target.user_agent ?? "",
     });
