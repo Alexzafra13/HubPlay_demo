@@ -34,6 +34,7 @@ func newStreamTestApp(t *testing.T) *streamTestApp {
 	database := testutil.NewTestDB(t)
 	repos := db.NewRepositories(testutil.Driver(), database)
 	cfg := config.TestConfig()
+	cfg.Auth.BCryptCost = 4 // el mínimo: con -race cada hash cuesta mucho
 	clk := &clock.Mock{CurrentTime: time.Now().UTC()}
 
 	ctx := context.Background()

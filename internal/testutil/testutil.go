@@ -2,9 +2,11 @@ package testutil
 
 import (
 	"context"
+	"crypto/sha256"
 	"database/sql"
 	"errors"
 	"fmt"
+	"io/fs"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -78,31 +80,45 @@ func SkipIfPostgres(tb testing.TB, reason string) {
 	}
 }
 
-// migrateMu serializa las llamadas a `db.Migrate` desde tests porque
-// goose muta globales (`SetBaseFS`, `SetDialect`, `SetLogger`) sin
-// protección. En producción Migrate corre una sola vez al boot; aquí
-// con t.Parallel() pueden solaparse varios `NewTestDB` y disparar el
-// race detector aunque cada uno opere sobre su propia DB.
-var migrateMu sync.Mutex
+// Aplicar todas las migraciones cuesta unos 2 s con -race, y la suite abre
+// cientos de bases: se migra una vez por proceso y cada test copia el fichero.
+var sqliteTemplate = sync.OnceValues(func() ([]byte, error) {
+	dir, err := os.MkdirTemp("", "hubplay-template-")
+	if err != nil {
+		return nil, err
+	}
+	defer os.RemoveAll(dir) //nolint:errcheck
+	path := filepath.Join(dir, "template.db")
+	if err := migrated(db.DriverSQLite, path, hubplay.SQLiteMigrations); err != nil {
+		return nil, err
+	}
+	return os.ReadFile(path)
+})
 
-// newTestSQLiteDB: fichero fresco en t.TempDir con WAL + pragmas vía db.Open.
+// migrated abre la base, la migra y la cierra (en SQLite, cerrar vuelca el WAL).
+func migrated(driver, dsn string, migrations fs.FS) error {
+	database, err := db.Open(driver, dsn, slog.Default())
+	if err != nil {
+		return err
+	}
+	return errors.Join(db.Migrate(driver, database, migrations, slog.Default()), database.Close())
+}
+
+// newTestSQLiteDB: copia de la plantilla en t.TempDir, con los pragmas de db.Open.
 func newTestSQLiteDB(tb testing.TB) *sql.DB {
 	tb.Helper()
 
-	dir := tb.TempDir()
-	dbPath := filepath.Join(dir, fmt.Sprintf("test_%d.db", os.Getpid()))
-
+	template, err := sqliteTemplate()
+	if err != nil {
+		tb.Fatalf("sqlite template: %v", err)
+	}
+	dbPath := filepath.Join(tb.TempDir(), fmt.Sprintf("test_%d.db", os.Getpid()))
+	if err := os.WriteFile(dbPath, template, 0o600); err != nil {
+		tb.Fatalf("copying template: %v", err)
+	}
 	database, err := db.Open(db.DriverSQLite, dbPath, slog.Default())
 	if err != nil {
 		tb.Fatalf("opening test db: %v", err)
-	}
-
-	migrateMu.Lock()
-	err = db.Migrate(db.DriverSQLite, database, hubplay.SQLiteMigrations, slog.Default())
-	migrateMu.Unlock()
-	if err != nil {
-		_ = database.Close()
-		tb.Fatalf("migrating test db: %v", err)
 	}
 
 	tb.Cleanup(func() { _ = database.Close() })
@@ -132,27 +148,18 @@ func newTestPostgresDB(tb testing.TB) *sql.DB {
 	// (`go test ./...` corre cada paquete en su propio proceso).
 	dbName := fmt.Sprintf("hubplay_test_%d_%d", os.Getpid(), pgTestCount.Add(1))
 
-	if _, err := pgAdminDB.Exec(fmt.Sprintf(`CREATE DATABASE %q`, dbName)); err != nil {
+	template, err := postgresTemplate()
+	if err != nil {
+		tb.Fatalf("postgres template: %v", err)
+	}
+	if _, err := pgAdminDB.Exec(fmt.Sprintf(`CREATE DATABASE %q TEMPLATE %q`, dbName, template)); err != nil {
 		tb.Fatalf("create test database %q: %v", dbName, err)
 	}
 
-	// url.URL.Path lleva el slash; el query (sslmode etc.) del DSN admin se preserva.
-	testURL := *pgBaseURL
-	testURL.Path = "/" + dbName
-
-	testDB, err := db.Open(db.DriverPostgres, testURL.String(), slog.Default())
+	testDB, err := db.Open(db.DriverPostgres, postgresURL(dbName), slog.Default())
 	if err != nil {
 		_, _ = pgAdminDB.Exec(fmt.Sprintf(`DROP DATABASE IF EXISTS %q`, dbName))
 		tb.Fatalf("open test database %q: %v", dbName, err)
-	}
-
-	migrateMu.Lock()
-	err = db.Migrate(db.DriverPostgres, testDB, hubplay.PostgresMigrations, slog.Default())
-	migrateMu.Unlock()
-	if err != nil {
-		_ = testDB.Close()
-		_, _ = pgAdminDB.Exec(fmt.Sprintf(`DROP DATABASE IF EXISTS %q WITH (FORCE)`, dbName))
-		tb.Fatalf("migrate test database %q: %v", dbName, err)
 	}
 
 	tb.Cleanup(func() {
@@ -166,6 +173,60 @@ func newTestPostgresDB(tb testing.TB) *sql.DB {
 
 	return testDB
 }
+
+// postgresURL: el DSN de administración apuntando a otra base (conserva sslmode etc.).
+func postgresURL(dbName string) string {
+	u := *pgBaseURL
+	u.Path = "/" + dbName // Path lleva el slash
+	return u.String()
+}
+
+// postgresTemplate: base ya migrada que Postgres clona en cada test. La
+// comparten todos los paquetes (cada uno es un proceso): el nombre lleva el
+// hash de las migraciones y un cerrojo evita que dos la creen a la vez.
+var postgresTemplate = sync.OnceValues(func() (string, error) {
+	h := sha256.New()
+	files, err := fs.Glob(hubplay.PostgresMigrations, "migrations/postgres/*.sql")
+	if err != nil {
+		return "", err
+	}
+	for _, f := range files {
+		b, err := fs.ReadFile(hubplay.PostgresMigrations, f)
+		if err != nil {
+			return "", err
+		}
+		h.Write(b)
+	}
+	name := fmt.Sprintf("hubplay_template_%x", h.Sum(nil)[:8])
+
+	ctx := context.Background()
+	conn, err := pgAdminDB.Conn(ctx) // el cerrojo es de la conexión
+	if err != nil {
+		return "", err
+	}
+	defer conn.Close() //nolint:errcheck
+	if _, err := conn.ExecContext(ctx, `SELECT pg_advisory_lock(72616)`); err != nil {
+		return "", err
+	}
+	defer conn.ExecContext(ctx, `SELECT pg_advisory_unlock(72616)`) //nolint:errcheck
+
+	var exists bool
+	if err := conn.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM pg_database WHERE datname = $1)`, name).Scan(&exists); err != nil || exists {
+		return name, err
+	}
+	// Se renombra al final: una plantilla a medias nunca lleva el nombre bueno.
+	building := name + "_building"
+	for _, q := range []string{`DROP DATABASE IF EXISTS %q`, `CREATE DATABASE %q`} {
+		if _, err := conn.ExecContext(ctx, fmt.Sprintf(q, building)); err != nil {
+			return "", err
+		}
+	}
+	if err := migrated(db.DriverPostgres, postgresURL(building), hubplay.PostgresMigrations); err != nil {
+		return "", err
+	}
+	_, err = conn.ExecContext(ctx, fmt.Sprintf(`ALTER DATABASE %q RENAME TO %q`, building, name))
+	return name, err
+})
 
 // closePostgresAdmin cierra el singleton admin pool si está inicializado.
 // Llamado desde RunWithGoleak antes de verificar leaks. No-op en runs

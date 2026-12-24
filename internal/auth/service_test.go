@@ -27,7 +27,7 @@ func newTestAuthService(t *testing.T) (*auth.Service, *db.UserRepository, *db.Se
 
 	cfg := config.AuthConfig{
 		JWTSecret:          "test-secret-32-bytes-long-enough!",
-		BCryptCost:         10, // Low for fast tests
+		BCryptCost:         4, // el mínimo: con -race cada hash de coste 10 son 0,3 s
 		AccessTokenTTL:     15 * time.Minute,
 		RefreshTokenTTL:    720 * time.Hour,
 		MaxSessionsPerUser: 5,
@@ -275,7 +275,7 @@ func newTestAuthServiceWithRL(t *testing.T, maxFails int) (*auth.Service, *db.Us
 
 	cfg := config.AuthConfig{
 		JWTSecret:          "test-secret-32-bytes-long-enough!",
-		BCryptCost:         10,
+		BCryptCost:         4,
 		AccessTokenTTL:     15 * time.Minute,
 		RefreshTokenTTL:    720 * time.Hour,
 		MaxSessionsPerUser: 5,
