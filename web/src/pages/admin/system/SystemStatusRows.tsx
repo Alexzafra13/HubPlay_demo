@@ -203,7 +203,6 @@ export function RuntimeRow({
           hint={t("admin.systemRuntime.memAllocHint", {
             defaultValue: "Heap de Go activo, no la RAM del host.",
           })}
-          tone="neutral"
         />
         <KpiTile
           label={t("admin.systemRuntime.memSys", {
@@ -215,7 +214,6 @@ export function RuntimeRow({
           hint={t("admin.systemRuntime.memSysHint", {
             defaultValue: "Memoria que el runtime ha pedido al sistema.",
           })}
-          tone="neutral"
         />
         <KpiTile
           label={t("admin.systemRuntime.goroutines", {
@@ -224,7 +222,6 @@ export function RuntimeRow({
           icon={Users}
           value={r.goroutines.toLocaleString()}
           hint={`${r.cpu_count} CPU · ${r.os}/${r.arch}`}
-          tone="neutral"
         />
       </div>
     </section>

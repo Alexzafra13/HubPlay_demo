@@ -1,5 +1,5 @@
-import { Cpu, MemoryStick, MonitorPlay, RefreshCw, Zap } from "lucide-react";
-import { useSystemStats } from "@/api/hooks";
+import { RefreshCw } from "lucide-react";
+import { useAdminStorageDisks, useSystemStats } from "@/api/hooks";
 import { usePeers } from "@/api/hooks/federation";
 import type { SystemStats } from "@/api/types";
 import { Button, EmptyState, Spinner } from "@/components/common";
@@ -10,12 +10,13 @@ import {
   HealthPill,
   type HealthTone,
 } from "@/components/admin/dashboard/HealthPill";
-import { KpiTile } from "@/components/admin/dashboard/KpiTile";
+import { Ring } from "@/components/admin/dashboard/Ring";
+import { GlassPanel } from "@/components/common/GlassPanel";
 import { useTranslation } from "react-i18next";
 import { useCan } from "@/hooks/useCan";
 import { formatBytes } from "@/utils/formatBytes";
 import { formatUptime } from "@/utils/formatUptime";
-import { type MetricsSample, useMetricsHistory } from "./useMetricsHistory";
+import { useMetricsHistory } from "./useMetricsHistory";
 import { HostChartsRow, InfraRow, RuntimeRow } from "./SystemStatusRows";
 
 // Estado — cómo está el servidor ahora: identidad, avisos, uso y discos. El
@@ -84,7 +85,7 @@ export default function SystemStatus() {
         <IdentityStrip stats={stats} dataUpdatedAt={dataUpdatedAt} />
         <UpdateBanner />
         <HealthStrip stats={stats} />
-        <KpiRow stats={stats} history={history} />
+        <UsageRings stats={stats} />
         <HostChartsRow history={history} />
       </div>
       <AdminBlock
@@ -246,6 +247,7 @@ function HealthStrip({ stats }: { stats: SystemStats }) {
             : t("admin.system.ffmpegMissing")
         }
       />
+      <GpuPill stats={stats} />
       {isOwner && <FederationPill />}
       <HealthPill
         label={t("admin.system.baseURL", { defaultValue: "URL pública" })}
@@ -253,6 +255,25 @@ function HealthStrip({ stats }: { stats: SystemStats }) {
         detail={stats.server.base_url || t("admin.system.baseURLUnset")}
       />
     </section>
+  );
+}
+
+function GpuPill({ stats }: { stats: SystemStats }) {
+  const { t } = useTranslation();
+  const { hw_accel_enabled, hw_accel_selected, hw_accel_fallback_reason } = stats.ffmpeg;
+  const working = hw_accel_enabled && !!hw_accel_selected && hw_accel_selected !== "none";
+  return (
+    <HealthPill
+      label={t("admin.systemHost.gpu")}
+      tone={working ? "success" : hw_accel_fallback_reason ? "warning" : "neutral"}
+      detail={
+        hw_accel_fallback_reason
+          ? t("admin.systemHost.gpuFallback")
+          : stats.host?.gpu_model ||
+            t(hw_accel_enabled ? "admin.systemHost.gpuSoftware" : "admin.system.hwAccelDisabledLabel")
+      }
+      trailing={working ? hw_accel_selected.toUpperCase() : undefined}
+    />
   );
 }
 
@@ -281,100 +302,64 @@ function FederationPill() {
   );
 }
 
-// ─── KPI row ────────────────────────────────────────────────────────
-//
-// 5 tiles uniformes. El user pidio explicitamente "muchos
-// contenedores cogen todo el ancho y se quedan muy grande para
-// lo que ofrecen" — los KPIs son la respuesta directa.
+// ─── Anillos ────────────────────────────────────────────────────────
 
-function KpiRow({
-  stats,
-  history,
-}: {
-  stats: SystemStats;
-  history: MetricsSample[];
-}) {
-  const { t } = useTranslation();
-  const cpuPct = stats.host?.cpu_percent ?? 0;
-  const ramTotal = stats.host?.ram_total_bytes ?? 0;
+function UsageRings({ stats }: { stats: SystemStats }) {
+  const { t, i18n } = useTranslation();
+  const { data: storage } = useAdminStorageDisks();
+  const percent = (ratio: number) =>
+    ratio.toLocaleString(i18n.language, { style: "percent", maximumFractionDigits: 0 });
+  const usage = (used: number, total: number) =>
+    t("admin.systemRings.usage", { used: formatBytes(used), total: formatBytes(total) });
+
+  const cpu = (stats.host?.cpu_percent ?? 0) / 100;
+  const cores = stats.host?.cpu_cores_logical ?? 0;
   const ramUsed = stats.host?.ram_used_bytes ?? 0;
-  const ramRatio = ramTotal > 0 ? ramUsed / ramTotal : 0;
-  const sessionsMax = stats.streaming.transcode_sessions_max;
-  const sessionsActive = stats.streaming.transcode_sessions_active;
-  const sessionsRatio =
-    sessionsMax > 0 ? Math.min(1, sessionsActive / sessionsMax) : undefined;
+  const ramTotal = stats.host?.ram_total_bytes ?? 0;
+  const ram = ramTotal > 0 ? ramUsed / ramTotal : 0;
+  const disks = storage?.disks ?? [];
+  const diskUsed = disks.reduce((s, d) => s + d.used_bytes, 0);
+  const diskTotal = disks.reduce((s, d) => s + d.total_bytes, 0);
+  const active = stats.streaming.transcode_sessions_active;
+  const max = stats.streaming.transcode_sessions_max;
 
   return (
-    <section
-      aria-label={t("admin.systemKpi.title", { defaultValue: "Resumen" })}
-      className="grid grid-cols-2 gap-3 lg:grid-cols-4"
-    >
-      <KpiTile
-        label={t("admin.systemHost.cpu", { defaultValue: "CPU" })}
-        icon={Cpu}
-        value={cpuPct.toFixed(1)}
-        unit="%"
-        ratio={cpuPct / 100}
-      />
-      <KpiTile
-        label={t("admin.systemHost.ram", { defaultValue: "RAM" })}
-        icon={MemoryStick}
-        value={formatBytes(ramUsed)}
-        unit={`/ ${formatBytes(ramTotal)}`}
-        ratio={ramRatio}
-      />
-      <KpiTile
-        label={t("admin.systemHost.gpu", { defaultValue: "GPU" })}
-        icon={Zap}
-        value={
-          stats.ffmpeg.hw_accel_selected &&
-          stats.ffmpeg.hw_accel_selected !== "none"
-            ? stats.ffmpeg.hw_accel_selected.toUpperCase()
-            : "—"
-        }
-        hint={
-          stats.ffmpeg.hw_accel_fallback_reason
-            ? t("admin.systemHost.gpuFallback", {
-                defaultValue:
-                  "Aceleración detectada pero su verificación falló — transcodificando por CPU",
-              })
-            : stats.host?.gpu_model
-              ? stats.host.gpu_model
-              : stats.ffmpeg.hw_accel_enabled
-                ? t("admin.systemHost.gpuSoftware", {
-                    defaultValue: "Sin GPU dedicada",
-                  })
-                : t("admin.system.hwAccelDisabledLabel")
-        }
-        tone={
-          stats.ffmpeg.hw_accel_enabled &&
-          stats.ffmpeg.hw_accel_selected &&
-          stats.ffmpeg.hw_accel_selected !== "none"
-            ? "success"
-            : stats.ffmpeg.hw_accel_fallback_reason
-              ? "warning"
-              : "neutral"
-        }
-      />
-      <KpiTile
-        label={t("admin.systemKpi.sessions", { defaultValue: "Sesiones" })}
-        icon={MonitorPlay}
-        value={sessionsActive}
-        unit={sessionsMax > 0 ? `/ ${sessionsMax}` : undefined}
-        ratio={sessionsRatio}
-        sparkline={history.map((h) => h.sessions)}
-        hint={
-          sessionsMax > 0
-            ? t("admin.systemKpi.sessionsHint", {
-                defaultValue: "{{a}} activas · {{m}} max",
-                a: sessionsActive,
-                m: sessionsMax,
-              })
-            : t("admin.systemKpi.sessionsUnlimitedHint", {
-                defaultValue: "Sin límite configurado",
-              })
-        }
-      />
-    </section>
+    <GlassPanel className="p-5">
+      <ul
+        aria-label={t("admin.systemRings.title")}
+        className="grid grid-cols-2 gap-x-4 gap-y-6 sm:grid-cols-4"
+      >
+        <Ring
+          label={t("admin.systemHost.cpu")}
+          value={percent(cpu)}
+          detail={t("admin.systemRings.threads", { count: cores })}
+          ratio={cpu}
+        />
+        <Ring
+          label={t("admin.systemHost.ram")}
+          value={percent(ram)}
+          detail={usage(ramUsed, ramTotal)}
+          ratio={ram}
+        />
+        {diskTotal > 0 && (
+          <Ring
+            label={t("admin.systemRings.disk")}
+            value={percent(diskUsed / diskTotal)}
+            detail={usage(diskUsed, diskTotal)}
+            ratio={diskUsed / diskTotal}
+          />
+        )}
+        <Ring
+          label={t("admin.systemRings.conversions")}
+          value={String(active)}
+          detail={
+            max > 0
+              ? t("admin.systemRings.conversionsMax", { max })
+              : t("admin.systemRings.conversionsUnlimited")
+          }
+          ratio={max > 0 ? active / max : 0}
+        />
+      </ul>
+    </GlassPanel>
   );
 }

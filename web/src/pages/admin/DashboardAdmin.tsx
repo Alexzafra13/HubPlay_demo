@@ -1,4 +1,3 @@
-import { useState } from "react";
 // DashboardAdmin — admin landing page ("Resumen") at /admin/dashboard.
 //
 // The previous iteration was a bento of stat cards: traffic-light
@@ -10,8 +9,7 @@ import { useState } from "react";
 // This redesign trades the bento for editorial blocks with distinct
 // shapes: a single-line health strip up top, Now Playing as
 // information-dense rows (avatar + title + progress + method), a
-// two-column "this week" panel pairing a watch-activity sparkline
-// with the top-5 most-watched leaderboard, and the catalogue summary
+// two-column "this week" panel (poster bars per day + most watched), and the catalogue summary
 // rendered as one-line prose. The visual rhythm changes block by
 // block so the eye doesn't fall asleep on a uniform card grid.
 
@@ -30,7 +28,6 @@ import {
   useAdminStorageDisks,
   useAdminStreamActivity,
   useAdminStreamSessions,
-  useAdminTopItems,
   useSystemStats,
 } from "@/api/hooks";
 import type {
@@ -39,26 +36,13 @@ import type {
 } from "@/api/types";
 import { Spinner, EmptyState } from "@/components/common";
 import { SectionHeader } from "@/components/admin/SectionHeader";
-import { DayBars } from "@/components/admin/dashboard/DayBars";
+import { WeekPanels } from "@/components/admin/dashboard/WeekPanels";
 import { NowPlayingPanel } from "./dashboard/NowPlayingPanel";
 import { AdminPageHeader } from "./AdminPageHeader";
 import { formatBytes } from "@/utils/formatBytes";
 import { formatUptime } from "@/utils/formatUptime";
 import type { TFunction } from "i18next";
 import { GlassPanel } from "@/components/common/GlassPanel";
-
-// formatHoursMinutes — turns a watch-minutes integer into "8h 24m"
-// for the at-a-glance number above the sparkline. Returns "0m" for
-// zero so the Resumen always shows a definite figure rather than a
-// "no data yet" placeholder when activity is genuinely zero.
-function formatHoursMinutes(minutes: number, t: TFunction): string {
-  if (!minutes || minutes <= 0) return t("admin.summary.minutesShort", { minutes: 0 });
-  const hours = Math.floor(minutes / 60);
-  const rem = minutes % 60;
-  if (hours === 0) return t("admin.summary.minutesShort", { minutes: rem });
-  if (rem === 0) return t("admin.summary.hoursShort", { hours });
-  return t("admin.summary.hoursMinutesShort", { hours, minutes: rem });
-}
 
 export default function DashboardAdmin() {
   const { t } = useTranslation();
@@ -68,7 +52,6 @@ export default function DashboardAdmin() {
     error,
   } = useSystemStats({ refetchInterval: 30_000 });
   const { data: activity } = useAdminStreamActivity(7);
-  const { data: topItems } = useAdminTopItems(7, 5);
   // Inspeccionamos las sesiones aqui solo para decidir si el bloque
   // "Now Playing" merece existir. La query se dedupea con la que
   // hace NowPlayingPanel internamente (TanStack Query las junta por
@@ -162,8 +145,6 @@ export default function DashboardAdmin() {
         </section>
       )}
 
-      {/* This-week panel — sparkline of watch activity + top-5
-          most-watched leaderboard, side by side on lg. */}
       <section className="flex flex-col gap-4">
         <SectionHeader
           icon={TrendingUp}
@@ -173,10 +154,7 @@ export default function DashboardAdmin() {
               "Tiempo total visualizado y los títulos que más arrastran.",
           })}
         />
-        <div className="grid gap-6 lg:grid-cols-2">
-          <ActivityPanel activity={activity?.buckets ?? []} t={t} />
-          <TopItemsPanel items={topItems?.items ?? []} t={t} />
-        </div>
+        <WeekPanels week={activity?.buckets ?? []} />
       </section>
 
       {/* Catalogue — mini cards por content_type + linea inferior
@@ -196,131 +174,6 @@ export default function DashboardAdmin() {
     </div>
   );
 }
-
-interface ActivityPanelProps {
-  activity: { date: string; watch_minutes: number; session_count: number }[];
-  t: TFunction;
-}
-
-function ActivityPanel({ activity, t }: ActivityPanelProps) {
-  const { i18n } = useTranslation();
-  const [active, setActive] = useState<number | null>(null);
-  const totalMinutes = activity.reduce((s, b) => s + b.watch_minutes, 0);
-  const totalSessions = activity.reduce((s, b) => s + b.session_count, 0);
-  const today = new Date().toDateString();
-  const days = activity.map((b) => {
-    const d = new Date(`${b.date}T00:00`); // día local: sin hora sería UTC
-    const day = d.toLocaleDateString(i18n.language, { weekday: "long", day: "numeric", month: "long" });
-    const time = formatHoursMinutes(b.watch_minutes, t);
-    const sessions = t("admin.summary.sessionsCaption", { count: b.session_count });
-    return {
-      key: b.date,
-      label:
-        d.toDateString() === today
-          ? t("admin.summary.today")
-          : d.toLocaleDateString(i18n.language, { weekday: "short" }),
-      value: b.watch_minutes,
-      detail: `${day}: ${time}, ${sessions}`,
-      // Corta: la larga partía la cabecera en dos líneas en el móvil.
-      day: d.toLocaleDateString(i18n.language, { weekday: "short", day: "numeric", month: "short" }),
-      time,
-      sessions,
-    };
-  });
-  // Al señalar un día, la cabecera pasa del total de la semana al de ese día.
-  const shown =
-    active === null
-      ? {
-          day: t("admin.summary.lastDays", { count: activity.length }),
-          time: formatHoursMinutes(totalMinutes, t),
-          sessions: t("admin.summary.sessionsCaption", { count: totalSessions }),
-        }
-      : days[active];
-
-  return (
-    <GlassPanel className="flex flex-col gap-3 p-5">
-      <div className="flex items-baseline justify-between gap-3">
-        <span className="text-xs font-medium uppercase tracking-wider text-text-muted">
-          {t("admin.summary.watchTime")}
-        </span>
-        <span className="shrink-0 text-xs text-text-muted tabular-nums">
-          {shown.day}
-        </span>
-      </div>
-      <div className="flex items-baseline justify-between gap-4">
-        <span className="text-2xl font-semibold text-text-primary tabular-nums">
-          {shown.time}
-        </span>
-        <span className="text-xs text-text-muted">
-          {shown.sessions}
-        </span>
-      </div>
-      {days.length > 0 && <DayBars days={days} active={active} onActive={setActive} />}
-    </GlassPanel>
-  );
-}
-
-interface TopItemsPanelProps {
-  items: { id: string; type: "movie" | "series"; title: string; play_count: number }[];
-  t: TFunction;
-}
-
-function TopItemsPanel({ items, t }: TopItemsPanelProps) {
-  // El leader tiene el max - lo usamos como denominador para que las
-  // barras finas debajo de cada titulo comuniquen "este se ha visto
-  // el doble que este otro" de un vistazo sin tener que leer numeros.
-  const max = items.reduce((m, x) => Math.max(m, x.play_count), 1);
-  return (
-    <GlassPanel className="flex flex-col gap-3 p-5">
-      <div className="flex items-baseline justify-between gap-3">
-        <span className="text-xs font-medium uppercase tracking-wider text-text-muted">
-          {t("admin.summary.mostWatched")}
-        </span>
-        <span className="text-xs text-text-muted">
-          {t("admin.summary.lastDays", { count: 7 })}
-        </span>
-      </div>
-      {items.length === 0 ? (
-        <p className="text-sm text-text-muted py-4">
-          {t("admin.summary.noPlaysYet")}
-        </p>
-      ) : (
-        <ol className="flex flex-col gap-2">
-          {items.map((item, i) => {
-            const href =
-              item.type === "series" ? `/series/${item.id}` : `/movies/${item.id}`;
-            const pct = (item.play_count / max) * 100;
-            return (
-              <li key={item.id} className="flex flex-col gap-1">
-                <div className="flex items-baseline gap-3">
-                  <span className="w-5 text-right text-xs font-semibold tabular-nums text-text-muted">
-                    {i + 1}
-                  </span>
-                  <Link
-                    to={href}
-                    className="flex-1 truncate text-sm text-text-primary hover:text-accent transition-colors"
-                  >
-                    {item.title}
-                  </Link>
-                  <span className="text-xs tabular-nums text-text-muted">
-                    {t("admin.summary.playCount", { count: item.play_count })}
-                  </span>
-                </div>
-                <div className="h-1 ml-8 overflow-hidden rounded-full bg-accent/15">
-                  <div
-                    className="h-full rounded-full bg-accent transition-all"
-                    style={{ width: `${pct}%` }}
-                  />
-                </div>
-              </li>
-            );
-          })}
-        </ol>
-      )}
-    </GlassPanel>
-  );
-}
-
 
 // CatalogueBlock — el bloque inferior del dashboard. Reemplaza la
 // prosa plana anterior por:

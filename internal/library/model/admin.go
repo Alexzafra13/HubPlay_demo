@@ -1,19 +1,14 @@
 package model
 
-// DailyWatchBucket es un punto del gráfico diario de actividad
-// del panel admin.
-type DailyWatchBucket struct {
-	Date         string
-	WatchMinutes int
-	SessionCount int
-}
-
-// TopItemRow es una fila del ranking "más vistos" del panel admin.
-type TopItemRow struct {
-	ID        string
+// DailyWatchRow es lo visto de un título (película o serie) en un día.
+type DailyWatchRow struct {
+	Date      string // YYYY-MM-DD en UTC
+	ItemID    string
 	Type      string
 	Title     string
-	PlayCount int
+	Available bool
+	Minutes   int
+	Sessions  int // pares (usuario, vídeo)
 }
 
 // LibrarySizeRow resume el espacio en disco de una biblioteca.

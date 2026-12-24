@@ -44,40 +44,10 @@ func BenchmarkActivityRepository_DailyWatchActivity(b *testing.B) {
 	}
 }
 
-// BenchmarkActivityRepository_TopItems measures the admin "most
-// watched in trailing N days" rail. The query has an inner CTE
-// folding episodes up to their series — heavier than the per-day
-// sparkline.
-func BenchmarkActivityRepository_TopItems(b *testing.B) {
-	for _, n := range []int{1000, 5000} {
-		b.Run(fmt.Sprintf("rows=%d", n), func(b *testing.B) {
-			activity, _ := newBenchActivityRepo(b, n)
-			ctx := context.Background()
-			cutoff := time.Now().UTC().AddDate(0, 0, -7)
-
-			b.ReportAllocs()
-			b.ResetTimer()
-			for i := 0; i < b.N; i++ {
-				rows, err := activity.TopItems(ctx, cutoff, 10)
-				if err != nil {
-					b.Fatalf("top items: %v", err)
-				}
-				if len(rows) == 0 {
-					b.Fatalf("expected non-empty rows, got 0")
-				}
-			}
-		})
-	}
-}
-
 // newBenchActivityRepo seeds `n` distinct (user, item) pairs into a
 // fresh DB and returns the ActivityRepository. Each pair gets one
 // user_data row with last_played_at scattered across the trailing
 // 30 days so the day-bucket rollup has work to do.
-//
-// We use a handful of users (max 50) reused across items so the
-// "DISTINCT user_id" count in the rollup is bounded — closer to
-// reality where a household has 1-10 active accounts, not n.
 func newBenchActivityRepo(b *testing.B, n int) (*db.ActivityRepository, *db.Repositories) {
 	b.Helper()
 	database := testutil.NewTestDB(b)
@@ -113,8 +83,8 @@ func newBenchActivityRepo(b *testing.B, n int) (*db.ActivityRepository, *db.Repo
 		}
 	}
 
-	// Items: 80 % movies, 20 % episodes (mix so the TopItems CTE
-	// has rollup work). All flagged available so the WHERE clause
+	// Items: 80 % movies, 20 % episodes (mix so the series
+	// rollup has work). All flagged available so the WHERE clause
 	// keeps them. Duration 90 minutes in 100ns ticks.
 	const ticks90min int64 = 90 * 60 * 10_000_000
 	for i := 0; i < n; i++ {

@@ -57,9 +57,10 @@ proyecto" (abajo).
   cine a 24 fps sin tirones; Opus con sonido; elegir idioma en un MP4.
 - "Seguir viendo": se guarda al cerrar; salir en los créditos (90 %, igual
   en la tele) marca visto y ofrece el siguiente.
-- Administración: gráficas nuevas de Inicio y Estado (tocar un día cambia la
-  cabecera). Ideas que piden servidor: carátulas en "Más visto" y guardar el
-  histórico de CPU/RAM, que hoy empieza al abrir la página.
+- Administración: Inicio con barras de carátulas (señalar un día cambia los
+  dos paneles) y Estado con anillos. Lo visto sale de `user_data`: volver a
+  ver algo mueve su día. Idea: guardar el histórico de CPU/RAM, que hoy
+  empieza al abrir la página.
 - Permisos: el segundo admin no toca al propietario ni ve Ajustes del
   sistema, fuentes ni canales de HubPlay TV; límite de edad de un perfil (el
   primer escaneo pide la clasificación a TMDb y tarda más).
