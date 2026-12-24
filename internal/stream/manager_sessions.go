@@ -1,6 +1,8 @@
 package stream
 
 import (
+	"maps"
+	"slices"
 	"time"
 
 	"hubplay/internal/event"
@@ -74,7 +76,17 @@ func (m *Manager) GetSession(key string) (*ManagedSession, bool) {
 	return ms, ok
 }
 
-// ActiveSessions devuelve el count de sesiones activas de transcode.
+// ActiveTranscodes cuenta solo las que recodifican: las que limita
+// MaxTranscodeSessions.
+func (m *Manager) ActiveTranscodes() int {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	active, _ := m.countTranscodesLocked("")
+	return active
+}
+
+// ActiveSessions devuelve el count de sesiones activas, también las que
+// solo cambian de contenedor.
 func (m *Manager) ActiveSessions() int {
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -93,7 +105,8 @@ type SessionSnapshot struct {
 	LastAccessed time.Time
 }
 
-// ListAllSessions devuelve un snapshot de cada sesión activa bajo m.mu.
+// ListAllSessions devuelve un snapshot por sesión activa y persona: los
+// canales de HubPlay TV comparten la sesión entre todos los que miran.
 func (m *Manager) ListAllSessions() []SessionSnapshot {
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -101,7 +114,7 @@ func (m *Manager) ListAllSessions() []SessionSnapshot {
 	for key, ms := range m.sessions {
 		snap := SessionSnapshot{
 			ID:           key,
-			UserID:       ms.viewerID(),
+			UserID:       ms.UserID,
 			Method:       ms.Decision.Method,
 			LastAccessed: ms.LastAccessed,
 		}
@@ -110,20 +123,16 @@ func (m *Manager) ListAllSessions() []SessionSnapshot {
 			snap.Profile = ms.Profile.Name
 			snap.StartedAt = ms.StartedAt
 		}
-		out = append(out, snap)
-	}
-	return out
-}
-
-// viewerID: de quién es la sesión en el panel. En una compartida, uno de
-// los que quedan: quien la abrió puede haberse ido.
-func (ms *ManagedSession) viewerID() string {
-	if ms.Shared && !ms.watchedBy(ms.UserID) {
-		for _, u := range ms.viewers {
-			return u
+		if !ms.Shared || len(ms.viewers) == 0 {
+			out = append(out, snap)
+			continue
+		}
+		for _, userID := range slices.Compact(slices.Sorted(maps.Values(ms.viewers))) {
+			snap.UserID = userID
+			out = append(out, snap)
 		}
 	}
-	return ms.UserID
+	return out
 }
 
 // MaxTranscodeSessions devuelve el cap concurrente efectivo post auto-tune.

@@ -1,172 +1,150 @@
-// NowPlayingPanel — admin-only "what's streaming right now" panel
-// rendered on the Dashboard tab.
-//
-// Mirrors the Plex/Jellyfin admin live-sessions surface: one row per
-// active session, with user / item / profile / method / elapsed,
-// plus a Kill button per row. Driven by SSE — useAdminStreamSessions
-// invalidates on transcode.started/completed events so the table
-// refreshes within ~50 ms of a session starting or stopping. The
-// useNowTick(1000) below is just a local re-render trigger so the
-// elapsed counters keep climbing between events; it makes no
-// network requests.
-//
-// State variants:
-//   isLoading + no cache → Spinner (first time the tab opens)
-//   isError              → EmptyState with retry hint
-//   data.length === 0    → EmptyState ("No sessions right now")
-//   data.length >  0     → table with one row per session
-
+import { Link } from "react-router";
 import { useTranslation } from "react-i18next";
-import { useAdminStreamSessions, useKillAdminStreamSession } from "@/api/hooks";
+import { useKillAdminStreamSession } from "@/api/hooks";
 import type { AdminStreamSession } from "@/api/types";
-import { Badge, EmptyState, MutationError, Spinner } from "@/components/common";
-import { useNowTick } from "@/hooks/useNowTick";
-import type { TFunction } from "i18next";
+import { Badge, MutationError } from "@/components/common";
+import { GlassPanel } from "@/components/common/GlassPanel";
+import { UserAvatar } from "@/components/common/UserAvatar";
+import { useWatchTime } from "@/components/admin/dashboard/useWatchTime";
+import { thumb } from "@/utils/imageUrl";
 
-export function NowPlayingPanel() {
-  const { t } = useTranslation();
-  const { data, isLoading, isError } = useAdminStreamSessions();
-  const killMutation = useKillAdminStreamSession();
-  // 1 Hz local tick so the elapsed column climbs smoothly between
-  // SSE-driven cache invalidations. Replaces the side-effect of the
-  // 5s refetch that used to drive the re-render.
-  useNowTick(1000);
+const TICKS_PER_MINUTE = 600_000_000;
 
-  if (isLoading && !data) {
-    return (
-      <div className="flex justify-center py-8">
-        <Spinner />
-      </div>
-    );
-  }
-
-  if (isError) {
-    return (
-      <EmptyState
-        title={t("admin.dashboard.nowPlayingErrorTitle")}
-        description={t("admin.dashboard.nowPlayingErrorHint")}
-      />
-    );
-  }
-
-  const sessions = data ?? [];
-  if (sessions.length === 0) {
-    return (
-      <EmptyState
-        title={t("admin.dashboard.nowPlayingEmptyTitle")}
-        description={t("admin.dashboard.nowPlayingEmptyHint")}
-      />
-    );
-  }
-
+// "Reproduciendo ahora": una fila por persona y título.
+export function NowPlayingPanel({ sessions }: { sessions: AdminStreamSession[] }) {
+  const kill = useKillAdminStreamSession();
   return (
     <div className="flex flex-col gap-2">
-    <MutationError of={[killMutation]} />
-    <div className="overflow-x-auto rounded-lg border border-border-subtle">
-      <table className="min-w-full text-sm">
-        <thead className="bg-bg-elevated text-text-muted">
-          <tr>
-            <th className="px-3 py-2 text-left font-medium">{t("admin.dashboard.sessionsCol.user")}</th>
-            <th className="px-3 py-2 text-left font-medium">{t("admin.dashboard.sessionsCol.item")}</th>
-            <th className="px-3 py-2 text-left font-medium">{t("admin.dashboard.sessionsCol.method")}</th>
-            <th className="px-3 py-2 text-left font-medium">{t("admin.dashboard.sessionsCol.profile")}</th>
-            <th className="px-3 py-2 text-left font-medium">{t("admin.dashboard.sessionsCol.elapsed")}</th>
-            <th className="px-3 py-2 text-right font-medium">{t("admin.dashboard.sessionsCol.actions")}</th>
-          </tr>
-        </thead>
-        <tbody className="divide-y divide-border-subtle">
+      <MutationError of={[kill]} />
+      <GlassPanel className="px-5">
+        <ul className="divide-y divide-white/10">
           {sessions.map((s) => (
             <SessionRow
-              key={s.session_id}
+              key={`${s.session_id ?? s.kind}:${s.user_id}:${s.item_id}`}
               session={s}
-              onKill={() => killMutation.mutate({ sessionID: s.session_id })}
-              killing={killMutation.isPending && killMutation.variables?.sessionID === s.session_id}
+              onKill={(sessionID) => kill.mutate({ sessionID })}
+              killing={kill.isPending && kill.variables.sessionID === s.session_id}
             />
           ))}
-        </tbody>
-      </table>
-    </div>
+        </ul>
+      </GlassPanel>
     </div>
   );
 }
 
-interface SessionRowProps {
+function SessionRow({
+  session: s,
+  onKill,
+  killing,
+}: {
   session: AdminStreamSession;
-  onKill: () => void;
+  onKill: (sessionID: string) => void;
   killing: boolean;
-}
-
-function SessionRow({ session, onKill, killing }: SessionRowProps) {
+}) {
   const { t } = useTranslation();
+  const watchTime = useWatchTime();
+  const poster = thumb(s.poster_url, 80);
+  const live = s.kind === "channel";
+  const title = s.item_title || s.item_id;
+  const subtitle = live
+    ? t("admin.nowPlaying.liveTV")
+    : [s.item_subtitle, s.kind === "peer" && t("admin.nowPlaying.fromPeer")].filter(Boolean).join(" · ");
+  const sessionID = s.session_id;
+  const { position_ticks: position = 0, duration_ticks: duration = 0 } = s;
+  const known = position > 0 && duration > 0;
+  const minutes = (ticks: number) => watchTime(Math.floor(ticks / TICKS_PER_MINUTE));
+
   return (
-    <tr className="bg-bg-base hover:bg-bg-elevated/40">
-      <td className="px-3 py-2">
-        <div className="font-medium text-text-primary">
-          {session.username || session.user_id}
-        </div>
-        {session.username && (
-          <div className="text-xs text-text-muted">{session.user_id}</div>
+    <li className="flex items-center gap-4 py-4">
+      <span className="grid h-[4.5rem] w-12 shrink-0 place-items-center overflow-hidden rounded-md bg-white/12">
+        {poster && (
+          <img src={poster} alt="" className={live ? "w-full object-contain p-1" : "size-full object-cover"} />
         )}
-      </td>
-      <td className="px-3 py-2">
-        <div className="font-medium text-text-primary">
-          {session.item_title || session.item_id}
+      </span>
+      <div className="flex min-w-0 flex-1 flex-col gap-1.5">
+        <div className="min-w-0">
+          {s.kind === "item" ? (
+            <Link
+              to={`/items/${s.item_id}`}
+              className="block truncate text-sm font-medium text-text-primary transition-colors hover:text-accent"
+            >
+              {title}
+            </Link>
+          ) : (
+            <span className="block truncate text-sm font-medium text-text-primary">{title}</span>
+          )}
+          {subtitle && <span className="block truncate text-xs text-text-muted">{subtitle}</span>}
         </div>
-        {session.item_type && (
-          <div className="text-xs text-text-muted capitalize">
-            {session.item_type}
-          </div>
-        )}
-      </td>
-      <td className="px-3 py-2">
-        <MethodBadge method={session.method} />
-      </td>
-      <td className="px-3 py-2 text-text-muted">
-        {session.profile || "—"}
-      </td>
-      <td className="px-3 py-2 text-text-muted">
-        {formatElapsed(session.started_at, t)}
-      </td>
-      <td className="px-3 py-2 text-right">
+        {known && <ProgressLine ratio={position / duration} />}
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-xs text-text-secondary">
+          <Viewer session={s} />
+          <MethodBadge session={s} />
+          {known && (
+            <span className="tabular-nums text-text-muted sm:ml-auto">
+              {t("admin.nowPlaying.position", { position: minutes(position), total: minutes(duration) })}
+            </span>
+          )}
+        </div>
+      </div>
+      {sessionID && (
         <button
           type="button"
-          onClick={onKill}
+          onClick={() => onKill(sessionID)}
           disabled={killing}
-          className="inline-flex items-center rounded-md bg-error/10 px-3 py-1 text-xs font-medium text-error hover:bg-error/20 disabled:opacity-60"
+          aria-label={t("admin.nowPlaying.stopTitle", { title })}
+          className="shrink-0 self-start rounded-md bg-error/10 px-3 py-1.5 text-xs font-medium text-error hover:bg-error/20 disabled:opacity-60 sm:self-center"
         >
-          {killing ? t("admin.dashboard.killing") : t("admin.dashboard.kill")}
+          {killing ? t("admin.nowPlaying.stopping") : t("admin.nowPlaying.stop")}
         </button>
-      </td>
-    </tr>
+      )}
+    </li>
   );
 }
 
-// MethodBadge colour-codes the playback decision so an admin can spot
-// at a glance how expensive each session is. Transcode is the costly
-// path (ffmpeg + encode → warning), DirectStream is remux only (cheap
-// → default neutral), and DirectPlay is the ideal "no server work"
-// outcome (success).
-function MethodBadge({ method }: { method: AdminStreamSession["method"] }) {
-  const variant: "default" | "success" | "warning" =
-    method === "Transcode" ? "warning" : method === "DirectPlay" ? "success" : "default";
-  return <Badge variant={variant}>{method}</Badge>;
+function ProgressLine({ ratio }: { ratio: number }) {
+  return (
+    <span aria-hidden="true" className="h-1 overflow-hidden rounded-full bg-white/12">
+      <span className="block h-full rounded-full bg-accent" style={{ width: `${Math.min(1, ratio) * 100}%` }} />
+    </span>
+  );
 }
 
-// formatElapsed renders "Xm Ys" or "Xh Ym" relative to now. Recomputed
-// on every render — the useNowTick(1000) at the panel level re-renders
-// once a second, so elapsed values climb smoothly between SSE-driven
-// invalidations without any network traffic.
-function formatElapsed(startedAtISO: string, t: TFunction): string {
-  const startedAt = Date.parse(startedAtISO);
-  if (Number.isNaN(startedAt)) return "—";
-  const seconds = Math.max(0, Math.floor((Date.now() - startedAt) / 1000));
-  if (seconds < 60) {
-    return t("admin.dashboard.elapsedSeconds", { count: seconds });
+function Viewer({ session: s }: { session: AdminStreamSession }) {
+  const { t } = useTranslation();
+  // Lo que pide un servidor amigo llega como "peer:<id>".
+  if (s.user_id.startsWith("peer:")) return <span>{t("admin.nowPlaying.peerViewer")}</span>;
+  if (!s.username) return <span className="truncate">{s.user_id}</span>;
+  return (
+    <span className="flex min-w-0 items-center gap-1.5">
+      <UserAvatar
+        user={{
+          username: s.username,
+          display_name: s.display_name ?? "",
+          avatar_color: s.avatar_color,
+          avatar_image_url: s.avatar_image_url,
+        }}
+        size="xs"
+      />
+      <span className="truncate">{s.display_name || s.username}</span>
+    </span>
+  );
+}
+
+// Solo destaca lo que hace trabajar al servidor.
+function MethodBadge({ session: { method, profile } }: { session: AdminStreamSession }) {
+  const { t } = useTranslation();
+  switch (method) {
+    case "Transcode":
+      return (
+        <Badge variant="warning">
+          {[t("admin.nowPlaying.transcode"), profile].filter(Boolean).join(" · ")}
+        </Badge>
+      );
+    case "DirectStream":
+      return <Badge className="bg-white/10">{t("admin.nowPlaying.remux")}</Badge>;
+    case "DirectPlay":
+      return <Badge className="bg-white/10">{t("admin.nowPlaying.original")}</Badge>;
+    default:
+      return null;
   }
-  const hours = Math.floor(seconds / 3600);
-  const minutes = Math.floor((seconds % 3600) / 60);
-  if (hours > 0) {
-    return `${hours}h ${minutes}m`;
-  }
-  return `${minutes}m`;
 }

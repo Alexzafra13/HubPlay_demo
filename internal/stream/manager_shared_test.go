@@ -3,6 +3,7 @@ package stream
 import (
 	"context"
 	"errors"
+	"slices"
 	"testing"
 
 	"hubplay/internal/domain"
@@ -60,5 +61,26 @@ func TestStartSession_CompartidaCuentaAQuienLaVe(t *testing.T) {
 	f.m.StopSessionsByItem("u1", "peli", shared.Viewer)
 	if _, err := f.m.StartSession(context.Background(), startReq("otra", nil)); err != nil {
 		t.Fatalf("ya no la ve: %v", err)
+	}
+}
+
+// El panel enseña a todos los que ven una sesión compartida, y solo cuenta
+// como conversión lo que recodifica (lo que limita MaxTranscodeSessions).
+func TestListAllSessions_CompartidaSaleUnaVezPorPersona(t *testing.T) {
+	m := NewManagerForTest()
+	SetSessionForTest(m, "tv", &ManagedSession{UserID: SharedOwner, Shared: true,
+		viewers: map[string]string{"ana/tele": "ana", "ana/movil": "ana", "luis/tele": "luis"}})
+	SetSessionForTest(m, "copia", &ManagedSession{UserID: "eva", Decision: PlaybackDecision{CopyVideo: true}})
+
+	var got []string
+	for _, s := range m.ListAllSessions() {
+		got = append(got, s.ID+":"+s.UserID)
+	}
+	slices.Sort(got)
+	if want := []string{"copia:eva", "tv:ana", "tv:luis"}; !slices.Equal(got, want) {
+		t.Errorf("sesiones = %v, want %v", got, want)
+	}
+	if n := m.ActiveTranscodes(); n != 1 {
+		t.Errorf("conversiones = %d, want 1", n)
 	}
 }

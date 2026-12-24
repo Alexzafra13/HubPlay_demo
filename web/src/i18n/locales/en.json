@@ -754,8 +754,6 @@
       "watchTime": "Watch time",
       "lastDays_one": "Last day",
       "lastDays_other": "Last {{count}} days",
-      "sessionsCaption_one": "{{count}} session",
-      "sessionsCaption_other": "{{count}} sessions",
       "mostWatched": "Most watched",
       "noPlaysYet": "No plays yet this week.",
       "noPlaysThatDay": "Nothing was watched that day.",
@@ -775,25 +773,12 @@
       "librariesCount_other": "{{count}} libraries",
       "typeLiveTVLabel": "Live TV",
       "typeMoviesLabel": "Movies",
-      "typeShowsLabel": "Shows"
+      "typeShowsLabel": "Shows",
+      "videosCaption_one": "{{count}} video",
+      "videosCaption_other": "{{count}} videos",
+      "fullestDiskUsage": "Fullest disk: {{used}} of {{total}} ({{pct}}%)"
     },
     "dashboard": {
-      "nowPlayingEmptyTitle": "No active sessions",
-      "nowPlayingEmptyHint": "Active streams will appear here as soon as someone starts playing.",
-      "nowPlayingErrorTitle": "Could not load sessions",
-      "nowPlayingErrorHint": "Refresh the page or check the server logs.",
-      "sessionsCol": {
-        "user": "User",
-        "item": "Content",
-        "method": "Method",
-        "profile": "Profile",
-        "elapsed": "Running for",
-        "actions": "Actions"
-      },
-      "kill": "Kill",
-      "killing": "Killing…",
-      "elapsedSeconds_one": "{{count}}s",
-      "elapsedSeconds_other": "{{count}}s",
       "inventoryEmptyHint": "Add your first library to start scanning movies, series or live TV.",
       "actionGoToLibraries": "Manage libraries",
       "unreachable": "Unable to load dashboard"
@@ -1075,11 +1060,7 @@
       "unableToReach": "Unable to reach the server.",
       "degraded": "Degraded",
       "database": "Database",
-      "databaseSize": "Database size",
       "ffmpegMissing": "not found: transcoding will not work",
-      "imageDir": "Image cache",
-      "transcodeCache": "Transcode cache",
-      "sectionStorage": "Storage",
       "bindAddress": "Listening on",
       "baseURL": "Public URL",
       "baseURLUnset": "Not configured — set it below in Settings.",
@@ -1131,7 +1112,8 @@
       "mdnsURL": "Local network (mDNS)",
       "copyMdnsURL": "Copy the local network address",
       "forceDirectPlayActiveWarning": "Video conversion is off for everyone. Anything a device can't read as it is won't play.",
-      "forceDirectPlayConfirm": "You're about to turn off video conversion for EVERYONE. Anything a device can't read as it is will stop playing. Are you sure?"
+      "forceDirectPlayConfirm": "You're about to turn off video conversion for EVERYONE. Anything a device can't read as it is will stop playing. Are you sure?",
+      "ownStorage": "HubPlay uses {{total}}: {{images}} of images, {{cache}} of converted video and {{database}} of database."
     },
     "authKeys": {
       "title": "Signing keys",
@@ -1626,9 +1608,7 @@
     },
     "systemCharts": {
       "collecting": "Collecting data…",
-      "cpuSubtitle": "Server load since you opened this page (up to 1 h).",
       "cpuTitle": "CPU, last minutes",
-      "ramSubtitle": "% of total. Goes up while scanning and converting video.",
       "ramTitle": "RAM, last minutes"
     },
     "systemHost": {
@@ -1646,7 +1626,10 @@
       "disk": "Disk",
       "conversions": "Conversions",
       "conversionsMax": "of {{max}} at once",
-      "conversionsUnlimited": "no limit"
+      "conversionsUnlimited": "no limit",
+      "fullestDisk": "Fullest disk",
+      "conversionsLiveTV_one": "includes {{count}} TV channel",
+      "conversionsLiveTV_other": "includes {{count}} TV channels"
     },
     "updates": {
       "available": "New version available: {{latest}}",
@@ -1657,6 +1640,18 @@
       "rateLimited": "Wait a minute before trying again.",
       "runningVersion": "You're running {{current}}.",
       "upToDate": "You're up to date: {{current}}"
+    },
+    "nowPlaying": {
+      "liveTV": "Live TV",
+      "fromPeer": "From a friend's server",
+      "peerViewer": "A friend's server",
+      "position": "{{position}} of {{total}}",
+      "original": "Original",
+      "remux": "Repackaging",
+      "transcode": "Converting",
+      "stop": "Stop",
+      "stopping": "Stopping…",
+      "stopTitle": "Stop “{{title}}”"
     }
   },
   "setup": {

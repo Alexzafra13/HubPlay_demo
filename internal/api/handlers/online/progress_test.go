@@ -12,7 +12,9 @@ import (
 	"github.com/go-chi/chi/v5"
 
 	"hubplay/internal/auth"
+	"hubplay/internal/clock"
 	"hubplay/internal/db"
+	"hubplay/internal/nowplaying"
 )
 
 type memProgress struct {
@@ -100,5 +102,25 @@ func TestProgress_SeguirViendo(t *testing.T) {
 	}
 	if rec := do(t, h, http.MethodDelete, "/me/online/progress/series/tt2", ""); rec.Code != 204 || len(store.rows) != 1 {
 		t.Errorf("borrar: %d %v", rec.Code, store.rows)
+	}
+}
+
+// Lo que se ve de los add-ons sale en "Reproduciendo ahora"; dejar apuntado
+// el siguiente episodio, a cero, no es estar viéndolo.
+func TestProgress_ReproduciendoAhora(t *testing.T) {
+	playing := nowplaying.New(clock.New())
+	h := NewProgressHandler(&memProgress{rows: map[string]db.OnlineProgressRow{}}, slog.New(slog.DiscardHandler)).WithNowPlaying(playing)
+	put := func(body string) {
+		req := httptest.NewRequest(http.MethodPut, "/", strings.NewReader(body))
+		h.Put(httptest.NewRecorder(), req.WithContext(auth.WithClaims(req.Context(), &auth.Claims{UserID: "u1"})))
+	}
+	put(`{"type":"series","title_id":"tt2","title":"Norte","position":0,"duration":0}`)
+	if got := playing.List(); len(got) != 0 {
+		t.Fatalf("got %+v", got)
+	}
+	put(`{"type":"movie","title_id":"tt1","title":"Cobre","position":60,"duration":6000}`)
+	got := playing.List()
+	if len(got) != 1 || got[0].Title != "Cobre" || got[0].PositionTicks != 600_000_000 {
+		t.Fatalf("got %+v", got)
 	}
 }

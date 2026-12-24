@@ -54,11 +54,16 @@ func mountAdminSystem(r chi.Router, deps Dependencies) {
 	if deps.Infra.HostMetrics != nil {
 		hostInfo = deps.Infra.HostMetrics
 	}
+	var liveTV system.LiveTVStatsProvider
+	if deps.IPTV.Transmux != nil {
+		liveTV = deps.IPTV.Transmux
+	}
 	sysHandler := system.NewSystemHandler(system.SystemHandlerConfig{
 		Health:         deps.Admin.DB,
 		Activity:       deps.Admin.Activity,
 		Images:         deps.Catalog.Images,
 		Streams:        sysStreams,
+		LiveTV:         liveTV,
 		Libraries:      sysLibs,
 		Settings:       deps.Admin.Settings,
 		Host:           hostInfo,
@@ -95,9 +100,18 @@ func mountAdminSystem(r chi.Router, deps Dependencies) {
 		// métodos son admin-only y quieren compartir el prefix
 		// /admin/system/* que el dashboard ya usa.
 		if deps.Streaming.StreamManager != nil {
-			adminStreams := admin.NewAdminStreamsHandler(
-				deps.Streaming.StreamManager, deps.Auth.Users, deps.Catalog.Items, deps.Infra.Logger,
-			)
+			streamsDeps := admin.AdminStreamsDeps{
+				Manager: deps.Streaming.StreamManager, Playing: deps.playing,
+				Users: deps.Auth.Users, Items: deps.Catalog.Items, Posters: deps.Catalog.Images,
+				Logger: deps.Infra.Logger,
+			}
+			if deps.IPTV.Service != nil {
+				streamsDeps.Channels = deps.IPTV.Service
+			}
+			if deps.IPTV.Transmux != nil {
+				streamsDeps.Transmux = deps.IPTV.Transmux
+			}
+			adminStreams := admin.NewAdminStreamsHandler(streamsDeps)
 			r.Get("/sessions", adminStreams.ListSessions)
 			r.Delete("/sessions/{id}", adminStreams.KillSession)
 		}

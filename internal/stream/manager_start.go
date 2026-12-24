@@ -23,16 +23,7 @@ func (m *Manager) checkSessionCaps(userID string, decision PlaybackDecision) err
 	m.mu.Lock()
 	defer m.mu.Unlock()
 
-	var active, userActive int
-	for _, ms := range m.sessions {
-		if ms.Decision.CopyVideo {
-			continue
-		}
-		active++
-		if ms.watchedBy(userID) {
-			userActive++
-		}
-	}
+	active, userActive := m.countTranscodesLocked(userID)
 
 	if m.cfg.MaxTranscodeSessions > 0 && active >= m.cfg.MaxTranscodeSessions {
 		m.metrics.TranscodeBusy()
@@ -43,6 +34,19 @@ func (m *Manager) checkSessionCaps(userID string, decision PlaybackDecision) err
 		return domain.NewTranscodeBusy(userActive, m.cfg.MaxTranscodeSessionsPerUser)
 	}
 	return nil
+}
+
+func (m *Manager) countTranscodesLocked(userID string) (active, byUser int) {
+	for _, ms := range m.sessions {
+		if ms.Decision.CopyVideo {
+			continue
+		}
+		active++
+		if ms.watchedBy(userID) {
+			byUser++
+		}
+	}
+	return active, byUser
 }
 
 // resolveBurnSubtitle localiza el stream de subtítulos en el índice

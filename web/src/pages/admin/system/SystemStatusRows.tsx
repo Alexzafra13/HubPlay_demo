@@ -1,4 +1,4 @@
-import { Cpu, HardDrive, MemoryStick, Users } from "lucide-react";
+import { Cpu, MemoryStick, Users } from "lucide-react";
 import type { SystemStats } from "@/api/types";
 import { PercentTimeline } from "@/components/admin/dashboard/PercentTimeline";
 import { ChartCard } from "@/components/admin/dashboard/ChartCard";
@@ -6,7 +6,6 @@ import { KpiTile } from "@/components/admin/dashboard/KpiTile";
 import { useTranslation } from "react-i18next";
 import { formatBytes } from "@/utils/formatBytes";
 import { type MetricsSample } from "./useMetricsHistory";
-import { GlassPanel } from "@/components/common/GlassPanel";
 
 export function HostChartsRow({ history }: { history: MetricsSample[] }) {
   const { t } = useTranslation();
@@ -17,9 +16,6 @@ export function HostChartsRow({ history }: { history: MetricsSample[] }) {
         icon={Cpu}
         title={t("admin.systemCharts.cpuTitle", {
           defaultValue: "CPU últimos minutos",
-        })}
-        subtitle={t("admin.systemCharts.cpuSubtitle", {
-          defaultValue: "Carga del host, ventana de ~1 h en el cliente.",
         })}
         empty={empty}
         emptyText={t("admin.systemCharts.collecting", {
@@ -37,9 +33,6 @@ export function HostChartsRow({ history }: { history: MetricsSample[] }) {
         title={t("admin.systemCharts.ramTitle", {
           defaultValue: "RAM últimos minutos",
         })}
-        subtitle={t("admin.systemCharts.ramSubtitle", {
-          defaultValue: "% del total. Sube con scans y transcodes activos.",
-        })}
         empty={empty}
         emptyText={t("admin.systemCharts.collecting", {
           defaultValue: "Recogiendo datos…",
@@ -55,126 +48,21 @@ export function HostChartsRow({ history }: { history: MetricsSample[] }) {
   );
 }
 
-// ─── Infra row (Storage + Database + Connection) ───────────────────
-
-export function InfraRow({ stats }: { stats: SystemStats }) {
+// Lo que ocupa HubPlay en sí: una línea basta, los discos ya van en su anillo.
+export function StorageLine({ stats }: { stats: SystemStats }) {
   const { t } = useTranslation();
-  const s = stats.storage;
-  const dbBytes = stats.database.size_bytes;
-  const imageBytes = s?.image_dir_bytes ?? 0;
-  const transcodeBytes = s?.transcode_cache_bytes ?? 0;
-  const total = imageBytes + transcodeBytes + dbBytes;
-  const denom = Math.max(imageBytes, transcodeBytes, dbBytes, 1);
+  const images = stats.storage.image_dir_bytes;
+  const cache = stats.storage.transcode_cache_bytes;
+  const database = stats.database.size_bytes;
   return (
-    <div className="grid grid-cols-1 gap-3">
-      <InfraCard
-        icon={HardDrive}
-        title={t("admin.system.sectionStorage", {
-          defaultValue: "Almacenamiento",
-        })}
-        trailing={formatBytes(total)}
-      >
-        <StorageBars
-          rows={[
-            {
-              label: t("admin.system.imageDir", {
-                defaultValue: "Imágenes",
-              }),
-              bytes: imageBytes,
-              path: s?.image_dir_path,
-            },
-            {
-              label: t("admin.system.transcodeCache", {
-                defaultValue: "Caché de transcodificación",
-              }),
-              bytes: transcodeBytes,
-              path: s?.transcode_cache_path,
-            },
-            {
-              label: t("admin.system.databaseSize", {
-                defaultValue: "Base de datos",
-              }),
-              bytes: dbBytes,
-              path: stats.database.path,
-            },
-          ]}
-          denom={denom}
-        />
-      </InfraCard>
-    </div>
-  );
-}
-
-function InfraCard({
-  icon: Icon,
-  title,
-  trailing,
-  children,
-}: {
-  icon: React.ComponentType<{ className?: string }>;
-  title: string;
-  trailing?: React.ReactNode;
-  children: React.ReactNode;
-}) {
-  return (
-    <GlassPanel className="flex h-full min-w-0 flex-col gap-3 p-4">
-      <header className="flex items-baseline justify-between gap-3">
-        <div className="flex items-center gap-2 text-text-muted">
-          <Icon className="size-3.5" />
-          <span className="text-[10px] font-medium uppercase tracking-wider">
-            {title}
-          </span>
-        </div>
-        {trailing && (
-          <span className="text-xs tabular-nums text-text-secondary">
-            {trailing}
-          </span>
-        )}
-      </header>
-      {children}
-    </GlassPanel>
-  );
-}
-
-function StorageBars({
-  rows,
-  denom,
-}: {
-  rows: { label: string; bytes: number; path?: string }[];
-  denom: number;
-}) {
-  return (
-    <ul className="flex flex-col gap-2.5 text-xs">
-      {rows.map((r) => {
-        const pct = denom > 0 ? (r.bytes / denom) * 100 : 0;
-        return (
-          <li key={r.label} className="flex flex-col gap-1">
-            <div className="flex items-baseline justify-between gap-2">
-              <span className="font-medium text-text-primary truncate">
-                {r.label}
-              </span>
-              <span className="tabular-nums text-text-secondary">
-                {formatBytes(r.bytes)}
-              </span>
-            </div>
-            <div className="h-1 w-full overflow-hidden rounded-full bg-accent/15">
-              <div
-                className="h-full bg-accent transition-all"
-                style={{ width: `${pct}%` }}
-              />
-            </div>
-            {r.path && (
-              <span
-                className="font-mono text-[10px] text-text-muted truncate"
-                title={r.path}
-              >
-                {r.path}
-              </span>
-            )}
-          </li>
-        );
+    <p className="text-sm text-text-muted">
+      {t("admin.system.ownStorage", {
+        total: formatBytes(images + cache + database),
+        images: formatBytes(images),
+        cache: formatBytes(cache),
+        database: formatBytes(database),
       })}
-    </ul>
+    </p>
   );
 }
 

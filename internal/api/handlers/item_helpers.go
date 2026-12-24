@@ -1,6 +1,8 @@
 package handlers
 
 import (
+	"fmt"
+
 	librarymodel "hubplay/internal/library/model"
 )
 
@@ -94,4 +96,21 @@ func ItemSummaryResponse(item *librarymodel.Item) map[string]any {
 		resp["premiere_date"] = item.PremiereDate
 	}
 	return resp
+}
+
+// EpisodeLabel: "T1 · E2 · Título".
+func EpisodeLabel(season, episode *int, title string) string {
+	if season == nil || episode == nil {
+		return title
+	}
+	return fmt.Sprintf("T%d · E%d · %s", *season, *episode, title)
+}
+
+// AvatarURL: relName va en la URL para que el navegador no reutilice el
+// avatar anterior al cambiarlo. "" si no tiene.
+func AvatarURL(userID, relName string) string {
+	if relName == "" {
+		return ""
+	}
+	return "/api/v1/users/" + userID + "/avatar?v=" + relName
 }

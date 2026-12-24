@@ -754,8 +754,6 @@
       "watchTime": "Tiempo de visionado",
       "lastDays_one": "Último día",
       "lastDays_other": "Últimos {{count}} días",
-      "sessionsCaption_one": "{{count}} sesión",
-      "sessionsCaption_other": "{{count}} sesiones",
       "mostWatched": "Más visto",
       "noPlaysYet": "Sin reproducciones aún esta semana.",
       "noPlaysThatDay": "Ese día no se vio nada.",
@@ -775,25 +773,12 @@
       "librariesCount_other": "{{count}} bibliotecas",
       "typeLiveTVLabel": "TV en vivo",
       "typeMoviesLabel": "Películas",
-      "typeShowsLabel": "Series"
+      "typeShowsLabel": "Series",
+      "videosCaption_one": "{{count}} vídeo",
+      "videosCaption_other": "{{count}} vídeos",
+      "fullestDiskUsage": "Disco más lleno: {{used}} de {{total}} ({{pct}}%)"
     },
     "dashboard": {
-      "nowPlayingEmptyTitle": "No hay sesiones activas",
-      "nowPlayingEmptyHint": "Las reproducciones en curso aparecerán aquí en cuanto alguien empiece a ver algo.",
-      "nowPlayingErrorTitle": "No se pudieron cargar las sesiones",
-      "nowPlayingErrorHint": "Recarga la página o revisa los logs del servidor.",
-      "sessionsCol": {
-        "user": "Usuario",
-        "item": "Contenido",
-        "method": "Método",
-        "profile": "Perfil",
-        "elapsed": "Llevando",
-        "actions": "Acciones"
-      },
-      "kill": "Cortar",
-      "killing": "Cortando…",
-      "elapsedSeconds_one": "{{count}}s",
-      "elapsedSeconds_other": "{{count}}s",
       "inventoryEmptyHint": "Añade tu primera biblioteca para empezar a escanear películas, series o TV en vivo.",
       "actionGoToLibraries": "Gestionar bibliotecas",
       "unreachable": "No se pudo cargar el panel"
@@ -1075,11 +1060,7 @@
       "unableToReach": "No se puede conectar con el servidor.",
       "degraded": "Degradado",
       "database": "Base de datos",
-      "databaseSize": "Tamaño de la BD",
       "ffmpegMissing": "no encontrado: no se podrá transcodificar",
-      "imageDir": "Caché de imágenes",
-      "transcodeCache": "Caché de transcodificación",
-      "sectionStorage": "Almacenamiento",
       "bindAddress": "Escucha en",
       "baseURL": "URL pública",
       "baseURLUnset": "Sin configurar — establécela debajo en Configuración.",
@@ -1131,7 +1112,8 @@
       "mdnsURL": "Red local (mDNS)",
       "copyMdnsURL": "Copiar la dirección de la red local",
       "forceDirectPlayActiveWarning": "La conversión de vídeo está desactivada para todos. Lo que un dispositivo no sepa leer tal cual, no se reproducirá.",
-      "forceDirectPlayConfirm": "Vas a desactivar la conversión de vídeo para TODOS. Lo que un dispositivo no sepa leer tal cual dejará de reproducirse. ¿Seguro?"
+      "forceDirectPlayConfirm": "Vas a desactivar la conversión de vídeo para TODOS. Lo que un dispositivo no sepa leer tal cual dejará de reproducirse. ¿Seguro?",
+      "ownStorage": "HubPlay ocupa {{total}}: {{images}} de imágenes, {{cache}} de vídeo convertido y {{database}} de base de datos."
     },
     "authKeys": {
       "title": "Claves de firma",
@@ -1626,9 +1608,7 @@
     },
     "systemCharts": {
       "collecting": "Recogiendo datos…",
-      "cpuSubtitle": "Carga del servidor desde que abriste esta página (hasta 1 h).",
       "cpuTitle": "CPU, últimos minutos",
-      "ramSubtitle": "% del total. Sube al escanear y al convertir vídeo.",
       "ramTitle": "RAM, últimos minutos"
     },
     "systemHost": {
@@ -1646,7 +1626,10 @@
       "disk": "Disco",
       "conversions": "Conversiones",
       "conversionsMax": "de {{max}} a la vez",
-      "conversionsUnlimited": "sin límite"
+      "conversionsUnlimited": "sin límite",
+      "fullestDisk": "Disco más lleno",
+      "conversionsLiveTV_one": "incluye {{count}} canal de TV",
+      "conversionsLiveTV_other": "incluye {{count}} canales de TV"
     },
     "updates": {
       "available": "Nueva versión disponible: {{latest}}",
@@ -1657,6 +1640,18 @@
       "rateLimited": "Espera un minuto antes de reintentar.",
       "runningVersion": "Tienes la {{current}}.",
       "upToDate": "Estás al día: {{current}}"
+    },
+    "nowPlaying": {
+      "liveTV": "TV en directo",
+      "fromPeer": "De un servidor amigo",
+      "peerViewer": "Un servidor amigo",
+      "position": "{{position}} de {{total}}",
+      "original": "Original",
+      "remux": "Adaptando",
+      "transcode": "Convirtiendo",
+      "stop": "Cortar",
+      "stopping": "Cortando…",
+      "stopTitle": "Cortar «{{title}}»"
     }
   },
   "setup": {

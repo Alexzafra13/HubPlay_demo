@@ -112,6 +112,8 @@ type runtimeStats struct {
 type streamingStats struct {
 	TranscodeSessionsActive int `json:"transcode_sessions_active"`
 	TranscodeSessionsMax    int `json:"transcode_sessions_max"`
+	ChannelTranscodesActive int `json:"channel_transcodes_active"`
+	ChannelTranscodesMax    int `json:"channel_transcodes_max"`
 }
 
 type storageStats struct {

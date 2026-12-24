@@ -6,6 +6,8 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -13,6 +15,11 @@ import (
 
 	"hubplay/internal/api/handlers/admin"
 	"hubplay/internal/auth"
+	authmodel "hubplay/internal/auth/model"
+	"hubplay/internal/clock"
+	iptvmodel "hubplay/internal/iptv/model"
+	librarymodel "hubplay/internal/library/model"
+	"hubplay/internal/nowplaying"
 	"hubplay/internal/stream"
 )
 
@@ -43,7 +50,7 @@ func TestAdminStreams_ListSessions_EmptyReturnsEmptyArray(t *testing.T) {
 	// renders an EmptyState only when data.length === 0, and `null`
 	// would crash the .map() call.
 	mgr := stream.NewManagerForTest()
-	h := admin.NewAdminStreamsHandler(mgr, nil, nil, slog.Default())
+	h := admin.NewAdminStreamsHandler(admin.AdminStreamsDeps{Manager: mgr, Logger: slog.Default()})
 
 	rr := httptest.NewRecorder()
 	req := httptest.NewRequest(http.MethodGet, "/api/v1/admin/system/sessions", nil)
@@ -78,7 +85,7 @@ func TestAdminStreams_ListSessions_SortsByStartedAtDesc(t *testing.T) {
 	injectSession(t, mgr, "userC:item3:original", "userC", "item3", "",
 		stream.MethodDirectPlay, now.Add(-10*time.Second))
 
-	h := admin.NewAdminStreamsHandler(mgr, nil, nil, slog.Default())
+	h := admin.NewAdminStreamsHandler(admin.AdminStreamsDeps{Manager: mgr, Logger: slog.Default()})
 	rr := httptest.NewRecorder()
 	req := httptest.NewRequest(http.MethodGet, "/api/v1/admin/system/sessions", nil)
 	h.ListSessions(rr, req)
@@ -126,7 +133,7 @@ func TestAdminStreams_KillSession_StopsExistingSession(t *testing.T) {
 		t.Fatalf("setup: ActiveSessions = %d, want 1", mgr.ActiveSessions())
 	}
 
-	h := admin.NewAdminStreamsHandler(mgr, nil, nil, slog.Default())
+	h := admin.NewAdminStreamsHandler(admin.AdminStreamsDeps{Manager: mgr, Logger: slog.Default()})
 	rr := httptest.NewRecorder()
 	req := httptest.NewRequest(http.MethodDelete, "/api/v1/admin/system/sessions/userA:item1:720p", nil)
 	rctx := chi.NewRouteContext()
@@ -149,7 +156,7 @@ func TestAdminStreams_KillSession_IdempotentOnUnknownID(t *testing.T) {
 	// panel's button doesn't surface a bogus error to the operator
 	// — the user-visible result is identical to a real kill.
 	mgr := stream.NewManagerForTest()
-	h := admin.NewAdminStreamsHandler(mgr, nil, nil, slog.Default())
+	h := admin.NewAdminStreamsHandler(admin.AdminStreamsDeps{Manager: mgr, Logger: slog.Default()})
 
 	rr := httptest.NewRecorder()
 	req := httptest.NewRequest(http.MethodDelete, "/api/v1/admin/system/sessions/ghost", nil)
@@ -166,7 +173,7 @@ func TestAdminStreams_KillSession_IdempotentOnUnknownID(t *testing.T) {
 
 func TestAdminStreams_KillSession_RejectsEmptyID(t *testing.T) {
 	mgr := stream.NewManagerForTest()
-	h := admin.NewAdminStreamsHandler(mgr, nil, nil, slog.Default())
+	h := admin.NewAdminStreamsHandler(admin.AdminStreamsDeps{Manager: mgr, Logger: slog.Default()})
 
 	rr := httptest.NewRecorder()
 	req := httptest.NewRequest(http.MethodDelete, "/api/v1/admin/system/sessions/", nil)
@@ -198,7 +205,7 @@ func TestAdminStreams_KillSession_DecodesPercentEncodedID(t *testing.T) {
 		t.Fatalf("setup: ActiveSessions = %d, want 1", mgr.ActiveSessions())
 	}
 
-	h := admin.NewAdminStreamsHandler(mgr, nil, nil, slog.Default())
+	h := admin.NewAdminStreamsHandler(admin.AdminStreamsDeps{Manager: mgr, Logger: slog.Default()})
 	rr := httptest.NewRecorder()
 	req := httptest.NewRequest(http.MethodDelete, "/api/v1/admin/system/sessions/userA%3Aitem1%3A720p", nil)
 	rctx := chi.NewRouteContext()
@@ -221,7 +228,7 @@ func TestAdminStreams_KillSession_DecodesPercentEncodedID(t *testing.T) {
 // handler responde 401 en vez de matar sesiones anónimamente.
 func TestAdminStreams_KillSession_RejectsWithoutClaims(t *testing.T) {
 	mgr := stream.NewManagerForTest()
-	h := admin.NewAdminStreamsHandler(mgr, nil, nil, slog.Default())
+	h := admin.NewAdminStreamsHandler(admin.AdminStreamsDeps{Manager: mgr, Logger: slog.Default()})
 
 	rr := httptest.NewRecorder()
 	req := httptest.NewRequest(http.MethodDelete, "/api/v1/admin/system/sessions/x", nil)
@@ -234,5 +241,106 @@ func TestAdminStreams_KillSession_RejectsWithoutClaims(t *testing.T) {
 
 	if rr.Code != http.StatusUnauthorized {
 		t.Fatalf("status = %d, want 401; body=%s", rr.Code, rr.Body.String())
+	}
+}
+
+type fakeItems map[string]*librarymodel.Item
+
+func (f fakeItems) GetByID(_ context.Context, id string) (*librarymodel.Item, error) {
+	return f[id], nil
+}
+
+type fakeUsers map[string]*authmodel.User
+
+func (f fakeUsers) GetByID(_ context.Context, id string) (*authmodel.User, error) {
+	return f[id], nil
+}
+
+type fakeLiveTV struct{}
+
+func (fakeLiveTV) GetChannel(_ context.Context, id string) (*iptvmodel.Channel, error) {
+	return &iptvmodel.Channel{ID: id, Name: "La 1", LogoURL: "http://x/l.png"}, nil
+}
+func (fakeLiveTV) Reencoding(id string) bool { return id == "ch-2" }
+
+type fakePosters struct{}
+
+func (fakePosters) GetPrimaryURLs(_ context.Context, ids []string) (map[string]map[string]librarymodel.PrimaryImageRef, error) {
+	return map[string]map[string]librarymodel.PrimaryImageRef{ids[0]: {"primary": {Path: "/img/" + ids[0]}}}, nil
+}
+
+// Sale todo el mundo: también quien ve el fichero original o un canal, que
+// no pasan por el gestor de streaming.
+func TestAdminStreams_ListSessions_TambienLoQueNoPasaPorFFmpeg(t *testing.T) {
+	start := time.Date(2026, 1, 1, 20, 0, 0, 0, time.UTC)
+	clk := &clock.Mock{CurrentTime: start}
+	playing := nowplaying.New(clk)
+	mgr := stream.NewManagerForTest()
+	injectSession(t, mgr, "ana:ep:720p", "ana", "ep", "720p", stream.MethodTranscode, start.Add(-time.Minute))
+
+	key := func(user string, kind nowplaying.Kind, id string) nowplaying.Key {
+		return nowplaying.Key{UserID: user, Kind: kind, ID: id}
+	}
+	playing.Position(key("ana", nowplaying.KindItem, "ep"), 300) // la sesión de arriba
+	playing.Position(key("eva", nowplaying.KindItem, "ep"), 5)   // solo posición: su sesión ya se cerró
+	playing.Serve(key("luis", nowplaying.KindItem, "film"))()
+	clk.Advance(time.Second)
+	playing.Serve(key("ana", nowplaying.KindChannel, "ch-1"))()
+	clk.Advance(time.Second)
+	playing.Serve(key("luis", nowplaying.KindChannel, "ch-2"))()
+	clk.Advance(time.Second)
+	playing.Seen(nowplaying.Playing{Key: key("eva", nowplaying.KindOnline, "movie/tt1"), Title: "Cobre"})
+
+	one, two := 1, 2
+	h := admin.NewAdminStreamsHandler(admin.AdminStreamsDeps{
+		Manager: mgr, Playing: playing, Logger: slog.Default(),
+		Users: fakeUsers{"ana": {ID: "ana", Username: "ana", DisplayName: "Ana", AvatarPath: "a.png"}},
+		Items: fakeItems{
+			"film":   {ID: "film", Type: "movie", Title: "El faro", DurationTicks: 1000},
+			"ep":     {ID: "ep", Type: "episode", Title: "Piloto", ParentID: "season", SeasonNumber: &one, EpisodeNumber: &two},
+			"season": {ID: "season", ParentID: "series"},
+			"series": {ID: "series", Title: "Norte"},
+		},
+		Posters: fakePosters{}, Channels: fakeLiveTV{}, Transmux: fakeLiveTV{},
+	})
+	rr := httptest.NewRecorder()
+	h.ListSessions(rr, httptest.NewRequest(http.MethodGet, "/", nil))
+	var body struct {
+		Data []struct {
+			SessionID string `json:"session_id"`
+			UserID    string `json:"user_id"`
+			Name      string `json:"display_name"`
+			Avatar    string `json:"avatar_image_url"`
+			Kind      string `json:"kind"`
+			Title     string `json:"item_title"`
+			Subtitle  string `json:"item_subtitle"`
+			Poster    string `json:"poster_url"`
+			Method    string `json:"method"`
+			Position  int64  `json:"position_ticks"`
+		} `json:"data"`
+	}
+	if err := json.NewDecoder(rr.Body).Decode(&body); err != nil {
+		t.Fatal(err)
+	}
+	got := make([]string, 0, len(body.Data))
+	for _, s := range body.Data {
+		got = append(got, strings.Join([]string{s.UserID, s.Kind, s.Title, s.Subtitle, s.Method, s.Poster}, "|"))
+	}
+	want := []string{
+		"eva|online|Cobre|||",
+		"luis|channel|La 1||Transcode|/api/v1/channels/ch-2/logo",
+		"ana|channel|La 1||DirectPlay|/api/v1/channels/ch-1/logo",
+		"luis|item|El faro||DirectPlay|/img/film",
+		"ana|item|Norte|T1 · E2 · Piloto|Transcode|/img/series",
+	}
+	if !slices.Equal(got, want) {
+		t.Fatalf("got  %q\nwant %q", got, want)
+	}
+	last := body.Data[4]
+	if last.SessionID == "" || last.Position != 300 || last.Name != "Ana" || last.Avatar != "/api/v1/users/ana/avatar?v=a.png" {
+		t.Errorf("sesión de ana: %+v", last)
+	}
+	if body.Data[3].SessionID != "" {
+		t.Error("el fichero original no se puede cortar: sin session_id")
 	}
 }

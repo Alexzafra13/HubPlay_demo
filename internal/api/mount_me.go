@@ -95,7 +95,7 @@ func mountWatchProgress(r chi.Router, deps Dependencies) {
 	if deps.Catalog.UserData == nil {
 		return
 	}
-	progressHandler := me.NewProgressHandler(deps.Catalog.UserData, deps.Catalog.Images, deps.Infra.EventBus, deps.Infra.Logger)
+	progressHandler := me.NewProgressHandler(deps.Catalog.UserData, deps.Catalog.Images, deps.Infra.EventBus, deps.Infra.Logger).WithNowPlaying(deps.playing)
 
 	r.Get("/me/continue-watching", progressHandler.ContinueWatching)
 	r.Delete("/me/continue-watching/{itemId}", progressHandler.RemoveFromContinueWatching)
@@ -195,7 +195,7 @@ func mountOnline(r chi.Router, deps Dependencies) {
 	r.Get("/addons/m3u8/{key}/{ref}", p.HLSProxy)
 
 	if deps.Catalog.OnlineProgress != nil {
-		prog := online.NewProgressHandler(deps.Catalog.OnlineProgress, deps.Infra.Logger)
+		prog := online.NewProgressHandler(deps.Catalog.OnlineProgress, deps.Infra.Logger).WithNowPlaying(deps.playing)
 		r.Get("/me/online/continue", prog.Continue)
 		r.Get("/me/online/progress/{type}/{id}", prog.Get)
 		r.Put("/me/online/progress", prog.Put)

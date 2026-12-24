@@ -34,11 +34,16 @@ type fakeSystemStreams struct {
 	cacheDir  string
 }
 
-func (f *fakeSystemStreams) ActiveSessions() int               { return f.active }
+func (f *fakeSystemStreams) ActiveTranscodes() int             { return f.active }
 func (f *fakeSystemStreams) MaxTranscodeSessions() int         { return f.max }
 func (f *fakeSystemStreams) HWAccelInfo() stream.HWAccelResult { return f.hwResult }
 func (f *fakeSystemStreams) HWAccelEnabled() bool              { return f.hwEnabled }
 func (f *fakeSystemStreams) CacheDir() string                  { return f.cacheDir }
+
+type fakeLiveTV struct{}
+
+func (fakeLiveTV) ActiveReencodeSessions() int { return 1 }
+func (fakeLiveTV) MaxReencodeSessions() int    { return 5 }
 
 var _ SystemStatsProvider = (*fakeSystemStreams)(nil)
 
@@ -118,6 +123,8 @@ type systemStatsResponse struct {
 		Streaming struct {
 			TranscodeSessionsActive int `json:"transcode_sessions_active"`
 			TranscodeSessionsMax    int `json:"transcode_sessions_max"`
+			ChannelTranscodesActive int `json:"channel_transcodes_active"`
+			ChannelTranscodesMax    int `json:"channel_transcodes_max"`
 		} `json:"streaming"`
 		Storage struct {
 			ImageDirPath        string `json:"image_dir_path"`
@@ -179,6 +186,7 @@ func TestSystemHandler_Stats_ReportsServerAndRuntime(t *testing.T) {
 	}
 
 	h := NewSystemHandler(SystemHandlerConfig{
+		LiveTV:         fakeLiveTV{},
 		Health:         db.NewMaintenance(testutil.Driver(), database),
 		Activity:       db.NewActivityRepository(testutil.Driver(), database),
 		Streams:        streams,
@@ -219,6 +227,9 @@ func TestSystemHandler_Stats_ReportsServerAndRuntime(t *testing.T) {
 	}
 	if out.Data.Streaming.TranscodeSessionsMax != 8 {
 		t.Errorf("transcode max: %d", out.Data.Streaming.TranscodeSessionsMax)
+	}
+	if s := out.Data.Streaming; s.ChannelTranscodesActive != 1 || s.ChannelTranscodesMax != 5 {
+		t.Errorf("canales: %d de %d", s.ChannelTranscodesActive, s.ChannelTranscodesMax)
 	}
 	if out.Data.FFmpeg.HWAccelSelected != "vaapi" {
 		t.Errorf("hw selected: %q", out.Data.FFmpeg.HWAccelSelected)

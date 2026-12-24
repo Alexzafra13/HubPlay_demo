@@ -10,6 +10,7 @@ import (
 	"hubplay/internal/api/handlers"
 	"hubplay/internal/domain"
 	"hubplay/internal/federation"
+	"hubplay/internal/nowplaying"
 )
 
 // MePeersHandler is the user-facing surface for browsing federated
@@ -21,8 +22,9 @@ import (
 // calls via Manager.FetchPeerLibraries / BrowsePeerItems. The user
 // never directly handles peer JWTs — they belong to the server.
 type MePeersHandler struct {
-	mgr    *federation.Manager
-	logger *slog.Logger
+	mgr     *federation.Manager
+	logger  *slog.Logger
+	playing *nowplaying.Tracker
 }
 
 func NewMePeersHandler(mgr *federation.Manager, logger *slog.Logger) *MePeersHandler {
@@ -30,6 +32,12 @@ func NewMePeersHandler(mgr *federation.Manager, logger *slog.Logger) *MePeersHan
 		logger = slog.Default()
 	}
 	return &MePeersHandler{mgr: mgr, logger: logger.With("handler", "me_peers")}
+}
+
+// WithNowPlaying apunta lo que se ve de otros servidores.
+func (h *MePeersHandler) WithNowPlaying(t *nowplaying.Tracker) *MePeersHandler {
+	h.playing = t
+	return h
 }
 
 // listPeerWire is a slim peer summary for the user-facing list.
