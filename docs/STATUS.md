@@ -65,7 +65,7 @@ proyecto" (abajo).
   que el tiempo de un canal y de una película cuadra. Ideas, si el usuario
   las pide: página de historial y guardar el CPU/RAM.
 - Portada de Inicio: cinco títulos por persona que no ha empezado, distintos
-  cada día, con el motivo en una línea; en el móvil, pósteres que se deslizan.
+  cada día, con el motivo en una línea; en el móvil, el póster a todo lo ancho, que se desliza.
   Ver con cuentas distintas que lo que sale tiene sentido, y si los títulos
   en texto (cuando el logo está en otro idioma) gustan.
 - Permisos: el segundo admin no toca al propietario ni ve Ajustes del
