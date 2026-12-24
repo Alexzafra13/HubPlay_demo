@@ -70,11 +70,13 @@ function ScrollRow({ children }: { children: ReactNode }) {
   // `px-4` del contenedor de rails) y re-inseta las cards con
   // `px-4`, así la primera card queda alineada con el título pero el
   // scroll llega hasta el borde de la pantalla (patrón Netflix/Plex).
-  // En desktop (`md:`) se desactiva — el contenedor ya da el gutter.
+  // En desktop (`md:`) el contenedor ya da el gutter.
+  // Los 12 px de alrededor son para la tarjeta que crece al pasar el
+  // ratón: la fila recorta lo que se sale de ella.
   return (
     <HorizontalScroller
-      className="-mx-4 md:mx-0"
-      paddingClassName="px-4 pb-2 md:px-0"
+      className="-mx-4 -mt-3 -mb-1 md:-mx-3"
+      paddingClassName="px-4 py-3 md:px-3"
     >
       {children}
     </HorizontalScroller>

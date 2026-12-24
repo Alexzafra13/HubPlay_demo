@@ -24,4 +24,11 @@ describe("clases de Tailwind con variables CSS", () => {
     const bad = Object.keys(sources).filter((file) => /\bmin-h-screen\b/.test(sources[file]));
     expect(bad).toEqual([]);
   });
+
+  // Ampliar la imagen dentro de su marco le corta los bordes: al pasar el
+  // ratón crece la tarjeta entera (card-lift).
+  it("no amplían una carátula dentro de su marco", () => {
+    const bad = Object.keys(sources).filter((file) => /object-cover[^"`]*group-hover:scale-/.test(sources[file]));
+    expect(bad).toEqual([]);
+  });
 });

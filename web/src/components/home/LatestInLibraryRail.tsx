@@ -12,6 +12,7 @@ import { useLatestItems, useLibraries } from "@/api/hooks";
 import { PosterCard } from "@/components/media";
 import { Skeleton } from "@/components/common";
 import { HomeRail } from "./HomeRail";
+import { POSTER_ITEM } from "./railSizes";
 
 interface LatestInLibraryRailProps {
   libraryId: string;
@@ -77,7 +78,7 @@ export function LatestInLibraryRail({
     return (
       <HomeRail title={title} linkTo={linkTo}>
         {Array.from({ length: 7 }, (_, i) => (
-          <div key={`latest-skeleton-${i}`} className="w-[180px] md:w-[200px] lg:w-[220px] xl:w-[240px] shrink-0">
+          <div key={`latest-skeleton-${i}`} className={POSTER_ITEM}>
             <Skeleton
               variant="rectangular"
               className="aspect-[2/3] w-full rounded-lg"
@@ -95,7 +96,7 @@ export function LatestInLibraryRail({
   return (
     <HomeRail title={title} linkTo={linkTo}>
       {filtered.map((item) => (
-        <div key={item.id} className="w-[180px] md:w-[200px] lg:w-[220px] xl:w-[240px] shrink-0">
+        <div key={item.id} className={POSTER_ITEM}>
           <PosterCard item={item} />
         </div>
       ))}

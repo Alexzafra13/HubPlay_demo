@@ -163,7 +163,7 @@ function ResultCard({
           not a list line. Width matches the suggestion mini-posters
           for visual consistency through the dropdown. */}
       <div
-        className="relative flex-shrink-0 w-[100px] h-[150px] rounded-lg overflow-hidden bg-bg-elevated ring-1 ring-border-subtle/60"
+        className="card-lift relative flex-shrink-0 w-[100px] h-[150px] rounded-lg overflow-hidden bg-bg-elevated ring-1 ring-border-subtle/60"
         style={item.poster_color ? { background: item.poster_color } : undefined}
       >
         {poster && (
@@ -171,7 +171,7 @@ function ResultCard({
             src={poster}
             alt=""
             loading="lazy"
-            className="absolute inset-0 size-full object-cover transition-transform duration-300 group-hover:scale-[1.04]"
+            className="absolute inset-0 size-full object-cover"
           />
         )}
         {/* Subtle play affordance on hover */}
@@ -285,13 +285,13 @@ function PeerResultCard({
       onClick={() => onClick?.(hit)}
       className="group relative flex items-stretch gap-5 p-3 rounded-2xl border border-border-subtle bg-bg-card/40 hover:bg-bg-card hover:border-border-strong transition-all duration-200 hover:shadow-lg hover:shadow-black/30"
     >
-      <div className="relative flex-shrink-0 w-[100px] h-[150px] rounded-lg overflow-hidden bg-bg-elevated ring-1 ring-border-subtle/60">
+      <div className="card-lift relative flex-shrink-0 w-[100px] h-[150px] rounded-lg overflow-hidden bg-bg-elevated ring-1 ring-border-subtle/60">
         {poster ? (
           <img
             src={poster}
             alt=""
             loading="lazy"
-            className="absolute inset-0 size-full object-cover transition-transform duration-300 group-hover:scale-[1.04]"
+            className="absolute inset-0 size-full object-cover"
           />
         ) : (
           <div className="flex size-full items-center justify-center bg-gradient-to-br from-bg-elevated to-bg-card">

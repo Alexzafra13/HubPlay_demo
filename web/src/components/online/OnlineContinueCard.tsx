@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 import { X } from "lucide-react";
 import type { OnlineProgress } from "@/api/types";
 import { SourceBadge } from "./SourceBadge";
+import { WIDE_ITEM } from "@/components/home/railSizes";
 
 // Una tarjeta de "Seguir viendo" para lo online, como las de la
 // biblioteca (LandscapeCard): fondo 16:9, barra de progreso y quitar.
@@ -16,15 +17,15 @@ export function OnlineContinueCard({ entry, onRemove }: { entry: OnlineProgress;
     <Link
       to={href}
       data-testid="online-continue-card"
-      className="group flex w-[300px] flex-shrink-0 flex-col gap-2 md:w-[340px] lg:w-[380px] xl:w-[420px]"
+      className={`group flex flex-col gap-2 ${WIDE_ITEM}`}
     >
-      <div className="relative aspect-[16/9] overflow-hidden rounded-(--radius-md) bg-bg-elevated">
+      <div className="card-lift relative aspect-[16/9] overflow-hidden rounded-(--radius-md) bg-bg-elevated">
         {image ? (
           <img
             src={image}
             alt=""
             loading="lazy"
-            className="size-full object-cover transition-transform duration-300 group-hover:scale-105"
+            className="size-full object-cover"
           />
         ) : (
           <div className="flex size-full items-center justify-center bg-gradient-to-br from-bg-elevated to-bg-card">

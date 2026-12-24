@@ -17,8 +17,7 @@ import { useCollections } from "@/api/hooks";
 import type { CollectionListEntry } from "@/api/types";
 import { Skeleton } from "@/components/common";
 import { HomeRail } from "./HomeRail";
-
-const RAIL_ITEM = "w-[140px] md:w-[160px] lg:w-[180px] xl:w-[200px] shrink-0";
+import { POSTER_ITEM } from "./railSizes";
 
 export function CollectionsRail() {
   const { t } = useTranslation();
@@ -32,7 +31,7 @@ export function CollectionsRail() {
     return (
       <HomeRail title={title} linkTo="/movies?view=collections">
         {Array.from({ length: 6 }, (_, i) => (
-          <div key={`collections-skeleton-${i}`} className={RAIL_ITEM}>
+          <div key={`collections-skeleton-${i}`} className={POSTER_ITEM}>
             <Skeleton
               variant="rectangular"
               className="aspect-[2/3] w-full rounded-(--radius-lg)"
@@ -50,7 +49,7 @@ export function CollectionsRail() {
   return (
     <HomeRail title={title} linkTo="/movies?view=collections">
       {entries.map((entry) => (
-        <div key={entry.id} className={RAIL_ITEM}>
+        <div key={entry.id} className={POSTER_ITEM}>
           <CollectionTile entry={entry} />
         </div>
       ))}
@@ -66,7 +65,7 @@ function CollectionTile({ entry }: { entry: CollectionListEntry }) {
       to={`/collections/${encodeURIComponent(entry.id)}`}
       className="group flex flex-col gap-2 rounded-(--radius-lg) outline-none focus-visible:ring-2 focus-visible:ring-accent"
     >
-      <div className="relative aspect-[2/3] overflow-hidden rounded-(--radius-lg) bg-bg-elevated ring-1 ring-border/40 transition-transform duration-300 group-hover:scale-[1.03] group-hover:ring-accent/40">
+      <div className="card-lift relative aspect-[2/3] overflow-hidden rounded-(--radius-lg) bg-bg-elevated ring-1 ring-border/40 group-hover:ring-accent/40">
         {showPoster ? (
           <img
             src={entry.poster_url}

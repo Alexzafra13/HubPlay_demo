@@ -87,6 +87,17 @@
   min-height: 100dvh;
 }
 
+/* Al pasar el ratón por una tarjeta (.group) crece el marco entero con su
+   imagen. Ampliar la imagen dentro del marco le recortaba los bordes. */
+@utility card-lift {
+  transition: scale 200ms ease-out, box-shadow 200ms ease-out;
+  @media (hover: hover) {
+    :is(.group:hover) & {
+      scale: 1.04;
+    }
+  }
+}
+
 @theme {
   --color-bg-base: var(--color-bg-base);
   --color-bg-surface: var(--color-bg-surface);

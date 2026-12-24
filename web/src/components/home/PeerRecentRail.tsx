@@ -15,6 +15,7 @@ import type { FederationSearchHit, MediaItem } from "@/api/types";
 import { PosterCard } from "@/components/media";
 import { Skeleton } from "@/components/common";
 import { HomeRail } from "./HomeRail";
+import { POSTER_ITEM } from "./railSizes";
 
 export function PeerRecentRail() {
   const { t } = useTranslation();
@@ -30,7 +31,7 @@ export function PeerRecentRail() {
     return (
       <HomeRail title={t("home.peerRecent", { defaultValue: "Recently added on peers" })}>
         {Array.from({ length: 7 }, (_, i) => (
-          <div key={`peer-recent-skeleton-${i}`} className="w-[180px] md:w-[200px] lg:w-[220px] xl:w-[240px] shrink-0">
+          <div key={`peer-recent-skeleton-${i}`} className={POSTER_ITEM}>
             <Skeleton
               variant="rectangular"
               className="aspect-[2/3] w-full rounded-lg"
@@ -53,7 +54,7 @@ export function PeerRecentRail() {
       {hits.map((hit) => (
         <div
           key={`${hit.peer_id}:${hit.id}`}
-          className="w-[180px] md:w-[200px] lg:w-[220px] xl:w-[240px] shrink-0"
+          className={POSTER_ITEM}
         >
           <PosterCard
             item={hitToMediaItem(hit)}

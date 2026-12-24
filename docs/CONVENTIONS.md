@@ -167,6 +167,10 @@ qué.
   caja de scroll y anula el sticky). Cada `sticky` es una capa: en
   listas largas solo en los elementos que lo necesitan en ese momento (la
   parrilla de TV con uno por celda pasaba del 10 al 50 % de CPU).
+- Tarjetas con imagen: al pasar el ratón crece el marco entero
+  (`card-lift`), nunca la imagen dentro (le corta los bordes; un test lo
+  vigila). La fila con scroll deja 12 px alrededor para que quepa. Anchos
+  de las filas de Inicio: `components/home/railSizes.ts`.
 - Altura de pantalla con `min-h-viewport` (`100dvh`), no `min-h-screen`:
   en iPhone `100vh` cuenta las barras y hace scroll (un test lo vigila).
 - Mutaciones que arrancan al montar una página lazy: `mutateAsync`; los

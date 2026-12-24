@@ -86,13 +86,13 @@ const EpisodeRow: FC<EpisodeRowProps> = ({ item, onPlay }) => {
     >
       {/* Still — fixed aspect on every viewport so a row of episodes
           with mixed-quality artwork keeps the same baseline. */}
-      <div className="relative aspect-video w-full shrink-0 overflow-hidden rounded-(--radius-md) bg-bg-elevated sm:w-[260px] lg:w-[320px]">
+      <div className="card-lift relative aspect-video w-full shrink-0 overflow-hidden rounded-(--radius-md) bg-bg-elevated sm:w-[260px] lg:w-[320px]">
         {stillUrl ? (
           <img
             src={thumb(stillUrl, ROW_THUMB_WIDTH) ?? stillUrl}
             alt=""
             loading="lazy"
-            className="size-full object-cover transition-transform duration-300 group-hover:scale-[1.03]"
+            className="size-full object-cover"
           />
         ) : (
           <div className="flex size-full items-center justify-center bg-gradient-to-br from-bg-card to-bg-elevated">

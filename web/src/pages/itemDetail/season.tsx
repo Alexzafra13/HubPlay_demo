@@ -106,7 +106,7 @@ function SeasonCard({ season }: SeasonCardProps) {
     >
       <div
         className={[
-          "relative aspect-[2/3] overflow-hidden rounded-(--radius-lg) bg-bg-elevated transition-all duration-300",
+          "card-lift relative aspect-[2/3] overflow-hidden rounded-(--radius-lg) bg-bg-elevated",
           "ring-1 ring-transparent group-hover:ring-border group-hover:shadow-lg",
         ].join(" ")}
       >
@@ -115,7 +115,7 @@ function SeasonCard({ season }: SeasonCardProps) {
             src={thumb(season.poster_url, SEASON_THUMB_WIDTH) ?? season.poster_url}
             alt={season.title}
             loading="lazy"
-            className="size-full object-cover transition-transform duration-300 group-hover:scale-[1.03]"
+            className="size-full object-cover"
           />
         ) : (
           <div className="flex size-full items-center justify-center bg-gradient-to-br from-bg-card to-bg-elevated">

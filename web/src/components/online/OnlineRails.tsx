@@ -6,12 +6,11 @@ import { HomeRail } from "@/components/home/HomeRail";
 import { OnlineCard } from "./OnlineCard";
 import { onlineListHref, useListTitle, useRailTitle } from "./onlineList";
 import { listKey } from "@/components/home/homeSections";
-
-const CARD = "w-[140px] shrink-0 sm:w-[160px] md:w-[180px] lg:w-[200px]";
+import { POSTER_ITEM } from "@/components/home/railSizes";
 
 function SkeletonCards() {
   return Array.from({ length: 7 }, (_, i) => (
-    <div key={i} className={CARD}>
+    <div key={i} className={POSTER_ITEM}>
       <Skeleton variant="rectangular" className="aspect-[2/3] w-full rounded-lg" />
     </div>
   ));
@@ -30,7 +29,7 @@ export function OnlineRailSection({ id }: { id: string }) {
   return (
     <HomeRail title={title}>
       {rail.items.map((it) => (
-        <div key={it.id} className={CARD}>
+        <div key={it.id} className={POSTER_ITEM}>
           <OnlineCard title={it} />
         </div>
       ))}
@@ -73,7 +72,7 @@ function ListRail({ list }: { list: OnlineList }) {
       <HomeRail title={title} linkTo={onlineListHref(list)}>
         {data ? (
           data.items.map((it) => (
-            <div key={it.id} className={CARD}>
+            <div key={it.id} className={POSTER_ITEM}>
               <OnlineCard title={it} />
             </div>
           ))
