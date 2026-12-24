@@ -78,6 +78,9 @@ proyecto" (abajo).
 - Tráiler en la web (ficha y HubPlay TV): sin título ni controles de
   YouTube y centrado, en PC y móvil. Aparece a los ~3 s, cuando YouTube ya
   ha quitado los suyos. Probado con un reproductor simulado.
+- Carátulas de Inicio: un solo tamaño (220 px en PC, 140 en móvil; se
+  cambia en `railSizes.ts`) y al pasar el ratón crece la tarjeta entera
+  sin recortar la imagen. Ver si en el móvil gustan así de pequeñas.
 - Películas y series de una cuenta Xtream real: filas en Inicio, Descubrir,
   ficha, reproducir y saltar; que no salga nada de adultos ni de otro
   idioma (si pasa, apuntar el nombre de la categoría). Log "lista de la
