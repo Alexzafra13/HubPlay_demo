@@ -107,12 +107,15 @@ func (q *ItemQueries) LatestItems(ctx context.Context, libraryID string, itemTyp
 	return q.items.LatestItems(ctx, libraryID, itemType, limit, allowed...)
 }
 
-// LatestSeriesByActivity wrappea la query dedicada de shows-library
-// rail. Devuelto al API handler para que el wire pueda surface el
-// stamp de activity per-series + el count de nuevos episodios sin
-// un extra round-trip.
-func (q *ItemQueries) LatestSeriesByActivity(ctx context.Context, libraryID string, limit int) ([]*librarymodel.LatestSeriesActivity, error) {
-	return q.items.LatestSeriesByActivity(ctx, libraryID, limit)
+// LatestTitles: lo recién añadido, cada serie una vez. libraryIDs vacío son
+// todas las bibliotecas; capRating "" no limita.
+func (q *ItemQueries) LatestTitles(ctx context.Context, libraryIDs []string, movies bool, limit int, capRating string) ([]*librarymodel.LatestTitle, error) {
+	return q.items.LatestTitles(ctx, librarymodel.LatestTitlesFilter{
+		LibraryIDs: libraryIDs,
+		Ratings:    librarymodel.AllowedRatingsAtMost(capRating),
+		Movies:     movies,
+		Limit:      limit,
+	})
 }
 
 // ItemCount devuelve el número de items en una library. Dispatcha al

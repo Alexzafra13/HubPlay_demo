@@ -38,7 +38,7 @@ type ItemsRepo interface {
 	GetChildren(ctx context.Context, parentID string) ([]*librarymodel.Item, error)
 	ChildCountsByParents(ctx context.Context, parentIDs []string) (map[string]int, error)
 	LatestItems(ctx context.Context, libraryID string, itemType string, limit int, allowedRatings ...string) ([]*librarymodel.Item, error)
-	LatestSeriesByActivity(ctx context.Context, libraryID string, limit int) ([]*librarymodel.LatestSeriesActivity, error)
+	LatestTitles(ctx context.Context, f librarymodel.LatestTitlesFilter) ([]*librarymodel.LatestTitle, error)
 	CountByLibrary(ctx context.Context, libraryID string) (int, error)
 	SumItemSizesByLibrary(ctx context.Context) (map[string]librarymodel.LibrarySizeRow, error)
 	Update(ctx context.Context, item *librarymodel.Item) error

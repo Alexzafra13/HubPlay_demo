@@ -118,7 +118,7 @@ candidates AS (
   FROM last_watched lw
   JOIN episodes e ON e.series_id = lw.series_id AND e.ord > lw.ord AND e.is_available
 )
-SELECT c.id, c.title, c.season_number, c.episode_number, c.duration_ticks, i.title, c.series_id
+SELECT c.id, c.title, c.season_number, c.episode_number, c.duration_ticks, i.title, c.series_id, c.last_played_at
 FROM candidates c
 JOIN items i ON i.id = c.series_id
 WHERE c.pos = 1 AND ` + visibleTo + `
@@ -140,9 +140,13 @@ func (r *UserDataRepository) NextUp(ctx context.Context, userID string, limit in
 	for rows.Next() {
 		var it librarymodel.NextUpItem
 		var season, episode sql.NullInt64
+		var lastPlayed any // MAX() pierde el tipo de la columna en SQLite
 		if err := rows.Scan(&it.EpisodeID, &it.EpisodeTitle, &season, &episode,
-			&it.DurationTicks, &it.SeriesTitle, &it.SeriesID); err != nil {
+			&it.DurationTicks, &it.SeriesTitle, &it.SeriesID, &lastPlayed); err != nil {
 			return nil, fmt.Errorf("scan next up: %w", err)
+		}
+		if it.LastPlayedAt, err = coerceSQLiteTime(lastPlayed); err != nil {
+			return nil, fmt.Errorf("next up last_played_at: %w", err)
 		}
 		it.SeasonNumber, it.EpisodeNumber = nullIntPtr(season), nullIntPtr(episode)
 		items = append(items, &it)

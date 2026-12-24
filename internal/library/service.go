@@ -93,7 +93,7 @@ func normaliseLanguageFilter(codes []string) string {
 //	                 RevokeAccess, ListAccessByUser, ReplaceAccess
 //	ItemQueries    → ListItems, ListGenres, GetItem, GetItemChildren,
 //	                 GetItemChildCounts, GetItemStreams,
-//	                 GetItemImages, LatestItems, LatestSeriesByActivity,
+//	                 GetItemImages, LatestItems, LatestTitles,
 //	                 ItemCount
 //
 // Métodos que se mantienen en el facade directamente (core CRUD +
@@ -548,7 +548,7 @@ func (s *Service) IsScanning(id string) bool {
 
 // (Queries de items — ListItems, ListGenres, GetItem, GetItemChildren,
 // GetItemChildCounts, GetItemStreams, GetItemImages, LatestItems,
-// LatestSeriesByActivity, ItemCount — viven en item_queries.go.
+// LatestTitles, ItemCount — viven en item_queries.go.
 // El embedding de *ItemQueries en Service las promueve para
 // callers externos.)
 

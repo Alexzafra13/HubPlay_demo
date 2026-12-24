@@ -3,6 +3,7 @@ package db_test
 import (
 	"context"
 	"errors"
+	"strings"
 	"testing"
 	"time"
 
@@ -721,12 +722,12 @@ func TestItemRepository_LatestItems(t *testing.T) {
 	}
 }
 
-// TestItemRepository_LatestSeriesByActivity covers the home rail's
+// TestItemRepository_LatestTitles_Series covers the home rail's
 // "Reciente en series" tier: series should sort by the most recent
 // activity across the whole show subtree (not just the series row's
 // own added_at), and the row should report how many episodes were
 // added in the trailing 14-day window.
-func TestItemRepository_LatestSeriesByActivity(t *testing.T) {
+func TestItemRepository_LatestTitles_Series(t *testing.T) {
 	database := testutil.NewTestDB(t)
 	libRepo := db.NewLibraryRepository(testutil.Driver(), database)
 	repo := db.NewItemRepository(testutil.Driver(), database)
@@ -773,7 +774,7 @@ func TestItemRepository_LatestSeriesByActivity(t *testing.T) {
 
 	mustItem("series-new", "", "series", "Brand New", now.Add(-1*time.Hour))
 
-	rows, err := repo.LatestSeriesByActivity(context.Background(), "lib-shows", 10)
+	rows, err := repo.LatestTitles(context.Background(), librarymodel.LatestTitlesFilter{LibraryIDs: []string{"lib-shows"}, Limit: 10})
 	if err != nil {
 		t.Fatalf("latest series by activity: %v", err)
 	}
@@ -816,6 +817,66 @@ func TestItemRepository_LatestSeriesByActivity(t *testing.T) {
 	wantActivity := now.Add(-1 * 24 * time.Hour)
 	if delta := rows[1].LatestActivityAt.Sub(wantActivity); delta < -time.Second || delta > time.Second {
 		t.Errorf("Mr Robot LatestActivityAt = %v, want ~%v", rows[1].LatestActivityAt, wantActivity)
+	}
+}
+
+// "Recién añadido" de Inicio: películas y series en una sola fila, la serie
+// una vez y por su último episodio; con el tope de edad del perfil y solo
+// las bibliotecas que ve.
+func TestItemRepository_LatestTitles_PeliculasYSeries(t *testing.T) {
+	database := testutil.NewTestDB(t)
+	libRepo := db.NewLibraryRepository(testutil.Driver(), database)
+	repo := db.NewItemRepository(testutil.Driver(), database)
+	seedLibraryForItems(t, libRepo)
+	now := time.Now().UTC()
+	if err := libRepo.Create(context.Background(), &librarymodel.Library{
+		ID: "lib-2", Name: "Shows", ContentType: "shows", CreatedAt: now, UpdatedAt: now, Paths: []string{"/tv"},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	add := func(id, parent, lib, kind, rating string, days int) {
+		t.Helper()
+		it := newTestItem(id, lib, id)
+		it.ParentID, it.Type, it.ContentRating = parent, kind, rating
+		it.AddedAt = now.Add(-time.Duration(days) * 24 * time.Hour)
+		if err := repo.Create(context.Background(), it); err != nil {
+			t.Fatal(err)
+		}
+	}
+	add("peli-vieja", "", "lib-1", "movie", "PG", 40)
+	add("peli-nueva", "", "lib-1", "movie", "R", 2)
+	add("serie", "", "lib-2", "series", "TV-PG", 60)
+	add("temporada", "serie", "lib-2", "season", "", 60)
+	add("ep1", "temporada", "lib-2", "episode", "", 60)
+	add("ep2", "temporada", "lib-2", "episode", "", 1)
+	add("ep3", "temporada", "lib-2", "episode", "", 1)
+
+	for name, tc := range map[string]struct {
+		f    librarymodel.LatestTitlesFilter
+		want string
+	}{
+		"todo":              {librarymodel.LatestTitlesFilter{Movies: true}, "serie peli-nueva peli-vieja"},
+		"límite":            {librarymodel.LatestTitlesFilter{Movies: true, Limit: 2}, "serie peli-nueva"},
+		"una biblioteca":    {librarymodel.LatestTitlesFilter{Movies: true, LibraryIDs: []string{"lib-1"}}, "peli-nueva peli-vieja"},
+		"perfil infantil":   {librarymodel.LatestTitlesFilter{Movies: true, Ratings: librarymodel.AllowedRatingsAtMost("PG")}, "serie peli-vieja"},
+		"solo series":       {librarymodel.LatestTitlesFilter{LibraryIDs: []string{"lib-2"}}, "serie"},
+		"series, infantil":  {librarymodel.LatestTitlesFilter{Ratings: librarymodel.AllowedRatingsAtMost("PG")}, "serie"},
+		"series, sin nivel": {librarymodel.LatestTitlesFilter{Ratings: []string{"G"}}, ""},
+	} {
+		rows, err := repo.LatestTitles(context.Background(), tc.f)
+		if err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		var ids []string
+		for _, r := range rows {
+			ids = append(ids, r.ID)
+			if r.ID == "serie" && r.NewEpisodesCount != 2 {
+				t.Errorf("%s: episodios nuevos = %d, quiero 2", name, r.NewEpisodesCount)
+			}
+		}
+		if got := strings.Join(ids, " "); got != tc.want {
+			t.Errorf("%s: %q, quiero %q", name, got, tc.want)
+		}
 	}
 }
 

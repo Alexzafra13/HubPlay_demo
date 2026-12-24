@@ -41,7 +41,7 @@ type libFakeService struct {
 	scanFn          func(ctx context.Context, id string, refresh ...bool) error
 	listItemsFn     func(ctx context.Context, f librarymodel.ItemFilter) ([]*librarymodel.Item, int, error)
 	latestFn        func(ctx context.Context, libraryID, itemType string, limit int) ([]*librarymodel.Item, error)
-	latestSeriesFn  func(ctx context.Context, libraryID string, limit int) ([]*librarymodel.LatestSeriesActivity, error)
+	latestTitlesFn  func(libraryIDs []string, movies bool, capRating string) ([]*librarymodel.LatestTitle, error)
 	itemCountFn     func(ctx context.Context, libraryID string) (int, error)
 	getItemFn       func(ctx context.Context, id string) (*librarymodel.Item, error)
 	getChildrenFn   func(ctx context.Context, id string) ([]*librarymodel.Item, error)
@@ -167,9 +167,9 @@ func (s *libFakeService) LatestItems(ctx context.Context, libraryID, itemType st
 	return nil, nil
 }
 
-func (s *libFakeService) LatestSeriesByActivity(ctx context.Context, libraryID string, limit int) ([]*librarymodel.LatestSeriesActivity, error) {
-	if s.latestSeriesFn != nil {
-		return s.latestSeriesFn(ctx, libraryID, limit)
+func (s *libFakeService) LatestTitles(_ context.Context, libraryIDs []string, movies bool, _ int, capRating string) ([]*librarymodel.LatestTitle, error) {
+	if s.latestTitlesFn != nil {
+		return s.latestTitlesFn(libraryIDs, movies, capRating)
 	}
 	return nil, nil
 }
@@ -881,6 +881,38 @@ func TestLibraryHandler_LatestItems_RespectsQueryParams(t *testing.T) {
 	data, _ := libDecodeData(t, rr).(map[string]any)
 	if data["total"] != float64(2) {
 		t.Errorf("total: %v", data["total"])
+	}
+}
+
+// type=title sin biblioteca mira en las que ve la persona; sin ninguna no
+// pregunta (una lista vacía serían todas).
+func TestLibraryHandler_LatestItems_Titles(t *testing.T) {
+	t.Parallel()
+	env := newLibTestEnv(t)
+	var libs []*librarymodel.Library
+	env.svc.listForUserFn = func(context.Context, string) ([]*librarymodel.Library, error) { return libs, nil }
+	var got []string
+	calls := 0
+	env.svc.latestTitlesFn = func(ids []string, movies bool, _ string) ([]*librarymodel.LatestTitle, error) {
+		got = ids
+		calls++
+		if !movies {
+			t.Error("sin películas")
+		}
+		return []*librarymodel.LatestTitle{{Item: librarymodel.Item{ID: "s", Type: "series"}, NewEpisodesCount: 3}}, nil
+	}
+
+	env.do(http.MethodGet, "/api/v1/libraries/latest-items?type=title", "", userClaims())
+	if calls != 0 {
+		t.Fatalf("sin bibliotecas preguntó por %v", got)
+	}
+	libs = []*librarymodel.Library{{ID: "a"}, {ID: "b"}}
+	rr := env.do(http.MethodGet, "/api/v1/libraries/latest-items?type=title", "", userClaims())
+	if strings.Join(got, ",") != "a,b" {
+		t.Errorf("bibliotecas: %v", got)
+	}
+	if !strings.Contains(rr.Body.String(), `"new_episodes_count":3`) {
+		t.Errorf("cuerpo: %s", rr.Body.String())
 	}
 }
 

@@ -51,6 +51,9 @@ func TestHome_FilasDeTMDb(t *testing.T) {
 	var names []string
 	for _, l := range body.Data.Lists {
 		names = append(names, l.Name)
+		if want, _ := strings.CutPrefix(l.Name, "Popular en "); strings.HasPrefix(l.ID, "provider:") && l.Platform != want {
+			t.Errorf("%s: platform=%q", l.Name, l.Platform)
+		}
 		if l.DefaultHidden != (l.Name == "Popular en Plataforma rara") {
 			t.Errorf("%s: default_hidden=%v", l.Name, l.DefaultHidden)
 		}

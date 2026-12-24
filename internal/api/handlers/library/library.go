@@ -32,7 +32,7 @@ type libraryOps interface {
 	Scan(ctx context.Context, id string, refreshMetadata ...bool) error
 	ListItems(ctx context.Context, filter librarymodel.ItemFilter) ([]*librarymodel.Item, int, error)
 	LatestItems(ctx context.Context, libraryID string, itemType string, limit int, capRating string) ([]*librarymodel.Item, error)
-	LatestSeriesByActivity(ctx context.Context, libraryID string, limit int) ([]*librarymodel.LatestSeriesActivity, error)
+	LatestTitles(ctx context.Context, libraryIDs []string, movies bool, limit int, capRating string) ([]*librarymodel.LatestTitle, error)
 	ItemCount(ctx context.Context, libraryID string) (int, error)
 	ListGenres(ctx context.Context, itemType string) ([]librarymodel.GenreCount, error)
 }
