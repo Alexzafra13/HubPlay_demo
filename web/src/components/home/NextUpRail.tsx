@@ -7,6 +7,7 @@ import { useNextUp } from "@/api/hooks";
 import { EpisodeCard } from "@/components/media";
 import { Skeleton } from "@/components/common";
 import { HomeRail } from "./HomeRail";
+import { WIDE_ITEM } from "./railSizes";
 
 export function NextUpRail() {
   const { t } = useTranslation();
@@ -18,7 +19,7 @@ export function NextUpRail() {
     return (
       <HomeRail title={t("home.nextUp")}>
         {Array.from({ length: 4 }, (_, i) => (
-          <div key={`nextup-skeleton-${i}`} className="w-[300px] md:w-[340px] lg:w-[380px] xl:w-[420px] shrink-0">
+          <div key={`nextup-skeleton-${i}`} className={WIDE_ITEM}>
             <Skeleton
               variant="rectangular"
               className="aspect-video w-full rounded-md"
@@ -37,7 +38,7 @@ export function NextUpRail() {
   return (
     <HomeRail title={t("home.nextUp")} linkTo="/series">
       {items.map((item) => (
-        <div key={item.id} className="w-[300px] md:w-[340px] lg:w-[380px] xl:w-[420px] shrink-0">
+        <div key={item.id} className={WIDE_ITEM}>
           <EpisodeCard item={item} />
         </div>
       ))}

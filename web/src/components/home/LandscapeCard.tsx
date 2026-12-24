@@ -16,6 +16,7 @@ import { Check, X } from "lucide-react";
 import { Link } from "react-router";
 import { useTranslation } from "react-i18next";
 import type { MediaItem } from "@/api/types";
+import { WIDE_ITEM } from "./railSizes";
 
 interface LandscapeCardProps {
   item: MediaItem;
@@ -92,15 +93,15 @@ export function LandscapeCard({
   return (
     <Link
       to={href}
-      className="group flex-shrink-0 w-[300px] md:w-[340px] lg:w-[380px] xl:w-[420px] flex flex-col gap-2"
+      className={`group flex flex-col gap-2 ${WIDE_ITEM}`}
     >
-      <div className="relative aspect-[16/9] overflow-hidden rounded-(--radius-md) bg-bg-elevated">
+      <div className="card-lift relative aspect-[16/9] overflow-hidden rounded-(--radius-md) bg-bg-elevated">
         {image ? (
           <img
             src={image}
             alt=""
             loading="lazy"
-            className="size-full object-cover transition-transform duration-300 group-hover:scale-105"
+            className="size-full object-cover"
           />
         ) : (
           <div className="flex size-full items-center justify-center bg-gradient-to-br from-bg-elevated to-bg-card">

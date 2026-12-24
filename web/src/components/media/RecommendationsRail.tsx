@@ -29,8 +29,8 @@ export function RecommendationsRail({ itemId }: { itemId: string }) {
       {/* Fila con scroll lateral, como el reparto: sangra a borde en móvil. */}
       <HorizontalScroller
         ariaLabel={t("itemDetail.recommendations")}
-        className="-mx-6 sm:mx-0"
-        innerClassName="flex w-max gap-4 px-6 sm:px-0"
+        className="-mx-6 sm:-mx-3"
+        innerClassName="flex w-max gap-4 px-6 sm:px-3"
         paddingClassName="py-2"
       >
         {items.map((rec) => (
@@ -55,7 +55,7 @@ function RecommendationCard({ rec }: { rec: Recommendation }) {
 
   const inner = (
     <div className="group flex w-[140px] shrink-0 flex-col gap-2">
-      <div className="relative aspect-[2/3] overflow-hidden rounded-(--radius-md) bg-bg-elevated ring-1 ring-border/40 transition-transform duration-200 group-hover:scale-[1.04]">
+      <div className="card-lift relative aspect-[2/3] overflow-hidden rounded-(--radius-md) bg-bg-elevated ring-1 ring-border/40">
         {rec.poster_url ? (
           <img
             src={rec.poster_url}

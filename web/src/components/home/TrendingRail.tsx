@@ -13,6 +13,7 @@ import type { HomeTrendingItem, MediaItem } from "@/api/types";
 import { PosterCard } from "@/components/media";
 import { Skeleton } from "@/components/common";
 import { HomeRail } from "./HomeRail";
+import { POSTER_ITEM } from "./railSizes";
 
 export function TrendingRail() {
   const { t } = useTranslation();
@@ -24,7 +25,7 @@ export function TrendingRail() {
     return (
       <HomeRail title={t("home.trending", { defaultValue: "Tendencia esta semana" })}>
         {Array.from({ length: 7 }, (_, i) => (
-          <div key={`trending-skeleton-${i}`} className="w-[180px] md:w-[200px] lg:w-[220px] xl:w-[240px] shrink-0">
+          <div key={`trending-skeleton-${i}`} className={POSTER_ITEM}>
             <Skeleton
               variant="rectangular"
               className="aspect-[2/3] w-full rounded-lg"
@@ -42,7 +43,7 @@ export function TrendingRail() {
   return (
     <HomeRail title={t("home.trending", { defaultValue: "Tendencia esta semana" })}>
       {items.map((it) => (
-        <div key={it.id} className="w-[180px] md:w-[200px] lg:w-[220px] xl:w-[240px] shrink-0">
+        <div key={it.id} className={POSTER_ITEM}>
           <PosterCard item={trendingToMediaItem(it)} />
         </div>
       ))}

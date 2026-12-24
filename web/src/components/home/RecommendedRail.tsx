@@ -20,6 +20,7 @@ import type { HomeRecommendedItem, MediaItem } from "@/api/types";
 import { PosterCard } from "@/components/media";
 import { Skeleton } from "@/components/common";
 import { HomeRail } from "./HomeRail";
+import { POSTER_ITEM } from "./railSizes";
 
 export function RecommendedRail() {
   const { t } = useTranslation();
@@ -37,7 +38,7 @@ export function RecommendedRail() {
         {Array.from({ length: 6 }, (_, i) => (
           <div
             key={`recommended-skeleton-${i}`}
-            className="w-[180px] md:w-[200px] lg:w-[220px] xl:w-[240px] shrink-0"
+            className={POSTER_ITEM}
           >
             <Skeleton
               variant="rectangular"
@@ -62,7 +63,7 @@ export function RecommendedRail() {
       {items.map((it) => (
         <div
           key={it.id}
-          className="w-[180px] md:w-[200px] lg:w-[220px] xl:w-[240px] shrink-0"
+          className={POSTER_ITEM}
         >
           <PosterCard item={recommendedToMediaItem(it)} />
         </div>

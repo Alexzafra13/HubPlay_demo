@@ -15,6 +15,7 @@ import { useDeleteOnlineProgress, useOnlineContinue } from "@/api/hooks/online";
 import { OnlineContinueCard } from "@/components/online/OnlineContinueCard";
 import { HomeRail } from "./HomeRail";
 import { LandscapeCard } from "./LandscapeCard";
+import { WIDE_ITEM } from "./railSizes";
 
 export function ContinueWatchingRail() {
   const { t } = useTranslation();
@@ -41,7 +42,7 @@ export function ContinueWatchingRail() {
     return (
       <HomeRail title={t("home.continueWatching")}>
         {Array.from({ length: 5 }, (_, i) => (
-          <div key={`continue-skeleton-${i}`} className="w-[300px] md:w-[340px] lg:w-[380px] xl:w-[420px] shrink-0">
+          <div key={`continue-skeleton-${i}`} className={WIDE_ITEM}>
             <Skeleton
               variant="rectangular"
               className="aspect-[16/9] w-full rounded-md"

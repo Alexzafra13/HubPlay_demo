@@ -416,8 +416,8 @@ export default function OnlineDetail() {
             <h2 className="mb-3 text-lg font-semibold text-text-primary">{t("itemDetail.recommendations")}</h2>
             <HorizontalScroller
               ariaLabel={t("itemDetail.recommendations")}
-              className="-mx-6 sm:mx-0"
-              innerClassName="flex w-max gap-4 px-6 sm:px-0"
+              className="-mx-6 sm:-mx-3"
+              innerClassName="flex w-max gap-4 px-6 sm:px-3"
               paddingClassName="py-2"
             >
               {data.related?.map((r) => (

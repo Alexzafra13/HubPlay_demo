@@ -101,7 +101,7 @@ export function YouTubeFrame({
       if (next === PAUSED && state !== PAUSED) command(frame.current, "playVideo");
       state = next;
       // Antes de arrancar puede contar cosas del vídeo, pero no por dónde va.
-      started ||= next === PLAYING;
+      if (next === PLAYING) started = true;
       if (!started) {
         time = 0;
         return;

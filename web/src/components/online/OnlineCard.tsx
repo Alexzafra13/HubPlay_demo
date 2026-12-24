@@ -16,7 +16,7 @@ export const OnlineCard = memo(function OnlineCard({ title }: { title: OnlineTit
       data-testid="online-card"
       className="group flex flex-col rounded-(--radius-lg) outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 focus-visible:ring-offset-bg-card"
     >
-      <div className="relative aspect-[2/3] overflow-hidden rounded-(--radius-lg) bg-bg-elevated ring-1 ring-border/40 transition-all duration-300 group-hover:scale-[1.03] group-hover:ring-accent/40">
+      <div className="card-lift relative aspect-[2/3] overflow-hidden rounded-(--radius-lg) bg-bg-elevated ring-1 ring-border/40 group-hover:ring-accent/40">
         {title.poster_url && !broken ? (
           <img
             src={title.poster_url}
@@ -40,8 +40,8 @@ export const OnlineCard = memo(function OnlineCard({ title }: { title: OnlineTit
           </span>
         )}
       </div>
-      <p className="mt-2 truncate text-sm font-medium text-text-primary">{title.title}</p>
-      {title.year != null && <p className="text-xs text-text-muted">{title.year}</p>}
+      <p className="mt-2 truncate px-0.5 text-sm font-medium text-text-primary">{title.title}</p>
+      {title.year != null && <p className="px-0.5 text-xs text-text-muted">{title.year}</p>}
     </Link>
   );
 });

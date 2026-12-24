@@ -25,6 +25,7 @@ import type { HomeLiveNowChannel } from "@/api/types";
 import { Skeleton } from "@/components/common";
 import { ChannelLogo } from "@/components/livetv/ChannelLogo";
 import { HomeRail } from "./HomeRail";
+import { WIDE_ITEM } from "./railSizes";
 
 export function LiveNowRail() {
   const { t } = useTranslation();
@@ -36,7 +37,7 @@ export function LiveNowRail() {
     return (
       <HomeRail title={t("home.liveNow", { defaultValue: "En directo ahora" })}>
         {Array.from({ length: 5 }, (_, i) => (
-          <div key={`live-skeleton-${i}`} className="w-[320px] md:w-[360px] lg:w-[400px] xl:w-[440px] shrink-0">
+          <div key={`live-skeleton-${i}`} className={WIDE_ITEM}>
             <Skeleton variant="rectangular" className="aspect-video w-full rounded-md" />
             <Skeleton variant="text" width="70%" className="mt-2" />
           </div>
@@ -78,9 +79,9 @@ function LiveNowCard({ channel }: LiveNowCardProps) {
   return (
     <Link
       to={href}
-      className="group flex-shrink-0 w-[320px] md:w-[360px] lg:w-[400px] xl:w-[440px] flex flex-col gap-2"
+      className={`group flex flex-col gap-2 ${WIDE_ITEM}`}
     >
-      <div className="relative aspect-video overflow-hidden rounded-(--radius-md) bg-bg-elevated flex items-center justify-center">
+      <div className="card-lift relative aspect-video overflow-hidden rounded-(--radius-md) bg-bg-elevated flex items-center justify-center">
         {/* ChannelLogo paints the deterministic colored tile + initials
             underneath and overlays the upstream logo image on top when
             it loads cleanly, swapping back to the tile on <img> error.
@@ -95,7 +96,7 @@ function LiveNowCard({ channel }: LiveNowCardProps) {
           bg={channel.logo_bg}
           fg={channel.logo_fg}
           name={channel.channel_name}
-          className="aspect-square h-[70%] rounded-md transition-transform duration-300 group-hover:scale-105"
+          className="aspect-square h-[70%] rounded-md"
           textClassName="text-3xl font-extrabold tracking-wide"
         />
 

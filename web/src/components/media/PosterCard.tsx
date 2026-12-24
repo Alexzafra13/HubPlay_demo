@@ -80,7 +80,7 @@ const PosterCard: FC<PosterCardProps> = memo(({ item, progress, href, cornerBadg
              "sólo agrandar la imagen". El ring es lo que hace que
              la card parezca responder en su totalidad. */}
       <div
-        className="relative aspect-[2/3] overflow-hidden rounded-(--radius-lg) bg-bg-elevated ring-1 ring-border/40 transition-all duration-300 group-hover:scale-[1.03] group-hover:ring-accent/40"
+        className="card-lift relative aspect-[2/3] overflow-hidden rounded-(--radius-lg) bg-bg-elevated ring-1 ring-border/40 group-hover:ring-accent/40"
         style={item.poster_color ? { backgroundColor: item.poster_color } : undefined}
       >
         {item.poster_blurhash && !imageLoaded && (
