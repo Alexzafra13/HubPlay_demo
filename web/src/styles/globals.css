@@ -478,3 +478,28 @@ select:focus-visible {
   white-space: pre-wrap;
   text-shadow: 0 1px 2px rgba(0, 0, 0, 0.85);
 }
+
+/* El hueco de la imagen de fondo de una ficha, y del tráiler que se pone en
+   su sitio. Móvil: a lo ancho, fundido por abajo. Escritorio: a la derecha,
+   fundido también hacia la izquierda, donde va el texto. */
+.hero-backdrop-box {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  mask-image: linear-gradient(to bottom, black 60%, rgba(0, 0, 0, 0.4) 85%, transparent 100%);
+}
+@media (width >= 48rem) {
+  .hero-backdrop-box {
+    left: auto;
+    width: 80%;
+    mask-image:
+      linear-gradient(to right, transparent 0%, rgba(0, 0, 0, 0.5) 12%, black 35%),
+      linear-gradient(to bottom, black 55%, rgba(0, 0, 0, 0.2) 92%, transparent 100%);
+    mask-composite: intersect;
+  }
+}
+@media (width >= 64rem) {
+  .hero-backdrop-box {
+    width: 66.6667%;
+  }
+}
