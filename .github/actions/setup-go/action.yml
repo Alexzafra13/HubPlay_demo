@@ -1,0 +1,25 @@
+name: Go con caché propia
+description: Instala el Go de go.mod y recupera la caché de compilación de este trabajo.
+inputs:
+  cache:
+    description: >-
+      Nombre de la caché. setup-go usa una sola para todo y la guarda el
+      trabajo que antes acaba (el que casi no compila), así que los demás
+      empezaban de cero. Dos trabajos la comparten solo si compilan lo mismo.
+    required: true
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+      with:
+        go-version-file: go.mod
+        cache: false
+
+    - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: |
+          ~/go/pkg/mod
+          ~/.cache/go-build
+          ~/.cache/golangci-lint
+        key: go-${{ inputs.cache }}-${{ hashFiles('go.mod', 'go.sum') }}
+        restore-keys: go-${{ inputs.cache }}-

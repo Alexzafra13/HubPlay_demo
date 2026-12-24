@@ -148,7 +148,7 @@ for a in assets:
 # Checksum que publica evermeet.cx en su API de info (campo sha256 del
 # JSON de la release actual de cada herramienta).
 evermeet_sha256() {
-	curl -fsSL --retry 3 "https://evermeet.cx/ffmpeg/info/$1/release" |
+	curl -fsSL --connect-timeout 20 --retry 3 "https://evermeet.cx/ffmpeg/info/$1/release" |
 		python3 -c '
 import json, sys
 try:
@@ -161,7 +161,7 @@ except ValueError:
 # URL versionada del zip de la release actual (p. ej.
 # https://evermeet.cx/ffmpeg/ffmpeg-9.1.zip), de la misma API de info.
 evermeet_zip_url() {
-	curl -fsSL --retry 3 "https://evermeet.cx/ffmpeg/info/$1/release" |
+	curl -fsSL --connect-timeout 20 --retry 3 "https://evermeet.cx/ffmpeg/info/$1/release" |
 		python3 -c '
 import json, sys
 try:
