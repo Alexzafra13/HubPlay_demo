@@ -6,7 +6,9 @@ import { smoothPath } from "./smoothPath";
 import { WeekPanels } from "./WeekPanels";
 
 describe("WeekPanels", () => {
-  const serie = { id: "s", type: "series" as const, title: "Serie", minutes: 60 };
+  const serie = { id: "s", type: "series" as const, title: "Serie", minutes: 60, user_ids: ["ana"] };
+  const ana = { id: "ana", username: "ana", display_name: "Ana" };
+  const luis = { id: "luis", username: "luis", display_name: "Luis" };
   const week = [
     { date: "2026-12-21", watch_minutes: 60, session_count: 2, items: [serie] },
     { date: "2026-12-22", watch_minutes: 0, session_count: 0, items: [] },
@@ -15,15 +17,15 @@ describe("WeekPanels", () => {
       watch_minutes: 210,
       session_count: 3,
       items: [
-        { id: "p", type: "movie" as const, title: "Peli", minutes: 120, poster_url: "/api/v1/images/file/p" },
-        { ...serie, minutes: 90 },
+        { id: "p", type: "movie" as const, title: "Peli", minutes: 120, poster_url: "/api/v1/images/file/p", user_ids: ["ana"] },
+        { ...serie, minutes: 90, user_ids: ["ana", "luis"] },
       ],
     },
   ];
   const titles = () => screen.queryAllByRole("link").map((a) => a.textContent);
 
   it("suma la semana y, al señalar un día, habla solo de ese día", () => {
-    render(<MemoryRouter><WeekPanels week={week} /></MemoryRouter>);
+    render(<MemoryRouter><WeekPanels week={week} people={[]} /></MemoryRouter>);
     expect(titles()).toHaveLength(2);
     expect(titles()[0]).toContain("Serie"); // 60 + 90 gana a 120
 
@@ -36,10 +38,29 @@ describe("WeekPanels", () => {
     expect(titles()).toHaveLength(2);
   });
 
+  it("dice quién ha visto cada cosa, sin repetir, solo si ven cosas varios", () => {
+    const { rerender } = render(<MemoryRouter><WeekPanels week={week} people={[ana, luis]} /></MemoryRouter>);
+    const names = () => screen.queryAllByRole("img").map((v) => v.getAttribute("title"));
+    expect(names()).toEqual(["Ana, Luis", "Ana"]);
+    rerender(<MemoryRouter><WeekPanels week={week} people={[ana]} /></MemoryRouter>);
+    expect(names()).toEqual([]);
+  });
+
+  it("un canal sale sin enlace: no tiene ficha", () => {
+    const channel = { id: "channel:La 1", type: "channel" as const, title: "La 1", minutes: 40, user_ids: ["ana"] };
+    render(
+      <MemoryRouter>
+        <WeekPanels week={[{ date: "2026-12-23", watch_minutes: 40, session_count: 0, items: [channel] }]} people={[ana]} />
+      </MemoryRouter>,
+    );
+    expect(screen.getByText("La 1")).toBeInTheDocument();
+    expect(titles()).toEqual([]);
+  });
+
   it("sin nada visto en la semana no divide por cero", () => {
     const { container } = render(
       <MemoryRouter>
-        <WeekPanels week={week.map((d) => ({ ...d, watch_minutes: 0, items: [] }))} />
+        <WeekPanels week={week.map((d) => ({ ...d, watch_minutes: 0, items: [] }))} people={[]} />
       </MemoryRouter>,
     );
     expect(container.innerHTML).not.toContain("NaN");

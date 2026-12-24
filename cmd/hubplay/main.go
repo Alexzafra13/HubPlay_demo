@@ -28,6 +28,7 @@ import (
 	"hubplay/internal/iptv"
 	"hubplay/internal/library"
 	"hubplay/internal/notification"
+	"hubplay/internal/nowplaying"
 	"hubplay/internal/observability"
 	"hubplay/internal/probe"
 	"hubplay/internal/provider"
@@ -287,9 +288,20 @@ func run(configPath string) error {
 		return nil
 	})
 
+	// Quién ve qué: en memoria para "Reproduciendo ahora" y, sumado por día,
+	// en la BD.
+	playing := nowplaying.New(clk)
+	activityRepo := db.NewActivityRepository(cfg.Database.Driver, database)
+	watchRecorder := nowplaying.NewRecorder(playing, streamManager, iptvMod.Service, activityRepo, clk, logger)
+	watchRecorder.Start(ctx)
+	lc.AddWorker("watch recorder", func(ctx context.Context) error {
+		watchRecorder.Stop(ctx)
+		return nil
+	})
+
 	// Poda periódica de las tablas que solo crecen: EPG, auditoría de
-	// federación y códigos de emparejado.
-	retentionRunner := retention.New(cfg.Retention, iptvMod.Service, federationRepo, repos.DeviceCodes, clk, logger)
+	// federación, lo visto y códigos de emparejado.
+	retentionRunner := retention.New(cfg.Retention, iptvMod.Service, federationRepo, activityRepo, repos.DeviceCodes, clk, logger)
 	retentionRunner.Start(ctx)
 	lc.AddWorker("retention runner", func(context.Context) error {
 		retentionRunner.Stop()
@@ -395,6 +407,7 @@ func run(configPath string) error {
 		},
 		Streaming: api.StreamingDeps{
 			StreamManager: streamManager,
+			Playing:       playing,
 		},
 		HubTV: api.HubTVDeps{
 			Service: hubtvService,
@@ -417,7 +430,7 @@ func run(configPath string) error {
 		},
 		Admin: api.AdminDeps{
 			DB:       db.NewMaintenance(cfg.Database.Driver, database),
-			Activity: db.NewActivityRepository(cfg.Database.Driver, database),
+			Activity: activityRepo,
 			Settings: repos.Settings,
 			Updates:  updateService,
 		},

@@ -64,7 +64,7 @@ export function DayBars({
                             src={poster}
                             alt=""
                             loading="lazy"
-                            className="absolute inset-0 size-full object-cover"
+                            className={`absolute inset-0 size-full ${item.type === "channel" ? "object-contain p-1" : "object-cover"}`}
                           />
                         )}
                         <span className="absolute inset-0 rounded-md ring-1 ring-white/15 ring-inset" />

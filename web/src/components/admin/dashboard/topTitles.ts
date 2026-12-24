@@ -10,6 +10,7 @@ export function topTitles(days: AdminActivityDay[]): (AdminActivityItem & { days
         ...item,
         minutes: item.minutes + (seen?.minutes ?? 0),
         days: 1 + (seen?.days ?? 0),
+        user_ids: [...new Set([...(seen?.user_ids ?? []), ...item.user_ids])],
       });
     }
   }

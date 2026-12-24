@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"hubplay/internal/api/handlers"
+	authmodel "hubplay/internal/auth/model"
 	"hubplay/internal/db"
 	librarymodel "hubplay/internal/library/model"
 	"hubplay/internal/stream"
@@ -71,6 +72,7 @@ type SystemHandler struct {
 	health         db.HealthChecker // optional — nil makes the DB.OK field stay false without erroring
 	activity       activityRepo     // optional — nil makes StreamActivity return 503
 	images         posterRepo       // optional — nil: sin carátulas
+	users          userLookup       // optional — nil: sin quién lo vio
 	streams        SystemStatsProvider
 	liveTV         LiveTVStatsProvider // optional — nil: sin canales
 	libs           LibraryStatsProvider
@@ -93,7 +95,11 @@ type SystemHandler struct {
 // local (en lugar del `*db.ActivityRepository` concreto) para cerrar
 // la "doble expresión" del contrato — olor H fase 2 del audit.
 type activityRepo interface {
-	DailyWatchActivity(ctx context.Context, cutoff time.Time) ([]librarymodel.DailyWatchRow, error)
+	DailyWatchActivity(ctx context.Context, since time.Time) ([]librarymodel.DailyWatchRow, error)
+}
+
+type userLookup interface {
+	GetByID(ctx context.Context, id string) (*authmodel.User, error)
 }
 
 type posterRepo interface {
@@ -120,6 +126,7 @@ type SystemHandlerConfig struct {
 	// makes it return 503 rather than panic.
 	Activity       activityRepo
 	Images         posterRepo
+	Users          userLookup
 	Streams        SystemStatsProvider
 	LiveTV         LiveTVStatsProvider
 	Libraries      LibraryStatsProvider
@@ -149,6 +156,7 @@ func NewSystemHandler(cfg SystemHandlerConfig) *SystemHandler {
 		health:         cfg.Health,
 		activity:       cfg.Activity,
 		images:         cfg.Images,
+		users:          cfg.Users,
 		streams:        cfg.Streams,
 		liveTV:         cfg.LiveTV,
 		libs:           cfg.Libraries,

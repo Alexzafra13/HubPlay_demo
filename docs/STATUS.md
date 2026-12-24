@@ -58,12 +58,12 @@ proyecto" (abajo).
 - "Seguir viendo": se guarda al cerrar; salir en los créditos (90 %, igual
   en la tele) marca visto y ofrece el siguiente.
 - Administración: Inicio con barras de carátulas (señalar un día cambia los
-  dos paneles) y Estado con anillos. Lo visto sale de `user_data`: volver a
-  ver algo mueve su día. "Reproduciendo ahora" enseña a todos (original,
-  canales, amigos, add-ons): probar con la tele y el móvil a la vez.
-- Siguiente en Administración, si el usuario quiere: guardar un registro de
-  reproducciones (tabla nueva: tiempo real, repeticiones, TV en directo) y
-  quién vio cada título. Después, el histórico de CPU/RAM.
+  dos paneles) y Estado con anillos. "Reproduciendo ahora" enseña a todos
+  (original, canales, amigos, add-ons): probar con la tele y el móvil a la vez.
+- Lo que ve cada uno se guarda en `watch_log` (tiempo real, TV incluida, sin
+  contar pausas; 1 año). "Más visto" enseña quién si ven cosas varios. Ver
+  que el tiempo de un canal y de una película cuadra. Ideas, si el usuario
+  las pide: página de historial y guardar el CPU/RAM.
 - Permisos: el segundo admin no toca al propietario ni ve Ajustes del
   sistema, fuentes ni canales de HubPlay TV; límite de edad de un perfil (el
   primer escaneo pide la clasificación a TMDb y tarda más).

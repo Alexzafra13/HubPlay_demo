@@ -1,14 +1,27 @@
 package model
 
-// DailyWatchRow es lo visto de un título (película o serie) en un día.
+// DailyWatchRow es lo que ha visto una persona de un título (película, serie,
+// canal…) en un día.
 type DailyWatchRow struct {
 	Date      string // YYYY-MM-DD en UTC
-	ItemID    string
-	Type      string
+	UserID    string
+	Kind      string // item, channel, online o peer
+	TitleID   string
+	Type      string // tipo en el catálogo; solo con Kind = item
+	Title     string // vacío si ya no está en el catálogo
+	PosterURL string // los de Kind = item van aparte, en images
+	Seconds   int64
+	Videos    int // películas y episodios de al menos un minuto
+}
+
+// WatchedTime es tiempo que sumar a lo visto hoy por alguien.
+type WatchedTime struct {
+	UserID    string
+	Kind      string
+	MediaID   string
 	Title     string
-	Available bool
-	Minutes   int
-	Sessions  int // pares (usuario, vídeo)
+	PosterURL string
+	Seconds   int64
 }
 
 // LibrarySizeRow resume el espacio en disco de una biblioteca.

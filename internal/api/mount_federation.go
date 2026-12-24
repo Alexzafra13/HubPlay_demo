@@ -130,7 +130,7 @@ func mountAdminAuthAndFederation(r chi.Router, deps Dependencies) {
 	// puede explorar lo que el admin compartió con peers (Phase 4).
 	// El server usa peer JWTs internamente; el usuario sólo lleva su
 	// session token normal.
-	mePeers := me.NewMePeersHandler(deps.Federation.Manager, deps.Infra.Logger).WithNowPlaying(deps.playing)
+	mePeers := me.NewMePeersHandler(deps.Federation.Manager, deps.Infra.Logger).WithNowPlaying(deps.Streaming.Playing)
 	r.Route("/me/peers", func(r chi.Router) {
 		r.Get("/", mePeers.ListMyPeers)
 		// Vista unificada: todas las libraries de todos los peers

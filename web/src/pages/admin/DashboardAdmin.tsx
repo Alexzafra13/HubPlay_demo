@@ -139,7 +139,7 @@ export default function DashboardAdmin() {
               "Tiempo total visualizado y los títulos que más arrastran.",
           })}
         />
-        <WeekPanels week={activity?.buckets ?? []} />
+        <WeekPanels week={activity?.buckets ?? []} people={activity?.users ?? []} />
       </section>
 
       {/* Catalogue — mini cards por content_type + linea inferior

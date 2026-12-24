@@ -202,7 +202,7 @@ type SettingsRepo interface {
 
 // ActivityRepo expone el repo de activity.
 type ActivityRepo interface {
-	DailyWatchActivity(ctx context.Context, cutoff time.Time) ([]librarymodel.DailyWatchRow, error)
+	DailyWatchActivity(ctx context.Context, since time.Time) ([]librarymodel.DailyWatchRow, error)
 }
 
 // IPTVSchedulesRepo expone el repo de IPTV schedules (cron jobs).

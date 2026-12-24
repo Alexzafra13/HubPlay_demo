@@ -774,6 +774,7 @@
       "typeLiveTVLabel": "Live TV",
       "typeMoviesLabel": "Movies",
       "typeShowsLabel": "Shows",
+      "watchedBy": "Watched by: {{names}}",
       "videosCaption_one": "{{count}} video",
       "videosCaption_other": "{{count}} videos",
       "fullestDiskUsage": "Fullest disk: {{used}} of {{total}} ({{pct}}%)"

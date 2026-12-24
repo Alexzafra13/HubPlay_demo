@@ -1,5 +1,5 @@
 // Package retention: sweep diario de las tablas que solo crecen (EPG, audit
-// federation y códigos de emparejado). Sin esto, en semanas el SQLite crece a
+// federation, lo visto y códigos de emparejado). Sin esto, en semanas el SQLite crece a
 // varios GB. Runner mínimo: ticker + cleaners + log; sin retry/backoff (un tick perdido lo arregla el siguiente).
 package retention
 
@@ -21,6 +21,10 @@ type AuditPruner interface {
 	PruneAuditBefore(ctx context.Context, cutoff time.Time) (int64, error)
 }
 
+type WatchLogPruner interface {
+	PruneWatchLogBefore(ctx context.Context, cutoff time.Time) (int64, error)
+}
+
 // DeviceCodePurger borra los códigos de emparejado caducados o ya usados.
 type DeviceCodePurger interface {
 	DeleteExpired(ctx context.Context, olderThan time.Time) error
@@ -32,6 +36,7 @@ type Runner struct {
 	cfg    config.RetentionConfig
 	epg    EPGCleaner
 	audit  AuditPruner
+	watch  WatchLogPruner
 	codes  DeviceCodePurger
 	clock  clock.Clock
 	logger *slog.Logger
@@ -41,8 +46,8 @@ type Runner struct {
 	sweepsDoneNotify chan struct{}
 }
 
-// New: epg, audit y codes pueden ser nil — se omite el sweep correspondiente.
-func New(cfg config.RetentionConfig, epg EPGCleaner, audit AuditPruner, codes DeviceCodePurger, clk clock.Clock, logger *slog.Logger) *Runner {
+// New: epg, audit, watch y codes pueden ser nil — se omite el sweep correspondiente.
+func New(cfg config.RetentionConfig, epg EPGCleaner, audit AuditPruner, watch WatchLogPruner, codes DeviceCodePurger, clk clock.Clock, logger *slog.Logger) *Runner {
 	if logger == nil {
 		logger = slog.Default()
 	}
@@ -53,6 +58,7 @@ func New(cfg config.RetentionConfig, epg EPGCleaner, audit AuditPruner, codes De
 		cfg:              cfg,
 		epg:              epg,
 		audit:            audit,
+		watch:            watch,
 		codes:            codes,
 		clock:            clk,
 		logger:           logger.With("module", "retention"),
@@ -114,6 +120,16 @@ func (r *Runner) sweep(ctx context.Context) {
 			r.logger.Warn("federation audit prune failed", "error", err)
 		case n > 0:
 			r.logger.Info("federation audit prune", "rows_deleted", n, "window", r.cfg.FederationAuditLog)
+		}
+	}
+
+	if r.watch != nil && r.cfg.WatchLog > 0 {
+		n, err := r.watch.PruneWatchLogBefore(ctx, r.clock.Now().Add(-r.cfg.WatchLog))
+		switch {
+		case err != nil:
+			r.logger.Warn("watch log prune failed", "error", err)
+		case n > 0:
+			r.logger.Info("watch log prune", "rows_deleted", n, "window", r.cfg.WatchLog)
 		}
 	}
 

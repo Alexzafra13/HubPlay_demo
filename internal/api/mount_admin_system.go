@@ -62,6 +62,7 @@ func mountAdminSystem(r chi.Router, deps Dependencies) {
 		Health:         deps.Admin.DB,
 		Activity:       deps.Admin.Activity,
 		Images:         deps.Catalog.Images,
+		Users:          deps.Auth.Users,
 		Streams:        sysStreams,
 		LiveTV:         liveTV,
 		Libraries:      sysLibs,
@@ -101,7 +102,7 @@ func mountAdminSystem(r chi.Router, deps Dependencies) {
 		// /admin/system/* que el dashboard ya usa.
 		if deps.Streaming.StreamManager != nil {
 			streamsDeps := admin.AdminStreamsDeps{
-				Manager: deps.Streaming.StreamManager, Playing: deps.playing,
+				Manager: deps.Streaming.StreamManager, Playing: deps.Streaming.Playing,
 				Users: deps.Auth.Users, Items: deps.Catalog.Items, Posters: deps.Catalog.Images,
 				Logger: deps.Infra.Logger,
 			}

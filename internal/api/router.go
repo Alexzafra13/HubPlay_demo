@@ -18,11 +18,9 @@ import (
 	"hubplay/internal/api/handlers/media"
 	"hubplay/internal/api/handlers/system"
 	"hubplay/internal/api/handlers/users"
-	"hubplay/internal/clock"
 	"hubplay/internal/config"
 	"hubplay/internal/imaging/pathmap"
 	"hubplay/internal/library"
-	"hubplay/internal/nowplaying"
 )
 
 // Dependencies es el grafo completo de dependencias que NewRouter
@@ -48,9 +46,6 @@ type Dependencies struct {
 	Admin      AdminDeps
 	Setup      SetupDeps
 	Uploads    UploadsDeps
-
-	// Lo crea NewRouter: solo lo comparten los handlers.
-	playing *nowplaying.Tracker
 }
 
 // NewRouter compone el chi.Router de toda la API. La función mantiene
@@ -76,7 +71,6 @@ func NewRouter(deps Dependencies) http.Handler {
 	// fichero (setup wizard + admin DB). Cierra olor V del audit
 	// 2026-05-14.
 	deps.fillFromConfig()
-	deps.playing = nowplaying.New(clock.New())
 
 	r := chi.NewRouter()
 
