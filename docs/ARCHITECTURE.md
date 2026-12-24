@@ -94,6 +94,18 @@ y `EnforcePasswordChange`.
   (handler `online`) da las filas trending/new/top de los catálogos (1 h en
   caché) con `source` local/online por IMDb/TMDb, nunca por nombre; las
   imágenes pasan por `/addons/image/{key}` (solo URLs ya entregadas).
+- **Películas y series de una cuenta Xtream** (paquete `xtreamvod`).
+  Cada biblioteca `xtream` con `xtream_vod` (activado por defecto) es una
+  fuente propia del servidor: cumple `addons.Backend` y entra por
+  `Service.UseLocal`, así que listas, buscador, ficha y reproductor son los
+  mismos. Ids `xt.<biblioteca>.<título>[:T:E]`, que no se preguntan a
+  ningún add-on de fuera. Solo la ve quien tiene acceso a esa biblioteca
+  (`online.LibraryAccess` lo pone en el contexto; sin él, nadie). Las
+  listas se leen elemento a elemento y se guardan en memoria 6 h (la
+  vieja se sirve mientras se renueva), fichas 10 min. Se quitan las
+  categorías de adultos y las que dicen ser de un idioma no elegido
+  (`iptv/vod_filter.go`); "ES - " delante de un título solo es etiqueta si
+  se repite en la lista. No se descargan (solo torrents).
 - **Reproducir.** `/addons/streams/{type}/{id}` da candidatos
   (claves opacas; la URL real, que puede llevar claves, nunca sale al
   cliente) y `/addons/play/{key}` decide directo (proxy con Range,

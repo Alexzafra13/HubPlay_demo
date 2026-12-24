@@ -304,6 +304,7 @@ func libraryResponse(lib *librarymodel.Library, admin bool) map[string]any {
 			resp["base_url"] = lib.SourceURL
 			resp["username"] = lib.SourceUsername
 			resp["xtream_format"] = lib.XtreamFormat
+			resp["xtream_vod"] = lib.XtreamVOD
 		case librarymodel.SourceHDHomeRun:
 			resp["tuner_url"] = lib.SourceURL
 		}

@@ -179,6 +179,9 @@ const (
 // dropReason: "" si se puede ofrecer. anyLang se salta los idiomas
 // elegidos (la web lo pide a mano). Con s.mu tomado.
 func (s *Service) dropReason(st Stream, title string, anyLang bool) string {
+	if st.own {
+		return "" // la cuenta es suya: ya eligió su idioma en la biblioteca
+	}
 	if !anyLang && !s.wantedLang(st) {
 		return DropLanguage
 	}
@@ -265,7 +268,7 @@ func (s *Service) kind(ctx context.Context, a Addon) string {
 	if ok && s.now().Sub(e.at) < kindTTL {
 		return e.kind
 	}
-	if !a.Manifest.Serves("stream", "movie", sampleTitle) {
+	if !a.serves("stream", "movie", sampleTitle) {
 		return ""
 	}
 	ctx, cancel := context.WithTimeout(ctx, 8*time.Second)

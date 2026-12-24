@@ -36,6 +36,7 @@ import (
 	"hubplay/internal/sysmetrics"
 	"hubplay/internal/updates"
 	"hubplay/internal/user"
+	"hubplay/internal/xtreamvod"
 )
 
 // Variables de release. Inyectadas por el linker en CI:
@@ -235,6 +236,7 @@ func run(configPath string) error {
 
 	// ═══ Add-ons Stremio ═══
 	addonsSvc, addonsVOD := buildAddons(cfg, repos, streamManager, lc, logger)
+	addonsSvc.UseLocal(xtreamvod.New(repos.Libraries, iptvMod.Service, logger).Sources)
 	addonsSvc.UseLanguages(ctx, repos.Settings) // idiomas de las fuentes (Admin → Fuentes)
 	// Los torrents de los add-ons (Torrentio sin debrid), con el motor que
 	// se enciende desde Admin → Fuentes.

@@ -362,7 +362,7 @@ func (h *Handler) localSeriesDir(ctx context.Context, userID, imdb, tmdb string)
 	if err != nil {
 		return ""
 	}
-	seriesID := m.find(imdb, tmdb)
+	seriesID := m.find("series", imdb, tmdb)
 	if seriesID == "" {
 		return ""
 	}

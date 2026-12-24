@@ -51,6 +51,10 @@ type LibraryLister interface {
 	ListForUser(ctx context.Context, userID string) ([]*librarymodel.Library, error)
 }
 
+type AccessChecker interface {
+	UserHasAccess(ctx context.Context, userID, libraryID string) (bool, error)
+}
+
 type UserGetter interface {
 	GetByID(ctx context.Context, id string) (*authmodel.User, error)
 }
@@ -128,7 +132,7 @@ type Title struct {
 	// elegidos (de su ficha o de la comprobación de fondo).
 	OtherLang bool `json:"other_lang,omitempty"`
 
-	imdb string // para traducirlo
+	imdb, tmdb string // para traducirlo
 }
 
 type rail struct {
@@ -144,6 +148,27 @@ type localMatcher struct {
 	allowed map[string]bool
 }
 
+// LibraryAccess: las fuentes que salen de una biblioteca (cuenta Xtream)
+// solo las ve quien tiene acceso a ella.
+func LibraryAccess(libs AccessChecker) func(http.Handler) http.Handler {
+	return func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			ctx := addons.WithLibraryAccess(r.Context(), func(libraryID string) bool {
+				claims := auth.GetClaims(r.Context())
+				if claims == nil {
+					return false
+				}
+				if claims.Role == "admin" {
+					return true
+				}
+				ok, err := libs.UserHasAccess(r.Context(), claims.UserID, libraryID)
+				return err == nil && ok
+			})
+			next.ServeHTTP(w, r.WithContext(ctx))
+		})
+	}
+}
+
 func (h *Handler) matcher(ctx context.Context, userID string) (*localMatcher, error) {
 	libs, err := h.libs.ListForUser(ctx, userID)
 	if err != nil {
@@ -156,7 +181,7 @@ func (h *Handler) matcher(ctx context.Context, userID string) (*localMatcher, er
 	return &localMatcher{h: h, ctx: ctx, allowed: allowed}, nil
 }
 
-func (m *localMatcher) find(imdb, tmdb string) string {
+func (m *localMatcher) find(typ, imdb, tmdb string) string {
 	for _, c := range [][2]string{{"imdb", imdb}, {"tmdb", tmdb}} {
 		if c[1] == "" {
 			continue
@@ -166,7 +191,9 @@ func (m *localMatcher) find(imdb, tmdb string) string {
 			continue
 		}
 		it, err := m.h.items.GetByID(m.ctx, id)
-		if err == nil && it != nil && m.allowed[it.LibraryID] {
+		// TMDb numera aparte películas y series: el mismo número puede ser
+		// otra cosa.
+		if err == nil && it != nil && it.Type == typ && m.allowed[it.LibraryID] {
 			return id
 		}
 	}
@@ -189,8 +216,8 @@ func (h *Handler) title(m *localMatcher, p addons.MetaPreview) Title {
 	if imdb == "" && len(p.ID) > 2 && p.ID[:2] == "tt" {
 		imdb = p.ID
 	}
-	t.imdb = imdb
-	if id := m.find(imdb, string(p.TMDbID)); id != "" {
+	t.imdb, t.tmdb = imdb, string(p.TMDbID)
+	if id := m.find(p.Type, imdb, string(p.TMDbID)); id != "" {
 		t.Source, t.LocalID = "local", id
 	} else {
 		t.OtherLang = h.otherLang(t.Type, t.ID)
@@ -474,7 +501,7 @@ func (h *Handler) Meta(w http.ResponseWriter, r *http.Request) {
 	// el de Cinemeta solo si la app está en inglés (los suyos lo están).
 	var trailer any
 	lang := r.URL.Query().Get("lang")
-	if key := meta.TrailerKey(); key != "" && englishUI(lang) {
+	if key := meta.TrailerKey(); key != "" && (englishUI(lang) || strings.HasPrefix(id, addons.LocalPrefix)) {
 		trailer = map[string]string{"site": "YouTube", "key": key}
 	}
 	people, related := []person{}, []Title{}

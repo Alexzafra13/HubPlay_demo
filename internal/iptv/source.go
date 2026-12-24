@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net"
 	"net/http"
 	"net/url"
@@ -121,29 +122,54 @@ func ownGuideURL(lib *librarymodel.Library) string {
 	return xtreamURL(lib, "xmltv.php", nil)
 }
 
-// looseString admite texto, número o null: cada panel Xtream manda los
+// LooseString admite texto, número o null: cada panel Xtream manda los
 // mismos campos con un tipo distinto.
-type looseString string
+type LooseString string
 
-func (l *looseString) UnmarshalJSON(b []byte) error {
+func (l *LooseString) UnmarshalJSON(b []byte) error {
 	var v any
 	if err := json.Unmarshal(b, &v); err != nil {
 		return err
 	}
 	switch t := v.(type) {
 	case string:
-		*l = looseString(strings.TrimSpace(t))
+		*l = LooseString(strings.TrimSpace(t))
 	case float64:
-		*l = looseString(strconv.FormatFloat(t, 'f', -1, 64))
+		*l = LooseString(strconv.FormatFloat(t, 'f', -1, 64))
 	}
 	return nil
 }
 
+// XtreamAPI pide una acción de la API de la cuenta (get_vod_streams…).
+func (s *Service) XtreamAPI(ctx context.Context, lib *librarymodel.Library, action string, extra url.Values) (io.ReadCloser, error) {
+	q := url.Values{"action": {action}}
+	for k, v := range extra {
+		q[k] = v
+	}
+	ctx = WithStreamHeaders(ctx, StreamHeaders{UserAgent: lib.SourceUserAgent})
+	return s.fetchURL(ctx, xtreamURL(lib, "player_api.php", q), lib.TLSInsecure)
+}
+
+// XtreamFile es la dirección de una película o un episodio. Lleva la clave
+// de la cuenta: no sale del servidor.
+func XtreamFile(lib *librarymodel.Library, kind, id, ext string) string {
+	return fmt.Sprintf("%s/%s/%s/%s/%s.%s", lib.SourceURL, kind,
+		url.PathEscape(lib.SourceUsername), url.PathEscape(lib.SourcePassword), url.PathEscape(id), url.PathEscape(ext))
+}
+
+// XtreamUserAgent: con el que se piden los ficheros, el mismo que la lista.
+func XtreamUserAgent(lib *librarymodel.Library) string {
+	if lib.SourceUserAgent != "" {
+		return lib.SourceUserAgent
+	}
+	return browserUserAgent
+}
+
 type xtreamAccount struct {
-	Auth           looseString `json:"auth"`
-	Status         looseString `json:"status"`
-	ExpDate        looseString `json:"exp_date"` // unix; vacío = no caduca
-	MaxConnections looseString `json:"max_connections"`
+	Auth           LooseString `json:"auth"`
+	Status         LooseString `json:"status"`
+	ExpDate        LooseString `json:"exp_date"` // unix; vacío = no caduca
+	MaxConnections LooseString `json:"max_connections"`
 	Formats        []string    `json:"allowed_output_formats"`
 }
 
@@ -190,23 +216,23 @@ func (s *Service) fetchXtream(ctx context.Context, lib *librarymodel.Library) ([
 		return nil, err
 	}
 	var cats []struct {
-		ID   looseString `json:"category_id"`
+		ID   LooseString `json:"category_id"`
 		Name string      `json:"category_name"`
 	}
 	if err := s.fetchJSON(ctx, xtreamURL(lib, "player_api.php", url.Values{"action": {"get_live_categories"}}), lib.TLSInsecure, &cats); err != nil {
 		return nil, err
 	}
-	groups := make(map[looseString]string, len(cats))
+	groups := make(map[LooseString]string, len(cats))
 	for _, c := range cats {
 		groups[c.ID] = c.Name
 	}
 	var streams []struct {
-		Num        looseString `json:"num"`
+		Num        LooseString `json:"num"`
 		Name       string      `json:"name"`
-		ID         looseString `json:"stream_id"`
-		Icon       looseString `json:"stream_icon"`
-		EPGID      looseString `json:"epg_channel_id"`
-		CategoryID looseString `json:"category_id"`
+		ID         LooseString `json:"stream_id"`
+		Icon       LooseString `json:"stream_icon"`
+		EPGID      LooseString `json:"epg_channel_id"`
+		CategoryID LooseString `json:"category_id"`
 	}
 	if err := s.fetchJSON(ctx, xtreamURL(lib, "player_api.php", url.Values{"action": {"get_live_streams"}}), lib.TLSInsecure, &streams); err != nil {
 		return nil, err
@@ -234,10 +260,10 @@ func (s *Service) fetchXtream(ctx context.Context, lib *librarymodel.Library) ([
 
 func (s *Service) fetchTuner(ctx context.Context, lib *librarymodel.Library) ([]M3UChannel, error) {
 	var lineup []struct {
-		Number looseString `json:"GuideNumber"`
+		Number LooseString `json:"GuideNumber"`
 		Name   string      `json:"GuideName"`
 		URL    string      `json:"URL"`
-		DRM    looseString `json:"DRM"`
+		DRM    LooseString `json:"DRM"`
 	}
 	if err := s.fetchJSON(ctx, lib.SourceURL+"/lineup.json", lib.TLSInsecure, &lineup); err != nil {
 		return nil, err

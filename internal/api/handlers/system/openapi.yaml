@@ -4053,6 +4053,7 @@ components:
           type: array
           items: { type: string, example: stream }
         builtin: { type: boolean }
+        local: { type: boolean, description: "Movies and series of an Xtream account set up as a TV library; removed by editing that library (xtream_vod)" }
         error: { type: string }
         kind:
           type: string
@@ -4167,6 +4168,7 @@ components:
           type: string
           enum: [m3u, m3u_file, xtream, hdhomerun]
           description: "Solo livetv. La direccion de la fuente (m3u_url, base_url, tuner_url, username) solo la reciben los admin; la clave de Xtream no se devuelve nunca"
+        xtream_vod: { type: boolean, description: "Solo xtream y solo para admin. Tambien salen las peliculas y series de la cuenta, como una fuente online mas; se cambia con PUT /libraries/{id}" }
         disabled: { type: boolean, description: "Solo livetv. Lista escondida para todos; se cambia con PUT /libraries/{id}" }
 
     PaginatedItemsEnvelope:

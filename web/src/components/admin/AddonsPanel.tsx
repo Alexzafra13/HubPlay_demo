@@ -264,7 +264,11 @@ export function AddonsPanel() {
                   <HealthNote src={src} />
                   {!src.error && src.kind && <KindNote src={src} />}
                 </div>
-                {src.builtin ? (
+                {src.local ? (
+                  <span className="shrink-0 text-xs text-text-muted" title={t("admin.addons.localHint")}>
+                    {t("admin.addons.local")}
+                  </span>
+                ) : src.builtin ? (
                   <span className="inline-flex shrink-0 items-center gap-1 text-xs text-text-muted">
                     <Lock size={12} aria-hidden />
                     {t("admin.addons.builtin", { defaultValue: "Configuración" })}

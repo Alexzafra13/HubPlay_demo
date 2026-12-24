@@ -27,6 +27,8 @@ type Source struct {
 	Name        string   `json:"name"`
 	Resources   []string `json:"resources"`
 	Builtin     bool     `json:"builtin"`
+	// Local: sale de una biblioteca de este servidor (cuenta Xtream).
+	Local bool `json:"local,omitempty"`
 	// Error: el manifest no respondió en la última consulta.
 	Error string `json:"error,omitempty"`
 	// Health: último OK y último error (Admin → Fuentes).
@@ -41,7 +43,8 @@ type Source struct {
 type Addon struct {
 	ManifestURL string
 	Manifest    Manifest
-	Client      *Client
+	Client      Backend
+	local       bool // fuente del propio servidor (local.go)
 }
 
 // manifestTTL: los manifests cambian con las versiones del add-on, no a
@@ -58,6 +61,7 @@ type cached struct {
 type Service struct {
 	builtin []string
 	store   Store
+	local   func(context.Context) ([]Local, error) // nil sin fuentes propias
 	fetch   Fetcher
 	logger  *slog.Logger
 	now     func() time.Time
@@ -138,86 +142,122 @@ func NewService(builtin []string, store Store, fetch Fetcher, imageDir string, l
 	}
 }
 
+// load: el add-on con su manifest (error si no lo da).
+func (s *Service) load(ctx context.Context, e entry) (Addon, error) {
+	a := Addon{ManifestURL: e.url, local: e.local != nil}
+	ttl := manifestTTL
+	if a.local {
+		a.Client, ttl = e.local.Backend, localTTL
+	} else {
+		c, err := NewClient(e.url, s.fetch)
+		if err != nil {
+			return a, err
+		}
+		a.Client = c
+	}
+	var err error
+	a.Manifest, err = s.manifest(ctx, e.url, a.Client, ttl)
+	return a, err
+}
+
 // manifest devuelve el manifest cacheado. Si falla se espera cada vez más
 // para volver a pedirlo (30 s, 1 min, 5 min) y, si había uno bueno, se
 // sigue usando: el add-on no desaparece por un corte de un rato.
-func (s *Service) manifest(ctx context.Context, manifestURL string) (Manifest, *Client, error) {
-	c, err := NewClient(manifestURL, s.fetch)
-	if err != nil {
-		return Manifest{}, nil, err
-	}
+func (s *Service) manifest(ctx context.Context, manifestURL string, c Backend, ttl time.Duration) (Manifest, error) {
 	s.mu.Lock()
 	hit, ok := s.cache[manifestURL]
 	s.mu.Unlock()
 	if ok && s.now().Before(hit.retry) {
-		return hit.m, c, hit.err
+		return hit.m, hit.err
 	}
 	m, err := c.Manifest(ctx)
 	if ctx.Err() != nil {
 		// Lo canceló quien preguntaba (recargar la web): no dice nada del
 		// add-on. Recordarlo un minuto daba "sin responder" a todo, ~70
 		// avisos en 2 min, y lo volvía a pedir a cada petición.
-		return Manifest{}, c, ctx.Err()
+		return Manifest{}, ctx.Err()
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	now := s.now()
 	if err == nil {
-		s.cache[manifestURL] = cached{m: m, at: now, retry: now.Add(manifestTTL)}
+		s.cache[manifestURL] = cached{m: m, at: now, retry: now.Add(ttl)}
 		s.noteOK(manifestURL)
-		return m, c, nil
+		return m, nil
 	}
 	wait := backoff(s.noteFail(manifestURL, err))
 	s.logger.Warn("addon sin responder", "error", err, "motivo", failReason(err), "reintento_en", wait) // el error ya cita el host
 	if ok && hit.err == nil {
 		s.cache[manifestURL] = cached{m: hit.m, at: hit.at, retry: now.Add(wait)}
-		return hit.m, c, nil
+		return hit.m, nil
 	}
 	s.cache[manifestURL] = cached{err: err, at: now, retry: now.Add(wait)}
-	return Manifest{}, c, err
+	return Manifest{}, err
 }
 
-func (s *Service) urls(ctx context.Context) ([]string, error) {
+// entry: una fuente configurada, aún sin preguntarle nada.
+type entry struct {
+	url     string
+	builtin bool
+	local   *Local // nil: un add-on de fuera
+}
+
+// entries: las del yaml, las añadidas en Ajustes y las del servidor.
+func (s *Service) entries(ctx context.Context) ([]entry, error) {
 	rows, err := s.store.List(ctx)
 	if err != nil {
 		return nil, err
 	}
-	out := append([]string(nil), s.builtin...)
+	var out []entry
+	for _, u := range s.builtin {
+		out = append(out, entry{url: u, builtin: true})
+	}
 	for _, r := range rows {
-		out = append(out, r.ManifestURL)
+		out = append(out, entry{url: r.ManifestURL})
+	}
+	if s.local == nil {
+		return out, nil
+	}
+	local, err := s.local(ctx)
+	if err != nil {
+		return nil, err
+	}
+	for _, l := range local {
+		// Sin "//": no es una dirección y así no se pinta ningún host.
+		out = append(out, entry{url: "xtream:" + l.LibraryID, local: &l})
 	}
 	return out, nil
 }
 
 // Sources: lo que pinta Ajustes, primero las del yaml.
 func (s *Service) Sources(ctx context.Context) ([]Source, error) {
-	urls, err := s.urls(ctx)
+	all, err := s.entries(ctx)
 	if err != nil {
 		return nil, err
 	}
 	s.mu.Lock()
 	engine := s.torrents
 	s.mu.Unlock()
-	out := make([]Source, len(urls))
+	out := make([]Source, len(all))
 	var wg sync.WaitGroup
-	for i, u := range urls {
-		src := Source{ManifestURL: u, Builtin: i < len(s.builtin), Resources: []string{}, TorrentEngine: engine}
-		m, c, err := s.manifest(ctx, u)
+	for i, e := range all {
+		src := Source{ManifestURL: e.url, Builtin: e.builtin, Local: e.local != nil, Resources: []string{}, TorrentEngine: engine}
+		a, err := s.load(ctx, e)
 		s.mu.Lock()
-		src.Health = s.healthSnapshot(u)
+		src.Health = s.healthSnapshot(e.url)
 		s.mu.Unlock()
 		if err != nil {
 			src.Error = err.Error()
 		} else {
-			src.Name = m.Name
-			for _, r := range m.Resources {
+			src.Name = a.Manifest.Name
+			for _, r := range a.Manifest.Resources {
 				src.Resources = append(src.Resources, r.Name)
 			}
 		}
 		out[i] = src
 		if err == nil {
 			// A la vez: lo que no se sabe aún cuesta una petición al add-on.
-			wg.Go(func() { out[i].Kind = s.kind(ctx, Addon{ManifestURL: u, Manifest: m, Client: c}) })
+			wg.Go(func() { out[i].Kind = s.kind(ctx, a) })
 		}
 	}
 	wg.Wait()
@@ -239,7 +279,8 @@ func (s *Service) Add(ctx context.Context, manifestURL string) (Source, error) {
 	s.mu.Lock()
 	delete(s.cache, manifestURL) // al añadir se pide de verdad
 	s.mu.Unlock()
-	m, _, err := s.manifest(ctx, manifestURL)
+	a, err := s.load(ctx, entry{url: manifestURL})
+	m := a.Manifest
 	if errors.Is(err, imaging.ErrUnsafeURL) {
 		return Source{}, domain.NewInvalidInput("ADDON_PRIVATE_URL",
 			"La URL apunta a la red local o a una dirección no permitida")
@@ -259,8 +300,7 @@ func (s *Service) Add(ctx context.Context, manifestURL string) (Source, error) {
 		src.Resources = append(src.Resources, r.Name)
 	}
 	// Se sabe ya si da solo torrents: el admin se entera al pegarla.
-	_, c, _ := s.manifest(ctx, manifestURL)
-	src.Kind = s.kind(ctx, Addon{ManifestURL: manifestURL, Manifest: m, Client: c})
+	src.Kind = s.kind(ctx, a)
 	s.mu.Lock()
 	src.TorrentEngine = s.torrents
 	s.mu.Unlock()
@@ -287,22 +327,25 @@ func (s *Service) Addons(ctx context.Context) ([]Addon, error) {
 
 // addonsReport: como Addons, y los que no dieron el manifest (y por qué).
 func (s *Service) addonsReport(ctx context.Context) ([]Addon, []FailedAddon, error) {
-	urls, err := s.urls(ctx)
+	all, err := s.entries(ctx)
 	if err != nil {
 		return nil, nil, err
 	}
-	out := make([]Addon, 0, len(urls))
+	out := make([]Addon, 0, len(all))
 	failed := []FailedAddon{}
-	for _, u := range urls {
-		m, c, err := s.manifest(ctx, u)
+	for _, e := range all {
+		if e.local != nil && !canSee(ctx, e.local.LibraryID) {
+			continue
+		}
+		a, err := s.load(ctx, e)
 		if ctx.Err() != nil {
 			return nil, nil, ctx.Err()
 		}
 		if err != nil {
-			failed = append(failed, FailedAddon{Addon: addonLabel(u, m), Reason: failReason(err)})
+			failed = append(failed, FailedAddon{Addon: addonLabel(e.url, a.Manifest), Reason: failReason(err)})
 			continue
 		}
-		out = append(out, Addon{ManifestURL: u, Manifest: m, Client: c})
+		out = append(out, a)
 	}
 	return out, failed, nil
 }

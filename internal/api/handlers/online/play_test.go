@@ -58,8 +58,8 @@ func (f fakeStreamer) Source(context.Context, string) (*addons.HTTPSource, error
 	}
 	return &addons.HTTPSource{}, nil
 }
-func (f fakeStreamer) Limited() []addons.Limited { return f.limited }
-func (f fakeStreamer) Languages() []string       { return f.langs }
+func (f fakeStreamer) Limited() []addons.Limited    { return f.limited }
+func (f fakeStreamer) LanguagesFor(string) []string { return f.langs }
 func (f fakeStreamer) WrongLanguage(key string) {
 	if f.wrong != nil {
 		*f.wrong = append(*f.wrong, key)

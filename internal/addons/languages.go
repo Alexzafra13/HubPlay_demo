@@ -81,6 +81,16 @@ func (s *Service) wantedLang(st Stream) bool {
 	return len(s.langs) == 0 || langMatch(st, s.langs) != ""
 }
 
+// LanguagesFor: los que se exigen a esa fuente; a las propias, ninguno.
+func (s *Service) LanguagesFor(key string) []string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.streams[key].st.own {
+		return nil
+	}
+	return slices.Clone(s.langs)
+}
+
 // WrongLanguage: al prepararla, la fuente no tenía ninguno de los idiomas
 // elegidos. No se vuelve a ofrecer.
 func (s *Service) WrongLanguage(key string) {

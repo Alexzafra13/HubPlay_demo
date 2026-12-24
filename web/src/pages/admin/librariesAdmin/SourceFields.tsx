@@ -175,6 +175,17 @@ function OwnFields({ type, value, onChange, onTypeChange, saved }: FieldsProps) 
       <label className="flex items-start gap-2 text-sm text-text-secondary">
         <GlassCheckbox
           className="mt-0.5"
+          checked={value.xtreamVOD}
+          onChange={(e) => onChange({ xtreamVOD: e.target.checked })}
+        />
+        <span>
+          {t("admin.libraries.xtreamVOD")}
+          <span className="block text-[11px] leading-snug text-text-muted">{t("admin.libraries.xtreamVODHint")}</span>
+        </span>
+      </label>
+      <label className="flex items-start gap-2 text-sm text-text-secondary">
+        <GlassCheckbox
+          className="mt-0.5"
           checked={value.xtreamFormat === "m3u_plus"}
           onChange={(e) => onChange({ xtreamFormat: e.target.checked ? "m3u_plus" : "api" })}
         />

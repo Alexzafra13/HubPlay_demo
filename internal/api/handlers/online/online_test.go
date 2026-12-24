@@ -68,7 +68,11 @@ func (f fakeExt) GetItemIDByExternalID(_ context.Context, p, id string) (string,
 type fakeItems map[string]string // item → library
 
 func (f fakeItems) GetByID(_ context.Context, id string) (*librarymodel.Item, error) {
-	return &librarymodel.Item{ID: id, LibraryID: f[id]}, nil
+	typ := "movie"
+	if strings.HasPrefix(f[id], "lib-series") {
+		typ = "series"
+	}
+	return &librarymodel.Item{ID: id, LibraryID: f[id], Type: typ}, nil
 }
 
 type fakeLibs []string
@@ -307,5 +311,16 @@ func TestSearch_VaciaEsLista(t *testing.T) {
 	h.Search(rec, req)
 	if strings.TrimSpace(rec.Body.String()) != `{"data":[]}` {
 		t.Fatalf("%s", rec.Body)
+	}
+}
+
+// En TMDb una película y una serie pueden tener el mismo número.
+func TestHome_ElMismoNumeroDeOtroTipoNoCuenta(t *testing.T) {
+	disc := fakeDisc{rails: []addons.Rail{{ID: addons.RailTrending, Items: []addons.MetaPreview{
+		{ID: "xt.l1.7", Type: "series", Name: "Serie", TMDbID: "550"},
+	}}}}
+	h := NewHandler(disc, nil, fakeExt{"tmdb:550": "peli"}, fakeItems{"peli": "lib-mia"}, fakeLibs{"lib-mia"}, fakeUsers{}, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	if got := get(t, h)[0].Items[0]; got.Source != "online" {
+		t.Errorf("la serie pasa por la película: %+v", got)
 	}
 }

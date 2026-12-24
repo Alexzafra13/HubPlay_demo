@@ -159,6 +159,9 @@ func interleave(lists [][]MetaPreview, n int) []MetaPreview {
 }
 
 func (s *Service) catalog(ctx context.Context, a Addon, typ, id string, extra url.Values) ([]MetaPreview, error) {
+	if a.local {
+		return a.Client.Catalog(ctx, typ, id, extra) // ya está en memoria
+	}
 	key := a.ManifestURL + "|" + typ + "|" + id + "|" + extra.Encode()
 	s.mu.Lock()
 	hit, ok := s.catalogs[key]
@@ -196,7 +199,7 @@ func (s *Service) Meta(ctx context.Context, typ, id string) (Meta, error) {
 	}
 	var lastErr error
 	for _, a := range addons {
-		if !a.Manifest.Serves("meta", typ, id) {
+		if !a.serves("meta", typ, id) {
 			continue
 		}
 		m, err := a.Client.Meta(ctx, typ, id)

@@ -150,6 +150,7 @@ func mountOnline(r chi.Router, deps Dependencies) {
 	}
 	h := online.NewHandler(deps.Catalog.Addons, tr, deps.Catalog.ExternalIDs, deps.Catalog.Items,
 		deps.Catalog.LibraryRepo, deps.Auth.Users, deps.Infra.Logger)
+	r = r.With(online.LibraryAccess(deps.Catalog.LibraryRepo))
 	r.Get("/home", h.Home)
 	r.Get("/addons/search", h.Search)
 	r.Get("/addons/list", h.List)

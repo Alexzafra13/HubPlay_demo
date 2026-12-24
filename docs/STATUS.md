@@ -3,7 +3,7 @@
 > Leer al empezar; actualizar al cerrar. Solo lo vivo (lo hecho está en
 > el git log). Una línea por punto, máximo ~150 líneas.
 
-Última actualización: **2026-12-23**.
+Última actualización: **2026-12-24**.
 
 ## Cómo retomar
 
@@ -75,6 +75,15 @@ proyecto" (abajo).
 - TV en vivo en Safari del iPhone con la lista de 4.216 canales: que ya no
   se quede parado (la guía va por partes y las respuestas con gzip; en un
   móvil emulado, de 17 MB al entrar a 0,2 MB).
+- Tráiler en la web (ficha y HubPlay TV): sin título ni controles de
+  YouTube y centrado, en PC y móvil. Aparece a los ~3 s, cuando YouTube ya
+  ha quitado los suyos. Probado con un reproductor simulado.
+- Películas y series de una cuenta Xtream real: filas en Inicio, Descubrir,
+  ficha, reproducir y saltar; que no salga nada de adultos ni de otro
+  idioma (si pasa, apuntar el nombre de la categoría). Log "lista de la
+  cuenta Xtream": títulos y ms. Con una cuenta de 1 conexión, ver canal y
+  película a la vez no se puede. Un panel en la red local no reproduce (se
+  bloquean las IP privadas).
 - Servidores amigos (los dos al día): se conectan solo por enlace y la
   campana avisa a quien invitó; biblioteca entera, saltos en el vídeo, y
   volver tras desconectarse (en los dos lados, y compartir de nuevo).
@@ -186,9 +195,10 @@ Camino a 1.0: `docs/ROADMAP.md` → "Versión 1.0".
    personal de un usuario y al editar. User-Agent y Referer por canal si la
    lista los trae, o un User-Agent para toda la biblioteca.
    Probado con servidores simulados; **falta con una cuenta y un
-   sintonizador reales**. Pendiente: películas y series de Xtream (hoy
-   solo se importan los canales); al cambiar la clave de Xtream cambian
-   las URLs y se pierden logos y guías puestos a mano por canal.
+   sintonizador reales**. Pendiente: que un título de TMDb o Cinemeta se
+   pueda ver desde la cuenta Xtream (hoy solo desde sus propias filas y el
+   buscador); al cambiar la clave de Xtream cambian las URLs y se pierden
+   logos y guías puestos a mano por canal.
 
 ## Revisión del proyecto
 

@@ -22,8 +22,8 @@ type Streamer interface {
 	Source(ctx context.Context, key string) (*addons.HTTPSource, error)
 	Torrent(key string) (addons.TorrentRef, bool)
 	Limited() []addons.Limited
-	// Languages: los idiomas de fuente que quiere el servidor (vacío: todos).
-	Languages() []string
+	// LanguagesFor: los idiomas que se exigen a esa fuente (vacío: todos).
+	LanguagesFor(key string) []string
 	// WrongLanguage: la fuente no los tenía; no se vuelve a ofrecer.
 	WrongLanguage(key string)
 	// MarkDead: el torrent no arrancó; no se vuelve a ofrecer un rato.
@@ -269,7 +269,7 @@ func (p *Player) logPrepared(req playRequest, choice audioChoice, res torrentstr
 // traer solo inglés. Con idiomas elegidos en el servidor mandan las pistas,
 // salvo que se pida en otros a sabiendas (any_lang).
 func (p *Player) checkLanguage(w http.ResponseWriter, r *http.Request, req playRequest, res torrentstream.PlayResult) bool {
-	want := p.st.Languages()
+	want := p.st.LanguagesFor(req.key)
 	if len(want) == 0 || r.URL.Query().Get("any_lang") == "1" || hasLanguage(res.Audio, want) {
 		return true
 	}

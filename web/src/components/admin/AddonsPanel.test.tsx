@@ -74,6 +74,16 @@ describe("AddonsPanel", () => {
     expect(screen.getByLabelText(/añadir fuente de streaming|add streaming source/i)).toHaveValue("");
   });
 
+  it("una cuenta Xtream sale, pero se quita en su lista de TV", async () => {
+    vi.mocked(api.listAddons).mockResolvedValue([
+      { manifest_url: "xtream:l1", name: "Mi cuenta", resources: ["catalog", "meta", "stream"], builtin: false, local: true },
+    ]);
+    render(wrap(<AddonsPanel />));
+    expect(await screen.findByText("Mi cuenta")).toBeInTheDocument();
+    expect(screen.getByText(/Cuenta Xtream|Xtream account/)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Mi cuenta/ })).not.toBeInTheDocument();
+  });
+
   it("si el servidor la rechaza, el motivo sale junto al campo", async () => {
     vi.mocked(api.addAddon).mockRejectedValue(new Error("No se pudo leer el manifest: status 404"));
     const user = userEvent.setup();

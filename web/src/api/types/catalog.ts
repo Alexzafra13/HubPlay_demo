@@ -15,6 +15,8 @@ export interface IPTVSource {
   /** Solo de ida: el servidor no la devuelve. Al editar, vacía = no cambiarla. */
   password?: string;
   xtream_format?: XtreamFormat;
+  /** También las películas y series de la cuenta (por defecto, sí). */
+  xtream_vod?: boolean;
   tuner_url?: string;
   /** Para los canales que no traen el suyo en la lista. */
   user_agent?: string;

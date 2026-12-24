@@ -5,9 +5,9 @@
 -- name: InsertLibrary :exec
 INSERT INTO libraries (id, name, content_type, scan_mode, scan_interval,
     m3u_url, epg_url, refresh_interval, language_filter, tls_insecure,
-    source_type, source_url, source_username, source_password, xtream_format, source_user_agent,
+    source_type, source_url, source_username, source_password, xtream_format, source_user_agent, xtream_vod,
     created_at, updated_at)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18);
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19);
 
 -- name: InsertLibraryPath :exec
 INSERT INTO library_paths (library_id, path) VALUES ($1, $2);
@@ -17,7 +17,7 @@ SELECT id, name, content_type, scan_mode, COALESCE(scan_interval, '6h') AS scan_
        COALESCE(m3u_url, '') AS m3u_url, COALESCE(epg_url, '') AS epg_url,
        COALESCE(refresh_interval, '24h') AS refresh_interval,
        language_filter, tls_insecure,
-       source_type, source_url, source_username, source_password, xtream_format, source_user_agent, disabled,
+       source_type, source_url, source_username, source_password, xtream_format, source_user_agent, disabled, xtream_vod,
        created_at, updated_at
 FROM libraries
 WHERE id = $1;
@@ -27,7 +27,7 @@ SELECT id, name, content_type, scan_mode, COALESCE(scan_interval, '6h') AS scan_
        COALESCE(m3u_url, '') AS m3u_url, COALESCE(epg_url, '') AS epg_url,
        COALESCE(refresh_interval, '24h') AS refresh_interval,
        language_filter, tls_insecure,
-       source_type, source_url, source_username, source_password, xtream_format, source_user_agent, disabled,
+       source_type, source_url, source_username, source_password, xtream_format, source_user_agent, disabled, xtream_vod,
        created_at, updated_at
 FROM libraries
 ORDER BY name;
@@ -36,8 +36,8 @@ ORDER BY name;
 UPDATE libraries SET name = $1, content_type = $2, scan_mode = $3, scan_interval = $4,
        m3u_url = $5, epg_url = $6, refresh_interval = $7, language_filter = $8,
        tls_insecure = $9, source_type = $10, source_url = $11, source_username = $12,
-       source_password = $13, xtream_format = $14, source_user_agent = $15, disabled = $16, updated_at = $17
-WHERE id = $18;
+       source_password = $13, xtream_format = $14, source_user_agent = $15, disabled = $16, xtream_vod = $17, updated_at = $18
+WHERE id = $19;
 
 -- name: DeleteLibrary :execrows
 DELETE FROM libraries WHERE id = $1;

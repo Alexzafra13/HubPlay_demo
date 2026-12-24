@@ -59,6 +59,7 @@ type Library struct {
 	XtreamFormat    string
 	SourceUserAgent string // para los canales que no traen el suyo
 	Disabled        bool   // lista de TV escondida para todos, admin incluido
+	XtreamVOD       bool   // también las películas y series de la cuenta Xtream
 	CreatedAt       time.Time
 	UpdatedAt       time.Time
 	Paths           []string // populated by GetByID/List

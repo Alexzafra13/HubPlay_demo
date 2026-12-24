@@ -18,6 +18,8 @@ type SourceFields struct {
 	XtreamFormat string `json:"xtream_format,omitempty"` // api (por defecto) o m3u_plus
 	TunerURL     string `json:"tuner_url,omitempty"`     // hdhomerun
 	UserAgent    string `json:"user_agent,omitempty"`
+	// XtreamVOD: también las películas y series de la cuenta; nil = sí.
+	XtreamVOD *bool `json:"xtream_vod,omitempty"`
 }
 
 // ApplyTo copia los campos en la biblioteca y deja solo los de su tipo: al
@@ -29,6 +31,7 @@ func (f SourceFields) ApplyTo(lib *librarymodel.Library) {
 	lib.SourcePassword = ""
 	lib.XtreamFormat = ""
 	lib.SourceUserAgent = strings.TrimSpace(f.UserAgent)
+	lib.XtreamVOD = f.XtreamVOD == nil || *f.XtreamVOD
 	switch f.SourceType {
 	case librarymodel.SourceXtream:
 		lib.M3UURL = ""
@@ -60,6 +63,7 @@ type SourceUpdate struct {
 	XtreamFormat *string `json:"xtream_format,omitempty"`
 	TunerURL     *string `json:"tuner_url,omitempty"`
 	UserAgent    *string `json:"user_agent,omitempty"`
+	XtreamVOD    *bool   `json:"xtream_vod,omitempty"`
 }
 
 func (u SourceUpdate) empty() bool { return u == SourceUpdate{} }
@@ -72,6 +76,10 @@ func (u SourceUpdate) merge(lib *librarymodel.Library) SourceFields {
 		Password:     lib.SourcePassword,
 		XtreamFormat: lib.XtreamFormat,
 		UserAgent:    lib.SourceUserAgent,
+		XtreamVOD:    &lib.XtreamVOD,
+	}
+	if u.XtreamVOD != nil {
+		f.XtreamVOD = u.XtreamVOD
 	}
 	switch lib.SourceType {
 	case librarymodel.SourceXtream:

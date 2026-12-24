@@ -128,7 +128,7 @@ func (s *Service) askAddons(ctx context.Context, addons []Addon, typ, id string)
 	why := make([]string, len(addons)) // motivo, si no respondió
 	var wg sync.WaitGroup
 	for i, a := range addons {
-		if a.Manifest.Serves("stream", typ, id) {
+		if a.serves("stream", typ, id) {
 			wg.Go(func() { got[i], why[i] = s.askAddon(ctx, a, typ, id) })
 		}
 	}
