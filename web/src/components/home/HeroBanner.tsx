@@ -1,5 +1,5 @@
 // Portada de Inicio. Qué sale y por qué lo decide el servidor
-// (/me/home/hero); aquí solo se pinta: pósteres en el móvil, imagen a todo lo
+// (/me/home/hero); aquí solo se pinta: el póster en el móvil, imagen a todo lo
 // ancho en PC y tableta.
 
 import { useEffect, useRef, useState } from "react";
@@ -9,7 +9,7 @@ import { useIsMobile } from "@/hooks/useIsMobile";
 import { thumb } from "@/utils/imageUrl";
 import { HeroActions, HeroMeta, HeroReason } from "./heroParts";
 import { HeroPosters } from "./HeroPosters";
-import { detailHref, HERO_BLEED, HERO_POSTER } from "./heroShared";
+import { detailHref, HERO_BLEED, HERO_SLIDE } from "./heroShared";
 
 const HERO_INTERVAL = 8000;
 const HERO_HEIGHT = "h-[70vh] min-h-[450px] max-h-[750px]";
@@ -22,12 +22,11 @@ export function HeroBanner({ items }: { items: HomeHeroItem[] }) {
 
 export function HeroSkeleton() {
   return (
-    <div className="animate-pulse" data-testid="hero-skeleton">
-      <div className="flex flex-col items-center gap-5 pb-32 pt-3 md:hidden">
-        <div className={`${HERO_POSTER} bg-bg-elevated`} />
-        <div className="h-5 w-40 rounded bg-bg-elevated" />
+    <div className="animate-pulse" data-testid="hero-skeleton" style={HERO_BLEED}>
+      <div className="pb-32 md:hidden">
+        <div className={`bg-gradient-to-b from-bg-elevated to-transparent ${HERO_SLIDE}`} />
       </div>
-      <div className={`hidden md:block ${HERO_HEIGHT}`} style={HERO_BLEED} />
+      <div className={`hidden md:block ${HERO_HEIGHT}`} />
     </div>
   );
 }

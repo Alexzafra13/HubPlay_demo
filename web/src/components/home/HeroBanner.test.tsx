@@ -51,7 +51,7 @@ describe("HeroBanner", () => {
     expect(title()).toBe("Título 1");
   });
 
-  it("en el móvil enseña los pósteres enteros y no el logo", () => {
+  it("en el móvil enseña los pósteres y no el logo", () => {
     const real = window.matchMedia;
     window.matchMedia = vi.fn().mockReturnValue({ matches: true, addEventListener: vi.fn(), removeEventListener: vi.fn() });
     const { container } = show([make("1", { logo_url: "/logo" }), make("2")]);
