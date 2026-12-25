@@ -450,6 +450,12 @@ cuts and independent segments (`internal/stream/keyframes.go`,
    `*_mp4toannexb,dump_extra=freq=keyframe` (SPS/PPS on every
    keyframe), and for transcoded audio a shared AAC frame grid
    (`aresample=48000,atrim,asetpts`, 2 s warm-up).
+4. **MKV without Cues** (`mkv_noindex.go`): there `-ss` makes ffmpeg read
+   the whole file up to the target, once per segment. Instead the cluster
+   before the target is found by bisection on cluster timestamps and
+   ffmpeg reads `concat:<header>|subfile,,start,<offset>…`, with no `-ss`.
+   Measured on a 2.7 GB file near the end: 2.7 GB read per segment → 34 MB.
+   The continuous path (transcode, burned subtitles) still uses `-ss`.
 
 Verified frame by frame (MKV/MP4, closed/open GOP, B-frames, irregular
 keyframes): no frame lost or duplicated, sequential decode without
