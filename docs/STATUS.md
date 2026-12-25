@@ -3,7 +3,7 @@
 > Leer al empezar; actualizar al cerrar. Solo lo vivo (lo hecho está en
 > el git log). Una línea por punto, máximo ~150 líneas.
 
-Última actualización: **2026-12-24**.
+Última actualización: **2026-12-25**.
 
 ## Cómo retomar
 
@@ -55,6 +55,10 @@ proyecto" (abajo).
   el servidor tarda 3 s, no 30.
 - Reproducir: HEVC y 5.1 sin convertir donde se pueda; anime en 10 bits;
   cine a 24 fps sin tirones; Opus con sonido; elegir idioma en un MP4.
+- MKV sin índice (Batman Begins, 15 GB): reanudar y saltar desde la tele, que
+  tardaba ~10 s, sin releer la película en cada segmento. Al convertir
+  (elegir calidad, subtítulos quemados) sigue lento; se quita del todo
+  rehaciendo el fichero con `mkvmerge`.
 - "Seguir viendo": se guarda al cerrar; salir en los créditos (90 %, igual
   en la tele) marca visto y ofrece el siguiente.
 - Administración: Inicio con barras de carátulas (señalar un día cambia los

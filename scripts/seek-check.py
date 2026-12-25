@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """seek-check — prueba de saltos adelante/atrás contra el servidor REAL.
 
-Genera cuatro películas de 6 min con ffmpeg (tres H.264 → DirectStream/
-remux: keyframes regulares, irregulares con B-frames, y GOP abierto en
-MP4 con audio AC3 a convertir; y una MPEG-4 → Transcode), arranca el binario con una config temporal, hace el
+Genera cinco películas de 6 min con ffmpeg (cuatro H.264 → DirectStream/
+remux: keyframes regulares, irregulares con B-frames, GOP abierto en MP4
+con audio AC3 a convertir, y un MKV sin índice; y una MPEG-4 → Transcode), arranca el binario con una config temporal, hace el
 wizard por API, escanea, y pide segmentos HLS fuera de orden
 (arranque, saltos adelante y atrás, final). Para cada uno comprueba con
 ffprobe que empieza en keyframe y donde dice el manifest (suma de
@@ -68,6 +68,9 @@ def gen_media(root):
         ("Remux OpenGOP AC3 (2026)", "mp4", ["-c:v", "libx264", "-preset", "fast", "-x264-params",
                                              "keyint=150:min-keyint=20:open-gop=1:bframes=3",
                                              "-c:a", "ac3", "-b:a", "192k"]),
+        # MKV sin índice (-live no escribe Cues) + audio AC3 a convertir
+        ("Remux Sin Indice (2026)", "mkv", ["-c:v", "libx264", "-preset", "fast", "-g", "100",
+                                            "-c:a", "ac3", "-live", "1"]),
         ("Transcode Seek (2026)", "avi", ["-c:v", "mpeg4", "-q:v", "8", "-g", "250", "-c:a", "libmp3lame"]),
     ]
     for title, ext, codec in specs:

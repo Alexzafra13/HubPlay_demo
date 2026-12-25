@@ -36,7 +36,8 @@ import (
 //   - `-ss <keyframe>` de entrada: salto rápido. En MKV puede caer en un
 //     keyframe ANTERIOR (el índice de cues no tiene todos): lo sobrante
 //     se descarta con el filtro `noise=drop`, no con un `-ss` de salida
-//     (que pondría los tiempos a cero).
+//     (que pondría los tiempos a cero). En un MKV sin índice `-ss` leería
+//     todo lo anterior: se empieza en el cluster (mkv_noindex.go).
 //   - `noise=drop` por tiempo de presentación con la ventana
 //     [Lead_i, Lead_{i+1}): corta en orden de decodificación (como HLS),
 //     así los fotogramas RASL de un GOP abierto van con su keyframe.
@@ -64,6 +65,8 @@ type remuxSpec struct {
 	CopyAudio     bool
 	AudioBitrate  string
 	AudioChannels int
+	// Jump: solo en un MKV sin índice, donde `-ss` no sabe saltar.
+	Jump *mkvJumper
 }
 
 const (
@@ -126,10 +129,16 @@ func BuildRemuxSegmentArgs(spec remuxSpec, plan *SegmentPlan, i int, out string)
 	}
 
 	args := []string{"-hide_banner", "-nostdin", "-loglevel", "error", "-copyts"}
+	input := "file:" + spec.Input
+	if spec.Jump != nil {
+		if from, ok := spec.Jump.input(seek); ok {
+			input, seek = from, 0
+		}
+	}
 	if seek > 0 {
 		args = append(args, "-ss", ffTime(seek))
 	}
-	args = append(args, "-i", "file:"+spec.Input)
+	args = append(args, "-i", input)
 	if !last {
 		args = append(args, "-to", ffTime(plan.End(i)+remuxReadMargin))
 	}

@@ -213,6 +213,9 @@ func (m *Manager) trySegmentedRemux(ctx context.Context, key string, item *libra
 		AudioBitrate:  bitrate,
 		AudioChannels: d.AudioChannels,
 	}
+	if spec.Jump, err = newMKVJumper(item.Path, outputDir, m.logger); err != nil {
+		m.logger.Warn("mkv without index: seeks will be slow", "path", item.Path, "error", err)
+	}
 	ms.Session = &Session{
 		ID:        key,
 		ItemID:    item.ID,

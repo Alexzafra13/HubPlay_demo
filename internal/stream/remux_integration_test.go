@@ -120,7 +120,14 @@ func generateAllSegments(t *testing.T, spec remuxSpec, plan *SegmentPlan) (strin
 func TestRemuxIntegration_SegmentsAreExactAndSelfContained(t *testing.T) {
 	requireFFmpeg(t)
 	src := makeOpenGOPMovie(t, t.TempDir())
+	t.Run("con índice", func(t *testing.T) { checkSegmentsAreExact(t, src, nil) })
+	t.Run("sin índice", func(t *testing.T) {
+		noIndex := withoutCues(t, src)
+		checkSegmentsAreExact(t, noIndex, testJumper(t, noIndex))
+	})
+}
 
+func checkSegmentsAreExact(t *testing.T, src string, jump *mkvJumper) {
 	idx, err := extractKeyframes(context.Background(), "ffprobe", src)
 	if err != nil {
 		t.Fatalf("extractKeyframes: %v", err)
@@ -140,7 +147,7 @@ func TestRemuxIntegration_SegmentsAreExactAndSelfContained(t *testing.T) {
 	}
 
 	// Audio AC3 copiado tal cual (cliente que lo soporta).
-	_, paths := generateAllSegments(t, remuxSpec{Input: src, VideoCodec: "h264", AudioOrdinal: 0, CopyAudio: true}, plan)
+	_, paths := generateAllSegments(t, remuxSpec{Input: src, VideoCodec: "h264", AudioOrdinal: 0, CopyAudio: true, Jump: jump}, plan)
 
 	srcVideo := probePackets(t, src, "v:0")
 	var offset float64
@@ -222,6 +229,14 @@ func TestRemuxIntegration_SegmentsAreExactAndSelfContained(t *testing.T) {
 func TestRemuxIntegration_TranscodedAudioIsContinuousAcrossSegments(t *testing.T) {
 	requireFFmpeg(t)
 	src := makeOpenGOPMovie(t, t.TempDir())
+	t.Run("con índice", func(t *testing.T) { checkAudioIsContinuous(t, src, nil) })
+	t.Run("sin índice", func(t *testing.T) {
+		noIndex := withoutCues(t, src)
+		checkAudioIsContinuous(t, noIndex, testJumper(t, noIndex))
+	})
+}
+
+func checkAudioIsContinuous(t *testing.T, src string, jump *mkvJumper) {
 	idx, err := extractKeyframes(context.Background(), "ffprobe", src)
 	if err != nil {
 		t.Fatal(err)
@@ -229,7 +244,7 @@ func TestRemuxIntegration_TranscodedAudioIsContinuousAcrossSegments(t *testing.T
 	plan := BuildSegmentPlan(idx, 45, 6)
 	// AC3 → AAC (cliente web): cada segmento con su propio codificador.
 	_, paths := generateAllSegments(t, remuxSpec{
-		Input: src, VideoCodec: "h264", AudioOrdinal: 0, CopyAudio: false, AudioBitrate: "128k", AudioChannels: 2,
+		Input: src, VideoCodec: "h264", AudioOrdinal: 0, CopyAudio: false, AudioBitrate: "128k", AudioChannels: 2, Jump: jump,
 	}, plan)
 
 	var audio []float64

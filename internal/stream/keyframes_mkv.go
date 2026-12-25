@@ -118,74 +118,53 @@ func ebmlFloat(b []byte) float64 {
 	return 0
 }
 
-// readElemAt lee la cabecera del elemento en off y, si es want, su cuerpo.
-func readElemAt(f *os.File, off int64, want int64) ([]byte, bool) {
+// readElemHeader lee la cabecera del elemento en off: su ID, lo que ocupa el
+// cuerpo (-1 = desconocido) y lo que ocupa la propia cabecera.
+func readElemHeader(f *os.File, off int64) (id, size, n int64, ok bool) {
 	hdr := make([]byte, 12)
-	n, _ := f.ReadAt(hdr, off)
-	id, n1, ok := ebmlVint(hdr[:n], true)
-	if !ok || id != want {
-		return nil, false
+	got, _ := f.ReadAt(hdr, off)
+	id, n1, ok := ebmlVint(hdr[:got], true)
+	if !ok {
+		return 0, 0, 0, false
 	}
-	size, n2, ok := ebmlVint(hdr[n1:n], false)
-	if !ok || size < 0 || size > mkvElemMax {
+	size, n2, ok := ebmlVint(hdr[n1:got], false)
+	return id, size, int64(n1 + n2), ok
+}
+
+// readElemAt lee el cuerpo del elemento en off si es want.
+func readElemAt(f *os.File, off int64, want int64) ([]byte, bool) {
+	id, size, n, ok := readElemHeader(f, off)
+	if !ok || id != want || size < 0 || size > mkvElemMax {
 		return nil, false
 	}
 	body := make([]byte, size)
-	if _, err := f.ReadAt(body, off+int64(n1+n2)); err != nil && err != io.EOF {
+	if _, err := f.ReadAt(body, off+n); err != nil && err != io.EOF {
 		return nil, false
 	}
 	return body, true
 }
 
-// mkvCues devuelve los tiempos (s) de los Cues de la primera pista de
-// vídeo, ordenados, y la duración del fichero.
-func mkvCues(path string) (cues []float64, duration float64, err error) {
-	f, err := os.Open(path)
-	if err != nil {
-		return nil, 0, err
+// mkvSegmentStart es dónde empieza el contenido del Segment, justo tras la
+// cabecera EBML. false si no es un MKV.
+func mkvSegmentStart(f *os.File) (int64, bool) {
+	id, size, n, ok := readElemHeader(f, 0)
+	if !ok || id != ebmlHeaderID || size < 0 {
+		return 0, false
 	}
-	defer f.Close() //nolint:errcheck
+	off := n + size
+	id, _, n, ok = readElemHeader(f, off) // el tamaño puede ser desconocido
+	return off + n, ok && id == mkvSegmentID
+}
 
-	// Cabecera EBML, luego el Segment y su primer hijo, la SeekHead.
-	hdr := make([]byte, 64)
-	n, _ := f.ReadAt(hdr, 0)
-	id, n1, ok := ebmlVint(hdr[:n], true)
-	if !ok || id != ebmlHeaderID {
-		return nil, 0, errNoContainerIndex
-	}
-	size, n2, ok := ebmlVint(hdr[n1:n], false)
-	if !ok || size < 0 {
-		return nil, 0, errNoContainerIndex
-	}
-	off := int64(n1+n2) + size
-	n, _ = f.ReadAt(hdr, off)
-	id, n1, ok = ebmlVint(hdr[:n], true)
-	if !ok || id != mkvSegmentID {
-		return nil, 0, errNoContainerIndex
-	}
-	_, n2, ok = ebmlVint(hdr[n1:n], false) // puede ser desconocido
-	if !ok {
-		return nil, 0, errNoContainerIndex
-	}
-	seg := off + int64(n1+n2)
-
-	seekHead, ok := readElemAt(f, seg, mkvSeekHeadID)
-	if !ok {
-		return nil, 0, noIndex("mkv sin SeekHead al principio")
-	}
+// seekHeadPositions: dónde dice una SeekHead que está cada elemento.
+func seekHeadPositions(body []byte, seg int64) map[int64]int64 {
 	pos := map[int64]int64{}
-	seeks, ok := ebmlChildren(seekHead)
-	if !ok {
-		return nil, 0, errNoContainerIndex
-	}
+	seeks, _ := ebmlChildren(body)
 	for _, s := range seeks {
 		if s.id != mkvSeekID {
 			continue
 		}
-		kids, ok := ebmlChildren(s.body)
-		if !ok {
-			continue
-		}
+		kids, _ := ebmlChildren(s.body)
 		var target, at int64 = 0, -1
 		for _, k := range kids {
 			switch k.id {
@@ -199,6 +178,27 @@ func mkvCues(path string) (cues []float64, duration float64, err error) {
 			pos[target] = seg + at
 		}
 	}
+	return pos
+}
+
+// mkvCues devuelve los tiempos (s) de los Cues de la primera pista de
+// vídeo, ordenados, y la duración del fichero.
+func mkvCues(path string) (cues []float64, duration float64, err error) {
+	f, err := os.Open(path)
+	if err != nil {
+		return nil, 0, err
+	}
+	defer f.Close() //nolint:errcheck
+
+	seg, ok := mkvSegmentStart(f)
+	if !ok {
+		return nil, 0, errNoContainerIndex
+	}
+	seekHead, ok := readElemAt(f, seg, mkvSeekHeadID)
+	if !ok {
+		return nil, 0, noIndex("mkv sin SeekHead al principio")
+	}
+	pos := seekHeadPositions(seekHead, seg)
 	for _, need := range []int64{mkvInfoID, mkvTracksID, mkvCuesID} {
 		if _, ok := pos[need]; !ok {
 			return nil, 0, noIndex("la SeekHead del mkv no apunta a Info, Tracks y Cues")
