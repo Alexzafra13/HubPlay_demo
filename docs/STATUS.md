@@ -3,7 +3,7 @@
 > Leer al empezar; actualizar al cerrar. Solo lo vivo (lo hecho está en
 > el git log). Una línea por punto, máximo ~150 líneas.
 
-Última actualización: **2026-12-24**.
+Última actualización: **2026-12-25**.
 
 ## Cómo retomar
 
@@ -189,10 +189,12 @@ Camino a 1.0: `docs/ROADMAP.md` → "Versión 1.0".
 4. **App de TV** (`Hubplay_Demo_Android`): añadir ese repo con escritura y
    leer su `docs/memory/project-status.md` (en la nube hay que instalar SDK y
    Gradle, su §2). La guía también va ya por partes (sin probar en la tele).
-   **Pendiente: las ocho filas de Inicio en la tele.** Sigue con la lista
-   larga (`/me/home/layout`), así que ordenar en la web no cambia la tele.
-   Pasarla a la preferencia `home.rows` y entonces borrar del servidor
-   `me_home_layout.go` y `because-you-watched`.
+   Inicio de la tele tiene ya las ocho filas de la web y la misma
+   preferencia (`home.rows`): ver que cambiar el orden en un sitio lo cambia
+   en el otro. **Pendiente, solo con la app nueva instalada en todas las
+   teles**: borrar `because-you-watched` (la app vieja lo pide) y, cuando
+   web y app hayan migrado a todos, `me_home_layout.go` (hoy lo leen una
+   vez para respetar lo que estaba apagado).
 5. **Cristal líquido** (cómo está hecho: `ARCHITECTURE.md`; reglas:
    `CONVENTIONS.md` → Frontend). Queda con el aspecto viejo, de más a menos
    visible: tablas y cajas internas de admin (`bg-bg-card`), diálogos de
