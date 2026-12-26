@@ -255,6 +255,14 @@ donde se dice):
 - **NVENC y QSV en la biblioteca** (`transcode_args.go`): fuerza keyframes sin
   `-forced-idr`, así que los segmentos de 6 s podrían no respetarse. Mirarlo
   con la gráfica.
+- **HDR a SDR por CPU, a la mitad** (hecho, sin probar en casa): se reduce la
+  imagen antes de pasar el tono. Medido con HDR real llevado a 4K, 3 s: a
+  1080p, 26,9 → 13,9 s de CPU; a 720p, 27,5 → 9,5. La imagen es la misma a la
+  vista (53 dB entre las dos; comprimir a 4 Mb/s la cambia más, 43-46).
+- **Para equipos modestos, lo siguiente:** `RecommendPreset` y
+  `RecommendMaxSessions` van por número de núcleos (una Raspberry y un i5 de
+  4 salen iguales): medirlo con una conversión corta al arrancar y, si no
+  llega, ofrecer 720p (~40 % menos de CPU que 1080p).
 - Sospechas, falta la gráfica: NVENC sin `-b:v` en canales y online se
   quedaría en 2 Mb/s; con GPU los fotogramas bajan a memoria para escalar, y
   hacerlo entero en la gráfica ahorraría CPU.

@@ -346,6 +346,9 @@ func BuildFFmpegArgs(req TranscodeRequest) []string {
 // that converts PQ / HLG / DolbyVision down to BT.709 before the
 // regular scale runs:
 //
+//	scale (solo si reduce)   → antes que nada: el resto trabaja en coma
+//	                           flotante y a 4K costaba el doble de CPU, sin
+//	                           diferencia a la vista (53 dB entre las dos)
 //	zscale=t=linear:npl=100  → linearise PQ/HLG luma at 100-nit display peak
 //	format=gbrpf32le         → float pixel format (tonemap requires it)
 //	zscale=p=bt709           → swap primaries to Rec.709 colourspace
@@ -373,5 +376,11 @@ func buildVideoFilterChain(profile Profile, toneMap bool) string {
 		return scalePad
 	}
 	const tonemapChain = "zscale=t=linear:npl=100,format=gbrpf32le,zscale=p=bt709,tonemap=hable,zscale=t=bt709:m=bt709:r=tv"
-	return tonemapChain + "," + scalePad
+	// force_divisible_by: zscale no acepta una altura impar en 4:2:0
+	// (3840×1606 a 1080p daba 803).
+	shrink := fmt.Sprintf(
+		"scale=w='min(iw,%d)':h='min(ih,%d)':force_original_aspect_ratio=decrease:force_divisible_by=2",
+		profile.Width, profile.Height,
+	)
+	return shrink + "," + tonemapChain + "," + scalePad
 }
