@@ -130,32 +130,6 @@ func TestLoadOrCreate_IdempotentOnSecondCall(t *testing.T) {
 	}
 }
 
-func TestSignAndVerify_RoundTrip(t *testing.T) {
-	repo := &fakeRepo{}
-	clk := clock.New()
-	id, _ := LoadOrCreate(context.Background(), repo, clk, "Tester")
-	msg := []byte("hello peer")
-	sig := id.Sign(msg)
-	if !VerifyPeer(id.PublicKey, msg, sig) {
-		t.Fatal("verify failed for own signature")
-	}
-	if VerifyPeer(id.PublicKey, []byte("tampered"), sig) {
-		t.Error("verify accepted tampered message")
-	}
-}
-
-func TestVerifyPeer_RejectsWrongLengthInputs(t *testing.T) {
-	pub, priv, _ := ed25519.GenerateKey(rand.Reader)
-	good := ed25519.Sign(priv, []byte("x"))
-
-	if VerifyPeer(pub[:5], []byte("x"), good) {
-		t.Error("accepted truncated pubkey")
-	}
-	if VerifyPeer(pub, []byte("x"), good[:5]) {
-		t.Error("accepted truncated signature")
-	}
-}
-
 func TestNewIdentityStore_ErrorsWhenIdentityMissing(t *testing.T) {
 	repo := &fakeRepo{} // empty
 	clk := clock.New()

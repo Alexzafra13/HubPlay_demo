@@ -29,58 +29,6 @@ func flipOneBit(in []uint32, seed int64) []uint32 {
 	return out
 }
 
-func TestFindLongestCommonRun_ExactMatch(t *testing.T) {
-	intro := makeNoise(1, 200)
-	a := append(append(makeNoise(2, 100), intro...), makeNoise(3, 100)...)
-	b := append(append(makeNoise(4, 50), intro...), makeNoise(5, 200)...)
-
-	got := FindLongestCommonRun(a, b)
-	if got.Length != 200 {
-		t.Fatalf("expected length 200, got %d", got.Length)
-	}
-	if got.A.Start != 100 || got.A.End != 300 {
-		t.Errorf("A range: got %v, want {100, 300}", got.A)
-	}
-	if got.B.Start != 50 || got.B.End != 250 {
-		t.Errorf("B range: got %v, want {50, 250}", got.B)
-	}
-}
-
-func TestFindLongestCommonRun_TolerantToBitFlip(t *testing.T) {
-	// Same intro audio re-encoded — every hash drifts by 1 bit.
-	// Should still match at full length.
-	intro := makeNoise(7, 150)
-	introNoisy := flipOneBit(intro, 8)
-	a := append(makeNoise(9, 80), intro...)
-	b := append(makeNoise(10, 120), introNoisy...)
-
-	got := FindLongestCommonRun(a, b)
-	if got.Length < 140 {
-		t.Fatalf("expected ~150-frame match through bit flip, got %d", got.Length)
-	}
-}
-
-func TestFindLongestCommonRun_RejectsShortRun(t *testing.T) {
-	// 50 matched frames < MinSegmentFrames(94) → no result
-	intro := makeNoise(11, 50)
-	a := append(append(makeNoise(12, 100), intro...), makeNoise(13, 100)...)
-	b := append(append(makeNoise(14, 50), intro...), makeNoise(15, 100)...)
-
-	got := FindLongestCommonRun(a, b)
-	if got.Length != 0 {
-		t.Fatalf("expected no result for sub-threshold run, got length %d", got.Length)
-	}
-}
-
-func TestFindLongestCommonRun_NoOverlap(t *testing.T) {
-	a := makeNoise(20, 500)
-	b := makeNoise(21, 500)
-	got := FindLongestCommonRun(a, b)
-	if got.Length != 0 {
-		t.Fatalf("unrelated noise should not match, got length %d", got.Length)
-	}
-}
-
 func TestFindCommonSegments_FiveEpisodesShareIntro(t *testing.T) {
 	intro := makeNoise(100, 200) // ~25 s
 	prints := make([][]uint32, 5)

@@ -3,6 +3,7 @@ package iptv
 import (
 	"fmt"
 	"io"
+	"log/slog"
 	"strings"
 	"testing"
 	"time"
@@ -414,4 +415,44 @@ func TestParseXMLTVTime(t *testing.T) {
 			t.Errorf("parseXMLTVTime(%q): err=%v, wantErr=%v", tc.input, err, tc.wantErr)
 		}
 	}
+}
+
+// ParseXMLTV parses an XMLTV document from a reader and returns the
+// full data set in memory. Convenience wrapper around the streaming
+// parser kept for short-feed callers and tests; runtime EPG refresh
+// uses the streaming path directly to avoid the materialisation cost.
+func ParseXMLTV(r io.Reader) (*EPGData, error) {
+	c := &collectingHandler{}
+	skipped, err := ParseXMLTVStream(r, c)
+	if err != nil {
+		return nil, err
+	}
+	if skipped > 0 {
+		slog.Warn("XMLTV parsing completed with skipped programmes",
+			"skipped", skipped, "parsed", len(c.programs))
+	}
+	return &EPGData{Channels: c.channels, Programs: c.programs}, nil
+}
+
+// collectingHandler accumulates channels + programmes for the eager
+// ParseXMLTV path. Lives in the parser file so the test suite for
+// the eager API stays untouched.
+type collectingHandler struct {
+	channels []EPGChannel
+	programs []EPGProgram
+}
+
+func (c *collectingHandler) OnChannel(ch EPGChannel) error {
+	c.channels = append(c.channels, ch)
+	return nil
+}
+
+func (c *collectingHandler) OnProgramme(p EPGProgram) error {
+	c.programs = append(c.programs, p)
+	return nil
+}
+
+type EPGData struct {
+	Channels []EPGChannel
+	Programs []EPGProgram
 }

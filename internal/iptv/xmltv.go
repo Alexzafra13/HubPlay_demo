@@ -1,23 +1,5 @@
 package iptv
 
-// XMLTV parser. Two surfaces:
-//
-//   - ParseXMLTVStream — token-based streaming. Holds at most one
-//     <channel> or <programme> in memory at a time. Use this when
-//     the feed can grow large (davidmuma's "guiatv.xml.gz" is 200+
-//     MB uncompressed; some upstreams ship 2 GB feeds). Memory
-//     usage is bounded by the size of one element regardless of
-//     how many programmes the feed contains.
-//
-//   - ParseXMLTV — convenience wrapper that materialises the whole
-//     EPGData in memory. Kept for tests and short-feed callers.
-//     Internally uses ParseXMLTVStream.
-//
-// The streaming path is the only one used at runtime by the EPG
-// refresher (service_epg.go) — reading the feed should never push
-// the binary's resident set above ~tens of MB even for the worst
-// upstream.
-
 import (
 	"bufio"
 	"encoding/xml"
@@ -34,14 +16,6 @@ import (
 // rate-limit, etc.). The service layer maps it to a friendly admin-
 // facing message instead of a generic XML decode error.
 var ErrNotXMLTV = errors.New("response is not an XMLTV document (got HTML/other)")
-
-// EPGData represents parsed EPG data from an XMLTV file. Returned by
-// the eager ParseXMLTV; the streaming path produces these elements
-// one at a time via the handler.
-type EPGData struct {
-	Channels []EPGChannel
-	Programs []EPGProgram
-}
 
 // EPGChannel represents a channel definition from XMLTV.
 //
@@ -189,41 +163,6 @@ func ParseXMLTVStream(r io.Reader, h EPGStreamHandler) (skippedPrograms int, err
 			}
 		}
 	}
-}
-
-// ParseXMLTV parses an XMLTV document from a reader and returns the
-// full data set in memory. Convenience wrapper around the streaming
-// parser kept for short-feed callers and tests; runtime EPG refresh
-// uses the streaming path directly to avoid the materialisation cost.
-func ParseXMLTV(r io.Reader) (*EPGData, error) {
-	c := &collectingHandler{}
-	skipped, err := ParseXMLTVStream(r, c)
-	if err != nil {
-		return nil, err
-	}
-	if skipped > 0 {
-		slog.Warn("XMLTV parsing completed with skipped programmes",
-			"skipped", skipped, "parsed", len(c.programs))
-	}
-	return &EPGData{Channels: c.channels, Programs: c.programs}, nil
-}
-
-// collectingHandler accumulates channels + programmes for the eager
-// ParseXMLTV path. Lives in the parser file so the test suite for
-// the eager API stays untouched.
-type collectingHandler struct {
-	channels []EPGChannel
-	programs []EPGProgram
-}
-
-func (c *collectingHandler) OnChannel(ch EPGChannel) error {
-	c.channels = append(c.channels, ch)
-	return nil
-}
-
-func (c *collectingHandler) OnProgramme(p EPGProgram) error {
-	c.programs = append(c.programs, p)
-	return nil
 }
 
 // toEPGChannel projects the XML-decoded element into the public

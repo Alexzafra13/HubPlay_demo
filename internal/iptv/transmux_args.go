@@ -26,14 +26,6 @@ import (
 // Mirroring the prober's UA keeps both planes consistent.
 const defaultTransmuxUserAgent = "VLC/3.0.20 LibVLC/3.0.20"
 
-// buildTransmuxFFmpegArgs constructs the argv for the default direct
-// (`-c copy`) pipeline. Thin wrapper around the mode-aware variant so
-// callers / tests that only care about the fast path don't thread an
-// extra parameter.
-func buildTransmuxFFmpegArgs(upstreamURL, workDir, userAgent string) []string {
-	return buildTransmuxFFmpegArgsForMode(upstreamURL, workDir, userAgent, "", nil, decodeModeDirect)
-}
-
 // buildTransmuxFFmpegArgsForMode dispatches to the mode-specific argv
 // builder. `direct` is the cheap path (`-c copy`, near-zero CPU);
 // `reencode` is the codec-rescue path that turns whatever the upstream

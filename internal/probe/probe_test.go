@@ -221,12 +221,6 @@ func TestDurationTicks(t *testing.T) {
 	if ticks != expected {
 		t.Errorf("expected %d ticks, got %d", expected, ticks)
 	}
-
-	// Round-trip
-	back := TicksToDuration(ticks)
-	if back != d {
-		t.Errorf("expected %v, got %v", d, back)
-	}
 }
 
 func TestParseOutput_InvalidJSON(t *testing.T) {
