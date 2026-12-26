@@ -65,3 +65,20 @@ func TestTranscode_QuemaASSConNombresRaros(t *testing.T) {
 		encodeAndProbe(t, TranscodeRequest{Input: src, BurnSub: &BurnSubtitleSpec{Codec: "ass", InputPath: src}})
 	}
 }
+
+// HDR en panorámico: al reducirlo antes del tono, 1602 líneas daban una
+// altura impar (267) que zscale rechaza.
+func TestTranscode_HDRPanoramico(t *testing.T) {
+	requireFFmpeg(t)
+	if out, _ := exec.Command("ffmpeg", "-hide_banner", "-filters").Output(); !strings.Contains(string(out), " zscale ") {
+		t.Skip("ffmpeg sin zscale")
+	}
+	src := filepath.Join(t.TempDir(), "hdr.mkv")
+	runFFmpeg(t, "-v", "error", "-f", "lavfi", "-i", "testsrc2=s=3840x1602:d=0.2:r=24",
+		"-pix_fmt", "yuv420p10le", "-c:v", "libx264", "-preset", "ultrafast",
+		"-color_primaries", "bt2020", "-color_trc", "smpte2084", "-colorspace", "bt2020nc", src)
+	got := encodeAndProbe(t, TranscodeRequest{Input: src, ToneMap: true})
+	if !strings.Contains(got, "pix_fmt=yuv420p\n") {
+		t.Errorf("salida: %s", got)
+	}
+}

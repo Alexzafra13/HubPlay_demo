@@ -276,8 +276,8 @@ func TestBuildFFmpegArgs_HWAccel_VAAPI_ToneMapBeforeUpload(t *testing.T) {
 	req.ToneMap = true
 	args := stream.BuildFFmpegArgs(req)
 	vf := flagValue(args, "-vf")
-	if !strings.HasPrefix(vf, "zscale=") {
-		t.Errorf("-vf must start with the zscale tonemap chain, got %q", vf)
+	if !strings.Contains(vf, ",zscale=t=linear") {
+		t.Errorf("-vf must carry the zscale tonemap chain, got %q", vf)
 	}
 	if !strings.HasSuffix(vf, ",format=nv12,hwupload") {
 		t.Errorf("-vf must end with the hwupload suffix, got %q", vf)
@@ -358,10 +358,8 @@ func TestBuildFFmpegArgs_HWAccel_VideoToolbox_NoInputHwaccelFlag(t *testing.T) {
 
 // TestBuildFFmpegArgs_ToneMap_PrependsZscaleChain pins the HDR→SDR
 // filter graph. When the decision flags ToneMap=true the `-vf` value
-// must start with the zscale → tonemap(hable) → zscale chain BEFORE
-// the regular scale+pad. ffmpeg evaluates filters left to right, so
-// any reordering would feed PQ-coded floats to scale/pad and
-// produce washed-out output.
+// must shrink first and then run zscale → tonemap(hable) → zscale,
+// all BEFORE the regular scale+pad.
 func TestBuildFFmpegArgs_ToneMap_PrependsZscaleChain(t *testing.T) {
 	req := baseRequest(stream.Profiles["720p"])
 	req.ToneMap = true
@@ -371,8 +369,8 @@ func TestBuildFFmpegArgs_ToneMap_PrependsZscaleChain(t *testing.T) {
 	if vf == "" {
 		t.Fatal("missing -vf in args")
 	}
-	// Tonemap chain must come first.
-	if !strings.HasPrefix(vf, "zscale=t=linear:npl=100,format=gbrpf32le,zscale=p=bt709,tonemap=hable,zscale=t=bt709:m=bt709:r=tv,") {
+	// Reducir va lo primero: el tono a 4K costaba el doble.
+	if !strings.HasPrefix(vf, "scale=w='min(iw,1280)':h='min(ih,720)':force_original_aspect_ratio=decrease:force_divisible_by=2,zscale=t=linear:npl=100,format=gbrpf32le,zscale=p=bt709,tonemap=hable,zscale=t=bt709:m=bt709:r=tv,") {
 		t.Errorf("-vf must start with the tonemap chain; got %q", vf)
 	}
 	// Scale+pad must still be there afterwards (same expression as the SDR path).
