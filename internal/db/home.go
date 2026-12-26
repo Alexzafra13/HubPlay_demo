@@ -169,46 +169,64 @@ GROUP BY i.id
 ORDER BY genre_hits DESC, COALESCE(i.community_rating, 0) DESC, i.added_at DESC
 LIMIT ?`
 
-// sqlLiveNow — canales activos con programa EPG actual.
+// sqlLiveNow: primero los favoritos, luego los más vistos y, a igualdad, los
+// que tienen programa ahora. La guía se mira en orden y solo hasta reunir los
+// que caben: mirarla en todos costaba 100 ms con 20.000 canales.
 const sqlLiveNow = `
+WITH ordered AS MATERIALIZED (
+	SELECT c.id, c.number, c.name,
+		CASE WHEN cf.channel_id IS NOT NULL THEN 1 ELSE 0 END AS is_fav,
+		COALESCE(seen.seconds, 0) AS seconds
+	FROM channels c
+	JOIN libraries l ON l.id = c.library_id AND l.disabled = 0
+	LEFT JOIN user_channel_favorites cf
+		ON cf.channel_id = c.id AND cf.user_id = ?
+	LEFT JOIN (
+		-- Por nombre: el id de un canal cambia al refrescar la lista.
+		SELECT media_id, SUM(seconds) AS seconds
+		FROM watch_log
+		WHERE user_id = ? AND kind = 'channel' AND day >= ?
+		GROUP BY media_id
+	) seen ON seen.media_id = c.name
+	WHERE c.is_active
+	  AND c.consecutive_failures < ?
+	  AND c.library_id IN (
+		SELECT la.library_id FROM library_access la
+		JOIN users u ON la.user_id = COALESCE(u.parent_user_id, u.id)
+		WHERE u.id = ?
+	  )
+	ORDER BY is_fav DESC, seconds DESC, c.number, c.name
+	LIMIT 1000000000
+), candidates AS (
+	SELECT * FROM (
+		SELECT o.id, o.is_fav, o.seconds FROM ordered o
+		WHERE EXISTS (
+			SELECT 1 FROM epg_programs p
+			WHERE p.channel_id = o.id AND p.start_time <= ? AND p.end_time > ?
+		)
+		LIMIT ?
+	) on_air
+	UNION
+	SELECT * FROM (SELECT o.id, o.is_fav, o.seconds FROM ordered o LIMIT ?) first_ones
+)
 SELECT
 	c.id, c.name, c.logo_url, c.library_id, l.name AS library_name,
 	ep.title, ep.start_time, ep.end_time, ep.icon_url,
-	CASE WHEN cf.channel_id IS NOT NULL THEN 1 ELSE 0 END AS is_fav,
-	CASE WHEN ep.id IS NOT NULL          THEN 1 ELSE 0 END AS has_now
-FROM channels c
-JOIN libraries l ON l.id = c.library_id AND l.disabled = 0
+	k.is_fav,
+	CASE WHEN ep.id IS NOT NULL THEN 1 ELSE 0 END AS has_now
+FROM candidates k
+JOIN channels c ON c.id = k.id
+JOIN libraries l ON l.id = c.library_id
 LEFT JOIN epg_programs ep
 	ON ep.id = (
-		-- Como mucho UN programa por canal. Las guías con entradas
-		-- solapadas (dos programas "en emisión" a la vez) duplicaban el
-		-- canal en el rail y la app de TV, que usa el id como key,
-		-- abortaba. Nos quedamos con el que empezó más tarde.
+		-- Uno por canal: con dos solapados el canal salía repetido y la app
+		-- de TV, que usa el id como clave, se cerraba.
 		SELECT p.id FROM epg_programs p
-		WHERE p.channel_id = c.id
-		  AND p.start_time <= ?
-		  AND p.end_time   > ?
+		WHERE p.channel_id = c.id AND p.start_time <= ? AND p.end_time > ?
 		ORDER BY p.start_time DESC, p.id ASC
 		LIMIT 1
 	)
-LEFT JOIN user_channel_favorites cf
-	ON cf.channel_id = c.id AND cf.user_id = ?
-LEFT JOIN (
-	-- Por nombre: el id de un canal cambia al refrescar la lista.
-	SELECT media_id, SUM(seconds) AS seconds
-	FROM watch_log
-	WHERE user_id = ? AND kind = 'channel' AND day >= ?
-	GROUP BY media_id
-) seen ON seen.media_id = c.name
-WHERE c.is_active
-  AND c.consecutive_failures < ?
-  AND EXISTS (
-	SELECT 1 FROM library_access la
-	JOIN users u ON u.id = ?
-	WHERE la.library_id = c.library_id
-	  AND la.user_id = COALESCE(u.parent_user_id, u.id)
-  )
-ORDER BY is_fav DESC, COALESCE(seen.seconds, 0) DESC, has_now DESC, c.number ASC, c.name ASC
+ORDER BY k.is_fav DESC, k.seconds DESC, has_now DESC, c.number, c.name
 LIMIT ?`
 
 func NewHomeRepository(driver string, database *sql.DB) *HomeRepository {

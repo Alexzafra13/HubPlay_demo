@@ -62,14 +62,23 @@ func SanitizeChannelName(raw string) (displayName, quality string) {
 
 	// 2. Quita todos los segmentos entre brackets [...] — quality tags,
 	//    geo-blocked, VIP, codecs y demás ruido del M3U.
-	cleaned := bracketTagRe.ReplaceAllString(raw, " ")
+	//    Las expresiones regulares, solo si está su símbolo: son lo que más
+	//    cuesta de mandar una lista de miles de canales.
+	cleaned := raw
+	if strings.Contains(cleaned, "[") {
+		cleaned = bracketTagRe.ReplaceAllString(cleaned, " ")
+	}
 
 	// 3. Quita pipe-wrapped (|ES|, |LATINO|, |HD|) — convención común
 	//    en M3U de español/latam.
-	cleaned = pipeTagRe.ReplaceAllString(cleaned, " ")
+	if strings.Contains(cleaned, "|") {
+		cleaned = pipeTagRe.ReplaceAllString(cleaned, " ")
+	}
 
 	// 4. Quita parens con calidad/idioma (HD), (FHD), (4K), (ES), (LATINO).
-	cleaned = parenTagRe.ReplaceAllString(cleaned, " ")
+	if strings.Contains(cleaned, "(") {
+		cleaned = parenTagRe.ReplaceAllString(cleaned, " ")
+	}
 
 	// 5. Tokens de calidad sueltos al final del nombre ("ESPN HD").
 	//    Sólo al final para evitar tocar nombres legítimos como
@@ -80,8 +89,7 @@ func SanitizeChannelName(raw string) (displayName, quality string) {
 	cleaned = strings.Trim(cleaned, " \t-·•●★☆⚽▶◆◉►|")
 
 	// 7. Colapsa whitespace múltiple en uno.
-	cleaned = whitespaceRe.ReplaceAllString(cleaned, " ")
-	cleaned = strings.TrimSpace(cleaned)
+	cleaned = strings.Join(strings.Fields(cleaned), " ")
 
 	if cleaned == "" {
 		// Fallback paranoico: si la sanitización dejó la cadena vacía
@@ -98,7 +106,6 @@ var (
 	pipeTagRe         = regexp.MustCompile(`\|[^|]+\|`)
 	parenTagRe        = regexp.MustCompile(`(?i)\((hd|fhd|uhd|sd|4k|2160p?|1080p?|720p?|480p?|hevc|h\.?265|h\.?264|avc|es|en|latino|esp|cast|vip)\)`)
 	trailingQualityRe = regexp.MustCompile(`(?i)\s+(hd|fhd|uhd|sd|4k|2160p?|1080p?|720p?|480p?|hevc|h\.?265|h\.?264|avc|vip|premium)\s*$`)
-	whitespaceRe      = regexp.MustCompile(`\s+`)
 )
 
 // detectQuality busca cualquier marcador de calidad reconocible en el

@@ -2,6 +2,8 @@ package db_test
 
 import (
 	"context"
+	"fmt"
+	"strings"
 	"testing"
 	"time"
 
@@ -119,5 +121,50 @@ func TestHomeRepository_LiveNow_OneRowPerChannelWithOverlappingEPG(t *testing.T)
 	watch("u-1", now.Format(time.DateOnly))
 	if got := first(); got != "ch-b" {
 		t.Errorf("visto hoy: primero %s, quiero ch-b", got)
+	}
+}
+
+// Se piden 3 y hay más: un favorito sin guía va antes que lo que está en
+// emisión, y lo que está en emisión, antes que un número más bajo sin guía.
+func TestHomeRepository_LiveNow_OrdenConMasCanalesDeLosQueCaben(t *testing.T) {
+	database := testutil.NewTestDB(t)
+	repos := db.NewRepositories(testutil.Driver(), database)
+	ctx := context.Background()
+	now := time.Now().UTC()
+	if err := repos.Libraries.Create(ctx, &librarymodel.Library{ID: "tv", Name: "TV", ContentType: "livetv", CreatedAt: now, UpdatedAt: now}); err != nil {
+		t.Fatal(err)
+	}
+	if err := repos.Users.Create(ctx, &authmodel.User{ID: "u", Username: "u", PasswordHash: "x", Role: "user", IsActive: true, CreatedAt: now}); err != nil {
+		t.Fatal(err)
+	}
+	if err := repos.Libraries.GrantAccess(ctx, "u", "tv"); err != nil {
+		t.Fatal(err)
+	}
+	for i := 1; i <= 9; i++ {
+		id := fmt.Sprintf("c%d", i)
+		if err := repos.Channels.Create(ctx, &iptvmodel.Channel{ID: id, LibraryID: "tv", Name: id, Number: i, StreamURL: "http://x/" + id, IsActive: true, AddedAt: now}); err != nil {
+			t.Fatal(err)
+		}
+		if i == 6 || i == 8 {
+			if err := repos.EPGPrograms.ReplaceForChannel(ctx, id, []*iptvmodel.EPGProgram{{ID: "p" + id, ChannelID: id, Title: "Ahora", StartTime: now.Add(-time.Hour), EndTime: now.Add(time.Hour)}}); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	if err := repos.ChannelFavorites.Add(ctx, "u", "c9"); err != nil {
+		t.Fatal(err)
+	}
+	for limit, want := range map[int]string{3: "c9 c6 c8", 5: "c9 c6 c8 c1 c2"} {
+		rows, err := repos.Home.LiveNow(ctx, "u", limit)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var got []string
+		for _, r := range rows {
+			got = append(got, r.ChannelID)
+		}
+		if g := strings.Join(got, " "); g != want {
+			t.Errorf("con límite %d: %q, quería %q", limit, g, want)
+		}
 	}
 }

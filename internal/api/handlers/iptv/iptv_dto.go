@@ -101,6 +101,9 @@ func toChannelDTO(ch *iptvmodel.Channel, streamPath string) channelDTO {
 	if !ch.AddedAt.IsZero() {
 		addedAt = ch.AddedAt.UTC().Format("2006-01-02T15:04:05Z")
 	}
+	// Las filas importadas antes de que el parser normalizase el grupo lo
+	// traen en bruto.
+	group := iptv.NormalizeGroupTitle(ch.GroupName)
 	rawName := ""
 	if displayName != ch.Name {
 		rawName = ch.Name
@@ -111,14 +114,9 @@ func toChannelDTO(ch *iptvmodel.Channel, streamPath string) channelDTO {
 		RawName: rawName,
 		Quality: quality,
 		Number:  ch.Number,
-		// Normalise the group label on the wire so legacy rows
-		// imported before iptv.NormalizeGroupTitle landed in the
-		// parser still surface a single clean token to clients.
-		// New imports already arrive normalised; this is the
-		// defence-in-depth pair to Service.GetGroups.
-		Group:        iptv.NormalizeGroupTitle(ch.GroupName),
-		GroupName:    iptv.NormalizeGroupTitle(ch.GroupName),
-		Category:     string(iptv.Canonical(iptv.NormalizeGroupTitle(ch.GroupName))),
+		Group:        group,
+		GroupName:    group,
+		Category:     string(iptv.Canonical(group)),
 		LogoURL:      logoProxyURL(ch),
 		LogoInitials: logo.Initials,
 		LogoBg:       logo.Background,
