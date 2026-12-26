@@ -102,9 +102,49 @@ para probar en la tele; `v1.0.0` cuando esto esté hecho:
 5. **Release:** `NSSM_EXPECTED_SHA256` fijado, instalador de Windows
    probado; firma SignPath opcional (sin ella avisa SmartScreen).
 
+## App completa (después de la 1.0)
+
+Lo que separa "funciona" de "da gusto usarla". Revisado contra el código el
+2026-12-26: nada de esto existe aún, salvo donde se dice. Por orden sugerido.
+
+**Que no te deje tirado**
+- [ ] Copia de seguridad automática (cada noche, guardando las últimas 7).
+      Hoy es a mano, o sola antes de migrar.
+- [ ] Probar que una copia se restaura en un servidor vacío.
+- [ ] Avisos al admin fuera de la web (Telegram, ntfy o webhook): poco disco,
+      lista de TV caída, copia fallida. La base de datos ya trae tablas de
+      webhooks sin usar.
+- [ ] Panel Estado (ya existe, con consumo y discos): añadir cada pieza
+      (ffmpeg, gráfica, TMDb, listas, add-ons) en verde o rojo, y qué hacer
+      si está en rojo.
+
+**Que se entienda**
+- [ ] Registros en el idioma de la plataforma. Hay ~690 mensajes, casi todos
+      en inglés y unos 40 en español. Propuesta: en `docker logs` quedan
+      técnicos y en un solo idioma (para buscarlos y pedir ayuda); los que
+      importan al admin llevan un código y el panel Registros los enseña
+      traducidos (`es`/`en`) con qué hacer, y el original al desplegar.
+      Empezar por errores y avisos de TV, escaneo y reproducción.
+- [ ] Errores para quien mira: qué pasa y qué puede hacer, nunca un código.
+- [ ] Botón "Copiar diagnóstico": versión, equipo y últimos registros, con
+      las claves tapadas, para pegarlo en una conversación o en una issue.
+
+**Que se vea bien**
+- [ ] Retardo de subtítulos (web y tele).
+- [ ] Volumen igualado entre títulos y canales, y modo noche.
+- [ ] Varias versiones de una película (4K y 1080p) en una sola ficha.
+- [ ] Fuera de casa, elegir solo la calidad según la conexión. Al convertir ya
+      se ofrecen varias (HLS); falta decidirlo cuando iría en directo.
+
+**Que sea tuya**
+- [ ] "Mi lista", igual en la web y en la tele. El corazón de favorito ya se
+      guarda por persona; falta un sitio donde verlos juntos.
+- [ ] Traer lo visto desde Jellyfin o Plex, y sincronizar con Trakt.
+- [ ] Verificación en dos pasos para el admin si se abre a internet.
+- [ ] Aviso de "nuevo episodio" de lo que sigues.
+
 ## Ideas (no comprometidas)
 
-Retardo de subtítulos, velocidad de reproducción y normalizar volumen,
 "Ver juntos" (SyncPlay), control remoto desde el móvil, acceso desde fuera
-sin abrir puertos, avisos de "nuevo episodio", detección de intros por
-audio, Chromecast.
+sin abrir puertos, ver sin conexión en el móvil, Chromecast (descartado en
+la app de TV).
