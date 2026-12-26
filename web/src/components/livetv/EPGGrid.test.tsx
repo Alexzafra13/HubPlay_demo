@@ -23,7 +23,6 @@ function channel(
     library_id: "lib1",
     name: id.toUpperCase(),
     number: 1,
-    group: null,
     group_name: null,
     category: "general",
     logo_initials: id.slice(0, 2).toUpperCase(),

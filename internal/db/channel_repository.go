@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"slices"
 	"time"
 
 	"hubplay/internal/db/sqlc"
@@ -298,4 +299,32 @@ func (r *ChannelRepository) Groups(ctx context.Context, libraryID string) ([]str
 		}
 	}
 	return groups, nil
+}
+
+// Libraries: la biblioteca de cada canal; los desconocidos no salen.
+func (r *ChannelRepository) Libraries(ctx context.Context, ids []string) (map[string]string, error) {
+	out := make(map[string]string, len(ids))
+	for chunk := range slices.Chunk(ids, bulkScheduleChunkSize) {
+		args := make([]any, len(chunk))
+		for i, id := range chunk {
+			args[i] = id
+		}
+		rows, err := r.db.QueryContext(ctx, rewritePlaceholders(r.driver(),
+			`SELECT id, library_id FROM channels WHERE id IN (`+sqlPlaceholders(len(chunk))+`)`), args...)
+		if err != nil {
+			return nil, fmt.Errorf("channel libraries: %w", err)
+		}
+		defer rows.Close() //nolint:errcheck
+		for rows.Next() {
+			var id, libraryID string
+			if err := rows.Scan(&id, &libraryID); err != nil {
+				return nil, fmt.Errorf("scan channel library: %w", err)
+			}
+			out[id] = libraryID
+		}
+		if err := rows.Err(); err != nil {
+			return nil, fmt.Errorf("channel libraries: %w", err)
+		}
+	}
+	return out, nil
 }

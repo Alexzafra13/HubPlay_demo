@@ -11,7 +11,6 @@ function channel(overrides: Partial<Channel> = {}): Channel {
     library_id: "lib1",
     name: "La 1",
     number: 1,
-    group: null,
     group_name: null,
     category: "general",
     logo_initials: "L1",

@@ -2,6 +2,7 @@ package db_test
 
 import (
 	"context"
+	"fmt"
 	"testing"
 	"time"
 
@@ -104,6 +105,26 @@ func TestChannel_CountByLibrary(t *testing.T) {
 		if n, err := repo.CountByLibrary(ctx, id); err != nil || n != want {
 			t.Errorf("%s: %d canales (%v), quería %d", id, n, err, want)
 		}
+	}
+}
+
+// Más ids de los que caben en una consulta, con uno repetido y otro que no existe.
+func TestChannel_Libraries(t *testing.T) {
+	repo, libID := setupChannelTest(t)
+	ctx := context.Background()
+	var channels []*iptvmodel.Channel
+	ids := []string{"no-existe", "ch-0"}
+	for i := range 600 {
+		id := fmt.Sprintf("ch-%d", i)
+		ids = append(ids, id)
+		channels = append(channels, makeChannel(id, libID, id, i, true))
+	}
+	if err := repo.ReplaceForLibrary(ctx, libID, channels); err != nil {
+		t.Fatal(err)
+	}
+	got, err := repo.Libraries(ctx, ids)
+	if err != nil || len(got) != 600 || got["ch-0"] != libID || got["ch-599"] != libID {
+		t.Errorf("%d canales con biblioteca (%v), quería 600", len(got), err)
 	}
 }
 

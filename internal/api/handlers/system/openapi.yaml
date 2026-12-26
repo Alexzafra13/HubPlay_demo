@@ -4587,8 +4587,7 @@ components:
         id: { type: string }
         name: { type: string }
         number: { type: integer, description: "1-based channel number from the M3U `tvg-chno`; 0 when the upstream omits it" }
-        group: { type: string, description: "Raw M3U `group-title`. Historical alias of `group_name` — prefer the latter" }
-        group_name: { type: string }
+        group_name: { type: string, description: "Raw M3U `group-title`" }
         category:
           type: string
           description: |

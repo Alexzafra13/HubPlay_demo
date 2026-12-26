@@ -28,6 +28,7 @@ type channelBrowseOps interface {
 	GetChannel(ctx context.Context, id string) (*iptvmodel.Channel, error)
 	GetGroups(ctx context.Context, libraryID string) ([]string, error)
 	GetSchedule(ctx context.Context, channelID string, from, to time.Time) ([]*iptvmodel.EPGProgram, error)
+	ChannelLibraries(ctx context.Context, channelIDs []string) (map[string]string, error)
 	GetBulkSchedule(ctx context.Context, channelIDs []string, from, to time.Time) (map[string][]*iptvmodel.EPGProgram, error)
 	NowPlaying(ctx context.Context, channelID string) (*iptvmodel.EPGProgram, error)
 	ListChannelOverrides(ctx context.Context, userID string) ([]iptvmodel.UserChannelOrderEntry, error)

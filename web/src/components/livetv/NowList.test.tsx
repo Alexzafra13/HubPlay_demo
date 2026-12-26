@@ -13,7 +13,6 @@ function channel(id: string, number: number, extra: Partial<Channel> = {}): Chan
     library_id: "lib1",
     name: `Canal ${id}`,
     number,
-    group: null,
     group_name: "General",
     category: "general",
     logo_initials: id.toUpperCase(),

@@ -259,30 +259,16 @@ func (h *iptvFavoritesHandler) ListContinueWatching(w http.ResponseWriter, r *ht
 		handlers.HandleServiceError(w, r, err)
 		return
 	}
-	result := make([]map[string]any, 0, len(channels))
+	type watchedChannel struct {
+		channelDTO
+		LastWatchedAt string `json:"last_watched_at"`
+	}
+	result := make([]watchedChannel, 0, len(channels))
 	for i, ch := range channels {
-		dto := toChannelDTO(ch, "/api/v1/channels/"+ch.ID+"/stream")
-		row := map[string]any{
-			"id":              dto.ID,
-			"name":            dto.Name,
-			"number":          dto.Number,
-			"group":           dto.Group,
-			"group_name":      dto.GroupName,
-			"category":        dto.Category,
-			"logo_url":        dto.LogoURL,
-			"logo_initials":   dto.LogoInitials,
-			"logo_bg":         dto.LogoBg,
-			"logo_fg":         dto.LogoFg,
-			"stream_url":      dto.StreamURL,
-			"library_id":      dto.LibraryID,
-			"tvg_id":          dto.TvgID,
-			"language":        dto.Language,
-			"country":         dto.Country,
-			"is_active":       dto.IsActive,
-			"added_at":        dto.AddedAt,
-			"last_watched_at": watched[i].UTC().Format(time.RFC3339),
-		}
-		result = append(result, row)
+		result = append(result, watchedChannel{
+			toChannelDTO(ch, "/api/v1/channels/"+ch.ID+"/stream"),
+			watched[i].UTC().Format(time.RFC3339),
+		})
 	}
 	handlers.RespondData(w, http.StatusOK, result)
 }

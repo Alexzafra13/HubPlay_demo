@@ -153,6 +153,16 @@ func (s *iptvFakeService) GetSchedule(ctx context.Context, channelID string, fro
 	return nil, nil
 }
 
+func (s *iptvFakeService) ChannelLibraries(_ context.Context, ids []string) (map[string]string, error) {
+	out := map[string]string{}
+	for _, id := range ids {
+		if ch := s.channelByID[id]; ch != nil {
+			out[id] = ch.LibraryID
+		}
+	}
+	return out, nil
+}
+
 func (s *iptvFakeService) GetBulkSchedule(ctx context.Context, ids []string, from, to time.Time) (map[string][]*iptvmodel.EPGProgram, error) {
 	if s.bulkFn != nil {
 		return s.bulkFn(ctx, ids, from, to)
