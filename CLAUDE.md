@@ -47,6 +47,9 @@ cd web && pnpm exec tsc -b && pnpm test --run && pnpm exec knip && pnpm exec esl
 python3 scripts/seek-check.py                    # saltos de reproducción contra el binario real
 ```
 
+Para auditar un área (rendimiento, pesos, dependencias, logs…): `/auditar
+<área>`, en `.claude/skills/auditar/SKILL.md`.
+
 Config de ejemplo: `hubplay.example.yaml` (puerto 8096).
 
 ## Reglas clave (detalle en `docs/CONVENTIONS.md`)

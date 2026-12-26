@@ -233,6 +233,33 @@ Camino a 1.0: `docs/ROADMAP.md` → "Versión 1.0".
 
 ## Revisión del proyecto
 
+Auditorías por áreas con `/auditar <área>`. Orden: actualizar el servidor,
+`ffmpeg`, `errores`, `rendimiento`, `reproduccion`, `pesos`, `bd`, `logs`, y
+luego el resto. Lo
+que falta para una app completa: `ROADMAP.md` → "App completa".
+
+Primera pasada de `ffmpeg` y `errores` (2026-12-26, leyendo el código; medido
+donde se dice). Sin arreglar:
+- **Canal caído sin causa:** `iptv_channels_stream.go` da siempre 502
+  `UPSTREAM_ERROR`, sea lista caducada (401/403), canal que no existe (404) o
+  proveedor sin responder. Solo la prueba previa de la lista los distingue.
+- **408 del proveedor cuenta como definitivo** (`proxy.go`, `permanent()`: todo
+  4xx salvo 429) y no se reintenta.
+- **App de TV:** un 403 (sin permiso) dice "Tu sesión ha caducado", y un 429 o
+  503 (servidor lleno) no dice que se espere (`ErrorMessages.kt`).
+- **Ruta de API que no existe:** da 404, pero en texto y no con `{"error"}`.
+- **Trabajos de fondo sin prioridad baja:** miniaturas, huellas de intros y
+  subtítulos no usan `procutil.Background`; créditos y keyframes sí.
+- **Entrelazado:** ninguna receta lo quita. Medido: un 1080i convertido sale
+  igual de entrelazado y marcado como progresivo.
+- **Canales convertidos:** `-g 48` supone 24 fps. Medido: a 25 fps los
+  segmentos salen de 1,92 s y alguno de 3,84; a 30 fps, de 1,6 a 3,2. Con
+  `-force_key_frames` cada 2 s salen todos de 2,00. En lo online (`-g 96`), a
+  25 fps, 3,84 y alguno de 7,68.
+- Sospechas, falta la gráfica: NVENC sin `-b:v` en canales y online se
+  quedaría en 2 Mb/s; con GPU los fotogramas bajan a memoria para escalar, y
+  hacerlo entero en la gráfica ahorraría CPU.
+
 Claridad, lo siguiente si se sigue por ahí (funciona, sin prisa):
 - Funciones largas: `run()` de `cmd/hubplay` (351 líneas),
   `BuildFFmpegArgs` (235), `mountAdminSystem` (228), `ContinueWatching`,
