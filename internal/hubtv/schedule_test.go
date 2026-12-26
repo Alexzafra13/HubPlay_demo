@@ -377,3 +377,16 @@ func checkBreaks(t *testing.T, want time.Duration, long bool) {
 		t.Errorf("lo siguiente: %+v", next)
 	}
 }
+
+// El historial de un canal viejo no crece sin fin.
+func TestGenerate_OlvidaLoDeHaceMeses(t *testing.T) {
+	date := time.Date(2027, 3, 10, 0, 0, 0, 0, madrid)
+	prev := State{LastShown: map[string]string{"vieja": "2026-12-01T22:00:00", "reciente": "2027-01-10T22:00:00"}}
+	day := Generate("c", date, date, nil, Options{NoRepeatDays: historyDays}, testCatalog(3, time.Time{}), prev)
+	if _, ok := day.State.LastShown["vieja"]; ok {
+		t.Error("guarda lo de hace más de 90 días")
+	}
+	if _, ok := day.State.LastShown["reciente"]; !ok {
+		t.Error("olvidó lo que aún cuenta para no repetir")
+	}
+}

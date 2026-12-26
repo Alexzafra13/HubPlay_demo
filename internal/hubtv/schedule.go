@@ -10,6 +10,7 @@ package hubtv
 import (
 	"cmp"
 	"hash/fnv"
+	"maps"
 	"math/rand/v2"
 	"slices"
 	"strings"
@@ -178,6 +179,7 @@ func Generate(channelID string, date time.Time, start time.Time, blocks []Block,
 		cat:    playable(cat),
 		state:  cloneState(prev),
 	}
+	g.forget()
 	day := Day{Date: date.Format(time.DateOnly)}
 	end := date.AddDate(0, 0, 1)
 	cursor := start
@@ -297,23 +299,26 @@ func (g *generator) pickMovie(p Pick, room time.Duration) (Movie, bool) {
 	if len(fits) == 0 {
 		return Movie{}, false
 	}
-	// La que lleva más tiempo sin salir, primero; la última, al final.
-	byAge := slices.Clone(fits)
-	slices.SortStableFunc(byAge, func(a, b Movie) int {
-		return cmp.Compare(g.state.LastShown[a.ID], g.state.LastShown[b.ID])
-	})
-	latest := byAge[len(byAge)-1].ID
+	latest := ""
+	for _, m := range fits {
+		if g.state.LastShown[m.ID] > g.state.LastShown[latest] {
+			latest = m.ID
+		}
+	}
 	fresh := fits[:0:0]
 	for _, m := range fits {
 		// Nunca dos veces seguidas la misma, aunque se admita repetir.
-		if !g.recent(m.ID) && (len(fits) == 1 || g.state.LastShown[m.ID] == "" || m.ID != latest) {
+		if !g.recent(m.ID) && (len(fits) == 1 || m.ID != latest) {
 			fresh = append(fresh, m)
 		}
 	}
 	if len(fresh) == 0 {
 		// Todas han salido hace poco: una de las que llevan más tiempo sin
 		// salir (de la mitad, para que el orden no sea igual cada día).
-		return byAge[g.rng.IntN(max(1, len(byAge)/2))], true
+		slices.SortStableFunc(fits, func(a, b Movie) int {
+			return cmp.Compare(g.state.LastShown[a.ID], g.state.LastShown[b.ID])
+		})
+		return fits[g.rng.IntN(max(1, len(fits)/2))], true
 	}
 	if p == PickPremiere {
 		slices.SortStableFunc(fresh, func(a, b Movie) int {
@@ -347,15 +352,23 @@ func packing(movies []Movie, room, pause time.Duration) []Movie {
 	}
 	mins := func(d time.Duration) int { return int((d + time.Minute - 1) / time.Minute) }
 	total := int(room / time.Minute)
+	// Muchas películas duran lo mismo: se cuentan una vez.
+	var lens []int
+	for _, m := range movies {
+		lens = append(lens, mins(m.Duration+pause))
+	}
+	slices.Sort(lens)
+	lens = slices.Compact(lens)
 	// left[r]: el hueco más corto que se puede dejar en r minutos
 	// encadenando películas de esta lista.
 	left := make([]int, total+1)
 	for r := range left {
 		left[r] = r
-		for _, m := range movies {
-			if d := mins(m.Duration + pause); d <= r {
-				left[r] = min(left[r], left[r-d])
+		for _, d := range lens {
+			if d > r {
+				break
 			}
+			left[r] = min(left[r], left[r-d])
 		}
 	}
 	gap := func(m Movie) int { return left[max(0, total-mins(m.Duration+pause))] }
@@ -543,6 +556,15 @@ func cloneState(s State) State {
 		out.LastShown[k] = v
 	}
 	return out
+}
+
+// historyDays: el máximo de NoRepeatDays (validate). Más atrás no cuenta, y
+// el estado de un canal viejo se relee cada vez que se pregunta qué echan.
+const historyDays = 90
+
+func (g *generator) forget() {
+	old := g.date.AddDate(0, 0, -historyDays).Format(time.DateOnly)
+	maps.DeleteFunc(g.state.LastShown, func(_, last string) bool { return last < old })
 }
 
 func seed(channelID string, date time.Time) uint64 {

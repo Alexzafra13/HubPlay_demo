@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"sync"
 
@@ -325,6 +326,45 @@ func (r *ItemRepository) AvailableLibraries(ctx context.Context, ids []string) (
 		out[id] = lib
 	}
 	return out, rows.Err()
+}
+
+// SeriesEpisode: un episodio que se puede ver, y su serie.
+type SeriesEpisode struct {
+	ID, SeriesID  string
+	DurationTicks int64
+}
+
+// SeriesEpisodes: los episodios de esas series en orden, sin los especiales
+// de la temporada 0.
+func (r *ItemRepository) SeriesEpisodes(ctx context.Context, seriesIDs []string) ([]SeriesEpisode, error) {
+	var out []SeriesEpisode
+	for chunk := range slices.Chunk(seriesIDs, bulkScheduleChunkSize) {
+		args := make([]any, len(chunk))
+		for i, id := range chunk {
+			args[i] = id
+		}
+		rows, err := r.db.QueryContext(ctx, rewritePlaceholders(r.driver(),
+			`SELECT e.id, s.parent_id, e.duration_ticks
+			 FROM items s JOIN items e ON e.parent_id = s.id
+			 WHERE s.parent_id IN (`+sqlPlaceholders(len(chunk))+`) AND s.type = 'season' AND s.season_number <> 0
+			   AND e.type = 'episode' AND e.is_available
+			 ORDER BY s.season_number, COALESCE(e.episode_number, 0), e.id`), args...)
+		if err != nil {
+			return nil, fmt.Errorf("series episodes: %w", err)
+		}
+		defer rows.Close() //nolint:errcheck
+		for rows.Next() {
+			var e SeriesEpisode
+			if err := rows.Scan(&e.ID, &e.SeriesID, &e.DurationTicks); err != nil {
+				return nil, fmt.Errorf("scan series episode: %w", err)
+			}
+			out = append(out, e)
+		}
+		if err := rows.Err(); err != nil {
+			return nil, fmt.Errorf("series episodes: %w", err)
+		}
+	}
+	return out, nil
 }
 
 func (r *ItemRepository) GetChildren(ctx context.Context, parentID string) ([]*librarymodel.Item, error) {

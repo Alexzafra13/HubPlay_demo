@@ -16,6 +16,11 @@ func (r *ItemRepository) List(ctx context.Context, filter librarymodel.ItemFilte
 	if filter.Limit > 100 {
 		filter.Limit = 100
 	}
+	return r.list(ctx, filter)
+}
+
+// list: con Limit 0, todos y sin contar el total.
+func (r *ItemRepository) list(ctx context.Context, filter librarymodel.ItemFilter) ([]*librarymodel.Item, int, error) {
 	if filter.SortBy == "" {
 		filter.SortBy = "sort_title"
 	}
@@ -109,7 +114,7 @@ func (r *ItemRepository) List(ctx context.Context, filter librarymodel.ItemFilte
 	driver := r.driver()
 
 	var total int
-	if filter.Cursor == "" {
+	if filter.Cursor == "" && filter.Limit > 0 {
 		countSQL := rewritePlaceholders(driver, "SELECT COUNT(*) FROM items "+where)
 		if err := r.db.QueryRowContext(ctx, countSQL, args...).Scan(&total); err != nil {
 			return nil, 0, fmt.Errorf("count items: %w", err)
@@ -133,20 +138,23 @@ func (r *ItemRepository) List(ctx context.Context, filter librarymodel.ItemFilte
 		}
 	}
 
-	querySQL := rewritePlaceholders(driver, fmt.Sprintf(
+	querySQL := fmt.Sprintf(
 		`SELECT id, library_id, parent_id, type, title, sort_title, original_title,
 		        year, path, size, duration_ticks, container, season_number, episode_number,
 		        community_rating, added_at, updated_at, is_available
-		 FROM items %s ORDER BY %s %s, id ASC LIMIT ? OFFSET ?`,
+		 FROM items %s ORDER BY %s %s, id ASC`,
 		where, filter.SortBy, filter.SortOrder,
-	))
-	offset := filter.Offset
-	if filter.Cursor != "" {
-		offset = 0
+	)
+	if filter.Limit > 0 {
+		offset := filter.Offset
+		if filter.Cursor != "" {
+			offset = 0
+		}
+		querySQL += " LIMIT ? OFFSET ?"
+		args = append(args, filter.Limit, offset)
 	}
-	args = append(args, filter.Limit, offset)
 
-	rows, err := r.db.QueryContext(ctx, querySQL, args...)
+	rows, err := r.db.QueryContext(ctx, rewritePlaceholders(driver, querySQL), args...)
 	if err != nil {
 		return nil, 0, fmt.Errorf("list items: %w", err)
 	}
@@ -230,22 +238,10 @@ func toTSQueryPrefix(q string) string {
 	return strings.Join(tokens, " & ")
 }
 
-// ListAll devuelve todos los items del filtro, paginando: List tope en
-// 100 por página. Para trabajos de fondo que recorren una biblioteca.
+// ListAll devuelve todos los items del filtro. Para trabajos de fondo que
+// recorren una biblioteca.
 func (r *ItemRepository) ListAll(ctx context.Context, filter librarymodel.ItemFilter) ([]*librarymodel.Item, error) {
-	const page = 100
-	filter.Limit = page
-	filter.Cursor = ""
-	var all []*librarymodel.Item
-	for offset := 0; ; offset += page {
-		filter.Offset = offset
-		items, _, err := r.List(ctx, filter)
-		if err != nil {
-			return nil, err
-		}
-		all = append(all, items...)
-		if len(items) < page {
-			return all, nil
-		}
-	}
+	filter.Limit, filter.Offset, filter.Cursor = 0, 0, ""
+	items, _, err := r.list(ctx, filter)
+	return items, err
 }
