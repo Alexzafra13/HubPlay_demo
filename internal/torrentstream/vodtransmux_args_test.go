@@ -60,6 +60,12 @@ func TestBuildVODReencodeArgs(t *testing.T) {
 		t.Errorf("limits not applied: %s", weak)
 	}
 
+	// HDR: a SDR después de reducir, y antes de subirlo a la gráfica.
+	hdr := strings.Join(buildVODReencodeArgs("http://127.0.0.1:9/x", "/tmp/w", 0, 0, "h264_vaapi", nil, AudioOut{}, ReencodeLimits{ToneMap: "aSDR"}), " ")
+	if !strings.Contains(hdr, maxHeightFilter(0)+",aSDR,format=nv12,hwupload") {
+		t.Errorf("sin pasar a SDR: %s", hdr)
+	}
+
 	// Hardware path: VAAPI needs the decode-side flags BEFORE -i and a
 	// hwupload filter before the encoder.
 	hw := buildVODReencodeArgs("http://127.0.0.1:9/x", "/tmp/w", 0, 0, "h264_vaapi", []string{"-hwaccel", "vaapi"}, AudioOut{Codec: "aac", Channels: 2}, ReencodeLimits{})

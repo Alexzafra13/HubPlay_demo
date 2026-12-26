@@ -2,15 +2,10 @@ package torrentstream
 
 import (
 	"context"
-	"net/http"
-	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"testing"
 	"time"
-
-	"github.com/anacrolix/torrent/bencode"
-	"github.com/anacrolix/torrent/metainfo"
 )
 
 // Un navegador reproduce con una sola petición larga: si leer no marca la
@@ -22,21 +17,7 @@ func TestSessionReader_TouchesOnRead(t *testing.T) {
 	if err := os.WriteFile(payload, make([]byte, 64<<10), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	info := metainfo.Info{PieceLength: 16 << 10}
-	if err := info.BuildFromFilePath(payload); err != nil {
-		t.Fatal(err)
-	}
-	infoBytes, err := bencode.Marshal(info)
-	if err != nil {
-		t.Fatal(err)
-	}
-	mi := metainfo.MetaInfo{InfoBytes: infoBytes}
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		_ = mi.Write(w)
-	}))
-	t.Cleanup(srv.Close)
-
-	s, err := m.GetOrStart(context.Background(), srv.URL+"/x.torrent")
+	s, err := m.GetOrStart(context.Background(), serveTorrent(t, payload))
 	if err != nil {
 		t.Fatalf("GetOrStart: %v", err)
 	}

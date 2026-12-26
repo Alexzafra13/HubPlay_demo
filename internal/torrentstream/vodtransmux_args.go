@@ -55,6 +55,9 @@ func buildVODReencodeArgs(inputURL, workDir string, audio int, start float64, en
 	args = append(args, vodEncoderTuningArgs(encoder, limits.Preset)...)
 	// VAAPI encodes from GPU memory: upload the decoded frames first.
 	vf := deinterlaceFilter + "," + maxHeightFilter(limits.MaxHeight)
+	if limits.ToneMap != "" {
+		vf += "," + limits.ToneMap
+	}
 	if encoder == "h264_vaapi" {
 		vf += ",format=nv12,hwupload"
 	}
@@ -140,6 +143,7 @@ const deinterlaceFilter = "bwdif=mode=send_frame:deint=interlaced"
 type ReencodeLimits struct {
 	Preset    string // de libx264; vacío: veryfast
 	MaxHeight int    // 0: 1080
+	ToneMap   string // filtro de HDR a SDR; vacío si no hace falta
 }
 
 // maxHeightFilter: al recodificar, como mucho 1080p. Casi todo el 4K es
@@ -158,6 +162,6 @@ func maxHeightFilter(limit int) string {
 // paceArgs: leer la entrada al doble de la reproducción. Sin freno ffmpeg
 // bajaba la fuente a toda velocidad (5,3 GB en 90 s en el servidor) y
 // guardaba la película entera aunque se vieran dos minutos. Al doble va
-// siempre por delante, hasta maxAhead; un salto más allá abre otra conversión (Starter).
+// siempre por delante, hasta pacer.ahead; un salto más allá abre otra conversión (Starter).
 // La ráfaga inicial adelanta el arranque donde ffmpeg la admite (6.1+).
 var paceArgs = []string{"-readrate", "2", "-readrate_initial_burst", "30"}

@@ -548,3 +548,26 @@ func TestVODPrepare_ConPlanDelAparato(t *testing.T) {
 		t.Errorf("args: %s", s)
 	}
 }
+
+// Un HDR se recodifica con sus límites (cuesta el triple) y sin adelantar
+// tanto como al copiar.
+func TestVODPrepare_LimitesDelHDR(t *testing.T) {
+	res := probeResult("matroska,webm", "hevc", "aac")
+	for i := range res.Streams {
+		if res.Streams[i].CodecType == "video" {
+			res.Streams[i].HDRType = "HDR10"
+		}
+	}
+	m := newTestVOD(t, fakeProber{res: res})
+	m.allowReencode = true
+	var stopped atomic.Bool
+	m.start = fakeStarter(&stopped)
+	var hdr bool
+	m.limits = func(_ int, h bool) ReencodeLimits { hdr = h; return ReencodeLimits{} }
+	if _, err := m.Prepare(context.Background(), &fakePlayable{ih: "aa"}); err != nil {
+		t.Fatal(err)
+	}
+	if ahead := m.sessions["aa"].pace.ahead; !hdr || ahead != reencodeAhead {
+		t.Errorf("hdr=%v, adelanto %d", hdr, ahead)
+	}
+}

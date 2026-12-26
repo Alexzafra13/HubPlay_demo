@@ -347,6 +347,9 @@ func BuildFFmpegArgs(req TranscodeRequest) []string {
 // los marcados como entrelazados.
 const deinterlaceFilter = "bwdif=mode=send_frame:deint=interlaced"
 
+// ToneMapFilter pasa de HDR a SDR; va después de reducir (ver abajo).
+const ToneMapFilter = "zscale=t=linear:npl=100,format=gbrpf32le,zscale=p=bt709,tonemap=hable,zscale=t=bt709:m=bt709:r=tv"
+
 // buildVideoFilterChain assembles the value passed to ffmpeg's `-vf`.
 //
 // Without tonemap (the SDR case): the historical scale-and-letterbox
@@ -387,12 +390,11 @@ func buildVideoFilterChain(profile Profile, toneMap bool) string {
 	if !toneMap {
 		return scalePad
 	}
-	const tonemapChain = "zscale=t=linear:npl=100,format=gbrpf32le,zscale=p=bt709,tonemap=hable,zscale=t=bt709:m=bt709:r=tv"
 	// force_divisible_by: zscale no acepta una altura impar en 4:2:0
 	// (3840×1606 a 1080p daba 803).
 	shrink := fmt.Sprintf(
 		"scale=w='min(iw,%d)':h='min(ih,%d)':force_original_aspect_ratio=decrease:force_divisible_by=2",
 		profile.Width, profile.Height,
 	)
-	return shrink + "," + tonemapChain + "," + scalePad
+	return shrink + "," + ToneMapFilter + "," + scalePad
 }

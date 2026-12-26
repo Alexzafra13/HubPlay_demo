@@ -36,7 +36,7 @@ type VODTransmux struct {
 	// stream.DetectHWAccel), and whether reencode is allowed at all.
 	encoder          string
 	hwAccelInputArgs []string
-	limits           func(height int) ReencodeLimits
+	limits           func(height int, hdr bool) ReencodeLimits
 	allowReencode    bool
 	// reencodeOnRequest: sin allowReencode, recodificar solo si la fuente
 	// lo pide (ReencodeForcer). Ver VODConfig.

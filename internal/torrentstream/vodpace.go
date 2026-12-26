@@ -12,10 +12,14 @@ import (
 	"time"
 )
 
-// maxAhead: trozos (~4 s) convertidos por delante del que ve el
-// reproductor; unos 10 minutos. En pausa ffmpeg seguía hasta guardar la
-// película entera: un 4K son 60 GB en el disco del sistema.
-const maxAhead = 150
+// Trozos (~4 s) convertidos por delante del que ve el reproductor. En pausa
+// ffmpeg seguía hasta guardar la película entera: un 4K son 60 GB en el
+// disco del sistema. Copiar no cuesta CPU y van 10 minutos; recodificar sí,
+// y van 5, como en la biblioteca.
+const (
+	remuxAhead    = 150
+	reencodeAhead = 75
+)
 
 // keepBehind: con el disco justo se borra lo visto salvo los últimos ~2 min.
 const keepBehind = 30
@@ -28,6 +32,7 @@ var errSourceCut = errors.New("torrentstream: la fuente se cortó a mitad")
 // pacer frena una conversión dejando de darle datos: ffmpeg se queda
 // esperando la lectura, sin señales que dependan del sistema.
 type pacer struct {
+	ahead    int // remuxAhead o reencodeAhead
 	mu       sync.Mutex
 	current  int // último trozo pedido
 	furthest int // el más avanzado pedido
@@ -93,7 +98,7 @@ func (m *VODTransmux) isFull(s *vodSession, dir string, sequential bool) bool {
 	defer p.mu.Unlock()
 	if now := m.now(); now.Sub(p.checked) >= paceEvery {
 		p.checked = now
-		p.full = !sequential && lastSegment(dir)-p.furthest > maxAhead
+		p.full = !sequential && lastSegment(dir)-p.furthest > p.ahead
 		if lowDisk(dir) {
 			removeSegmentsBefore(dir, p.current-keepBehind)
 			p.full = p.full || lowDisk(dir)

@@ -50,7 +50,7 @@ type Manager struct {
 	holders map[string]int
 	// dirs/storages: los torrents que bajan fuera del scratch (su carpeta y
 	// su almacenamiento, que se cierra al soltarlo); purged: carpetas ya
-	// limpiadas de restos en este proceso.
+	// limpiadas de restos en este proceso. storages[""] es el del scratch.
 	dirs     map[string]string
 	storages map[string]storage.ClientImplCloser
 	purged   map[string]bool
@@ -105,6 +105,8 @@ func New(opts Options, logger *slog.Logger) (*Manager, error) {
 	}
 
 	cfg := clientConfig(opts)
+	scratch := fileStorage(opts.DataDir)
+	cfg.DefaultStorage = scratch
 	upload := cfg.UploadRateLimiter
 	var incomingAt, peeredAt atomic.Int64
 	cfg.Callbacks.CompletedHandshake = func(pc *torrent.PeerConn, _ infohash.T) {
@@ -133,7 +135,7 @@ func New(opts Options, logger *slog.Logger) (*Manager, error) {
 		bySrc:        make(map[string]*Session),
 		holders:      make(map[string]int),
 		dirs:         make(map[string]string),
-		storages:     make(map[string]storage.ClientImplCloser),
+		storages:     map[string]storage.ClientImplCloser{"": scratch},
 		purged:       map[string]bool{opts.DataDir: true},
 		upload:       upload,
 		incomingAt:   &incomingAt,
@@ -264,13 +266,12 @@ func (m *Manager) drop(t *torrent.Torrent, keep bool) {
 		return
 	}
 	ih := t.InfoHash().HexString()
-	name := t.Name()
 	m.mu.Lock()
 	if m.holders[ih] > 0 {
 		m.holders[ih]--
 	}
 	last := m.holders[ih] <= 0
-	root := m.rootOf(ih)
+	dir := filepath.Join(m.rootOf(ih), ih)
 	st := m.storages[ih]
 	if last {
 		delete(m.holders, ih)
@@ -288,10 +289,8 @@ func (m *Manager) drop(t *torrent.Torrent, keep bool) {
 	if keep {
 		return
 	}
-	if p := scratchPathIn(root, name); p != "" {
-		if err := os.RemoveAll(p); err != nil {
-			m.logger.Warn("torrentstream: scratch cleanup failed", "path", p, "error", err)
-		}
+	if err := os.RemoveAll(dir); err != nil {
+		m.logger.Warn("torrentstream: scratch cleanup failed", "path", dir, "error", err)
 	}
 }
 

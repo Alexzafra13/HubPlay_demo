@@ -120,7 +120,7 @@ func pacedSession(t *testing.T, n int) (m *VODTransmux, dir string, reads func()
 // En pausa la conversión no sigue hasta el final: espera a unos minutos
 // por delante y continúa cuando el reproductor avanza.
 func TestVODPace_NoSeVaMuyPorDelante(t *testing.T) {
-	m, _, reads := pacedSession(t, maxAhead+10)
+	m, _, reads := pacedSession(t, remuxAhead+10)
 	if reads() {
 		t.Fatal("debería esperar")
 	}

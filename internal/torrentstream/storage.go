@@ -4,10 +4,10 @@ import (
 	"hubplay/internal/diskutil"
 	"os"
 	"path/filepath"
-	"strings"
 	"time"
 
 	"github.com/anacrolix/torrent"
+	"github.com/anacrolix/torrent/metainfo"
 	"github.com/anacrolix/torrent/storage"
 )
 
@@ -79,11 +79,12 @@ func (m *Manager) FreeSpace() (int64, error) {
 // reintentar también tras un reinicio.
 const staleAfter = 24 * time.Hour
 
-// rootOfTorrent: dónde están los datos de t.
-func (m *Manager) rootOfTorrent(t *torrent.Torrent) string {
+// dataDir: la carpeta de t, solo suya: dos torrents pueden llamarse igual.
+func (m *Manager) dataDir(t *torrent.Torrent) string {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	return m.rootOf(t.InfoHash().HexString())
+	ih := t.InfoHash().HexString()
+	return filepath.Join(m.rootOf(ih), ih)
 }
 
 // prepareDir: al usar por primera vez una carpeta (de este proceso) se
@@ -100,16 +101,19 @@ func (m *Manager) prepareDir(dir string) {
 	}
 }
 
-// fileStorage: el almacenamiento de un torrent en dir, con lo bajado en
-// memoria (sin base de datos en la carpeta de la biblioteca).
+// fileStorage: el almacenamiento en dir, una carpeta por torrent (dataDir).
+// Lo bajado se apunta en memoria: al reiniciar se borra o se comprueba.
 func fileStorage(dir string) storage.ClientImplCloser {
 	return storage.NewFileOpts(storage.NewFileClientOpts{
-		ClientBaseDir:   dir,
+		ClientBaseDir: dir,
+		TorrentDirMaker: func(base string, _ *metainfo.Info, ih metainfo.Hash) string {
+			return filepath.Join(base, ih.HexString())
+		},
 		PieceCompletion: storage.NewMapPieceCompletion(),
 	})
 }
 
-// rootOf: dónde están los datos de un torrent (su carpeta o el scratch).
+// rootOf: dónde baja un torrent (una carpeta de reserva o el scratch).
 // Con m.mu tomado.
 func (m *Manager) rootOf(ih string) string {
 	if d := m.dirs[ih]; d != "" {
@@ -225,24 +229,6 @@ const diskMargin = 2 << 30
 
 // freeDisk: los bytes libres en el scratch (seam de tests).
 var freeDisk = diskutil.FreeBytes
-
-// scratchPathIn devuelve la ruta en disco de los datos de un torrent bajo
-// dataDir, o "" si no puede determinarla con seguridad. anacrolix
-// escribe en dataDir/<name> tanto para torrents de un fichero como de varios,
-// así que ese es el nodo a borrar. El guard impide jamás devolver el propio
-// DataDir o escapar de él (evita un RemoveAll catastrófico).
-func scratchPathIn(dataDir, name string) string {
-	name = strings.TrimSpace(name)
-	if name == "" {
-		return ""
-	}
-	root := filepath.Clean(dataDir)
-	p := filepath.Clean(filepath.Join(root, name))
-	if p == root || !strings.HasPrefix(p, root+string(os.PathSeparator)) {
-		return ""
-	}
-	return p
-}
 
 func purgeScratch(dir string) int {
 	entries, err := os.ReadDir(dir)

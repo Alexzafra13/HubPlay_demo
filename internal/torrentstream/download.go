@@ -128,7 +128,7 @@ func (m *Manager) runDownload(j *downloadJob, src, destDir string, onDone func(e
 	}
 	leftover := ""
 	if keep {
-		leftover = scratchPathIn(m.rootOfTorrent(t), t.Name())
+		leftover = m.dataDir(t)
 	}
 	j.mu.Lock()
 	j.snap.Status, j.snap.Error, j.snap.Retryable = status, msg, keep
@@ -193,10 +193,10 @@ func (m *Manager) download(j *downloadJob, src, destDir string, ft *FileTarget) 
 	j.set(func(s *DownloadJob) { s.Status = DownloadCopying })
 	m.publishDownload(j)
 	if want.file != nil {
-		err = copyOne(m.rootOfTorrent(t), want.file.Path(), want.dest, want.total)
+		err = copyOne(m.dataDir(t), want.file.Path(), want.dest, want.total)
 		keep = err != nil && !errors.Is(err, ErrExists)
 	} else {
-		err = copyFiles(m.opts.DataDir, selectDownloadFiles(t), want.dest)
+		err = copyFiles(m.dataDir(t), selectDownloadFiles(t), want.dest)
 	}
 	if err != nil {
 		return t, keep, fmt.Errorf("copy to library: %w", err)
@@ -264,7 +264,7 @@ func (m *Manager) startPieces(j *downloadJob, t *torrent.Torrent, w wanted) erro
 		t.DownloadAll()
 		return nil
 	}
-	if onDisk(m.rootOfTorrent(t), w.file.Path()) {
+	if onDisk(m.dataDir(t), w.file.Path()) {
 		_ = t.VerifyDataContext(j.ctx)
 	}
 	if err := m.reserveSpace(j, w.missing()); err != nil {

@@ -94,19 +94,6 @@ func TestSelectFiles(t *testing.T) {
 	}
 }
 
-func TestScratchPathRefusesEscapes(t *testing.T) {
-	root := filepath.Join(t.TempDir(), "scratch")
-	if p := scratchPathIn(root, ""); p != "" {
-		t.Errorf("empty name should yield no path, got %q", p)
-	}
-	if p := scratchPathIn(root, "../../etc"); p != "" {
-		t.Errorf("escaping name should yield no path, got %q", p)
-	}
-	if p := scratchPathIn(root, "Movie 2024"); p == "" {
-		t.Errorf("normal name should resolve, got empty")
-	}
-}
-
 func TestDownloadJobSnapshot(t *testing.T) {
 	j := &downloadJob{snap: DownloadJob{ID: "x", Status: DownloadQueued}}
 	j.set(func(s *DownloadJob) {

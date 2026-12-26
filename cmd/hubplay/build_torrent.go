@@ -61,9 +61,13 @@ func buildTorrent(cfg *config.Config, base torrentstream.Options, streamManager 
 
 // reencodeLimits: el preset de la biblioteca y la calidad que se ha medido
 // que aguanta el equipo.
-func reencodeLimits(m *stream.Manager) func(int) torrentstream.ReencodeLimits {
-	return func(height int) torrentstream.ReencodeLimits {
-		return torrentstream.ReencodeLimits{Preset: m.TranscodePreset(), MaxHeight: m.AutoHeight(height, false)}
+func reencodeLimits(m *stream.Manager) func(int, bool) torrentstream.ReencodeLimits {
+	return func(height int, hdr bool) torrentstream.ReencodeLimits {
+		l := torrentstream.ReencodeLimits{Preset: m.TranscodePreset(), MaxHeight: m.AutoHeight(height, hdr)}
+		if hdr {
+			l.ToneMap = stream.ToneMapFilter
+		}
+		return l
 	}
 }
 

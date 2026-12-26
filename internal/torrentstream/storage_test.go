@@ -41,10 +41,8 @@ func TestStartFileDownload_BajaEnLaBibliotecaYSeMueve(t *testing.T) {
 		t.Errorf("quedan restos en la carpeta de la biblioteca: %v", left)
 	}
 	left, _ := os.ReadDir(m.opts.DataDir)
-	for _, e := range left {
-		if !strings.HasPrefix(e.Name(), ".torrent.") { // la base del propio cliente
-			t.Errorf("tocó el scratch: %s", e.Name())
-		}
+	if len(left) != 0 {
+		t.Errorf("tocó el scratch: %v", left)
 	}
 }
 
@@ -150,6 +148,28 @@ func movieTorrent(t *testing.T, dir, name string, size int) string {
 	return serveTorrent(t, p)
 }
 
+// Dos torrents pueden llamarse igual ("Dune (2021)"): compartían carpeta, se
+// pisaban los datos y al soltar uno se borraba el otro.
+func TestGetOrStart_MismoNombreCarpetaPropia(t *testing.T) {
+	m := newTestManager(t, Options{AllowPrivateUpstreams: true})
+	var sessions []*Session
+	for _, size := range []int{32 << 10, 48 << 10} {
+		s, err := m.GetOrStart(context.Background(), movieTorrent(t, m.opts.DataDir, "Dune", size))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := s.torrent.VerifyDataContext(context.Background()); err != nil {
+			t.Fatal(err)
+		}
+		sessions = append(sessions, s)
+	}
+	m.CloseInfoHash(sessions[0].InfoHash())
+	b, err := os.ReadFile(filepath.Join(m.dataDir(sessions[1].torrent), "Dune", "Dune.mkv"))
+	if err != nil || len(b) != 48<<10 || sessions[1].BytesCompleted() != 48<<10 {
+		t.Fatalf("la segunda perdió sus datos: %d bytes, %v", len(b), err)
+	}
+}
+
 // anacrolix no siempre quita el ".part" al acabar: completo, se mueve igual;
 // a medias, falla sin crear carpetas en la biblioteca.
 func TestCopyOne_PartFile(t *testing.T) {
@@ -208,8 +228,8 @@ func TestStartFileDownload_FallaYReintenta(t *testing.T) {
 	if failed.Status != DownloadFailed || !failed.Retryable {
 		t.Fatalf("job: %+v", failed)
 	}
-	if _, err := os.Stat(filepath.Join(spare, "Serie.S01", "Serie.S01E02.mkv")); err != nil {
-		t.Fatalf("se borró lo bajado: %v", err)
+	if got, _ := filepath.Glob(filepath.Join(spare, "*", "Serie.S01", "Serie.S01E02.mkv")); len(got) != 1 {
+		t.Fatal("se borró lo bajado")
 	}
 
 	if err := os.Remove(blocker); err != nil {
@@ -268,14 +288,17 @@ func TestRemoveDownload_BorraLoBajado(t *testing.T) {
 			m := newTestManager(t, Options{AllowPrivateUpstreams: true})
 			lib := t.TempDir()
 			job := failedMove(t, m, lib)
-			data := filepath.Join(SpareDir(lib), "Serie.S01")
+			downloaded := func() bool {
+				got, _ := filepath.Glob(filepath.Join(SpareDir(lib), "*", "Serie.S01"))
+				return len(got) == 1
+			}
 			m.pruneDownloads(time.Now().Add(time.Hour))
-			if _, err := os.Stat(data); err != nil || len(m.Downloads()) != 1 {
-				t.Fatalf("a la hora aún se puede reintentar: %v", err)
+			if !downloaded() || len(m.Downloads()) != 1 {
+				t.Fatal("a la hora aún se puede reintentar")
 			}
 			remove(m, job.ID)
-			if _, err := os.Stat(data); !os.IsNotExist(err) {
-				t.Errorf("lo bajado sigue en el disco: %v", err)
+			if downloaded() {
+				t.Error("lo bajado sigue en el disco")
 			}
 		})
 	}
