@@ -218,7 +218,14 @@ func BuildFFmpegArgs(req TranscodeRequest) []string {
 		// happily ignores libx264 flags it doesn't understand, but
 		// we keep this clean by gating per encoder).
 		args = append(args, "-c:v", encoder)
-		if encoder == "libx264" {
+		switch encoder {
+		case "h264_nvenc":
+			// Sin esto los keyframes forzados no son IDR, el HLS no corta en
+			// ellos y salían trozos de 10 s en vez de 6. En QSV, lo mismo.
+			args = append(args, "-forced-idr", "1")
+		case "h264_qsv":
+			args = append(args, "-forced_idr", "1")
+		case "libx264":
 			// Sin `-tune zerolatency`: desactiva B-frames y lookahead,
 			// un knob de live streaming que aquí solo degradaba calidad
 			// por bit — en HLS VOD la latencia la dominan hls_time y el
