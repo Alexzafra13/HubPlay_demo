@@ -525,17 +525,18 @@ Stored in `~/.hubplay/cache/trickplay/{itemId}/` — never in media directories.
 ## 7. Resource Management
 
 ### Concurrent Transcoding Limits
-```go
-type ResourceLimits struct {
-    MaxTranscodeSessions int   // Default: 2 (adjustable based on CPU/GPU)
-    MaxBandwidthMbps     int   // Total outbound bandwidth limit
-    TranscodeThrottle    bool  // Limit transcode speed to 1.5x playback speed
-}
-```
 
-- When all slots are full, new transcode requests queue with a timeout
-- Direct Play has no limit (it's just file serving)
-- Admin can configure limits based on their hardware
+Cada paquete tiene su tope y ninguno sabe lo que gastan los otros:
+
+| Qué | Tope de fábrica | Dónde |
+|---|---|---|
+| Recodificar de la biblioteca | núcleos/2; NVENC 3, QSV y VAAPI 6; por persona, la mitad | `stream/autotune.go` |
+| Remux de la biblioteca | ninguno global; 2 ffmpeg a la vez por sesión | `stream/remux.go` |
+| Canales MPEG-TS | 10, la mitad recodificando | `iptv.transmux` |
+| Online | 4 torrents; los enlaces, sin tope | `torrentstream` |
+
+Lleno responde error al momento (503 `STREAM_TRANSCODE_BUSY`, `TRANSMUX_BUSY`): no hay
+cola. El fichero original no tiene tope. Cuánto aguanta y qué falta: §10.
 
 ### Temp File Cleanup
 - HLS segments stored in `~/.hubplay/cache/transcode/{sessionId}/`
@@ -591,3 +592,147 @@ streaming:
 
   bandwidth_limit: 0         # 0 = unlimited, otherwise Mbps
 ```
+
+---
+
+## 10. Escala: de 50 a 1.000 espectadores
+
+Auditoría de 2026-12-26 sobre `f594b9f`, midiendo el binario real (cómo:
+`docs/operations/perf-measurement.md` §6). Marcas: **existe** (está en el
+código), **propuesto** (recomendación, sin hacer) y **pendiente** (falta una
+decisión, una medida o un equipo). El plan por fases, en `docs/STATUS.md`.
+
+### Cómo es hoy (existe)
+
+```mermaid
+flowchart LR
+  V[Espectadores] --> API[API: sesión, permisos, catálogo]
+  API --> DB[(SQLite o Postgres)]
+  V == una descarga por espectador ==> HLS[Proxy de canales HLS]
+  HLS == una descarga por espectador ==> P[Proveedor IPTV]
+  V --> TS[Canales MPEG-TS] --> FT[1 ffmpeg por canal, máx. 10] -- 1 conexión --> P
+  V --> BIB[Biblioteca] --> FB[Original, o conversión por persona] --> F[(Ficheros)]
+  V --> ON[Online y torrents] --> FO[1 ffmpeg por fuente] --> S[Add-ons y pares]
+  subgraph Un solo proceso Go
+    API
+    HLS
+    TS
+    FT
+    BIB
+    FB
+    ON
+    FO
+  end
+```
+
+- **Canales HLS:** cada espectador vuelve a pedir la lista y todos los
+  segmentos (`iptv/proxy.go:436`). No se comparte nada.
+- **Canales MPEG-TS:** un ffmpeg por canal para todos (`iptv/transmux.go`).
+- **Biblioteca:** la clave de sesión lleva a la persona, así que dos personas
+  con la misma película la convierten dos veces; solo `?shared=1` (canales de
+  HubPlay TV) la comparte (`stream/manager.go:271`).
+- **Un solo nodo:** sesiones y trozos en memoria y disco local, y la clave que
+  firma los enlaces de canal es nueva en cada arranque (`iptv/proxy.go:115`).
+  La federación une servidores de amigos, no es un clúster.
+
+### Lo medido
+
+2 núcleos para HubPlay, sin gráfica, sin HTTPS, red interna. CPU en % de un
+núcleo, solo el proceso Go. Cero cortes y cero errores en todas, salvo donde
+se dice.
+
+| Prueba | 50 | 250 | 500 | 1.000 |
+|---|---|---|---|---|
+| Fichero original, 4 Mbit/s: CPU | 0,4 % | 1 % | 3 % | 7 % |
+| Un canal HLS, 4 Mbit/s: CPU | 6 % | 22 % | 40 % | 72 % |
+| Un canal HLS: conexiones al proveedor | 27 | 131 | 241 | **475** |
+| Un canal HLS: entrada, Mbit/s | 213 | 1.056 | 2.089 | **4.182** |
+| Canales HLS distintos: CPU | 6 % | 24 % | 39 % | 71 % |
+| Canales HLS distintos: RAM | 51 MB | 75 MB | 103 MB | 162 MB |
+| Un canal MPEG-TS, 2 Mbit/s: CPU | 5 % | 18 % | 30 % | 45 % |
+| Un canal MPEG-TS: conexiones al proveedor | 1 | 1 | 1 | 1 |
+
+- **Canales MPEG-TS distintos:** con el tope de fábrica, de 50 no arrancaron
+  40 (503 `TRANSMUX_BUSY`). Con el tope subido, 150 bien: 0,3 % de un núcleo y
+  17 MB por ffmpeg.
+- **Remux:** 12 personas con la misma película de 8 Mbit/s, 16,9 % de un
+  núcleo en ffmpeg y arranque en 447 ms; con `?shared=1`, 1,2 % y 7 ms.
+- **Recodificar** es el techo: unas 3 a 1080p a la vez en 4 núcleos.
+- **Perfil de CPU** con 500 personas en canales: el 28 % son consultas a la
+  base (sesión, usuario, canal y permiso, en cada segmento HLS).
+- **sendfile** funciona en el fichero original (visto con strace).
+- **Más rato:** solo 4 minutos con 500 personas en canales mezclados: RAM entre
+  82 y 91 MB y gorutinas estables (hubo cortes en MPEG-TS porque el proveedor
+  falso iba lento; ya corregido). Repetido 1 minuto, 0 cortes, y al irse todas
+  quedaron 41 gorutinas (35 al empezar), ningún ffmpeg y ningún trozo en disco.
+  El ensayo largo no se terminó.
+- **Red:** 1.000 personas son 4 Gbit/s a 4 Mbit/s y 8 Gbit/s a 8 Mbit/s. Una
+  tarjeta de 1 Gbit/s se llena con unas 230 o 115. En canales HLS entra tanto
+  como sale.
+
+**Sin medir** (pendiente): gráficas, HTTPS, red y proveedores reales, disco
+mecánico, más de 150 canales MPEG-TS, más de 12 remux (por regla de tres, 1.000
+serían unos 14 núcleos) y larga duración: 12 min, 8 h y 72 h.
+
+### Hacia dónde (propuesto)
+
+```mermaid
+flowchart LR
+  V[Espectadores] -- 1. pide ver --> C
+  subgraph C[Plano de control]
+    API[API, sesión, permisos, catálogo, qué nodo atiende]
+  end
+  C -- permiso firmado y corto --> V
+  API --> DB[(SQLite; Postgres con varios nodos)]
+  V -- 2. vídeo, sin tocar la base --> D
+  subgraph D[Plano de datos: el mismo binario]
+    R[Reparto HLS: una petición por trozo] --> M[Caché con tope en bytes]
+    T[Canales MPEG-TS, como hoy]
+    Q[Un presupuesto de conversiones para todo]
+  end
+  R -- 1 descarga por canal --> P[Proveedor IPTV]
+  T -- 1 conexión por canal --> P
+  Q --> F[(Ficheros)]
+  D -. si una máquina no basta .-> N[Más nodos; cada canal, siempre al mismo]
+```
+
+Primero se separa el código y los permisos dentro del mismo proceso; los nodos
+extra solo si la red o las conversiones lo piden. Una caché HTTP o CDN delante
+solo sirve cuando los trozos no dependan de la cabecera de sesión.
+
+**Al repartir HLS, cuidado con:** el tope de memoria global (el prototipo sin
+tope llegó a 4 GB con 250 canales); las listas con enlaces distintos por
+petición (hay que compartir la lista, no solo los trozos); variantes, claves
+`EXT-X-KEY` y cabeceras por canal; que el fallo de uno no sea el de todos; y
+mantener el permiso por persona en cada petición.
+
+**Al compartir conversiones:** el remux va por trozos sueltos y vale para
+quien vaya por cualquier minuto. La recodificación avanza en línea: solo entre
+quienes van cerca.
+
+### Go o Rust: seguir en Go
+
+Dos prototipos iguales de reparto (`net/http` contra tokio + hyper), sin sesión
+ni base, 1.000 espectadores, media de 3 repeticiones muy parecidas:
+
+| | CPU por Gbit/s, Go | Rust | RAM, Go | Rust |
+|---|---|---|---|---|
+| Un canal HLS | 4,2 % | 2,8 % | 65 MB | 37 MB |
+| 1.000 canales HLS | 12,4 % | 10,5 % | 1.017 MB | 916 MB |
+| Un flujo MPEG-TS | 10,5 % | 6,2 % | 46 MB | 18 MB |
+
+Latencia parecida y ningún corte. Rust gasta entre un 15 y un 41 % menos en
+algo que ya gasta poco; compartir las descargas baja la CPU unas 4 veces (hoy,
+17 % por Gbit/s en un canal; sin sesión ni permisos, así que será algo menos)
+y la entrada unas 1.000. Solo volver a mirarlo como nodo de medios aparte si
+una medida demuestra que el límite es Go.
+
+### Gráfica: QSV y VAAPI
+
+| | Existe | Propuesto |
+|---|---|---|
+| VAAPI | descodifica y codifica en la gráfica, pero cada fotograma baja a memoria para los filtros y vuelve a subir (`hwaccel.go:221`) | cadena entera: `scale_vaapi`, `deinterlace_vaapi`, `tonemap_vaapi` |
+| QSV | solo codifica; ignora el dispositivo de los ajustes (`hwaccel.go:198`) | `-hwaccel qsv` y `vpp_qsv`, con el dispositivo elegido |
+| Varias gráficas | no | repartir sesiones (pendiente) |
+
+Los topes fijos (3 y 6) hay que medirlos en cada gráfica (pendiente).

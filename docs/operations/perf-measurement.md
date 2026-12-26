@@ -172,6 +172,49 @@ HLS segment fetch cadence.
 
 ---
 
+## 6. Muchos espectadores a la vez (50, 250, 500 y 1.000)
+
+`cmd/hploadgen` solo prueba el catálogo, no el vídeo. Para la auditoría de
+2026-12-26 (resultados en `docs/reference/streaming.md` §10) se usaron un
+proveedor IPTV falso y un simulador de espectadores que **no están en el
+repo**: meterlos en `cmd/` es parte de la fase 0 (`docs/STATUS.md`). Deben hacer:
+
+- **Proveedor:** HLS en directo y MPEG-TS sin fin, con retardo y velocidad por
+  conexión ajustables; cuenta conexiones, peticiones y bytes. El MPEG-TS debe
+  ir por reloj: a un 99,3 % del tiempo real, los reproductores se quedaban sin
+  vídeo a los 3 minutos y parecía culpa del servidor.
+- **Espectador:** conexiones propias, pide lista y segmentos como un
+  reproductor y lleva un reloj; si se vacía el búfer, cuenta un corte.
+- **Muestreo:** `/proc` del servidor y de sus ffmpeg por separado, y
+  `/metrics` (gorutinas).
+
+Condiciones usadas: servidor en 2 núcleos, proveedor y clientes en otros
+(`taskset`); trozos de 4 s a 4 Mbit/s, 40 ms de retardo, 20 Mbit/s por
+conexión; 12 cuentas normales; SQLite con 2.000 canales (`hpseed`);
+`iptv.allow_private_upstreams: true` (se salta la consulta DNS: medirla
+aparte). 12 s para entrar y asentarse, 24 s de medida.
+
+**Matriz:** los cuatro tamaños × mismo canal y canales distintos × HLS y
+MPEG-TS; original, remux y recodificado, compartidos y no. Entrada escalonada y
+todos a la vez.
+
+**Casos malos:** cliente que deja de leer, cliente a 3 Mbit/s, proveedor
+colgado a mitad de segmento, DNS caído, 5 % de errores del proveedor.
+
+**Se mide:** CPU, RAM, gorutinas, ficheros abiertos, Mbit/s de entrada y
+salida, conexiones al proveedor (máximo y nuevas por segundo), primer byte y
+trozo completo (p50, p95, p99), arranque, errores y cortes.
+
+**Aprobado:** 0 cortes, 0 errores propios y el trozo p95 por debajo de la mitad
+de lo que dura.
+
+**Larga duración:** 30 min en cada cambio de esta zona, 8 h antes de publicar y
+72 h antes de cambiar de fase, con gente entrando y saliendo. Aprobado si RAM,
+gorutinas y ficheros no crecen pasada la primera hora y al irse todos vuelven
+al punto de partida.
+
+---
+
 ## What can't be measured in a generic CI sandbox
 
 No FFmpeg, no GPU, no real media, no browser, and no representative hardware

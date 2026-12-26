@@ -3,7 +3,7 @@
 > Leer al empezar; actualizar al cerrar. Solo lo vivo (lo hecho está en
 > el git log). Una línea por punto, máximo ~150 líneas.
 
-Última actualización: **2026-12-25**.
+Última actualización: **2026-12-26**.
 
 ## Cómo retomar
 
@@ -34,8 +34,8 @@ actualizando servidor y app a la vez. Los pasos (servidor, app por adb,
 lista de pruebas y qué guardar si falla) están en el §0 de
 `docs/memory/project-status.md` del repo de la app.
 
-**Después**, por orden: lo que falle al probar; "Revisión del
-proyecto" (abajo).
+**Después**, por orden: lo que falle al probar; "Escala: 50 a 1.000
+espectadores", fase 0 (abajo); "Revisión del proyecto" (abajo).
 
 **Sin probar en casa** (con sus tests; lo que pide tele o internet no se ve aquí):
 - Canales de HubPlay TV, falta la tele, YouTube y TMDb: "A continuación" la
@@ -230,6 +230,64 @@ Camino a 1.0: `docs/ROADMAP.md` → "Versión 1.0".
    pueda ver desde la cuenta Xtream (hoy solo desde sus propias filas y el
    buscador); al cambiar la clave de Xtream cambian las URLs y se pierden
    logos y guías puestos a mano por canal.
+
+## Escala: 50 a 1.000 espectadores
+
+Auditoría hecha el 2026-12-26 midiendo el binario real; **no se ha tocado
+código**. Diagramas, cifras, Go contra Rust y gráficas: `docs/reference/streaming.md`
+§10. Cómo repetir las pruebas: `docs/operations/perf-measurement.md` §6.
+
+**Conclusión:** el servidor mueve 1.000 espectadores con menos de un núcleo.
+Fallan antes el proveedor (una descarga por espectador en canales HLS), las
+conversiones (no se comparten) y la red. Seguir en Go, sin reescribir.
+
+**Encontrado, por lo que duele antes** (todo comprobado salvo donde se dice):
+- **Una descarga por espectador en canales HLS** (`iptv/proxy.go:436`): 1.000
+  en un canal, 475 conexiones y 4,2 Gbit/s de entrada. Con una cuenta de 1
+  conexión falla el segundo espectador.
+- **DNS en cada petición de lista** de un canal MPEG-TS ya en marcha
+  (`iptv/transmux.go:302`): si el DNS falla un momento, se corta a todos los que
+  lo ven aunque ffmpeg siga vivo. Mirar antes si la sesión existe.
+- **Segmentos HLS sin corte por falta de datos ni reintento**
+  (`iptv/proxy.go:520`, `:531`): con el proveedor colgado, a los 90 s seguía
+  esperando.
+- **`ProxyURL` conserva el límite de escritura de 30 s**
+  (`iptv_channels_stream.go:319`): a 3,2 Mbit/s, un segmento de 20 MB se quedó
+  en 15. No basta con quitarlo: hoy es lo que suelta a los clientes que dejan
+  de leer. Poner uno que se renueve con cada escritura.
+- **Tope de 10 canales MPEG-TS** (`config/defaults.go:64`): de 50, 40 no
+  arrancan. Cada uno cuesta 0,3 % de un núcleo y 17 MB: calcularlo con la RAM.
+- **La misma película se convierte una vez por persona**
+  (`stream/manager.go:271`): 14 veces más ffmpeg con 12 personas.
+- **Remux sin tope global** (`stream/manager_start.go:19`), y tres cupos que no
+  se conocen: biblioteca, canales y online (los enlaces, sin tope).
+- **Cuatro consultas a la base por segmento HLS**: el 28 % de la CPU.
+- **Fichero original: nada suelta a un cliente que deja de leer** (2 gorutinas y
+  2 ficheros cada uno; visto 85 s). Es lo que hace una tele en pausa: plazo largo.
+- **`Prune()` del disyuntor solo se llama en tests**
+  (`iptv/circuit_breaker.go:272`): una entrada por canal que haya fallado.
+- Solo 4 conexiones reutilizables por proveedor (`iptv/proxy.go:112`): 70
+  nuevas por segundo con 1.000.
+- Leído, sin medir: arrancar un canal deja esperando a los demás (candado en
+  `iptv/transmux.go:341`); al apagar, los canales se cierran de uno en uno;
+  online mata ffmpeg sin su grupo (`torrentstream/vodffmpeg.go:135`); los
+  trozos de canal van a disco (500 MB/s con 1.000 canales a 4 Mbit/s); avisos
+  en vivo, 100 conexiones para todo el servidor (`handlers/sse_limiter.go:14`).
+
+**Plan** (nada hecho; cada fase vale por sí sola y lleva su prueba):
+
+| Fase | Qué | Impacto · coste · riesgo | Hecha si |
+|---|---|---|---|
+| 0 | Sesión antes que DNS; corte por falta de datos y límite de escritura que se renueva; vaciar el disyuntor; más conexiones reutilizables; métricas del proveedor; banco de pruebas en `cmd/` | alto · bajo · bajo | sin DNS nadie se corta; un proveedor colgado se suelta en 30 s |
+| 1 | Reparto HLS: una petición por lista y segmento para todo el canal, con tope de memoria y opción de volver al modo de hoy | muy alto · medio · medio | 1.000 en un canal con 5 conexiones o menos y 0 cortes; 1.000 canales sin pasar del tope |
+| 2 | Compartir el remux entre personas; un solo presupuesto de conversiones; tope de canales según la RAM; límite de disco por sesión | alto · medio · medio | 12 personas con una película gastan como una; lleno, aviso claro |
+| 3 | Permiso firmado por reproducción; control y vídeo separados dentro del binario | medio · medio · medio | 0 consultas por segmento; quitar un acceso se nota al caducar el permiso |
+| 4 | VAAPI y QSV con todo en la gráfica y vuelta automática a lo de hoy | alto con gráfica · alto · alto | más sesiones con la misma imagen, medido en casa |
+| 5 | Varios nodos: modo «solo vídeo», cada canal siempre al mismo, clave de firma común, Postgres | solo a gran escala · muy alto · alto | se cae un nodo y sus canales vuelven en otro |
+
+Empezar por la fase 0; los ensayos largos (12 min, 8 h, 72 h) están sin hacer.
+La 4 necesita la gráfica; la 5, solo si una máquina no
+basta. Reescribir en Rust: descartado con medidas.
 
 ## Revisión del proyecto
 
