@@ -201,17 +201,6 @@ func trickplayFailedRecently(itemDir string) bool {
 	return time.Since(info.ModTime()) < trickplayFailedTTL
 }
 
-// WaitTrickplayInflight bloquea hasta que cada goroutine background de
-// trickplay arrancada vía este handler haya retornado. Pensado para
-// tests que usan `t.TempDir()` como trickplay root — sin esto, el test
-// return race con goroutines que aún escriben en el dir y el
-// `t.Cleanup`'s RemoveAll falla con "directory not empty". Seguro de
-// llamar concurrente y desde paths de shutdown de producción si se
-// desea drain graceful allí (no hoy).
-func (h *TrickplayHandler) WaitTrickplayInflight() {
-	h.trickplayBG.Wait()
-}
-
 // ensureTrickplay devuelve el directorio per-item conteniendo
 // `sprite.png` + `manifest.json` cuando el cache está fresco. Cuando
 // el cache falta o está stale, arranca ffmpeg en una goroutine

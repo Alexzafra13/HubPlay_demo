@@ -194,9 +194,11 @@ func TestMeEvents_RejectsWhenPerUserCapReached(t *testing.T) {
 	limiter := handlers.NewSSELimiter(10, 1) // per-user cap = 1
 	h := NewEventHandler(bus, limiter, testutil.NopLogger())
 
+	closed := make(chan struct{}, 2)
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		r = r.WithContext(auth.WithClaims(r.Context(), &auth.Claims{UserID: "u-cap"}))
 		h.StreamOwn(w, r)
+		closed <- struct{}{}
 	}))
 	t.Cleanup(srv.Close)
 
@@ -223,6 +225,7 @@ func TestMeEvents_RejectsWhenPerUserCapReached(t *testing.T) {
 	if resp2.StatusCode != http.StatusServiceUnavailable {
 		t.Fatalf("second stream status: got %d want 503", resp2.StatusCode)
 	}
+	<-closed
 	if got := resp2.Header.Get("Retry-After"); got == "" {
 		t.Errorf("Retry-After header missing on 503")
 	}
@@ -230,9 +233,9 @@ func TestMeEvents_RejectsWhenPerUserCapReached(t *testing.T) {
 	// Liberar el primer slot debe permitir entrar a una nueva conexión.
 	cancel1()
 	_ = resp1.Body.Close()
-	if !limiter.WaitForGlobal(0, time.Second) {
-		global, _ := limiter.Snapshot()
-		t.Fatalf("limiter did not release after disconnect: global=%d", global)
+	<-closed
+	if _, err := limiter.Acquire("u-cap"); err != nil {
+		t.Fatalf("el hueco sigue ocupado tras desconectar: %v", err)
 	}
 }
 

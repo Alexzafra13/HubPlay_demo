@@ -134,7 +134,7 @@ func TestExtractKeyframes_MKVConFFprobe(t *testing.T) {
 		t.Fatal("x265 con GOP abierto no puede ir por los Cues")
 	}
 	// El log del indexado dice cómo y por qué.
-	full, method, reason, err := extractKeyframesHow(ctx, "ffprobe", hevc)
+	full, method, reason, err := extractKeyframes(ctx, "ffprobe", hevc)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -142,7 +142,7 @@ func TestExtractKeyframes_MKVConFFprobe(t *testing.T) {
 		t.Errorf("método %q, motivo %q", method, reason)
 	}
 	sameIndex(t, full, goldenIndex(t, "hevc.mkv"))
-	if _, method, reason, _ := extractKeyframesHow(ctx, "ffprobe", h264); method != keyframesFromIndex || reason != "" {
+	if _, method, reason, _ := extractKeyframes(ctx, "ffprobe", h264); method != keyframesFromIndex || reason != "" {
 		t.Errorf("x264: método %q, motivo %q", method, reason)
 	}
 }

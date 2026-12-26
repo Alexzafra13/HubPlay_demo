@@ -115,9 +115,7 @@ const (
 	PermUpload          Permission = "can_upload"
 )
 
-// AllPermissions devuelve todos los flags granulares conocidos. El
-// frontend lo usa para pintar la matriz; el handler de PUT lo usa
-// para validar que las keys del body están en el set permitido.
+// AllPermissions son todos; lo usan los tests de permisos.
 func AllPermissions() []Permission {
 	return []Permission{
 		PermManageAdmins,

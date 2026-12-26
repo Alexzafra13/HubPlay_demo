@@ -136,24 +136,18 @@ func (b *indexBuilder) finish() (*KeyframeIndex, error) {
 
 var errNoKeyframes = errors.New("stream: no keyframes found")
 
-// extractKeyframes indexa el vídeo principal. MP4 y MKV traen su propio
-// índice y se usa ese (keyframes_mp4.go, keyframes_mkv.go): leer gigas
-// con ffprobe era ~1 min por película en un disco duro. Si no sirve, se
-// lee el fichero con ffprobe.
-func extractKeyframes(ctx context.Context, ffprobe, input string) (*KeyframeIndex, error) {
-	idx, _, _, err := extractKeyframesHow(ctx, ffprobe, input)
-	return idx, err
-}
-
 // Métodos del log "keyframes indexed".
 const (
 	keyframesFromIndex = "índice del contenedor"
 	keyframesFromScan  = "lectura completa"
 )
 
-// extractKeyframesHow además dice cómo se indexó y, si se leyó el fichero
-// entero, por qué no valió el índice del contenedor.
-func extractKeyframesHow(ctx context.Context, ffprobe, input string) (idx *KeyframeIndex, method, reason string, err error) {
+// extractKeyframes indexa el vídeo principal. MP4 y MKV traen su propio
+// índice y se usa ese (keyframes_mp4.go, keyframes_mkv.go): leer gigas
+// con ffprobe era ~1 min por película en un disco duro. Si no sirve, se
+// lee el fichero con ffprobe. Dice cómo se indexó y, si se leyó entero, por
+// qué no valió el índice del contenedor.
+func extractKeyframes(ctx context.Context, ffprobe, input string) (idx *KeyframeIndex, method, reason string, err error) {
 	idx, cerr := containerKeyframes(ctx, ffprobe, input)
 	if cerr == nil {
 		return idx, keyframesFromIndex, "", nil
@@ -435,7 +429,7 @@ func (s *KeyframeStore) run(key, path string, done chan struct{}) {
 	ctx, cancel := context.WithTimeout(s.ctx, s.timeout)
 	defer cancel()
 	began := time.Now()
-	idx, method, reason, err := extractKeyframesHow(ctx, s.ffprobe, path)
+	idx, method, reason, err := extractKeyframes(ctx, s.ffprobe, path)
 	if err != nil {
 		if s.ctx.Err() == nil {
 			s.logger.Warn("keyframe indexing failed", "path", path, "error", err)

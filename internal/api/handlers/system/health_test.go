@@ -69,8 +69,8 @@ func TestHealthHandler_Health_ReportsDBError_With503(t *testing.T) {
 	var out map[string]any
 	_ = json.NewDecoder(rr.Body).Decode(&out)
 	dbStatus, _ := out["database"].(string)
-	if dbStatus == "ok" {
-		t.Errorf("database status should report the error, got %q", dbStatus)
+	if dbStatus != "error" {
+		t.Errorf("database = %q, quiero solo error", dbStatus)
 	}
 	if out["status"] != "unavailable" {
 		t.Errorf("status field on DB error should be 'unavailable', got %v", out["status"])
@@ -159,7 +159,7 @@ func TestHealthHandler_Ready_503OnDBDown(t *testing.T) {
 		t.Errorf("status: %v", out["status"])
 	}
 	dbStatus, _ := out["database"].(string)
-	if dbStatus == "ok" {
-		t.Errorf("database status should report the error, got %q", dbStatus)
+	if dbStatus != "error" {
+		t.Errorf("database = %q, quiero solo error", dbStatus)
 	}
 }

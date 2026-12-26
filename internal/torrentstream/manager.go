@@ -365,10 +365,3 @@ func (m *Manager) GetActive(src string) (*Session, bool) {
 	s, ok := m.bySrc[src]
 	return s, ok
 }
-
-// activeCount is a test/observability helper.
-func (m *Manager) activeCount() int {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	return len(m.sessions)
-}

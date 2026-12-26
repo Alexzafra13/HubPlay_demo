@@ -26,7 +26,6 @@ import (
 	"go/ast"
 	"go/parser"
 	"go/token"
-	"hubplay/internal/api/handlers/system"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -565,7 +564,7 @@ func specPathSet(t *testing.T) map[string]struct{} {
 	var doc struct {
 		Paths map[string]map[string]any `yaml:"paths"`
 	}
-	if err := yaml.Unmarshal(system.OpenAPIBytes(), &doc); err != nil {
+	if err := yaml.Unmarshal(readSpec(t), &doc); err != nil {
 		t.Fatalf("parse openapi.yaml: %v", err)
 	}
 	out := make(map[string]struct{}, len(doc.Paths))
@@ -573,4 +572,13 @@ func specPathSet(t *testing.T) map[string]struct{} {
 		out[canonPath(p)] = struct{}{}
 	}
 	return out
+}
+
+func readSpec(t *testing.T) []byte {
+	t.Helper()
+	b, err := os.ReadFile("handlers/system/openapi.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	return b
 }

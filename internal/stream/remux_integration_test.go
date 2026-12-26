@@ -128,7 +128,7 @@ func TestRemuxIntegration_SegmentsAreExactAndSelfContained(t *testing.T) {
 }
 
 func checkSegmentsAreExact(t *testing.T, src string, jump *mkvJumper) {
-	idx, err := extractKeyframes(context.Background(), "ffprobe", src)
+	idx, _, _, err := extractKeyframes(context.Background(), "ffprobe", src)
 	if err != nil {
 		t.Fatalf("extractKeyframes: %v", err)
 	}
@@ -237,7 +237,7 @@ func TestRemuxIntegration_TranscodedAudioIsContinuousAcrossSegments(t *testing.T
 }
 
 func checkAudioIsContinuous(t *testing.T, src string, jump *mkvJumper) {
-	idx, err := extractKeyframes(context.Background(), "ffprobe", src)
+	idx, _, _, err := extractKeyframes(context.Background(), "ffprobe", src)
 	if err != nil {
 		t.Fatal(err)
 	}

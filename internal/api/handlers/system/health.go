@@ -1,6 +1,7 @@
 package system
 
 import (
+	"log/slog"
 	"net/http"
 	"os/exec"
 	"path/filepath"
@@ -104,6 +105,13 @@ func NewHealthHandler(checker db.HealthChecker, sm handlers.StreamManagerService
 	}
 }
 
+// dbDown deja el detalle en el log: /health es público y el error de la base de
+// datos puede llevar su dirección o su usuario.
+func dbDown(err error) string {
+	slog.Error("health: la base de datos no responde", "error", err)
+	return "error"
+}
+
 // Live answers liveness probes: is the process up and responsive?
 // Always 200 unless the HTTP server itself is gone. Does not touch deps.
 func (h *HealthHandler) Live(w http.ResponseWriter, r *http.Request) {
@@ -131,7 +139,7 @@ func (h *HealthHandler) Ready(w http.ResponseWriter, r *http.Request) {
 	dbStatus := "ok"
 	dbOK := true
 	if err := h.health.PingContext(r.Context()); err != nil {
-		dbStatus = "error: " + err.Error()
+		dbStatus = dbDown(err)
 		dbOK = false
 	}
 
@@ -180,7 +188,7 @@ func (h *HealthHandler) Health(w http.ResponseWriter, r *http.Request) {
 	dbStatus := "ok"
 	dbOK := true
 	if err := h.health.PingContext(r.Context()); err != nil {
-		dbStatus = "error: " + err.Error()
+		dbStatus = dbDown(err)
 		dbOK = false
 	}
 

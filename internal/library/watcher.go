@@ -121,59 +121,6 @@ func NewFSWatcher(service *Service, logger *slog.Logger) *FSWatcher {
 	}
 }
 
-// SetDebounce overrides the quiet period before firing a scan. For
-// tests only — production callers should use the default.
-func (w *FSWatcher) SetDebounce(d time.Duration) { w.debounce = d }
-
-// TestDebounce returns the current debounce duration. Test-only.
-func (w *FSWatcher) TestDebounce() time.Duration { return w.debounce }
-
-// SetReconcileEvery overrides the library-list refresh cadence. For
-// tests only.
-func (w *FSWatcher) SetReconcileEvery(d time.Duration) { w.reconcileEvery = d }
-
-// WalksDone returns how many tree walks the watcher has performed
-// since startup. Test-only observability for asserting that the
-// reconcile loop is lazy — a stable deployment should see this
-// counter increment once at startup and stay there for the rest of
-// the process lifetime.
-func (w *FSWatcher) WalksDone() int64 { return w.walksDone.Load() }
-
-// ReconcileDone dice cuántas pasadas de reconcile van (para tests).
-func (w *FSWatcher) ReconcileDone() int64 { return w.reconcileDone.Load() }
-
-// WaitForWalksDone blocks until walksDone reaches at least n (or
-// timeout fires). Returns true if the threshold was met. Test-only.
-func (w *FSWatcher) WaitForWalksDone(n int64, timeout time.Duration) bool {
-	deadline := time.After(timeout)
-	for {
-		if w.walksDone.Load() >= n {
-			return true
-		}
-		select {
-		case <-w.walksDoneNotify:
-		case <-deadline:
-			return w.walksDone.Load() >= n
-		}
-	}
-}
-
-// WaitForReconcileDone blocks until reconcileDone reaches at least n.
-// Test-only.
-func (w *FSWatcher) WaitForReconcileDone(n int64, timeout time.Duration) bool {
-	deadline := time.After(timeout)
-	for {
-		if w.reconcileDone.Load() >= n {
-			return true
-		}
-		select {
-		case <-w.reconcileDoneNotify:
-		case <-deadline:
-			return w.reconcileDone.Load() >= n
-		}
-	}
-}
-
 // Start spawns the dispatcher goroutine. Returns an error only when
 // the platform doesn't support fsnotify (Docker on Windows with
 // bind mounts is the realistic case); the caller logs and continues
