@@ -96,14 +96,27 @@ func (s *Scanner) enrichIfMissing(ctx context.Context, item *librarymodel.Item) 
 	s.enrich(ctx, item)
 }
 
+func lacksTitle(item *librarymodel.Item) bool {
+	return item.Type == "movie" && hasRawFileTitle(item)
+}
+
+func lacksRating(item *librarymodel.Item) bool {
+	return (item.Type == "movie" || item.Type == "series") && item.ContentRating == ""
+}
+
+// incomplete: complete tendría algo que hacer.
+func incomplete(item *librarymodel.Item) bool {
+	return lacksTitle(item) || lacksRating(item) || item.SortTitle != sortTitle(item.Title)
+}
+
 // complete rellena lo que versiones anteriores dejaron a medias en un item
 // ya identificado, sin tocar imágenes ni reparto: el nombre del fichero
 // como título (salvo si está bloqueado), la clasificación por edad y el
 // título de ordenar. Si TMDb falla, se deja para el siguiente escaneo.
 func (s *Scanner) complete(ctx context.Context, item *librarymodel.Item, locked bool) {
 	before := *item
-	rawTitle := item.Type == "movie" && hasRawFileTitle(item) && !locked
-	noRating := (item.Type == "movie" || item.Type == "series") && item.ContentRating == ""
+	rawTitle := lacksTitle(item) && !locked
+	noRating := lacksRating(item)
 	if id := s.tmdbID(ctx, item.ID); id != "" && (rawTitle || noRating) {
 		meta, err := s.providers.FetchMetadata(ctx, id, itemTypeForProvider(item.Type))
 		if err != nil || meta == nil {

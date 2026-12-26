@@ -1,15 +1,24 @@
+import { Suspense } from "react";
 import { Outlet, useLocation } from "react-router";
 import { TopBar } from "./TopBar";
 import { MobileTabBar } from "./MobileTabBar";
-import { MiniPlayer } from "@/components/livetv/MiniPlayer";
 import { usePlaylistRefreshEvents } from "@/hooks/usePlaylistRefreshEvents";
 import { useUserDataSync } from "@/hooks/useUserDataSync";
 import { ErrorBoundary } from "@/components/common";
+import { useLiveTvPlayer } from "@/store/liveTvPlayer";
+import { lazyWithRetry } from "@/utils/lazyWithRetry";
+
+// Trae hls.js (un tercio de lo que bajaba la app al abrir, también en el
+// login): solo cuando hay un canal puesto.
+const MiniPlayer = lazyWithRetry(() =>
+  import("@/components/livetv/MiniPlayer").then((m) => ({ default: m.MiniPlayer })),
+);
 
 // ─── AppLayout ──────────────────────────────────────────────────────────────
 
 export function AppLayout() {
   const location = useLocation();
+  const watchingChannel = useLiveTvPlayer((s) => s.channel !== null);
   // App-wide listener for IPTV M3U refresh completion. Mounted here so
   // every authenticated route picks up backend invalidations regardless
   // of which page kicked off the import (or whether the kick came from
@@ -61,7 +70,11 @@ export function AppLayout() {
       {/* Mini-player — fixed bottom-right, lives at the shell level so
           it survives navigation between routes. Renders nothing when
           either nothing is playing or the full overlay is up. */}
-      <MiniPlayer />
+      {watchingChannel && (
+        <Suspense>
+          <MiniPlayer />
+        </Suspense>
+      )}
     </div>
   );
 }

@@ -94,8 +94,8 @@ type Item struct {
 
 // LibraryFile: un fichero que ya está en la biblioteca.
 type LibraryFile struct {
-	ID   string
-	Path string
+	Item
+	HasImages bool
 }
 
 // ItemFilter agrupa los parámetros de búsqueda + filtrado + ordenación

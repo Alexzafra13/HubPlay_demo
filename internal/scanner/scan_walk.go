@@ -20,6 +20,9 @@ import (
 )
 
 func (s *Scanner) processFile(ctx context.Context, run *scanRun, libRoot, path string) error {
+	if f := run.files[path]; f != nil && s.nothingToDo(f) {
+		return nil
+	}
 	existing, err := s.items.GetByPath(ctx, path)
 	if err != nil && !errors.Is(err, domain.ErrNotFound) {
 		return err // un fallo de la BD no es un fichero nuevo
@@ -40,6 +43,18 @@ func (s *Scanner) processFile(ctx context.Context, run *scanRun, libRoot, path s
 		return nil
 	}
 	return s.updateItem(ctx, existing, path, fp, run.result)
+}
+
+// nothingToDo: el fichero sigue igual y no le faltan metadatos. Basta con un
+// cambio en la biblioteca para repasarla entera: sin esto se abrían y leían
+// todos los ficheros, minutos de disco duro mientras alguien ve algo.
+func (s *Scanner) nothingToDo(f *librarymodel.LibraryFile) bool {
+	if !f.IsAvailable || s.providers != nil && (!f.HasImages || incomplete(&f.Item)) {
+		return false
+	}
+	info, err := os.Stat(f.Path)
+	return err == nil && info.ModTime().Before(f.AddedAt) &&
+		strings.HasPrefix(f.Fingerprint, fmt.Sprintf("%d:", info.Size()))
 }
 
 // placeEpisode busca de qué temporada cuelga un episodio según su ruta,

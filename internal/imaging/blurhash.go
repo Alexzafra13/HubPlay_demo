@@ -12,22 +12,24 @@ import (
 	"hubplay/internal/blurhash"
 )
 
-// ComputeBlurhash calcula la cadena blurhash de una imagen ya cargada en
-// memoria (no toca disco).
+// Analyze saca de una imagen su vista previa borrosa (blurhash) y los dos
+// colores del degradado (paletteFromImage). Todo de una vez: descodificar un
+// póster grande es lo que más CPU gasta al dar de alta una película.
 //
 // Acepta JPEG, PNG y WebP. WebP hace falta para los logos de Fanart —
 // si se quita ese decoder, devolvería cadena vacía silenciosamente y el
 // frontend pintaría el placeholder gris en su lugar.
 //
-// Devuelve cadena vacía para formatos no soportados (GIF animado, AVIF,
+// Devuelve cadenas vacías para formatos no soportados (GIF animado, AVIF,
 // BMP, etc.). Se admite un logger nulo.
-func ComputeBlurhash(data []byte, logger *slog.Logger) string {
+func Analyze(data []byte, logger *slog.Logger) (hash, vibrant, muted string) {
 	img, _, err := image.Decode(bytes.NewReader(data))
 	if err != nil {
 		if logger != nil {
-			logger.Warn("failed to decode image for blurhash", "error", err)
+			logger.Warn("failed to decode image", "error", err)
 		}
-		return ""
+		return "", "", ""
 	}
-	return blurhash.Encode(4, 3, img)
+	vibrant, muted = paletteFromImage(img)
+	return blurhash.Encode(4, 3, img), vibrant, muted
 }

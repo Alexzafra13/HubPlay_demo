@@ -30,22 +30,32 @@ type IngestedImage struct {
 	DominantColorMuted string
 }
 
-// IngestRemoteImage descarga una imagen remota y la guarda en local de
+// IngestRemoteImage descarga una imagen con DownloadImage y la analiza.
+func IngestRemoteImage(dir, kind, url string, logger *slog.Logger) (*IngestedImage, error) {
+	img, data, err := DownloadImage(dir, kind, url)
+	if err != nil {
+		return nil, err
+	}
+	img.Blurhash, img.DominantColor, img.DominantColorMuted = Analyze(data, logger)
+	return img, nil
+}
+
+// DownloadImage descarga una imagen remota y la guarda en local de
 // forma segura: protege contra URLs maliciosas e imágenes "bomba", y si
 // algo falla a medias no deja un fichero corrupto en disco.
-func IngestRemoteImage(dir, kind, url string, logger *slog.Logger) (*IngestedImage, error) {
+func DownloadImage(dir, kind, url string) (*IngestedImage, []byte, error) {
 	data, _, err := SafeGet(url, MaxUploadBytes, 30*time.Second)
 	if err != nil {
-		return nil, fmt.Errorf("download: %w", err)
+		return nil, nil, fmt.Errorf("download: %w", err)
 	}
 	// Tipo por el contenido, no por la cabecera: un CDN que responde 200 con
 	// una página de error HTML no debe acabar guardado como póster.
 	contentType := http.DetectContentType(data)
 	if !strings.HasPrefix(contentType, "image/") {
-		return nil, fmt.Errorf("download: not an image (%s)", contentType)
+		return nil, nil, fmt.Errorf("download: not an image (%s)", contentType)
 	}
 	if err := EnforceMaxPixels(data); err != nil {
-		return nil, fmt.Errorf("validate dimensions: %w", err)
+		return nil, nil, fmt.Errorf("validate dimensions: %w", err)
 	}
 
 	sum := sha256.Sum256(data)
@@ -53,23 +63,19 @@ func IngestRemoteImage(dir, kind, url string, logger *slog.Logger) (*IngestedIma
 	filename := fmt.Sprintf("%s_%s%s", kind, hashHex[:16], ExtensionForContentType(contentType))
 
 	if err := os.MkdirAll(dir, 0o755); err != nil {
-		return nil, fmt.Errorf("create dir: %w", err)
+		return nil, nil, fmt.Errorf("create dir: %w", err)
 	}
 	fullPath := filepath.Join(dir, filename)
 	if err := AtomicWriteFile(fullPath, data, 0o644); err != nil {
-		return nil, fmt.Errorf("write file: %w", err)
+		return nil, nil, fmt.Errorf("write file: %w", err)
 	}
 
-	vibrant, muted := ExtractDominantColors(data, logger)
 	return &IngestedImage{
-		LocalPath:          fullPath,
-		Filename:           filename,
-		ContentType:        contentType,
-		Blurhash:           ComputeBlurhash(data, logger),
-		SHA256:             hashHex,
-		DominantColor:      vibrant,
-		DominantColorMuted: muted,
-	}, nil
+		LocalPath:   fullPath,
+		Filename:    filename,
+		ContentType: contentType,
+		SHA256:      hashHex,
+	}, data, nil
 }
 
 // AtomicWriteFile escribe primero a un temporal y luego lo renombra al

@@ -39,22 +39,22 @@ func pngBytes(t *testing.T, w, h int) []byte {
 	return buf.Bytes()
 }
 
-func TestComputeBlurhash_JPEG(t *testing.T) {
-	got := ComputeBlurhash(jpegBytes(t, 32, 32), nil)
+func TestAnalyze_JPEG(t *testing.T) {
+	got, _, _ := Analyze(jpegBytes(t, 32, 32), nil)
 	if got == "" {
 		t.Fatal("expected non-empty blurhash for valid JPEG")
 	}
 }
 
-func TestComputeBlurhash_PNG(t *testing.T) {
-	got := ComputeBlurhash(pngBytes(t, 32, 32), nil)
+func TestAnalyze_PNG(t *testing.T) {
+	got, _, _ := Analyze(pngBytes(t, 32, 32), nil)
 	if got == "" {
 		t.Fatal("expected non-empty blurhash for valid PNG")
 	}
 }
 
-func TestComputeBlurhash_Garbage_ReturnsEmpty(t *testing.T) {
-	got := ComputeBlurhash([]byte("not an image at all"), nil)
+func TestAnalyze_Garbage_ReturnsEmpty(t *testing.T) {
+	got, _, _ := Analyze([]byte("not an image at all"), nil)
 	if got != "" {
 		t.Fatalf("expected empty blurhash for garbage input, got %q", got)
 	}

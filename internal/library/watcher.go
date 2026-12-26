@@ -24,12 +24,9 @@ import (
 //
 // Design notes:
 //
-//   - **Cheap re-scan**: Scanner.ScanLibrary uses a per-file
-//     fingerprint cache (sha256 of size + first 64 KiB) so re-running
-//     it on a library where only one file changed is essentially
-//     free for the unchanged files. We never need a per-file scan
-//     entrypoint — calling Service.Scan(libraryID) is the right
-//     primitive even when only one file moved.
+//   - **Reescaneo barato**: ScanLibrary no abre los ficheros que siguen
+//     igual (fecha y tamaño), así que basta con Service.Scan(libraryID)
+//     aunque solo haya cambiado uno.
 //
 //   - **Concurrent-burst dedup**: a 10 GiB copy fires hundreds of
 //     filesystem events over a few seconds. We coalesce per-library

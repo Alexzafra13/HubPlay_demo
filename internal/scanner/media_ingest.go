@@ -9,6 +9,8 @@ import (
 	"path/filepath"
 	"uuid"
 
+	"golang.org/x/sync/errgroup"
+
 	"hubplay/internal/imaging"
 	librarymodel "hubplay/internal/library/model"
 	"hubplay/internal/provider"
@@ -131,6 +133,17 @@ func (s *Scanner) removeUnlockedImages(ctx context.Context, itemID string) {
 	}
 }
 
+func (s *Scanner) storePhoto(ctx context.Context, personID, url string) {
+	img, _, err := imaging.DownloadImage(filepath.Join(s.imageDir, ".people", personID), "profile", url)
+	if err != nil {
+		s.logger.Debug("person thumb download failed", "person_id", personID, "url", url, "error", err)
+		return
+	}
+	if err := s.people.SetThumbPath(ctx, personID, img.LocalPath); err != nil {
+		s.logger.Warn("person thumb path save failed", "person_id", personID, "error", err)
+	}
+}
+
 // syncPeople: persiste cast/crew del provider. Idempotente: limpia
 // item_people antes de re-insert, así re-scans recogen cambios (p.ej.
 // guest-star nueva en TMDb) sin dejar rows stale.
@@ -149,6 +162,11 @@ func (s *Scanner) syncPeople(ctx context.Context, itemID string, people []provid
 	}
 	log := s.logger.With("item_id", itemID)
 
+	// De una en una, las fotos eran casi todo el primer escaneo.
+	var photos errgroup.Group
+	photos.SetLimit(4)
+	defer photos.Wait() //nolint:errcheck // storePhoto apunta sus fallos
+
 	credits := make([]librarymodel.ItemPersonCredit, 0, len(people))
 	for _, p := range people {
 		if p.Name == "" {
@@ -159,17 +177,11 @@ func (s *Scanner) syncPeople(ctx context.Context, itemID string, people []provid
 			log.Warn("person upsert failed", "name", p.Name, "error", err)
 			continue
 		}
-		// Descarga sólo para people recién creados con URL. IngestRemoteImage
-		// reusa el pipeline SSRF/size/atomic-write — sin re-implementar.
 		if created && p.ThumbURL != "" && s.imageDir != "" {
-			dir := filepath.Join(s.imageDir, ".people", personID)
-			if ing, err := imaging.IngestRemoteImage(dir, "profile", p.ThumbURL, s.logger); err == nil {
-				if err := s.people.SetThumbPath(ctx, personID, ing.LocalPath); err != nil {
-					log.Warn("person thumb path save failed", "person_id", personID, "error", err)
-				}
-			} else {
-				log.Debug("person thumb download failed", "name", p.Name, "url", p.ThumbURL, "error", err)
-			}
+			photos.Go(func() error {
+				s.storePhoto(ctx, personID, p.ThumbURL)
+				return nil
+			})
 		}
 		credits = append(credits, librarymodel.ItemPersonCredit{
 			PersonID:      personID,
