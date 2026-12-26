@@ -55,8 +55,8 @@ proyecto" (abajo).
   el servidor tarda 3 s, no 30.
 - Reproducir: HEVC y 5.1 sin convertir donde se pueda; anime en 10 bits;
   cine a 24 fps sin tirones; Opus con sonido; elegir idioma en un MP4.
-- MKV sin índice (Batman Begins, 15 GB): reanudar y saltar desde la tele, que
-  tardaba ~10 s, sin releer la película en cada segmento. Al convertir
+- MKV sin índice (Batman Begins, 15 GB): reanudar ya va en la tele (~10 s →
+  ~2 s, 2026-12-26); falta probar a saltar. Al convertir
   (elegir calidad, subtítulos quemados) sigue lento; se quita del todo
   rehaciendo el fichero con `mkvmerge`.
 - "Seguir viendo": se guarda al cerrar; salir en los créditos (90 %, igual
