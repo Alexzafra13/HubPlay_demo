@@ -3227,6 +3227,19 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/ErrorEnvelope" }
+        "502":
+          description: |
+            The provider failed. `UPSTREAM_REJECTED` (account expired, blocked
+            or in use), `UPSTREAM_NOT_FOUND` (channel gone) or
+            `UPSTREAM_ERROR` (anything else).
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ErrorEnvelope" }
+        "504":
+          description: The provider is not answering (`UPSTREAM_TIMEOUT`)
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ErrorEnvelope" }
 
   /channels/{channelId}/proxy:
     parameters:

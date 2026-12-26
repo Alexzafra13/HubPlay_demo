@@ -488,4 +488,50 @@ describe("useLiveHls", () => {
     expect(first.destroyed).toBe(false);
     expect(FakeHls.instances).toHaveLength(1);
   });
+
+  // El servidor contesta {"error":{"code"}}: con él se dice qué pasa.
+  function serverError(code: string) {
+    const xhr = new XMLHttpRequest();
+    Object.defineProperty(xhr, "responseText", { value: JSON.stringify({ error: { code } }) });
+    return { type: "networkError", details: "manifestLoadError", networkDetails: xhr };
+  }
+  const messages = {
+    videoRef: undefined as never,
+    streamUrl: "https://x/a.m3u8",
+    unavailableMessage: "down",
+    messageByCode: { UPSTREAM_REJECTED: "rejected", UPSTREAM_TIMEOUT: "no answer" },
+  };
+
+  it("shows the cause at once, without retrying, when the provider rejects the channel", () => {
+    const onFatalError = vi.fn();
+    const { result } = mountHook({ ...messages, onFatalError });
+    act(() => {
+      FakeHls.instances[0].emit("hlsError", { fatal: false, ...serverError("UPSTREAM_REJECTED") });
+    });
+    expect(result.result.current.error).toBe("rejected");
+    expect(FakeHls.instances[0].destroyed).toBe(true);
+    expect(onFatalError).toHaveBeenCalledExactlyOnceWith("manifest", "UPSTREAM_REJECTED");
+  });
+
+  it("keeps retrying when the provider does not answer, and says so if it never starts", () => {
+    const { result } = mountHook({ ...messages, timeoutMs: 5000 });
+    act(() => {
+      FakeHls.instances[0].emit("hlsError", { fatal: false, ...serverError("UPSTREAM_TIMEOUT") });
+    });
+    expect(result.result.current.error).toBeNull();
+    expect(FakeHls.instances[0].destroyed).toBe(false);
+    act(() => {
+      vi.advanceTimersByTime(5000);
+    });
+    expect(result.result.current.error).toBe("no answer");
+  });
+
+  it("uses the general message for a code without its own text", () => {
+    const { result } = mountHook({ ...messages, timeoutMs: 5000 });
+    act(() => {
+      FakeHls.instances[0].emit("hlsError", { fatal: false, ...serverError("UPSTREAM_ERROR") });
+      vi.advanceTimersByTime(5000);
+    });
+    expect(result.result.current.error).toBe("down");
+  });
 });

@@ -142,6 +142,9 @@ func (m *TransmuxManager) processWatcher(s *TransmuxSession) {
 	default:
 		log.Info("transmux ffmpeg exited cleanly")
 	}
+	if !wasReady {
+		s.failCause.Store(int32(causeOfStderr(tail)))
+	}
 	m.evict(s)
 	// Desbloquea a quien siga en waitReady: verá que no hay segmento.
 	s.readyOnce.Do(func() { close(s.ready) })
@@ -179,13 +182,13 @@ func (m *TransmuxManager) waitReady(ctx context.Context, s *TransmuxSession) (*T
 	case <-s.ready:
 		// ready también se cierra si ffmpeg murió sin escribir nada.
 		if !hasSegment(s.WorkDir) {
-			return nil, ErrTransmuxFailed
+			return nil, &transmuxFailedError{cause: UpstreamCause(s.failCause.Load())}
 		}
 		s.lastTouchUnixNano.Store(m.now().UnixNano())
 		return s, nil
 	case <-timer.C:
 		// No se mata: puede que aún llegue. Si nadie vuelve, la cierra el reaper.
-		return nil, ErrTransmuxFailed
+		return nil, &transmuxFailedError{cause: CauseNoAnswer}
 	case <-ctx.Done():
 		return nil, ctx.Err()
 	}

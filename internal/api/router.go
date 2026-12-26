@@ -141,6 +141,15 @@ func NewRouter(deps Dependencies) http.Handler {
 	}
 
 	r.Route("/api/v1", func(r chi.Router) {
+		// Sin esto chi contesta en texto y el cliente no encuentra el sobre
+		// {"error"}. Antes que las rutas: los subrouters lo heredan al montarse.
+		r.NotFound(func(w http.ResponseWriter, r *http.Request) {
+			handlers.RespondError(w, r, http.StatusNotFound, "ROUTE_NOT_FOUND", "no such API route")
+		})
+		r.MethodNotAllowed(func(w http.ResponseWriter, r *http.Request) {
+			handlers.RespondError(w, r, http.StatusMethodNotAllowed, "METHOD_NOT_ALLOWED", "method not allowed on this route")
+		})
+
 		// Public routes (no auth required).
 		mountHealthAndOpenAPI(r, healthHandler)
 		mountAuthPublic(r, authHandler, deviceHandler)
