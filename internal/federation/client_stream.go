@@ -17,10 +17,14 @@ import (
 // mientras su ffmpeg prepara el segmento pedido (ver federation_stream.go).
 const peerStreamHeaderTimeout = 45 * time.Second
 
-func newStreamClient() *http.Client {
+// newPeerTransport: lo comparten todas las peticiones a los amigos. Go
+// guarda 2 conexiones libres por servidor; al pintar una página de
+// carteles, las demás se abrían y se cerraban con cada uno.
+func newPeerTransport() *http.Transport {
 	t := http.DefaultTransport.(*http.Transport).Clone()
 	t.ResponseHeaderTimeout = peerStreamHeaderTimeout
-	return &http.Client{Transport: t, CheckRedirect: federationCheckRedirect}
+	t.MaxIdleConnsPerHost = 16
+	return t
 }
 
 // PeerStreamSessionRequest is the JSON body POSTed by us (peer A) to a
@@ -102,7 +106,7 @@ func (m *Manager) startPeerStreamSession(ctx context.Context, peerID, itemID str
 	if err != nil {
 		return nil, err
 	}
-	tok, err := m.IssuePeerToken(ctx, peerID)
+	tok, err := m.peerToken(peer)
 	if err != nil {
 		return nil, err
 	}
@@ -117,16 +121,10 @@ func (m *Manager) startPeerStreamSession(ctx context.Context, peerID, itemID str
 	}
 	defer resp.Body.Close()
 
+	m.recordOutbound("stream_session", resp.StatusCode)
 	if resp.StatusCode != http.StatusOK {
-		switch {
-		case resp.StatusCode >= 500:
-			m.metrics.OutboundRequest("stream_session", "5xx")
-		default:
-			m.metrics.OutboundRequest("stream_session", "4xx")
-		}
 		return nil, decodeRemoteError(resp)
 	}
-	m.metrics.OutboundRequest("stream_session", "ok")
 	var out PeerStreamSessionResponse
 	if err := json.NewDecoder(io.LimitReader(resp.Body, peerJSONLimit)).Decode(&out); err != nil {
 		return nil, fmt.Errorf("decode session response: %w", err)
@@ -145,13 +143,16 @@ func (m *Manager) startPeerStreamSession(ctx context.Context, peerID, itemID str
 // tarjeta de la app de TV bajaba el póster original (a menudo 2000×3000)
 // a través de dos servidores.
 //
+// ifNoneMatch es la etiqueta del cartel que ya tiene el navegador: si no
+// ha cambiado, el amigo contesta 304 sin volver a mandarlo.
+//
 // Caller MUST defer resp.Body.Close(); the response is not buffered.
-func (m *Manager) ProxyPeerItemPoster(ctx context.Context, peerID, itemID string, width int) (*http.Response, error) {
+func (m *Manager) ProxyPeerItemPoster(ctx context.Context, peerID, itemID string, width int, ifNoneMatch string) (*http.Response, error) {
 	path := "/api/v1/peer/items/" + neturl.PathEscape(itemID) + "/poster"
 	if width > 0 {
 		path += "?w=" + strconv.Itoa(width)
 	}
-	return m.ProxyPeerStreamRequest(ctx, peerID, path)
+	return m.proxyPeerGET(ctx, peerID, path, ifNoneMatch)
 }
 
 // ProxyPeerStreamRequest issues a GET against `path` on the remote
@@ -171,6 +172,10 @@ func (m *Manager) ProxyPeerItemPoster(ctx context.Context, peerID, itemID string
 // state is keyed on session_id (not on the issuing JWT) so a fresh
 // token resumes the same session cleanly.
 func (m *Manager) ProxyPeerStreamRequest(ctx context.Context, peerID, path string) (*http.Response, error) {
+	return m.proxyPeerGET(ctx, peerID, path, "")
+}
+
+func (m *Manager) proxyPeerGET(ctx context.Context, peerID, path, ifNoneMatch string) (*http.Response, error) {
 	peer, err := m.pairedPeer(ctx, peerID)
 	if err != nil {
 		return nil, err
@@ -181,13 +186,13 @@ func (m *Manager) ProxyPeerStreamRequest(ctx context.Context, peerID, path strin
 		return nil, err
 	}
 
-	resp, err := m.proxyPeerAttempt(ctx, peerID, url)
+	resp, err := m.proxyPeerAttempt(ctx, peer, url, ifNoneMatch)
 	if err != nil {
 		m.metrics.OutboundRequest("stream_proxy", "transport_error")
 		return nil, fmt.Errorf("proxy peer stream %s: %w", peerID, err)
 	}
 	if resp.StatusCode != http.StatusUnauthorized && resp.StatusCode != http.StatusForbidden {
-		m.recordProxyOutcome(resp.StatusCode)
+		m.recordOutbound("stream_proxy", resp.StatusCode)
 		return resp, nil
 	}
 
@@ -197,40 +202,42 @@ func (m *Manager) ProxyPeerStreamRequest(ctx context.Context, peerID, path strin
 	_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 4<<10))
 	_ = resp.Body.Close()
 
-	retried, retryErr := m.proxyPeerAttempt(ctx, peerID, url)
+	retried, retryErr := m.proxyPeerAttempt(ctx, peer, url, ifNoneMatch)
 	if retryErr != nil {
 		m.metrics.OutboundRequest("stream_proxy", "transport_error")
 		return nil, fmt.Errorf("proxy peer stream %s (after auth refresh): %w", peerID, retryErr)
 	}
-	m.recordProxyOutcome(retried.StatusCode)
+	m.recordOutbound("stream_proxy", retried.StatusCode)
 	return retried, nil
 }
 
-// recordProxyOutcome maps an HTTP status from a proxy attempt to the
-// outbound-request counter labels.
-func (m *Manager) recordProxyOutcome(status int) {
+// recordOutbound apunta en las métricas cómo acabó una petición a un amigo.
+func (m *Manager) recordOutbound(kind string, status int) {
 	switch {
 	case status >= 500:
-		m.metrics.OutboundRequest("stream_proxy", "5xx")
+		m.metrics.OutboundRequest(kind, "5xx")
 	case status >= 400:
-		m.metrics.OutboundRequest("stream_proxy", "4xx")
+		m.metrics.OutboundRequest(kind, "4xx")
 	default:
-		m.metrics.OutboundRequest("stream_proxy", "ok")
+		m.metrics.OutboundRequest(kind, "ok")
 	}
 }
 
 // proxyPeerAttempt issues a single authenticated GET and returns the
 // raw response; reused by ProxyPeerStreamRequest for both the initial
 // attempt and the post-401/403 refresh.
-func (m *Manager) proxyPeerAttempt(ctx context.Context, peerID, url string) (*http.Response, error) {
+func (m *Manager) proxyPeerAttempt(ctx context.Context, peer *Peer, url, ifNoneMatch string) (*http.Response, error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
 	if err != nil {
 		return nil, err
 	}
-	tok, err := m.IssuePeerToken(ctx, peerID)
+	tok, err := m.peerToken(peer)
 	if err != nil {
 		return nil, err
 	}
 	req.Header.Set("Authorization", "Bearer "+tok)
+	if ifNoneMatch != "" {
+		req.Header.Set("If-None-Match", ifNoneMatch)
+	}
 	return m.streamClt.Do(req)
 }

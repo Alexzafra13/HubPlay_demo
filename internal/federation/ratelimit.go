@@ -84,30 +84,6 @@ func (rl *RateLimiter) Allow(peerID string) bool {
 	return false
 }
 
-// Tokens returns the current token count for inspection / metrics.
-// Refills first so the value is current.
-func (rl *RateLimiter) Tokens(peerID string) float64 {
-	if rl == nil {
-		return 0
-	}
-	bucket := rl.bucketFor(peerID)
-	now := rl.clock.Now()
-
-	bucket.mu.Lock()
-	defer bucket.mu.Unlock()
-
-	last := time.Unix(0, bucket.lastRefillUnix)
-	elapsed := now.Sub(last).Seconds()
-	if elapsed > 0 {
-		bucket.tokens += elapsed * rl.rate
-		if bucket.tokens > rl.burst {
-			bucket.tokens = rl.burst
-		}
-		bucket.lastRefillUnix = now.UnixNano()
-	}
-	return bucket.tokens
-}
-
 // Reset wipes a peer's bucket — used on revoke so a previously-noisy
 // peer can't retain residual state if they're ever re-paired.
 func (rl *RateLimiter) Reset(peerID string) {

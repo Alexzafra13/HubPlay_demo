@@ -21,6 +21,7 @@ import (
 	"hubplay/internal/config"
 	"hubplay/internal/imaging/pathmap"
 	"hubplay/internal/library"
+	"hubplay/internal/stream"
 )
 
 // Dependencies es el grafo completo de dependencias que NewRouter
@@ -140,6 +141,9 @@ func NewRouter(deps Dependencies) http.Handler {
 		)
 	}
 
+	// Una para lo local y lo de amigos: dos a la vez escribirían el mismo fichero.
+	subtitles := stream.NewSubtitleCache(subtitleCacheDir(deps.Server), deps.Infra.Logger)
+
 	r.Route("/api/v1", func(r chi.Router) {
 		// Sin esto chi contesta en texto y el cliente no encuentra el sobre
 		// {"error"}. Antes que las rutas: los subrouters lo heredan al montarse.
@@ -154,7 +158,7 @@ func NewRouter(deps Dependencies) http.Handler {
 		mountHealthAndOpenAPI(r, healthHandler)
 		mountAuthPublic(r, authHandler, deviceHandler)
 		mountSetupWizard(r, deps)
-		mountFederationPublic(r, deps, fedImgSrv)
+		mountFederationPublic(r, deps, fedImgSrv, subtitles)
 
 		// Protected routes (deps.Auth.Auth.Middleware enforza sesión).
 		r.Group(func(r chi.Router) {
@@ -176,7 +180,7 @@ func NewRouter(deps Dependencies) http.Handler {
 			mountHome(r, deps)
 			mountOnline(r, deps)
 			mountHubTV(r, deps)
-			mountStreaming(r, deps)
+			mountStreaming(r, deps, subtitles)
 			mountLibrariesItemsAndIPTV(r, deps, fedImageDir)
 			mountTorrent(r, deps)
 			mountImagesPeopleStudiosCollections(r, deps, fedImgSrv, fedImageDir)

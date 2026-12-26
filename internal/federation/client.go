@@ -30,7 +30,7 @@ const peerFetchBackoff = 250 * time.Millisecond
 // (FetchPeerLibraries, FetchPeerItems) since they share the same
 // identity, http.Client, and peer-cache state. Authentication: every
 // request sets `Authorization: Bearer <jwt>` where the token is
-// freshly minted via Manager.IssuePeerToken; the remote's
+// freshly minted via Manager.peerToken; the remote's
 // RequirePeerJWT middleware validates it against the pubkey it
 // pinned at handshake.
 //
@@ -118,7 +118,7 @@ func getPeerJSON[T any](ctx context.Context, m *Manager, peerID, path, kind stri
 	if err != nil {
 		return out, err
 	}
-	resp, err := m.doIdempotentPeerGET(ctx, peerID, url, kind)
+	resp, err := m.doIdempotentPeerGET(ctx, peer, url, kind)
 	if err != nil {
 		return out, fmt.Errorf("fetch %s from peer %s: %w", kind, peerID, err)
 	}
@@ -337,7 +337,7 @@ func sanitiseRemoteBody(body []byte) string {
 // A fresh JWT is minted per attempt (cheap, local Ed25519 signing) so
 // a token that expires between the first attempt and a retry is
 // implicitly refreshed.
-func (m *Manager) doIdempotentPeerGET(ctx context.Context, peerID, url, kind string) (*http.Response, error) {
+func (m *Manager) doIdempotentPeerGET(ctx context.Context, peer *Peer, url, kind string) (*http.Response, error) {
 	var lastErr error
 	backoff := peerFetchBackoff
 	for attempt := 0; attempt < peerFetchAttempts; attempt++ {
@@ -353,7 +353,7 @@ func (m *Manager) doIdempotentPeerGET(ctx context.Context, peerID, url, kind str
 		if err != nil {
 			return nil, err
 		}
-		tok, err := m.IssuePeerToken(ctx, peerID)
+		tok, err := m.peerToken(peer)
 		if err != nil {
 			return nil, err
 		}
@@ -371,29 +371,17 @@ func (m *Manager) doIdempotentPeerGET(ctx context.Context, peerID, url, kind str
 			lastErr = doErr
 			continue
 		}
-		if resp.StatusCode >= 500 && resp.StatusCode <= 599 {
+		m.recordOutbound(kind, resp.StatusCode)
+		if resp.StatusCode >= 500 {
 			// Drain (bounded) so the connection returns to the idle
 			// pool instead of being closed; net/http requires this
 			// before another request can reuse the keep-alive socket.
 			_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 4<<10))
 			_ = resp.Body.Close()
-			m.metrics.OutboundRequest(kind, "5xx")
 			lastErr = fmt.Errorf("peer status %d", resp.StatusCode)
 			continue
 		}
-		switch {
-		case resp.StatusCode >= 400:
-			m.metrics.OutboundRequest(kind, "4xx")
-		default:
-			m.metrics.OutboundRequest(kind, "ok")
-		}
 		return resp, nil
-	}
-	if lastErr == nil {
-		// Defensive: peerFetchAttempts must be > 0 by construction,
-		// so we should never reach here. Surface a clear error rather
-		// than nil so callers don't dereference a nil response.
-		lastErr = errors.New("peer request loop exited without attempt")
 	}
 	return nil, lastErr
 }

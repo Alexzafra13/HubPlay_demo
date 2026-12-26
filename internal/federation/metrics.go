@@ -40,17 +40,6 @@ func (m *Manager) SetMetricsSink(s MetricsSink) {
 	m.metrics = s
 }
 
-// Stats is the live snapshot the observability layer reads at scrape
-// time. Sourced entirely from in-memory state — no DB call — so a
-// scrape adds zero IO load. Revoked / pending peer counts are not
-// included because they live in the DB; admins who need those run
-// a SQL query against federation_peers directly.
-type Stats struct {
-	PairedPeers        int
-	PeerStreamSessions int
-	NonceCacheSize     int
-}
-
 // PairedPeers reports the number of currently paired peers (in-memory
 // cache size). Backs the hubplay_federation_paired_peers gauge.
 func (m *Manager) PairedPeers() int {
@@ -75,23 +64,4 @@ func (m *Manager) NonceCacheSize() int {
 		return 0
 	}
 	return m.nonces.size()
-}
-
-// Stats returns the current observability snapshot. Reads each of the
-// manager's internal collections under their respective locks; never
-// blocks federation traffic for more than a microsecond.
-func (m *Manager) Stats() Stats {
-	out := Stats{}
-	m.mu.RLock()
-	out.PairedPeers = len(m.peerCache)
-	m.mu.RUnlock()
-
-	m.streamMu.Lock()
-	out.PeerStreamSessions = len(m.streamSessions)
-	m.streamMu.Unlock()
-
-	if m.nonces != nil {
-		out.NonceCacheSize = m.nonces.size()
-	}
-	return out
 }

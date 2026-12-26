@@ -5,6 +5,7 @@ import (
 	"crypto/ed25519"
 	"crypto/rand"
 	"io"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"sync"
@@ -308,6 +309,9 @@ func TestProxyPeerItemPoster_ForwardsWidth(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		mu.Lock()
 		got = append(got, r.URL.RequestURI())
+		if tag := r.Header.Get("If-None-Match"); tag != `"tag"` {
+			t.Errorf("If-None-Match = %q", tag)
+		}
 		mu.Unlock()
 		w.Header().Set("Content-Type", "image/jpeg")
 		_, _ = io.WriteString(w, "jpeg")
@@ -316,7 +320,7 @@ func TestProxyPeerItemPoster_ForwardsWidth(t *testing.T) {
 
 	mgr := newRetryTestManager(t, srv)
 	for _, width := range []int{400, 0} {
-		resp, err := mgr.ProxyPeerItemPoster(context.Background(), "peer-b", "item/../x", width)
+		resp, err := mgr.ProxyPeerItemPoster(context.Background(), "peer-b", "item/../x", width, `"tag"`)
 		if err != nil {
 			t.Fatalf("ProxyPeerItemPoster(w=%d): %v", width, err)
 		}
@@ -336,6 +340,46 @@ func TestProxyPeerItemPoster_ForwardsWidth(t *testing.T) {
 		if got[i] != want[i] {
 			t.Errorf("request %d = %q, want %q", i, got[i], want[i])
 		}
+	}
+}
+
+// Una página de carteles son muchas peticiones a la vez: la segunda tanda
+// tiene que ir por las conexiones de la primera.
+func TestProxyPeerItemPoster_ReusesConnections(t *testing.T) {
+	const parallel = 8
+	var opened atomic.Int32
+	var round sync.WaitGroup
+	srv := httptest.NewUnstartedServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {
+		round.Done()
+		round.Wait() // todas dentro a la vez
+	}))
+	srv.Config.ConnState = func(_ net.Conn, s http.ConnState) {
+		if s == http.StateNew {
+			opened.Add(1)
+		}
+	}
+	srv.Start()
+	defer srv.Close()
+
+	mgr := newRetryTestManager(t, srv)
+	for range 2 {
+		round.Add(parallel)
+		var wg sync.WaitGroup
+		for range parallel {
+			wg.Go(func() {
+				resp, err := mgr.ProxyPeerItemPoster(context.Background(), "peer-b", "x", 300, "")
+				if err != nil {
+					t.Error(err)
+					return
+				}
+				_, _ = io.Copy(io.Discard, resp.Body)
+				_ = resp.Body.Close()
+			})
+		}
+		wg.Wait()
+	}
+	if got := opened.Load(); got > parallel+2 {
+		t.Errorf("%d conexiones abiertas, want unas %d", got, parallel)
 	}
 }
 

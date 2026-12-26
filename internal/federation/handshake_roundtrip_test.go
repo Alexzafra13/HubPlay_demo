@@ -128,10 +128,8 @@ func TestHandshakeRoundtrip_TwoLiveServers(t *testing.T) {
 
 	// Step 6: outbound peer JWT roundtrip. B signs a token addressed
 	// to A and hits A's /peer/ping. This exercises the middleware
-	// end-to-end through real HTTP. IssuePeerToken takes the AUDIENCE
-	// peer's LOCAL id on the issuing server — from B's side, A is
-	// stored as aAsPeerOnB.
-	tok, err := b.mgr.IssuePeerToken(ctx, aAsPeerOnB.ID)
+	// end-to-end through real HTTP. From B's side, A is aAsPeerOnB.
+	tok, err := b.mgr.peerToken(aAsPeerOnB)
 	if err != nil {
 		t.Fatalf("B issue peer token: %v", err)
 	}

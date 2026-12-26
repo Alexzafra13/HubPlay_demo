@@ -42,9 +42,11 @@ reescaneo sin abrir lo que no ha cambiado (3.000 ficheros: 1,4 → 0,1 s) y web
 sin hls.js al arrancar (542 → 366 KB), guía de 800 canales (124 → 68 ms).
 HDR a SDR en lo online, carpeta propia por torrent, HubPlay TV (montar el día:
 290 → 51 ms por canal con 5.000 películas), una conexión de avisos por pestaña en vez de
-dos. Mirado y no compensa: raíles personales (7 ms con 18.000 episodios),
+dos. Servidores amigos: los carteles ya no gastan el límite general (salían 20
+de 50 en blanco y luego no dejaba reproducir) y los subtítulos usan la caché
+local. Mirado y no compensa: raíles personales (7 ms con 18.000 episodios),
 `visibleTo` (1,4 ms con 5.000 títulos), filtrar fuentes (300 en 11 ms). Sigue:
-federación, admin; `me/iptv/channels` (11 MB sin comprimir con 20.000 canales), los dos idiomas
+admin; `me/iptv/channels` (11 MB sin comprimir con 20.000 canales), los dos idiomas
 en el arranque (30 KB de más).
 
 **Después**, por orden: lo que falle al probar; "Escala: 50 a 1.000
@@ -124,7 +126,8 @@ espectadores", fase 0 (abajo); "Revisión del proyecto" (abajo).
   cuenta Xtream": títulos y ms. Con una cuenta de 1 conexión, ver canal y
   película a la vez no se puede. Un panel en la red local no reproduce (se
   bloquean las IP privadas).
-- Servidores amigos (los dos al día): se conectan solo por enlace y la
+- Servidores amigos (los dos al día; el límite de carteles lo quita el que
+  comparte): se conectan solo por enlace y la
   campana avisa a quien invitó; biblioteca entera, saltos en el vídeo, y
   volver tras desconectarse (en los dos lados, y compartir de nuevo).
 

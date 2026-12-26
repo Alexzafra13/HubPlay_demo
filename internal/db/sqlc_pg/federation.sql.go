@@ -438,24 +438,20 @@ func (q *Queries) GetSharedItem(ctx context.Context, arg GetSharedItemParams) (G
 const insertFederationAuditEntry = `-- name: InsertFederationAuditEntry :exec
 
 INSERT INTO federation_audit_log
-    (peer_id, remote_user_id, method, endpoint, status_code,
-     bytes_out, item_id, session_id, error_kind, duration_ms,
-     occurred_at)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
+    (peer_id, method, endpoint, status_code,
+     bytes_out, error_kind, duration_ms, occurred_at)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
 `
 
 type InsertFederationAuditEntryParams struct {
-	PeerID       string         `json:"peer_id"`
-	RemoteUserID sql.NullString `json:"remote_user_id"`
-	Method       string         `json:"method"`
-	Endpoint     string         `json:"endpoint"`
-	StatusCode   int32          `json:"status_code"`
-	BytesOut     int64          `json:"bytes_out"`
-	ItemID       sql.NullString `json:"item_id"`
-	SessionID    sql.NullString `json:"session_id"`
-	ErrorKind    sql.NullString `json:"error_kind"`
-	DurationMs   sql.NullInt32  `json:"duration_ms"`
-	OccurredAt   time.Time      `json:"occurred_at"`
+	PeerID     string         `json:"peer_id"`
+	Method     string         `json:"method"`
+	Endpoint   string         `json:"endpoint"`
+	StatusCode int32          `json:"status_code"`
+	BytesOut   int64          `json:"bytes_out"`
+	ErrorKind  sql.NullString `json:"error_kind"`
+	DurationMs sql.NullInt32  `json:"duration_ms"`
+	OccurredAt time.Time      `json:"occurred_at"`
 }
 
 // ============================================================
@@ -464,13 +460,10 @@ type InsertFederationAuditEntryParams struct {
 func (q *Queries) InsertFederationAuditEntry(ctx context.Context, arg InsertFederationAuditEntryParams) error {
 	_, err := q.db.ExecContext(ctx, insertFederationAuditEntry,
 		arg.PeerID,
-		arg.RemoteUserID,
 		arg.Method,
 		arg.Endpoint,
 		arg.StatusCode,
 		arg.BytesOut,
-		arg.ItemID,
-		arg.SessionID,
 		arg.ErrorKind,
 		arg.DurationMs,
 		arg.OccurredAt,
@@ -597,70 +590,6 @@ func (q *Queries) ListActiveInvites(ctx context.Context, expiresAt time.Time) ([
 			&i.ExpiresAt,
 			&i.AcceptedByPeerID,
 			&i.AcceptedAt,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Close(); err != nil {
-		return nil, err
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
-const listFederationAuditEntries = `-- name: ListFederationAuditEntries :many
-SELECT peer_id, remote_user_id, method, endpoint, status_code,
-       bytes_out, item_id, session_id, error_kind, duration_ms,
-       occurred_at
-FROM federation_audit_log
-WHERE peer_id = $1
-ORDER BY occurred_at DESC
-LIMIT $2
-`
-
-type ListFederationAuditEntriesParams struct {
-	PeerID string `json:"peer_id"`
-	Limit  int32  `json:"limit"`
-}
-
-type ListFederationAuditEntriesRow struct {
-	PeerID       string         `json:"peer_id"`
-	RemoteUserID sql.NullString `json:"remote_user_id"`
-	Method       string         `json:"method"`
-	Endpoint     string         `json:"endpoint"`
-	StatusCode   int32          `json:"status_code"`
-	BytesOut     int64          `json:"bytes_out"`
-	ItemID       sql.NullString `json:"item_id"`
-	SessionID    sql.NullString `json:"session_id"`
-	ErrorKind    sql.NullString `json:"error_kind"`
-	DurationMs   sql.NullInt32  `json:"duration_ms"`
-	OccurredAt   time.Time      `json:"occurred_at"`
-}
-
-func (q *Queries) ListFederationAuditEntries(ctx context.Context, arg ListFederationAuditEntriesParams) ([]ListFederationAuditEntriesRow, error) {
-	rows, err := q.db.QueryContext(ctx, listFederationAuditEntries, arg.PeerID, arg.Limit)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []ListFederationAuditEntriesRow{}
-	for rows.Next() {
-		var i ListFederationAuditEntriesRow
-		if err := rows.Scan(
-			&i.PeerID,
-			&i.RemoteUserID,
-			&i.Method,
-			&i.Endpoint,
-			&i.StatusCode,
-			&i.BytesOut,
-			&i.ItemID,
-			&i.SessionID,
-			&i.ErrorKind,
-			&i.DurationMs,
-			&i.OccurredAt,
 		); err != nil {
 			return nil, err
 		}

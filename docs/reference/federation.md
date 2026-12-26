@@ -210,7 +210,8 @@ Rotation announcements expire after their grace window — a peer that was offli
 Federation traffic is server-to-server, so reverse-proxy WAN rate limits would punish legitimate behaviour (a bulk catalog sync looks like a burst). Rate limiting is enforced at the **application layer per peer**:
 
 - Token bucket per peer (default: 60 req/min, burst 30). Configurable.
-- Session assets (manifests, HLS segments, subtitles under `/peer/stream/session/*`) are exempt from the per-request rate (segments come in clusters); creating the session is rate-limited and capped per peer. Implemented 2026-11-30 (`RequirePeerJWTSessionAsset`).
+- Session assets (manifests, HLS segments, subtitles under `/peer/stream/session/*`) are exempt from the per-request rate (segments come in clusters); creating the session is rate-limited and capped per peer (`RequirePeerJWTSessionAsset`).
+- Posters have their own bucket (600 req/min, burst 300; `RequirePeerJWTPoster`): one catalog page asks for 50.
 - Concurrent stream cap, transcode cap, and daily-bytes quota are orthogonal ceilings.
 - Exceeding the rate limit returns `429 Too Many Requests` with `Retry-After`. Peer HTTP clients implement exponential backoff.
 
@@ -223,7 +224,7 @@ Every federation request hitting your server is recorded in `federation_audit_lo
 - For downloads: target_library_id and final file size.
 - For Live TV: channel_id and duration.
 
-Per-peer audit retention is queryable via the admin UI ("what did Pedro's server do in the last 7 days?"). The log is the trust escape hatch: if you suspect a peer is compromised, the audit log shows exactly what they accessed before you revoke them.
+There is no screen for it yet: read the table with SQL. The log is the trust escape hatch: if you suspect a peer is compromised, the audit log shows exactly what they accessed before you revoke them.
 
 ### Threat Model
 
@@ -233,7 +234,7 @@ Per-peer audit retention is queryable via the admin UI ("what did Pedro's server
 | Peer key compromise (peer's privkey leaked) | Rotation flow + audit log review; revocation is unilateral and immediate (`DELETE /peers/{id}` invalidates all subsequent JWTs). |
 | Hostile peer (peer is malicious) | Scoped permissions, per-peer rate limits, daily byte quota, audit log. A hostile peer can only do what their grants allow. |
 | Confused deputy (peer presents stolen JWT from another peer) | Each peer's JWT is signed by *their own* private key; impossible to forge as another peer without that peer's private key. |
-| Replay attack | Short-TTL JWTs (5 min) + nonce in claim + clock-skew tolerance ±1 min. Server-side nonce cache for the token TTL window. |
+| Replay attack | Short-TTL JWTs (5 min) + nonce in claim + clock-skew tolerance ±1 min. Server-side nonce cache for as long as a token is accepted, skew included. |
 | DoS by hostile peer | Token bucket per peer + per-peer concurrency cap + daily byte quota; revocation is one click. |
 | Resource exhaustion (transcode storms) | `MaxConcurrentTranscodes` per peer, separate from the local user transcode budget. |
 | Privacy leak (a local user's watch history visible to peer) | All peer requests run as `remote_user(peer_id, remote_user_id)`. Local user_id never appears in peer-facing responses. |

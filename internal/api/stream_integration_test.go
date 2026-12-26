@@ -246,8 +246,8 @@ func TestSubtitles_ListEmpty(t *testing.T) {
 	}
 
 	body := app.decode(t, resp)
-	if body["data"] != nil {
-		t.Errorf("expected no subtitles, got %v", body["data"])
+	if list, ok := body["data"].([]any); !ok || len(list) != 0 {
+		t.Errorf("expected an empty list, got %v", body["data"])
 	}
 }
 

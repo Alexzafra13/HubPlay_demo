@@ -52,7 +52,20 @@ func withPeer(ctx context.Context, p *Peer) context.Context {
 //	    wrong audience, peer revoked)
 //	429 rate limit exceeded
 func RequirePeerJWT(mgr *Manager) func(http.Handler) http.Handler {
-	return requirePeerJWT(mgr, true)
+	return requirePeerJWT(mgr, mgr.ratelimit)
+}
+
+// Carteles por amigo: varias personas pasando páginas de 50.
+const (
+	posterRequestsPerMinute = 600
+	posterBurst             = 300
+)
+
+// RequirePeerJWTPoster es RequirePeerJWT con un límite propio para los
+// carteles. Con el general (ráfaga de 30) la primera página de una
+// biblioteca salía con 20 de sus 50 carteles en blanco.
+func RequirePeerJWTPoster(mgr *Manager) func(http.Handler) http.Handler {
+	return requirePeerJWT(mgr, mgr.posterLimit)
 }
 
 // RequirePeerJWTSessionAsset es RequirePeerJWT sin el rate-limit por
@@ -64,10 +77,10 @@ func RequirePeerJWT(mgr *Manager) func(http.Handler) http.Handler {
 // ya lo acotan el rate-limit al crear la sesión y el tope de streams
 // concurrentes por amigo.
 func RequirePeerJWTSessionAsset(mgr *Manager) func(http.Handler) http.Handler {
-	return requirePeerJWT(mgr, false)
+	return requirePeerJWT(mgr, nil)
 }
 
-func requirePeerJWT(mgr *Manager, rateLimited bool) func(http.Handler) http.Handler {
+func requirePeerJWT(mgr *Manager, limit *RateLimiter) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			start := time.Now()
@@ -88,15 +101,9 @@ func requirePeerJWT(mgr *Manager, rateLimited bool) func(http.Handler) http.Hand
 				return
 			}
 
-			// Replay check — the JWT individually verifies (signature,
-			// audience, expiry) but a captured token can be replayed
-			// within its 5-minute TTL window. CheckAndStoreNonce returns
-			// false on a duplicate and the request is rejected.
-			tokenExp := mgr.clock.Now().Add(peerTokenTTL)
-			if claims.ExpiresAt != nil {
-				tokenExp = claims.ExpiresAt.Time
-			}
-			if !mgr.CheckAndStoreNonce(claims.Nonce, tokenExp) {
+			// La firma es buena, pero un token capturado serviría hasta
+			// caducar: cada uno vale para una sola petición.
+			if !mgr.nonces.checkAndStore(claims.Nonce) {
 				mgr.recordAudit(AuditEntry{
 					PeerID:     peer.ID,
 					Method:     r.Method,
@@ -116,7 +123,7 @@ func requirePeerJWT(mgr *Manager, rateLimited bool) func(http.Handler) http.Hand
 			// (token bucket per peer_id, not per IP) is the threat we
 			// shape against; an attacker without a valid token never
 			// passes step 1.
-			if rateLimited && mgr.ratelimit != nil && !mgr.ratelimit.Allow(peer.ID) {
+			if !limit.Allow(peer.ID) {
 				w.Header().Set("Retry-After", "60")
 				mgr.recordAudit(AuditEntry{
 					PeerID:     peer.ID,

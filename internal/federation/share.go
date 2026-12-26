@@ -34,14 +34,6 @@ type ShareScopes struct {
 	CanLiveTV   bool `json:"can_livetv"`
 }
 
-// DefaultShareScopes — the admin's most likely intent when sharing a
-// library: browse + play allowed (the obvious "share my movies"
-// case), download + livetv off (these consume our resources directly,
-// so they need explicit opt-in).
-func DefaultShareScopes() ShareScopes {
-	return ShareScopes{CanBrowse: true, CanPlay: true}
-}
-
 // SharedLibrary is what a peer sees in their /peer/libraries response.
 // Subset of the local Library struct — only the metadata the peer
 // needs to navigate the catalog. We deliberately DON'T leak fields

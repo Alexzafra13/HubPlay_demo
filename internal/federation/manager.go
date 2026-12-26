@@ -95,7 +95,6 @@ type EventBus interface {
 const (
 	EventPeerLinked   event.Type = "federation.peer_linked"
 	EventPeerRevoked  event.Type = "federation.peer_revoked"
-	EventPeerKeyMatch event.Type = "federation.peer_key_match"
 	EventInviteIssued event.Type = "federation.invite_issued"
 	EventInviteUsed   event.Type = "federation.invite_used"
 	EventShareAdded   event.Type = "federation.share_added"
@@ -176,8 +175,11 @@ type Manager struct {
 	streamClt *http.Client
 	auditor   *Auditor
 	ratelimit *RateLimiter
-	nonces    *nonceCache
-	metrics   MetricsSink
+	// posterLimit va aparte: una página de catálogo son 50 carteles, más
+	// que la ráfaga del cubo general.
+	posterLimit *RateLimiter
+	nonces      *nonceCache
+	metrics     MetricsSink
 
 	// peerCache caches paired peers by server_uuid for the JWT
 	// validation hot path. Refreshed on each peer mutation.
@@ -219,6 +221,7 @@ func NewManager(ctx context.Context, cfg Config, repo Repo, clk clock.Clock, log
 	if logger == nil {
 		logger = slog.Default()
 	}
+	transport := newPeerTransport()
 	m := &Manager{
 		cfg:            cfg,
 		repo:           repo,
@@ -226,10 +229,11 @@ func NewManager(ctx context.Context, cfg Config, repo Repo, clk clock.Clock, log
 		clock:          clk,
 		logger:         logger.With("module", "federation"),
 		bus:            bus,
-		httpClt:        &http.Client{Timeout: cfg.HTTPTimeout, CheckRedirect: federationCheckRedirect},
-		streamClt:      newStreamClient(),
+		httpClt:        &http.Client{Transport: transport, Timeout: cfg.HTTPTimeout, CheckRedirect: federationCheckRedirect},
+		streamClt:      &http.Client{Transport: transport, CheckRedirect: federationCheckRedirect},
 		auditor:        NewAuditor(repo, logger),
 		ratelimit:      NewRateLimiter(clk, cfg.PeerRequestsPerMinute, cfg.PeerBurst),
+		posterLimit:    NewRateLimiter(clk, posterRequestsPerMinute, posterBurst),
 		nonces:         newNonceCache(clk),
 		metrics:        noopMetricsSink{},
 		streamSessions: make(map[string]*PeerStreamSession),
@@ -277,14 +281,7 @@ func (m *Manager) Close() {
 	}
 	m.bgCancel()
 	m.bgWork.Wait()
-	if m.httpClt != nil {
-		// CloseIdleConnections is best-effort: in-flight requests are
-		// not interrupted (they finish on their own context), but TCP
-		// keepalives held in the transport's idle pool are released
-		// immediately so SIGTERM doesn't wait HTTPTimeout for them.
-		m.httpClt.CloseIdleConnections()
-		m.streamClt.CloseIdleConnections()
-	}
+	m.httpClt.CloseIdleConnections() // comparte transporte con streamClt
 	m.auditor.Close()
 }
 
@@ -315,27 +312,9 @@ func (m *Manager) SetAdvertisedURL(url string) {
 	m.cfg.AdvertisedURL = url
 }
 
-// IssuePeerToken mints a fresh outbound peer JWT from THIS server to
-// the named audience peer. Used by Phase 3+ outbound clients (catalog
-// browse, stream session start, etc.) to authenticate themselves on
-// the remote.
-//
-// Takes the request's ctx so a cancellation upstream (user closed the
-// tab, request deadline tripped) cancels the underlying DB lookup.
-// Without it, a stuck SQLite write would block the request indefinitely
-// even after the caller had walked away.
-//
-// Returns ErrPeerNotFound if `audiencePeerID` isn't a paired peer in
-// our registry, so callers can short-circuit before bothering with
-// the HTTP roundtrip.
-func (m *Manager) IssuePeerToken(ctx context.Context, audiencePeerID string) (string, error) {
-	peer, err := m.repo.GetPeerByID(ctx, audiencePeerID)
-	if err != nil {
-		return "", err
-	}
-	if peer == nil || peer.Status != PeerPaired {
-		return "", domain.ErrPeerNotFound
-	}
+// peerToken firma un token nuevo para una petición a ese amigo. Uno por
+// petición: el otro lado no acepta el mismo dos veces.
+func (m *Manager) peerToken(peer *Peer) (string, error) {
 	id := m.identity.Current()
 	return IssuePeerToken(m.clock, id.PrivateKey, id.ServerUUID, peer.ServerUUID)
 }

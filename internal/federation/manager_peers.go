@@ -3,7 +3,6 @@ package federation
 import (
 	"context"
 	"fmt"
-	"time"
 
 	"hubplay/internal/domain"
 )
@@ -64,22 +63,6 @@ func (m *Manager) LookupByServerUUID(serverUUID string) (*Peer, error) {
 	return p, nil
 }
 
-// CheckAndStoreNonce records a nonce as seen and returns whether it was
-// fresh. Returns false on replay (the same nonce was used before within
-// its parent token's TTL window). Called by the peer-JWT middleware
-// after signature/audience/expiry checks pass — replay is the *only*
-// thing left to verify before the request is honoured.
-//
-// `exp` is the JWT's expiry; the cache evicts entries past that point
-// because at that moment the token is rejected upstream by
-// ValidatePeerToken anyway, so the nonce no longer needs tracking.
-func (m *Manager) CheckAndStoreNonce(nonce string, exp time.Time) bool {
-	if m == nil || m.nonces == nil {
-		return true
-	}
-	return m.nonces.checkAndStore(nonce, exp)
-}
-
 // ────────────────────────────────────────────────────────────────────
 // Peer revocation
 // ────────────────────────────────────────────────────────────────────
@@ -131,9 +114,8 @@ func (m *Manager) RevokePeer(ctx context.Context, peerID string) error {
 	// Drop any in-memory rate-limit state for this peer so a future
 	// re-pairing starts with a clean bucket instead of inheriting
 	// residual tokens from a previously hostile session.
-	if m.ratelimit != nil {
-		m.ratelimit.Reset(peerID)
-	}
+	m.ratelimit.Reset(peerID)
+	m.posterLimit.Reset(peerID)
 	m.publish(EventPeerRevoked, map[string]any{
 		"peer_id": peerID,
 	})
