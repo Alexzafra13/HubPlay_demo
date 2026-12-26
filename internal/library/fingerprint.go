@@ -1,6 +1,7 @@
 package library
 
 import (
+	"bytes"
 	"context"
 	"encoding/binary"
 	"errors"
@@ -12,6 +13,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"hubplay/internal/procutil"
 )
 
 // Fingerprint extraction via chromaprint's `fpcalc` binary, plus a
@@ -144,7 +147,10 @@ func (f *Fingerprinter) compute(
 // fingerprinting. Sin techo, un fichero sobre un mount colgado dejaba
 // un worker (de 2) bloqueado para siempre con el mutex de librería
 // tomado. PB-11 (audit 2026-06-10).
-const fingerprintToolTimeout = 2 * time.Minute
+//
+// Holgado porque van en segundo plano: con alguien viendo algo, solo leen
+// cuando el disco queda libre.
+const fingerprintToolTimeout = 10 * time.Minute
 
 func runFpcalc(ctx context.Context, fpcalcPath, source string, offsetSec, lengthSec int) ([]uint32, error) {
 	ctx, cancel := context.WithTimeout(ctx, fingerprintToolTimeout)
@@ -155,11 +161,12 @@ func runFpcalc(ctx context.Context, fpcalcPath, source string, offsetSec, length
 	}
 	args = append(args, source)
 	cmd := exec.CommandContext(ctx, fpcalcPath, args...)
-	out, err := cmd.Output()
-	if err != nil {
+	var out bytes.Buffer
+	cmd.Stdout = &out
+	if err := procutil.RunBackground(cmd); err != nil {
 		return nil, fmt.Errorf("fpcalc: %w", err)
 	}
-	return parseFpcalcOutput(out)
+	return parseFpcalcOutput(out.Bytes())
 }
 
 // tailFpcalc extracts the last lengthSec seconds via ffmpeg piped
@@ -192,7 +199,7 @@ func tailFpcalc(ctx context.Context, fpcalcPath, source string, lengthSec int) (
 		"-f", "wav",
 		"-y", tmp.Name(),
 	}
-	if err := exec.CommandContext(ctx, "ffmpeg", ffArgs...).Run(); err != nil {
+	if err := procutil.RunBackground(exec.CommandContext(ctx, "ffmpeg", ffArgs...)); err != nil {
 		return nil, fmt.Errorf("ffmpeg tail-extract: %w", err)
 	}
 	return runFpcalc(ctx, fpcalcPath, tmp.Name(), 0, lengthSec)

@@ -239,19 +239,22 @@ luego el resto. Lo
 que falta para una app completa: `ROADMAP.md` → "App completa".
 
 Primera pasada de `ffmpeg` y `errores` (2026-12-26, leyendo el código; medido
-donde se dice). Sin arreglar:
+donde se dice):
 - **Canal caído, con su causa** (hecho, sin probar en casa): `UPSTREAM_REJECTED`
   (lista caducada o en uso), `UPSTREAM_NOT_FOUND` y `UPSTREAM_TIMEOUT`; la web
   y la app de TV tienen un texto para cada uno. Con el canal ya en pausa por
   fallos repetidos (`CIRCUIT_OPEN`) aún sale el aviso general.
-- **Trabajos de fondo sin prioridad baja:** miniaturas, huellas de intros y
-  subtítulos no usan `procutil.Background`; créditos y keyframes sí.
-- **Entrelazado:** ninguna receta lo quita. Medido: un 1080i convertido sale
-  igual de entrelazado y marcado como progresivo.
-- **Canales convertidos:** `-g 48` supone 24 fps. Medido: a 25 fps los
-  segmentos salen de 1,92 s y alguno de 3,84; a 30 fps, de 1,6 a 3,2. Con
-  `-force_key_frames` cada 2 s salen todos de 2,00. En lo online (`-g 96`), a
-  25 fps, 3,84 y alguno de 7,68.
+- **Miniaturas y huellas de intros con prioridad baja** (hecho, sin probar en
+  casa); con alguien viendo algo tardan más. Los subtítulos no: siempre hay
+  alguien esperándolos.
+- **Canales convertidos** (hecho, sin probar en casa): sin entrelazado y con
+  segmentos de 2 s a cualquier velocidad, medido por CPU. Con NVENC y QSV
+  depende de `-forced-idr`, sin probar. Quedan por hacer lo online (`-g 96`:
+  a 25 fps, segmentos de 3,84 s y alguno de 7,68) y el entrelazado en online
+  y biblioteca.
+- **NVENC y QSV en la biblioteca** (`transcode_args.go`): fuerza keyframes sin
+  `-forced-idr`, así que los segmentos de 6 s podrían no respetarse. Mirarlo
+  con la gráfica.
 - Sospechas, falta la gráfica: NVENC sin `-b:v` en canales y online se
   quedaría en 2 Mb/s; con GPU los fotogramas bajan a memoria para escalar, y
   hacerlo entero en la gráfica ahorraría CPU.

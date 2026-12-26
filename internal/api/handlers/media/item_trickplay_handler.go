@@ -303,7 +303,7 @@ func (h *TrickplayHandler) ensureTrickplay(item *librarymodel.Item) (string, err
 		// otros N ffmpegs y con los transcodes activos (PB-12).
 		h.genSlots <- struct{}{}
 		defer func() { <-h.genSlots }()
-		bgCtx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
+		bgCtx, cancel := context.WithTimeout(context.Background(), 20*time.Minute)
 		defer cancel()
 		params := imaging.TrickplayParams{DurationSeconds: durationSec}
 		if _, err := imaging.GenerateTrickplayWithDeadline(bgCtx, itemPath, itemDir, params, 0); err != nil {

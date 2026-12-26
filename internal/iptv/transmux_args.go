@@ -171,21 +171,24 @@ func buildReencodeArgs(upstreamURL, workDir, userAgent, encoder string, hwAccelI
 		"-c:v", encoder,
 	)
 	args = append(args, encoderTuningArgs(encoder)...)
+	vf := deinterlaceFilter
 	// h264_vaapi solo acepta frames en memoria GPU: los frames
 	// decodificados (en memoria de sistema con los input args que
 	// genera stream.HWAccelInputArgs) deben subirse al device antes
 	// del encoder o ffmpeg muere al arrancar. Mismo sufijo que
 	// stream.HWUploadVideoFilter emite en el transcoder VOD. PB-5.
 	if encoder == "h264_vaapi" {
-		args = append(args, "-vf", "format=nv12,hwupload")
+		vf += ",format=nv12,hwupload"
 	}
 	args = append(args,
-		// Keyframe interval = HLS segment duration × frame rate.
-		// hls_time=2, assume 24 fps → 48-frame GOP. -sc_threshold 0
-		// disables scenecut so segments stay aligned to GOP
-		// boundaries (HLS players require segments to start with an
-		// IDR; a stray scenecut produces partial segments).
-		"-g", "48",
+		"-vf", vf,
+		// Un keyframe cada hls_time, por tiempo y no por fotogramas: con un
+		// GOP fijo de 48 los segmentos solo salían de 2 s a 24 fps (a 25,
+		// alguno de 3,84). La forma prev_forced_t aguanta un salto de
+		// tiempo del directo sin poner un keyframe en cada fotograma.
+		"-force_key_frames", "expr:if(isnan(prev_forced_t),1,gte(t,prev_forced_t+2))",
+		// Solo de tope, por si el encoder no respeta los forzados: 2 s a 60 fps.
+		"-g", "120",
 		"-sc_threshold", "0",
 		// Audio: re-encode to AAC stereo. Most Xtream feeds carry
 		// AAC LC already which would survive `-c:a copy`, but mixing
@@ -198,6 +201,11 @@ func buildReencodeArgs(upstreamURL, workDir, userAgent, encoder string, hwAccelI
 	return append(args, hlsOutputArgs(workDir)...)
 }
 
+// deinterlaceFilter quita el entrelazado (1080i de la TDT), que al
+// convertirlo quedaba grabado como rayas. Solo toca los fotogramas marcados
+// como entrelazados: en los demás no gasta CPU que se note.
+const deinterlaceFilter = "bwdif=mode=send_frame:deint=interlaced"
+
 // encoderTuningArgs returns encoder-specific quality / latency flags.
 // Each hardware encoder has its own preset vocabulary, so the libx264
 // "veryfast / zerolatency" doesn't translate directly. Defaults are
@@ -207,8 +215,6 @@ func buildReencodeArgs(upstreamURL, workDir, userAgent, encoder string, hwAccelI
 // libx264:
 //   - veryfast preset, zerolatency tune. Standard Jellyfin / Threadfin
 //     trade-off — ~10-20% of one core for 1080p H.264 → H.264.
-//   - keyint=48 + scenecut=0 forces predictable GOP boundaries, which
-//     -g/-sc_threshold also do globally; we keep both for clarity.
 //   - Main profile / Level 4.0 covers every browser + Chromecast.
 //
 // h264_nvenc:
@@ -239,6 +245,9 @@ func encoderTuningArgs(encoder string) []string {
 			"-preset", "p4",
 			"-tune", "ll",
 			"-rc", "cbr",
+			// Sin esto NVENC hace los keyframes forzados como I normales y
+			// el HLS no puede cortar en ellos. En QSV, lo mismo.
+			"-forced-idr", "1",
 			"-pix_fmt", "yuv420p",
 			"-profile:v", "main",
 			"-level", "4.0",
@@ -253,6 +262,7 @@ func encoderTuningArgs(encoder string) []string {
 		return []string{
 			"-preset", "veryfast",
 			"-look_ahead", "0",
+			"-forced_idr", "1",
 			"-pix_fmt", "yuv420p",
 			"-profile:v", "main",
 			"-level", "40",
@@ -272,7 +282,6 @@ func encoderTuningArgs(encoder string) []string {
 			"-pix_fmt", "yuv420p",
 			"-profile:v", "main",
 			"-level", "4.0",
-			"-x264-params", "keyint=48:min-keyint=48:scenecut=0",
 		}
 	}
 }
