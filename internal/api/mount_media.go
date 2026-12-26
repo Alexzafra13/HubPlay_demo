@@ -12,6 +12,7 @@ import (
 	torrenthandler "hubplay/internal/api/handlers/torrent"
 	authmodel "hubplay/internal/auth/model"
 	"hubplay/internal/library"
+	"hubplay/internal/stream"
 	"hubplay/internal/torrentstream"
 )
 
@@ -56,8 +57,7 @@ func (t torrentLibraryTarget) Scan(ctx context.Context, libraryID string) error 
 }
 
 // subtitleCacheDir: dentro de la caché de transcode (`/cache/subtitles`
-// en Docker). Vacío sin config cargada
-// (tests): el handler extrae en cada petición como siempre.
+// en Docker). Vacío sin config cargada (tests).
 func subtitleCacheDir(s ServerDeps) string {
 	if s.Config == nil {
 		return ""
@@ -68,15 +68,15 @@ func subtitleCacheDir(s ServerDeps) string {
 // mountStreaming registra el surface de player: master playlist HLS,
 // per-quality playlist + segmento, direct play, stop session,
 // subtítulos embebidos.
-func mountStreaming(r chi.Router, deps Dependencies) {
+func mountStreaming(r chi.Router, deps Dependencies, subtitles *stream.SubtitleCache) {
 	if deps.Streaming.StreamManager == nil {
 		return
 	}
 	streamHandler := media.NewStreamHandler(
 		deps.Streaming.StreamManager, deps.Catalog.Items, deps.Catalog.MediaStreams,
 		deps.Catalog.Libraries,
-		deps.Admin.Settings, deps.Server.ServerBaseURL, deps.Infra.Logger,
-	).WithSubtitleCache(subtitleCacheDir(deps.Server)).WithNowPlaying(deps.Streaming.Playing)
+		deps.Admin.Settings, deps.Server.ServerBaseURL, subtitles, deps.Infra.Logger,
+	).WithNowPlaying(deps.Streaming.Playing)
 
 	r.Route("/stream/{itemId}", func(r chi.Router) {
 		r.Get("/info", streamHandler.Info)

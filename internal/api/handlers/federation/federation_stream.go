@@ -26,7 +26,6 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
-	"strconv"
 	"strings"
 
 	"hubplay/internal/api/handlers"
@@ -41,6 +40,7 @@ type FederationStreamHandler struct {
 	streams      handlers.StreamManagerService
 	items        handlers.ItemRepository
 	mediaStreams handlers.MediaStreamRepository
+	subtitles    *stream.SubtitleCache
 	logger       *slog.Logger
 }
 
@@ -49,6 +49,7 @@ func NewFederationStreamHandler(
 	streams handlers.StreamManagerService,
 	items handlers.ItemRepository,
 	mediaStreams handlers.MediaStreamRepository,
+	subtitles *stream.SubtitleCache,
 	logger *slog.Logger,
 ) *FederationStreamHandler {
 	if logger == nil {
@@ -59,6 +60,7 @@ func NewFederationStreamHandler(
 		streams:      streams,
 		items:        items,
 		mediaStreams: mediaStreams,
+		subtitles:    subtitles,
 		logger:       logger.With("handler", "federation_stream"),
 	}
 }
@@ -277,10 +279,8 @@ func (h *FederationStreamHandler) Segment(w http.ResponseWriter, r *http.Request
 	handlers.ServeSegment(w, r, h.streams, h.logger, key, ms, segmentFile)
 }
 
-// Subtitles lists the embedded subtitle tracks of the item backing
-// a peer-spawned session. Same shape as StreamHandler.Subtitles so
-// the requesting peer's frontend can reuse the local-streaming UI
-// for federated playback.
+// Subtitles lista los subtítulos de texto del item, con la misma forma
+// que en local.
 //
 // GET /api/v1/peer/stream/session/{sessionId}/subtitles
 func (h *FederationStreamHandler) Subtitles(w http.ResponseWriter, r *http.Request) {
@@ -299,26 +299,11 @@ func (h *FederationStreamHandler) Subtitles(w http.ResponseWriter, r *http.Reque
 		return
 	}
 
-	subs := make([]map[string]any, 0, len(mediaStreams))
-	for _, s := range mediaStreams {
-		if s.StreamType != "subtitle" {
-			continue
-		}
-		subs = append(subs, map[string]any{
-			"index":    s.StreamIndex,
-			"codec":    s.Codec,
-			"language": s.Language,
-			"title":    s.Title,
-			"forced":   s.IsForced,
-			"default":  s.IsDefault,
-		})
-	}
-	handlers.RespondData(w, http.StatusOK, subs)
+	// Sin las de imagen: a un amigo no se le queman en el vídeo.
+	handlers.RespondData(w, http.StatusOK, handlers.SubtitleTracks(mediaStreams, stream.IsTextSubtitle))
 }
 
-// SubtitleTrack extracts and serves a single subtitle track as
-// WebVTT for a peer-spawned session. Mirrors StreamHandler.SubtitleTrack
-// so the proxy on the requesting peer can be a byte pass-through.
+// SubtitleTrack sirve una pista como WebVTT, de la misma caché que lo local.
 //
 // GET /api/v1/peer/stream/session/{sessionId}/subtitles/{trackIndex}
 func (h *FederationStreamHandler) SubtitleTrack(w http.ResponseWriter, r *http.Request) {
@@ -331,31 +316,7 @@ func (h *FederationStreamHandler) SubtitleTrack(w http.ResponseWriter, r *http.R
 	if sess == nil {
 		return
 	}
-	trackRaw := handlers.RequireParam(w, r, "trackIndex")
-	if trackRaw == "" {
-		return
-	}
-	trackIndex, err := strconv.Atoi(trackRaw)
-	if err != nil {
-		handlers.RespondError(w, r, http.StatusBadRequest, "INVALID_REQUEST", "trackIndex must be an integer")
-		return
-	}
-
-	if item.Path == "" {
-		handlers.RespondError(w, r, http.StatusNotFound, "FILE_NOT_FOUND", "media file not available")
-		return
-	}
-
-	vttData, err := stream.ExtractSubtitleVTT(r.Context(), item.Path, trackIndex)
-	if err != nil {
-		h.logger.Error("federation: subtitle extraction failed", "error", err, "peer", peer.ID, "session", sess.ID, "track", trackIndex)
-		handlers.RespondError(w, r, http.StatusInternalServerError, "SUBTITLE_ERROR", "failed to extract subtitle")
-		return
-	}
-
-	w.Header().Set("Content-Type", "text/vtt")
-	w.Header().Set("Cache-Control", handlers.CacheControlDailyOpaque)
-	_, _ = io.Copy(w, vttData)
+	handlers.ServeSubtitleTrack(w, r, h.subtitles, h.mediaStreams, item, h.logger)
 }
 
 // lookupPeerSession busca la sesión de la URL y comprueba que es de este

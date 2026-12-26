@@ -9,22 +9,16 @@ import (
 
 // AuditEntry is a single peer-request record. Populated by the
 // middleware after the response is written and queued for asynchronous
-// persistence. Every field except PeerID, Method, Endpoint, StatusCode,
-// and OccurredAt is optional — the audit table tolerates nulls so we
-// don't lie when a request didn't touch a particular dimension
-// (e.g. a ping has no item_id).
+// persistence.
 type AuditEntry struct {
-	PeerID       string
-	RemoteUserID string
-	Method       string
-	Endpoint     string
-	StatusCode   int
-	BytesOut     int64
-	ItemID       string
-	SessionID    string
-	ErrorKind    string
-	DurationMs   int64
-	OccurredAt   time.Time
+	PeerID     string
+	Method     string
+	Endpoint   string
+	StatusCode int
+	BytesOut   int64
+	ErrorKind  string
+	DurationMs int64
+	OccurredAt time.Time
 }
 
 // AuditRepo is the slice of database operations the auditor needs.

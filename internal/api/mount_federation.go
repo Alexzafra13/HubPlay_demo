@@ -8,6 +8,7 @@ import (
 	"hubplay/internal/api/handlers/me"
 	"hubplay/internal/api/handlers/media"
 	"hubplay/internal/federation"
+	"hubplay/internal/stream"
 )
 
 // mountFederationPublic registra las dos clases de rutas federation
@@ -22,7 +23,7 @@ import (
 //     middleware RequirePeerJWT (Ed25519 firmado por el peer, audience
 //     = nuestro server_uuid). El mismo middleware aplica el rate-limit
 //     per-peer y registra todo en el audit log.
-func mountFederationPublic(r chi.Router, deps Dependencies, fedImgSrv *media.ImageHandler) {
+func mountFederationPublic(r chi.Router, deps Dependencies, fedImgSrv *media.ImageHandler, subtitles *stream.SubtitleCache) {
 	if deps.Federation.Manager == nil {
 		return
 	}
@@ -40,7 +41,7 @@ func mountFederationPublic(r chi.Router, deps Dependencies, fedImgSrv *media.Ima
 	// share.CanPlay -- el session UUID solo no es suficiente.
 	var fedStream *fedhandler.FederationStreamHandler
 	if deps.Streaming.StreamManager != nil && deps.Catalog.Items != nil {
-		fedStream = fedhandler.NewFederationStreamHandler(deps.Federation.Manager, deps.Streaming.StreamManager, deps.Catalog.Items, deps.Catalog.MediaStreams, deps.Infra.Logger)
+		fedStream = fedhandler.NewFederationStreamHandler(deps.Federation.Manager, deps.Streaming.StreamManager, deps.Catalog.Items, deps.Catalog.MediaStreams, subtitles, deps.Infra.Logger)
 		// Lo que cuelga de una sesión ya creada no cuenta contra el
 		// rate-limit por petición (F-5, ver RequirePeerJWTSessionAsset).
 		r.Group(func(r chi.Router) {
@@ -52,6 +53,14 @@ func mountFederationPublic(r chi.Router, deps Dependencies, fedImgSrv *media.Ima
 			r.Get("/peer/stream/session/{sessionId}/{quality}/index.m3u8", fedStream.QualityPlaylist)
 			r.Get("/peer/stream/session/{sessionId}/{quality}/{segment}", fedStream.Segment)
 		})
+	}
+
+	// Carteles: los pide nuestro amigo en nombre de sus usuarios, que nunca
+	// hablan con este servidor. Se mira el permiso en cada uno.
+	if deps.Catalog.Items != nil && deps.Catalog.Images != nil && fedImgSrv != nil {
+		fedImg := fedhandler.NewFederationImageHandler(deps.Federation.Manager, deps.Catalog.Items, deps.Catalog.Images, fedImgSrv, deps.Infra.Logger)
+		r.With(federation.RequirePeerJWTPoster(deps.Federation.Manager)).
+			Get("/peer/items/{itemId}/poster", fedImg.ItemPoster)
 	}
 
 	r.Group(func(r chi.Router) {
@@ -70,16 +79,6 @@ func mountFederationPublic(r chi.Router, deps Dependencies, fedImgSrv *media.Ima
 			r.Post("/peer/stream/{itemId}/session", fedStream.StartSession)
 		}
 
-		// Poster proxy (Phase 5 Slice 2). El catalog UI del peer
-		// pide cada poster aquí para que los usuarios del peer
-		// nunca contacten a este server directo (no IP / UA leak)
-		// y para que podamos revalidar CanBrowse en cada fetch
-		// (un peer que perdió un share desde el último cache local
-		// no puede seguir pulling artwork).
-		if deps.Catalog.Items != nil && deps.Catalog.Images != nil && fedImgSrv != nil {
-			fedImg := fedhandler.NewFederationImageHandler(deps.Federation.Manager, deps.Catalog.Items, deps.Catalog.Images, fedImgSrv, deps.Infra.Logger)
-			r.Get("/peer/items/{itemId}/poster", fedImg.ItemPoster)
-		}
 		// Temporadas de una serie / episodios de una temporada
 		// compartidas. Mismo ACL que el póster (can_browse sobre la
 		// biblioteca del item); sin esto un peer solo veía la raíz.

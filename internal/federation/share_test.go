@@ -16,7 +16,7 @@ func TestShareLibrary_HappyPath(t *testing.T) {
 	mgr, peer, repo := setupShareTest(t)
 
 	// Share a library with sensible defaults.
-	share, err := mgr.ShareLibrary(context.Background(), peer.ID, "library-abc", "admin-uuid", DefaultShareScopes())
+	share, err := mgr.ShareLibrary(context.Background(), peer.ID, "library-abc", "admin-uuid", ShareScopes{CanBrowse: true, CanPlay: true})
 	if err != nil {
 		t.Fatalf("share: %v", err)
 	}
@@ -38,7 +38,7 @@ func TestShareLibrary_IsIdempotentAndUpdatesScopes(t *testing.T) {
 	mgr, peer, repo := setupShareTest(t)
 
 	ctx := context.Background()
-	first, _ := mgr.ShareLibrary(ctx, peer.ID, "library-abc", "admin", DefaultShareScopes())
+	first, _ := mgr.ShareLibrary(ctx, peer.ID, "library-abc", "admin", ShareScopes{CanBrowse: true, CanPlay: true})
 
 	// Re-share with download enabled. UPSERT semantics mean the same
 	// (peer, library) pair stays as one row, scopes updated in place.
@@ -71,7 +71,7 @@ func TestShareLibrary_RejectsRevokedPeer(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	_, err := mgr.ShareLibrary(context.Background(), peer.ID, "library-abc", "admin", DefaultShareScopes())
+	_, err := mgr.ShareLibrary(context.Background(), peer.ID, "library-abc", "admin", ShareScopes{CanBrowse: true, CanPlay: true})
 	if err == nil {
 		t.Fatal("expected error sharing with revoked peer")
 	}
@@ -83,7 +83,7 @@ func TestShareLibrary_RejectsRevokedPeer(t *testing.T) {
 func TestUnshareLibrary_RemovesRow(t *testing.T) {
 	mgr, peer, repo := setupShareTest(t)
 
-	share, _ := mgr.ShareLibrary(context.Background(), peer.ID, "library-abc", "admin", DefaultShareScopes())
+	share, _ := mgr.ShareLibrary(context.Background(), peer.ID, "library-abc", "admin", ShareScopes{CanBrowse: true, CanPlay: true})
 	if err := mgr.UnshareLibrary(context.Background(), peer.ID, share.ID); err != nil {
 		t.Fatal(err)
 	}
@@ -120,7 +120,7 @@ func TestListSharedItems_HiddenWithoutShare(t *testing.T) {
 	}
 
 	// Share only `library-abc` with peer.
-	if _, err := mgr.ShareLibrary(context.Background(), peer.ID, "library-abc", "admin", DefaultShareScopes()); err != nil {
+	if _, err := mgr.ShareLibrary(context.Background(), peer.ID, "library-abc", "admin", ShareScopes{CanBrowse: true, CanPlay: true}); err != nil {
 		t.Fatal(err)
 	}
 

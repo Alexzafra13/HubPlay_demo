@@ -669,8 +669,8 @@ func TestRequirePeerJWT_RejectsReplay(t *testing.T) {
 
 // F-5: los recursos de una sesión de stream ya creada no gastan el cubo
 // por petición; con el cubo agotado siguen respondiendo y el resto de
-// rutas da 429.
-func TestRequirePeerJWTSessionAsset_NotRateLimited(t *testing.T) {
+// rutas da 429. Los carteles llevan su propio cubo.
+func TestRequirePeerJWT_AssetsAndPostersHaveTheirOwnLimit(t *testing.T) {
 	clk := clock.New()
 	repo := &inMemoryFedRepo{}
 	if _, err := LoadOrCreate(context.Background(), repo, clk, "TestServer"); err != nil {
@@ -710,6 +710,7 @@ func TestRequirePeerJWTSessionAsset_NotRateLimited(t *testing.T) {
 
 	limited := RequirePeerJWT(mgr)(ok)
 	assets := RequirePeerJWTSessionAsset(mgr)(ok)
+	posters := RequirePeerJWTPoster(mgr)(ok)
 	if code := do(limited); code != http.StatusOK {
 		t.Fatalf("primera petición: %d", code)
 	}
@@ -720,5 +721,17 @@ func TestRequirePeerJWTSessionAsset_NotRateLimited(t *testing.T) {
 		if code := do(assets); code != http.StatusOK {
 			t.Fatalf("segmento %d con el cubo agotado: %d, want 200", i, code)
 		}
+	}
+	// Una página del catálogo son 50 carteles; sin tope tampoco.
+	passed := 0
+	for i := range 2 * posterBurst {
+		if do(posters) == http.StatusOK {
+			passed++
+		} else if i < 50 {
+			t.Fatalf("cartel %d de la primera página rechazado", i)
+		}
+	}
+	if passed == 2*posterBurst {
+		t.Error("los carteles no tienen límite")
 	}
 }
