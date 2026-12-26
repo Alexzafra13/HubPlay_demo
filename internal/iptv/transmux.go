@@ -154,6 +154,8 @@ type TransmuxSession struct {
 
 	ready     chan struct{} // hay primer segmento (o ffmpeg murió)
 	readyOnce sync.Once
+	// Por qué murió sin segmentos (un UpstreamCause).
+	failCause atomic.Int32
 
 	mode decodeMode
 	// Un único éxito o fallo por arranque para el cortacircuitos: una

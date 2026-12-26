@@ -18,6 +18,8 @@ interface UseLiveHlsOptions {
   videoRef: RefObject<HTMLVideoElement | null>;
   streamUrl: string | null;
   unavailableMessage: string;
+  /** Texto para cada código de error del servidor; el resto usa unavailableMessage. */
+  messageByCode?: Partial<Record<string, string>>;
   timeoutMs?: number;
   /**
    * Called exactly once per streamUrl (not per resume / per re-attach)
@@ -57,10 +59,26 @@ interface UseLiveHlsReturn {
   reload: () => void;
 }
 
+/** Con estos, reintentar no cambia nada: se avisa al momento. */
+const FINAL_CODES = new Set(["UPSTREAM_REJECTED", "UPSTREAM_NOT_FOUND"]);
+
+/** El `code` del sobre `{"error":{…}}` de una petición de hls.js. */
+function serverErrorCode(networkDetails: unknown): string | null {
+  if (!(networkDetails instanceof XMLHttpRequest)) return null;
+  try {
+    const body = JSON.parse(networkDetails.responseText) as { error?: { code?: unknown } } | null;
+    const code = body?.error?.code;
+    return typeof code === "string" ? code : null;
+  } catch {
+    return null; // no es JSON, o la respuesta no es de texto
+  }
+}
+
 export function useLiveHls({
   videoRef,
   streamUrl,
   unavailableMessage,
+  messageByCode,
   timeoutMs = 20_000,
   onFirstPlay,
   onFatalError,
@@ -81,10 +99,12 @@ export function useLiveHls({
   // strict ref-access rules.
   const onFirstPlayRef = useRef(onFirstPlay);
   const onFatalErrorRef = useRef(onFatalError);
+  const messageByCodeRef = useRef(messageByCode);
   useEffect(() => {
     onFirstPlayRef.current = onFirstPlay;
     onFatalErrorRef.current = onFatalError;
-  }, [onFirstPlay, onFatalError]);
+    messageByCodeRef.current = messageByCode;
+  }, [onFirstPlay, onFatalError, messageByCode]);
 
   const reload = useCallback(() => setReloadToken((n) => n + 1), []);
 
@@ -104,6 +124,9 @@ export function useLiveHls({
     let playing = false;
     let beaconFired = false;
     let fatalReported = false;
+    let serverCode: string | null = null;
+    const failMessage = () =>
+      (serverCode && messageByCodeRef.current?.[serverCode]) || unavailableMessage;
     const reportFatal = (
       kind: "manifest" | "network" | "media" | "timeout" | "unknown",
       details?: string,
@@ -118,7 +141,7 @@ export function useLiveHls({
     };
     const unavailableTimer = window.setTimeout(() => {
       if (!playing) {
-        setError(unavailableMessage);
+        setError(failMessage());
         reportFatal("timeout", `no first frame in ${timeoutMs}ms`);
       }
     }, timeoutMs);
@@ -138,7 +161,7 @@ export function useLiveHls({
     // anterior y un fallo del nuevo avisaba dos veces.
     let nativeErrDetails = "";
     const onNativeErr = () => {
-      setError(unavailableMessage);
+      setError(failMessage());
       reportFatal("unknown", nativeErrDetails);
     };
     const playNative = (details: string) => {
@@ -232,8 +255,18 @@ export function useLiveHls({
       // Sin esto, un canal abierto horas se caía al cuarto.
       hls.on(Hls.Events.FRAG_LOADED, () => {
         networkRetries = 0;
+        serverCode = null;
       });
       hls.on(Hls.Events.ERROR, (_event, data) => {
+        serverCode = serverErrorCode(data.networkDetails) ?? serverCode;
+        if (!playing && serverCode && FINAL_CODES.has(serverCode)) {
+          window.clearTimeout(unavailableTimer);
+          setError(failMessage());
+          reportFatal("manifest", serverCode);
+          hls.destroy();
+          hlsRef.current = null;
+          return;
+        }
         if (!data.fatal) return;
         if (data.type === Hls.ErrorTypes.MEDIA_ERROR) {
           hls.recoverMediaError();

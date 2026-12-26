@@ -157,6 +157,14 @@ if [ "$mode" = "crash" ]; then
   exit 1
 fi
 
+# http_NNN: lo que escribe ffmpeg cuando el proveedor contesta con NNN.
+case "$mode" in http_*)
+  printf '[http @ 0x12345] HTTP error %s \n' "${mode#http_}" >&2
+  printf 'Error opening input files: Server returned 4XX Client Error\n' >&2
+  exit 1
+  ;;
+esac
+
 if [ "$mode" = "stderr_crash" ]; then
   printf '[tcp @ 0x12345] Connection to tcp://example.test:80 failed: Connection refused\n' >&2
   printf '[in#0 @ 0x67890] Error opening input: Connection refused\n' >&2

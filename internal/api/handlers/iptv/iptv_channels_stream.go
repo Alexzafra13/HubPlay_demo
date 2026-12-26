@@ -81,9 +81,27 @@ func (h *iptvChannelHandler) Stream(w http.ResponseWriter, r *http.Request) {
 	if err := h.proxy.ProxyStream(upstreamContext(r, ch), cw, channelID, ch.StreamURL); err != nil {
 		h.logger.Error("stream proxy error", "channel", channelID, "error", err)
 		if !cw.wrote {
-			handlers.RespondError(w, r, http.StatusBadGateway, "UPSTREAM_ERROR",
-				"upstream channel unavailable")
+			respondUpstreamError(w, r, err, "UPSTREAM_ERROR", "upstream channel unavailable")
 		}
+	}
+}
+
+// respondUpstreamError contesta con la causa si se sabe; si no, con el
+// código general del que llama. La web y la app de TV tienen un texto para
+// cada uno de estos códigos: cambiarlos rompe esos avisos.
+func respondUpstreamError(w http.ResponseWriter, r *http.Request, err error, fallbackCode, fallbackMsg string) {
+	switch iptv.CauseOf(err) {
+	case iptv.CauseRejected:
+		handlers.RespondError(w, r, http.StatusBadGateway, "UPSTREAM_REJECTED",
+			"the provider rejected the connection: expired, blocked or already in use")
+	case iptv.CauseNotFound:
+		handlers.RespondError(w, r, http.StatusBadGateway, "UPSTREAM_NOT_FOUND",
+			"the provider no longer has this channel")
+	case iptv.CauseNoAnswer:
+		handlers.RespondError(w, r, http.StatusGatewayTimeout, "UPSTREAM_TIMEOUT",
+			"the provider is not answering")
+	default:
+		handlers.RespondError(w, r, http.StatusBadGateway, fallbackCode, fallbackMsg)
 	}
 }
 
@@ -187,7 +205,7 @@ func (h *iptvChannelHandler) HLSManifest(w http.ResponseWriter, r *http.Request)
 			handlers.RespondError(w, r, http.StatusServiceUnavailable, "TRANSMUX_BUSY",
 				"server is at maximum simultaneous transmux sessions; retry shortly")
 		case errors.Is(err, iptv.ErrTransmuxFailed):
-			handlers.RespondError(w, r, http.StatusBadGateway, "TRANSMUX_FAILED",
+			respondUpstreamError(w, r, err, "TRANSMUX_FAILED",
 				"upstream stream could not be transmuxed; channel may be offline or use an unsupported codec")
 		case errors.Is(err, iptv.ErrUnsafeUpstream):
 			// Guard SSRF: el upstream resuelve a una dirección bloqueada

@@ -239,15 +239,11 @@ luego el resto. Lo
 que falta para una app completa: `ROADMAP.md` → "App completa".
 
 Primera pasada de `ffmpeg` y `errores` (2026-12-26, leyendo el código; medido
-donde se dice). Sin arreglar:
-- **Canal caído sin causa:** `iptv_channels_stream.go` da siempre 502
-  `UPSTREAM_ERROR`, sea lista caducada (401/403), canal que no existe (404) o
-  proveedor sin responder. Solo la prueba previa de la lista los distingue.
-- **408 del proveedor cuenta como definitivo** (`proxy.go`, `permanent()`: todo
-  4xx salvo 429) y no se reintenta.
-- **App de TV:** un 403 (sin permiso) dice "Tu sesión ha caducado", y un 429 o
-  503 (servidor lleno) no dice que se espere (`ErrorMessages.kt`).
-- **Ruta de API que no existe:** da 404, pero en texto y no con `{"error"}`.
+donde se dice):
+- **Canal caído, con su causa** (hecho, sin probar en casa): `UPSTREAM_REJECTED`
+  (lista caducada o en uso), `UPSTREAM_NOT_FOUND` y `UPSTREAM_TIMEOUT`; la web
+  y la app de TV tienen un texto para cada uno. Con el canal ya en pausa por
+  fallos repetidos (`CIRCUIT_OPEN`) aún sale el aviso general.
 - **Miniaturas y huellas de intros con prioridad baja** (hecho, sin probar en
   casa); con alguien viendo algo tardan más. Los subtítulos no: siempre hay
   alguien esperándolos.

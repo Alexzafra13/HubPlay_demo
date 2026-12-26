@@ -179,10 +179,14 @@ func (e *upstreamStatusError) Error() string {
 	return fmt.Sprintf("upstream returned %d", e.status)
 }
 
-// permanent reporta si el status no va a cambiar reintentando ya:
-// 4xx salvo 429 (rate-limit, que sí es transitorio).
+// permanent reporta si el status no va a cambiar reintentando ya: 4xx
+// salvo los pasajeros (408 tardó demasiado, 425 aún no, 429 demasiadas).
 func (e *upstreamStatusError) permanent() bool {
-	return e.status >= 400 && e.status < 500 && e.status != http.StatusTooManyRequests
+	switch e.status {
+	case http.StatusRequestTimeout, http.StatusTooEarly, http.StatusTooManyRequests:
+		return false
+	}
+	return e.status >= 400 && e.status < 500
 }
 
 var reconnectBackoffs = []time.Duration{time.Second, 2 * time.Second, 4 * time.Second, 8 * time.Second}
