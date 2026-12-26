@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"sync"
 
 	"hubplay/internal/db/sqlc"
 	"hubplay/internal/db/sqlc_pg"
@@ -29,6 +30,11 @@ type ItemRepository struct {
 	db *sql.DB
 	sq *sqlc.Queries
 	pq *sqlc_pg.Queries
+
+	// ingestMu pone en fila las altas en SQLite, que no reparte turnos: con
+	// varios escaneos a la vez, uno podía esperar más de busy_timeout y el
+	// fichero se saltaba.
+	ingestMu sync.Mutex
 }
 
 func NewItemRepository(driver string, database *sql.DB) *ItemRepository {
