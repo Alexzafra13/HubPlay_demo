@@ -30,8 +30,9 @@ func (r *HomeRepository) LiveNow(ctx context.Context, userID string, limit int) 
 	}
 	now := timeNow().UTC()
 
-	rows, err := r.db.QueryContext(ctx, r.liveNowSQL, now, now, userID,
-		userID, now.AddDate(0, 0, -30).Format(time.DateOnly), UnhealthyThreshold, userID, limit)
+	rows, err := r.db.QueryContext(ctx, r.liveNowSQL,
+		userID, userID, now.AddDate(0, 0, -30).Format(time.DateOnly), UnhealthyThreshold, userID,
+		now, now, limit, limit, now, now, limit)
 	if err != nil {
 		return nil, fmt.Errorf("live now: %w", err)
 	}

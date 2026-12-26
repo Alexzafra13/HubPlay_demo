@@ -9,6 +9,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"strings"
 	"sync"
 	"time"
 
@@ -61,32 +62,50 @@ func (r *speedResult) limits() bool {
 	return r.Speeds[speedQualities[0]] < speedMargin*sourceCost(2160, true)
 }
 
-// best: la mayor calidad que aguanta para esa fuente. Sin medida, todas.
-func (r *speedResult) best(height int, hdr bool) string {
+// best: la mayor calidad que aguanta para esa fuente con otras conversiones
+// en marcha, que se reparten el equipo. Sin medida, todas.
+func (r *speedResult) best(height int, hdr bool, others int) string {
 	if r == nil {
 		return speedQualities[0]
 	}
+	var speed float64
 	for _, q := range speedQualities {
-		if r.Speeds[q] >= speedMargin*sourceCost(height, hdr) {
+		// Lo que no se midió va al menos como la calidad de encima.
+		speed = max(speed, r.Speeds[q])
+		if speed/float64(others+1) >= speedMargin*sourceCost(height, hdr) {
 			return q
 		}
 	}
 	return speedQualities[len(speedQualities)-1]
 }
 
-// AutoHeight es el alto máximo al que conviene convertir sin que nadie haya
-// elegido calidad.
+// AutoHeight es el alto máximo al que conviene convertir ahora sin que nadie
+// haya elegido calidad.
 func (m *Manager) AutoHeight(height int, hdr bool) int {
-	return Profiles[m.speed.Load().best(height, hdr)].Height
+	return m.autoHeight(height, hdr, "")
+}
+
+// autoHeight sin contar las conversiones cuya clave empieza por own: las de
+// quien pregunta, que se paran al abrir la nueva.
+func (m *Manager) autoHeight(height int, hdr bool, own string) int {
+	others := 0
+	m.mu.Lock()
+	for key, ms := range m.sessions {
+		if !ms.Decision.CopyVideo && (own == "" || !strings.HasPrefix(key, own)) {
+			others++
+		}
+	}
+	m.mu.Unlock()
+	return Profiles[m.speed.Load().best(height, hdr, others)].Height
 }
 
 // sustainable quita de names las calidades que no llegan a tiempo real.
 // Siempre queda al menos la última.
-func (m *Manager) sustainable(names []string, video *librarymodel.MediaStream) []string {
+func (m *Manager) sustainable(names []string, video *librarymodel.MediaStream, own string) []string {
 	if video == nil {
 		return names
 	}
-	limit := m.AutoHeight(video.Height, isHDR(video))
+	limit := m.autoHeight(video.Height, isHDR(video), own)
 	for i, name := range names {
 		if Profiles[name].Height <= limit {
 			return names[i:]
@@ -170,7 +189,7 @@ func (m *Manager) saveSpeed(speeds map[string]float64) {
 	r := &speedResult{Key: m.speedKey(), Speeds: speeds}
 	m.speed.Store(r)
 	m.logger.Info("velocidad de conversión medida", "veces_tiempo_real", speeds,
-		"calidad_auto", r.best(1080, false), "calidad_auto_4k", r.best(2160, false), "calidad_auto_4k_hdr", r.best(2160, true))
+		"calidad_auto", r.best(1080, false, 0), "calidad_auto_4k", r.best(2160, false, 0), "calidad_auto_4k_hdr", r.best(2160, true, 0))
 	if data, err := json.Marshal(r); err == nil {
 		if err := os.WriteFile(m.speedFile(), data, 0o644); err != nil {
 			m.logger.Warn("no se pudo guardar la velocidad de conversión", "error", err)

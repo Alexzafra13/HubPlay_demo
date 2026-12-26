@@ -36,7 +36,7 @@ type breakerEntry struct {
 	failures      int       // consecutive upstream failures while closed
 	openedAt      time.Time // when it transitioned to open
 	cooldown      time.Duration
-	lastChange    time.Time // for pruning idle entries
+	lastChange    time.Time // para caducar la prueba a medias
 	trialInFlight bool      // at most one half-open probe at a time
 }
 
@@ -51,10 +51,6 @@ const (
 	// cancelled mid-fetch and the cancel branch skips Record* (we
 	// don't tick the breaker on client cancels).
 	breakerTrialTimeout = 30 * time.Second
-	// Closed entries with no recent failures are evicted after this
-	// idle window so a server with millions of channels doesn't
-	// grow an unbounded breaker map.
-	breakerIdleEvictAfter = 10 * time.Minute
 )
 
 // channelBreaker is the per-channel fast-fail switch in front of the
@@ -159,13 +155,10 @@ func (b *channelBreaker) RecordSuccess(channelID string) {
 		// No prior failures — nothing to record.
 		return
 	}
-	wasHalfOpen := e.state == breakerHalfOpen
-	e.state = breakerClosed
-	e.failures = 0
-	e.cooldown = 0
-	e.trialInFlight = false
-	e.lastChange = b.clk.Now()
-	if wasHalfOpen {
+	// Fuera del mapa: sin fallos no hay nada que recordar, y así no crece
+	// con cada canal que falló alguna vez.
+	delete(b.entries, channelID)
+	if e.state == breakerHalfOpen {
 		b.logger.Info("circuit breaker recovered",
 			"channel", channelID,
 		)
@@ -230,9 +223,7 @@ func (b *channelBreaker) recordFailure(channelID string) (opened bool) {
 		return true
 	case breakerOpen:
 		// Already open. The Allow gate normally prevents reaching
-		// here; the rare path is a caller that bypassed Allow (for
-		// instance a test poking RecordFailure directly). Refresh
-		// lastChange so eviction doesn't sweep it as idle.
+		// here; the rare path is a caller that bypassed Allow.
 		e.lastChange = now
 	}
 	return false
@@ -263,20 +254,5 @@ func (b *channelBreaker) State(channelID string) (string, time.Duration) {
 		return "half-open", 0
 	default:
 		return "closed", 0
-	}
-}
-
-// Prune drops closed entries with no recent failures so the map
-// doesn't grow unbounded over weeks of uptime. Idempotent; safe to
-// call from a background ticker.
-func (b *channelBreaker) Prune() {
-	b.mu.Lock()
-	defer b.mu.Unlock()
-	now := b.clk.Now()
-	for k, e := range b.entries {
-		if e.state == breakerClosed && e.failures == 0 &&
-			now.Sub(e.lastChange) > breakerIdleEvictAfter {
-			delete(b.entries, k)
-		}
 	}
 }

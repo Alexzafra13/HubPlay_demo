@@ -261,26 +261,6 @@ func NewTranscodePending() *AppError {
 	}
 }
 
-func NewUnsupportedCodec(codec string) *AppError {
-	return &AppError{
-		Code:       "STREAM_UNSUPPORTED_CODEC",
-		HTTPStatus: http.StatusUnsupportedMediaType,
-		Message:    "codec not supported for playback",
-		Details:    map[string]any{"codec": codec},
-		kind:       ErrUnsupportedCodec,
-	}
-}
-
-func NewFileNotAvailable(itemID string) *AppError {
-	return &AppError{
-		Code:       "FILE_NOT_FOUND",
-		HTTPStatus: http.StatusNotFound,
-		Message:    "media file is not available",
-		Details:    map[string]any{"item_id": itemID},
-		kind:       ErrNotFound,
-	}
-}
-
 // NewInvalidInput se usa cuando lo que mandó el cliente no es válido (JSON
 // malformado, parámetro inválido, etc.).
 func NewInvalidInput(code, message string) *AppError {

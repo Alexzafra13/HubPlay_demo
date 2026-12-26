@@ -66,10 +66,6 @@ func DurationTicks(d time.Duration) int64 {
 	return d.Microseconds() * 10
 }
 
-func TicksToDuration(ticks int64) time.Duration {
-	return time.Duration(ticks/10) * time.Microsecond
-}
-
 // Prober: interfaz para poder mockear ffprobe en tests.
 type Prober interface {
 	Probe(ctx context.Context, path string) (*Result, error)

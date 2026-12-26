@@ -71,34 +71,6 @@ var attrPattern = regexp.MustCompile(`([a-zA-Z_-]+)="([^"]*)"`)
 // very start. Stripping it lets the header detector find "#EXTM3U".
 var utf8BOM = []byte{0xEF, 0xBB, 0xBF}
 
-// ParseM3U parses an M3U/M3U8 playlist from a reader and returns the parsed
-// playlist: channel list plus any playlist-level metadata (EPG URL).
-//
-// No quita repetidos: eso lo hace tidyChannels, que ve la lista entera y
-// puede quedarse con la mejor calidad.
-//
-// Strips a leading UTF-8 BOM so the #EXTM3U header check still matches on
-// files saved by Windows tools.
-//
-// This is a thin wrapper over ParseM3UStream that accumulates every
-// emitted channel into a slice. Suitable for small playlists and tests;
-// for large feeds (Xtream-Codes M3U_PLUS catalogs with VOD can run into
-// hundreds of thousands of entries) prefer ParseM3UStream so the caller
-// can filter or persist incrementally without holding the whole list
-// in memory.
-func ParseM3U(r io.Reader) (*Playlist, error) {
-	playlist := &Playlist{}
-	epgURL, _, err := ParseM3UStream(r, func(ch M3UChannel) error {
-		playlist.Channels = append(playlist.Channels, ch)
-		return nil
-	})
-	if err != nil {
-		return nil, err
-	}
-	playlist.EPGURL = epgURL
-	return playlist, nil
-}
-
 // ParseM3UStream parses an M3U/M3U8 stream and invokes onChannel for
 // every fully-formed channel entry (EXTINF + URL pair) it sees. The
 // callback runs synchronously on the parser goroutine — keep it

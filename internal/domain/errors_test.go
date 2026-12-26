@@ -85,7 +85,6 @@ func TestAppError_MatchesSentinelViaIs(t *testing.T) {
 		sentinel error
 	}{
 		{"NotFound", NewNotFound("item"), ErrNotFound},
-		{"FileNotAvailable", NewFileNotAvailable("abc"), ErrNotFound},
 		{"AlreadyExists", NewAlreadyExists("user"), ErrAlreadyExists},
 		{"Conflict", NewConflict("state"), ErrConflict},
 		{"Unauthorized", NewUnauthorized(""), ErrUnauthorized},
@@ -95,7 +94,6 @@ func TestAppError_MatchesSentinelViaIs(t *testing.T) {
 		{"AccountDisabled", NewAccountDisabled(), ErrAccountDisabled},
 		{"Validation", NewValidation(map[string]string{"a": "b"}), ErrValidation},
 		{"TranscodeBusy", NewTranscodeBusy(2, 2), ErrTranscodeBusy},
-		{"UnsupportedCodec", NewUnsupportedCodec("hevc"), ErrUnsupportedCodec},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -125,8 +123,6 @@ func TestAppError_HTTPStatusAndCode(t *testing.T) {
 		{"Validation", NewValidation(nil), http.StatusBadRequest, "VALIDATION_ERROR"},
 		{"TranscodeBusy", NewTranscodeBusy(2, 2), http.StatusServiceUnavailable, "STREAM_TRANSCODE_BUSY"},
 		{"TranscodePending", NewTranscodePending(), http.StatusServiceUnavailable, "STREAM_TRANSCODE_PENDING"},
-		{"UnsupportedCodec", NewUnsupportedCodec("hevc"), http.StatusUnsupportedMediaType, "STREAM_UNSUPPORTED_CODEC"},
-		{"FileNotAvailable", NewFileNotAvailable("abc"), http.StatusNotFound, "FILE_NOT_FOUND"},
 		{"InvalidInput", NewInvalidInput("", "bad"), http.StatusBadRequest, "INVALID_INPUT"},
 		{"Internal", NewInternal(errors.New("boom")), http.StatusInternalServerError, "INTERNAL_ERROR"},
 	}

@@ -608,8 +608,8 @@ decisión, una medida o un equipo). El plan por fases, en `docs/STATUS.md`.
 flowchart LR
   V[Espectadores] --> API[API: sesión, permisos, catálogo]
   API --> DB[(SQLite o Postgres)]
-  V == una descarga por espectador ==> HLS[Proxy de canales HLS]
-  HLS == una descarga por espectador ==> P[Proveedor IPTV]
+  V --> HLS[Proxy de canales HLS]
+  HLS -- 1 descarga por trozo para todos --> P[Proveedor IPTV]
   V --> TS[Canales MPEG-TS] --> FT[1 ffmpeg por canal, máx. 10] -- 1 conexión --> P
   V --> BIB[Biblioteca] --> FB[Original, o conversión por persona] --> F[(Ficheros)]
   V --> ON[Online y torrents] --> FO[1 ffmpeg por fuente] --> S[Add-ons y pares]
@@ -625,8 +625,10 @@ flowchart LR
   end
 ```
 
-- **Canales HLS:** cada espectador vuelve a pedir la lista y todos los
-  segmentos (`iptv/proxy.go:436`). No se comparte nada.
+- **Canales HLS:** listas y trozos se piden una vez y se reparten a quienes ven
+  el canal, también a quien llega a mitad (`iptv/proxy_share.go`). Hasta 128 MB
+  en total y 64 por trozo; si no cabe, cada uno el suyo, como antes. Las
+  cifras de abajo son de antes de este cambio.
 - **Canales MPEG-TS:** un ffmpeg por canal para todos (`iptv/transmux.go`).
 - **Biblioteca:** la clave de sesión lleva a la persona, así que dos personas
   con la misma película la convierten dos veces; solo `?shared=1` (canales de

@@ -1482,3 +1482,11 @@ func TestTransmuxManager_GetOrStart_TrustedUpstream(t *testing.T) {
 		t.Errorf("otra IP de la LAN: %v, want ErrUnsafeUpstream", err)
 	}
 }
+
+// buildTransmuxFFmpegArgs constructs the argv for the default direct
+// (`-c copy`) pipeline. Thin wrapper around the mode-aware variant so
+// callers / tests that only care about the fast path don't thread an
+// extra parameter.
+func buildTransmuxFFmpegArgs(upstreamURL, workDir, userAgent string) []string {
+	return buildTransmuxFFmpegArgsForMode(upstreamURL, workDir, userAgent, "", nil, decodeModeDirect)
+}

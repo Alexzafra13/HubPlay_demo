@@ -83,26 +83,6 @@ func TestEncode_ComponentVariations(t *testing.T) {
 	}
 }
 
-func TestEncodeFromRGBA(t *testing.T) {
-	img := image.NewRGBA(image.Rect(0, 0, 16, 16))
-	for y := 0; y < 16; y++ {
-		for x := 0; x < 16; x++ {
-			img.Set(x, y, color.RGBA{R: uint8(x * 16), G: uint8(y * 16), B: 128, A: 255})
-		}
-	}
-
-	hash := EncodeFromRGBA(img)
-	if hash == "" {
-		t.Fatal("expected non-empty blurhash from EncodeFromRGBA")
-	}
-
-	// Should be same as Encode(4, 3, img)
-	expected := Encode(4, 3, img)
-	if hash != expected {
-		t.Errorf("EncodeFromRGBA mismatch: got %q, want %q", hash, expected)
-	}
-}
-
 func TestSRGBRoundtrip(t *testing.T) {
 	// linearToSRGB(sRGBToLinear(x)) should approximately equal x
 	values := []float64{0.0, 0.04045, 0.1, 0.5, 0.8, 1.0}
@@ -150,4 +130,14 @@ func TestDownsample(t *testing.T) {
 	if r>>8 != 200 || g>>8 != 100 || b>>8 != 50 {
 		t.Errorf("expected (200,100,50), got (%d,%d,%d)", r>>8, g>>8, b>>8)
 	}
+}
+
+func GenerateTestImage(w, h int, c color.Color) *image.RGBA {
+	img := image.NewRGBA(image.Rect(0, 0, w, h))
+	for y := 0; y < h; y++ {
+		for x := 0; x < w; x++ {
+			img.Set(x, y, c)
+		}
+	}
+	return img
 }

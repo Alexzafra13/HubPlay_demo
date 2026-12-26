@@ -243,34 +243,13 @@ func TestBreaker_HalfOpenTrialTimeout_NextCallerProbes(t *testing.T) {
 	}
 }
 
-// Prune drops idle closed entries so a long-running server with
-// millions of channels doesn't grow an unbounded breaker map.
-// Channels with current failures or non-closed states must survive.
-func TestBreaker_Prune_DropsIdleClosedEntries(t *testing.T) {
+func TestBreaker_RecuperadoNoOcupaSitio(t *testing.T) {
 	t.Parallel()
-	b, mc := newTestBreaker(t)
-
-	// "kept-open" — open, must survive.
-	for i := 0; i < breakerThreshold; i++ {
-		b.RecordFailure("kept-open")
-	}
-	// "kept-failures" — closed but with failures>0, must survive.
-	b.RecordFailure("kept-failures")
-	// "evict" — closed, no failures, idle.
-	b.RecordFailure("evict")
-	b.RecordSuccess("evict") // counter back to 0, state closed
-
-	mc.Advance(breakerIdleEvictAfter + time.Minute)
-	b.Prune()
-
-	if _, ok := b.entries["kept-open"]; !ok {
-		t.Error("open entry should not be pruned")
-	}
-	if _, ok := b.entries["kept-failures"]; !ok {
-		t.Error("closed-with-failures entry should not be pruned")
-	}
-	if _, ok := b.entries["evict"]; ok {
-		t.Error("idle closed entry should have been pruned")
+	b, _ := newTestBreaker(t)
+	b.RecordFailure("c")
+	b.RecordSuccess("c")
+	if len(b.entries) != 0 {
+		t.Errorf("quedan %d entradas de canales que ya funcionan", len(b.entries))
 	}
 }
 

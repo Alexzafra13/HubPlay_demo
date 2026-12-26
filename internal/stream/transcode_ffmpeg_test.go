@@ -4,6 +4,8 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"runtime"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -23,7 +25,7 @@ func encodeAndProbe(t *testing.T, req TranscodeRequest) string {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return string(out)
+	return strings.ReplaceAll(string(out), "\r\n", "\n") // ffprobe en Windows
 }
 
 func runFFmpeg(t *testing.T, args ...string) {
@@ -60,7 +62,11 @@ func TestTranscode_QuemaASSConNombresRaros(t *testing.T) {
 	dir := t.TempDir()
 	runFFmpeg(t, "-v", "error", "-f", "lavfi", "-i", "testsrc2=s=320x180:d=1",
 		"-f", "lavfi", "-i", "anullsrc=d=1", "-c:v", "libx264", "-c:a", "aac", filepath.Join(dir, "v.mkv"))
-	for _, name := range []string{"normal.mkv", "It's [BD] a, b.mkv", "50%: x;y=z.mkv", `barra\invertida.mkv`} {
+	names := []string{"normal.mkv", "It's [BD] a, b.mkv", "50% x;y=z.mkv"}
+	if runtime.GOOS != "windows" { // ahí estos nombres no se pueden crear
+		names = append(names, "50%: x;y=z.mkv", `barra\invertida.mkv`)
+	}
+	for _, name := range names {
 		src := filepath.Join(dir, name)
 		runFFmpeg(t, "-v", "error", "-i", filepath.Join(dir, "v.mkv"),
 			"-i", filepath.Join("testdata", "burn.ass"), "-map", "0:v", "-map", "1", "-c", "copy", "file:"+src)
@@ -76,9 +82,10 @@ func TestTranscode_HDRPanoramico(t *testing.T) {
 		t.Skip("ffmpeg sin zscale")
 	}
 	src := filepath.Join(t.TempDir(), "hdr.mkv")
+	// setparams y no -color_trc: ffmpeg 8 lo ignora si el fotograma no lo trae.
 	runFFmpeg(t, "-v", "error", "-f", "lavfi", "-i", "testsrc2=s=3840x1602:d=0.2:r=24",
-		"-pix_fmt", "yuv420p10le", "-c:v", "libx264", "-preset", "ultrafast",
-		"-color_primaries", "bt2020", "-color_trc", "smpte2084", "-colorspace", "bt2020nc", src)
+		"-vf", "format=yuv420p10le,setparams=color_primaries=bt2020:color_trc=smpte2084:colorspace=bt2020nc:range=tv",
+		"-c:v", "libx264", "-preset", "ultrafast", src)
 	got := encodeAndProbe(t, TranscodeRequest{Input: src, ToneMap: true})
 	if !strings.Contains(got, "pix_fmt=yuv420p\n") {
 		t.Errorf("salida: %s", got)
@@ -110,5 +117,15 @@ func TestTranscode_QuitaElEntrelazado(t *testing.T) {
 	prog, _ := strconv.Atoi(last[3])
 	if (tff+bff)*10 > prog {
 		t.Errorf("sigue entrelazado: %d de %d fotogramas", tff+bff, tff+bff+prog)
+	}
+}
+
+// Con gráfica, los trozos salían de 10 s y el manifiesto anuncia 6.
+func TestBuildFFmpegArgs_KeyframesForzadosSonIDR(t *testing.T) {
+	for encoder, flag := range map[string]string{"h264_nvenc": "-forced-idr", "h264_qsv": "-forced_idr"} {
+		args := BuildFFmpegArgs(TranscodeRequest{Input: "/a.mkv", Profile: Profiles["720p"], Encoder: encoder, AudioStreamIndex: -1})
+		if !slices.Contains(args, flag) {
+			t.Errorf("%s sin %s", encoder, flag)
+		}
 	}
 }

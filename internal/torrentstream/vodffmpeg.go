@@ -8,6 +8,8 @@ import (
 	"os/exec"
 	"path/filepath"
 	"time"
+
+	"hubplay/internal/procutil"
 )
 
 // transcodeStarter runs ffmpeg with the given argv (the manager builds them
@@ -115,6 +117,8 @@ func (m *VODTransmux) waitFirstSegment(ctx context.Context, workDir string) erro
 // given argv and returns a stop func that kills it.
 func (m *VODTransmux) startFFmpeg(ctx context.Context, args []string, workDir string) (func(), func() error, error) {
 	cmd := exec.CommandContext(ctx, "ffmpeg", args...)
+	procutil.SetProcessGroup(cmd)
+	cmd.Cancel = func() error { return procutil.KillProcessGroup(cmd) }
 	stderr := newVODStderr(m.logger, filepath.Base(workDir))
 	cmd.Stderr = stderr
 	if err := cmd.Start(); err != nil {
@@ -131,9 +135,7 @@ func (m *VODTransmux) startFFmpeg(ctx context.Context, args []string, workDir st
 		close(exited)
 	}()
 	stop := func() {
-		if cmd.Process != nil {
-			_ = cmd.Process.Kill()
-		}
+		_ = procutil.KillProcessGroup(cmd)
 		// Kill is asynchronous: wait (bounded) so the caller can remove the
 		// work dir without racing a still-writing ffmpeg (Windows would
 		// fail with "file in use"; Linux could leak a late .tmp segment).

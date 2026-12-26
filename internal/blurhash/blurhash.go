@@ -2,7 +2,6 @@ package blurhash
 
 import (
 	"image"
-	"image/color"
 	"math"
 	"strings"
 )
@@ -162,18 +161,4 @@ func downsample(src image.Image, dstW, dstH int) image.Image {
 		}
 	}
 	return dst
-}
-
-func EncodeFromRGBA(img *image.RGBA) string {
-	return Encode(4, 3, img)
-}
-
-func GenerateTestImage(w, h int, c color.Color) *image.RGBA {
-	img := image.NewRGBA(image.Rect(0, 0, w, h))
-	for y := 0; y < h; y++ {
-		for x := 0; x < w; x++ {
-			img.Set(x, y, c)
-		}
-	}
-	return img
 }

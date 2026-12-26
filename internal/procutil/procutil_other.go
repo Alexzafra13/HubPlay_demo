@@ -1,4 +1,4 @@
-//go:build !unix
+//go:build !unix && !windows
 
 package procutil
 
@@ -7,8 +7,8 @@ import (
 	"os/exec"
 )
 
-// SetProcessGroup is a no-op on platforms without POSIX process groups
-// (Windows). The single-process kill path below is the best available.
+// SetProcessGroup is a no-op on platforms without POSIX process groups.
+// The single-process kill path below is the best available.
 func SetProcessGroup(cmd *exec.Cmd) {}
 
 // Suspend y Resume: aquí no se puede poner en pausa un proceso.

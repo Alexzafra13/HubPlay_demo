@@ -1,7 +1,6 @@
-//go:build !linux
+//go:build !linux && !windows
 
 package procutil
 
-// Background no hace nada fuera de Linux: los servidores de HubPlay son
-// Linux (Docker) y la E/S en clase idle es propia de Linux.
-func Background(pid int) {}
+// Background no hace nada aquí: solo Linux y Windows.
+func Background(int) {}

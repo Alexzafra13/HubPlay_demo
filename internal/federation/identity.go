@@ -111,20 +111,6 @@ func (i *Identity) Sign(msg []byte) []byte {
 	return ed25519.Sign(i.PrivateKey, msg)
 }
 
-// VerifyPeer checks an Ed25519 signature against a peer's pinned pubkey.
-// Returns true on success. False covers every failure mode (wrong
-// length, bad encoding, mismatch) — callers don't need to differentiate
-// because the response is the same: reject the request.
-func VerifyPeer(pub ed25519.PublicKey, msg, sig []byte) bool {
-	if len(pub) != ed25519.PublicKeySize {
-		return false
-	}
-	if len(sig) != ed25519.SignatureSize {
-		return false
-	}
-	return ed25519.Verify(pub, msg, sig)
-}
-
 // IdentityStore persists this server's Ed25519 identity. Exactly one row
 // in server_identity holds it; the constructor LoadOrCreate guarantees
 // it exists.

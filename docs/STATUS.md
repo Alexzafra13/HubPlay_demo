@@ -34,6 +34,13 @@ actualizando servidor y app a la vez. Los pasos (servidor, app por adb,
 lista de pruebas y qué guardar si falla) están en el §0 de
 `docs/memory/project-status.md` del repo de la app.
 
+**En marcha: optimizar antes de la 1.0** (rama `optimizar-1.0`, con
+`/revisar <función>`; para 2-4 núcleos sin gráfica y 20.000 canales). Hecho:
+canales, "En directo ahora" (98 → 43 ms), nombres de canal, saltos al
+convertir en Windows (2,5 → 0,3 s) y código que solo usaban los tests. Sigue:
+biblioteca y escaneo, portada (`home_hero.go`, 12 ms), `me/iptv/channels`
+(126 ms y 11 MB sin comprimir con 20.000 canales), peso de la web, online.
+
 **Después**, por orden: lo que falle al probar; "Escala: 50 a 1.000
 espectadores", fase 0 (abajo); "Revisión del proyecto" (abajo).
 
@@ -242,19 +249,10 @@ Fallan antes el proveedor (una descarga por espectador en canales HLS), las
 conversiones (no se comparten) y la red. Seguir en Go, sin reescribir.
 
 **Encontrado, por lo que duele antes** (todo comprobado salvo donde se dice):
-- **Una descarga por espectador en canales HLS** (`iptv/proxy.go:436`): 1.000
-  en un canal, 475 conexiones y 4,2 Gbit/s de entrada. Con una cuenta de 1
-  conexión falla el segundo espectador.
-- **DNS en cada petición de lista** de un canal MPEG-TS ya en marcha
-  (`iptv/transmux.go:302`): si el DNS falla un momento, se corta a todos los que
-  lo ven aunque ffmpeg siga vivo. Mirar antes si la sesión existe.
-- **Segmentos HLS sin corte por falta de datos ni reintento**
-  (`iptv/proxy.go:520`, `:531`): con el proveedor colgado, a los 90 s seguía
-  esperando.
-- **`ProxyURL` conserva el límite de escritura de 30 s**
-  (`iptv_channels_stream.go:319`): a 3,2 Mbit/s, un segmento de 20 MB se quedó
-  en 15. No basta con quitarlo: hoy es lo que suelta a los clientes que dejan
-  de leer. Poner uno que se renueve con cada escritura.
+- Hecho en `optimizar-1.0`, sin probar en casa: una descarga por trozo y lista
+  de canal HLS para todos (128 MB de tope), sesión antes que DNS, corte de un
+  proveedor colgado a los 30 s, límite de escritura que se renueva, disyuntor
+  que se vacía y 64 conexiones reutilizables por proveedor.
 - **Tope de 10 canales MPEG-TS** (`config/defaults.go:64`): de 50, 40 no
   arrancan. Cada uno cuesta 0,3 % de un núcleo y 17 MB: calcularlo con la RAM.
 - **La misma película se convierte una vez por persona**
@@ -264,28 +262,23 @@ conversiones (no se comparten) y la red. Seguir en Go, sin reescribir.
 - **Cuatro consultas a la base por segmento HLS**: el 28 % de la CPU.
 - **Fichero original: nada suelta a un cliente que deja de leer** (2 gorutinas y
   2 ficheros cada uno; visto 85 s). Es lo que hace una tele en pausa: plazo largo.
-- **`Prune()` del disyuntor solo se llama en tests**
-  (`iptv/circuit_breaker.go:272`): una entrada por canal que haya fallado.
-- Solo 4 conexiones reutilizables por proveedor (`iptv/proxy.go:112`): 70
-  nuevas por segundo con 1.000.
 - Leído, sin medir: arrancar un canal deja esperando a los demás (candado en
-  `iptv/transmux.go:341`); al apagar, los canales se cierran de uno en uno;
-  online mata ffmpeg sin su grupo (`torrentstream/vodffmpeg.go:135`); los
+  `iptv/transmux.go:341`); al apagar, los canales se cierran de uno en uno; los
   trozos de canal van a disco (500 MB/s con 1.000 canales a 4 Mbit/s); avisos
   en vivo, 100 conexiones para todo el servidor (`handlers/sse_limiter.go:14`).
 
-**Plan** (nada hecho; cada fase vale por sí sola y lleva su prueba):
+**Plan** (cada fase vale por sí sola y lleva su prueba):
 
 | Fase | Qué | Impacto · coste · riesgo | Hecha si |
 |---|---|---|---|
-| 0 | Sesión antes que DNS; corte por falta de datos y límite de escritura que se renueva; vaciar el disyuntor; más conexiones reutilizables; métricas del proveedor; banco de pruebas en `cmd/` | alto · bajo · bajo | sin DNS nadie se corta; un proveedor colgado se suelta en 30 s |
-| 1 | Reparto HLS: una petición por lista y segmento para todo el canal, con tope de memoria y opción de volver al modo de hoy | muy alto · medio · medio | 1.000 en un canal con 5 conexiones o menos y 0 cortes; 1.000 canales sin pasar del tope |
+| 0 | Hecha salvo métricas del proveedor y banco de pruebas en `cmd/` | medio · bajo · bajo | — |
+| 1 | Hecha; falta el ensayo con 1.000 en un canal y 1.000 canales | — | 5 conexiones o menos y 0 cortes; 1.000 canales sin pasar del tope |
 | 2 | Compartir el remux entre personas; un solo presupuesto de conversiones; tope de canales según la RAM; límite de disco por sesión | alto · medio · medio | 12 personas con una película gastan como una; lleno, aviso claro |
 | 3 | Permiso firmado por reproducción; control y vídeo separados dentro del binario | medio · medio · medio | 0 consultas por segmento; quitar un acceso se nota al caducar el permiso |
 | 4 | VAAPI y QSV con todo en la gráfica y vuelta automática a lo de hoy | alto con gráfica · alto · alto | más sesiones con la misma imagen, medido en casa |
 | 5 | Varios nodos: modo «solo vídeo», cada canal siempre al mismo, clave de firma común, Postgres | solo a gran escala · muy alto · alto | se cae un nodo y sus canales vuelven en otro |
 
-Empezar por la fase 0; los ensayos largos (12 min, 8 h, 72 h) están sin hacer.
+Seguir por la fase 2; los ensayos largos (12 min, 8 h, 72 h) están sin hacer.
 La 4 necesita la gráfica; la 5, solo si una máquina no
 basta. Reescribir en Rust: descartado con medidas.
 
@@ -309,9 +302,9 @@ donde se dice):
   segmentos de 2 s a cualquier velocidad, medido por CPU. Con NVENC y QSV
   depende de `-forced-idr`, sin probar. Lo mismo en lo online (segmentos de
   4 s) y, en la biblioteca, el entrelazado.
-- **NVENC y QSV en la biblioteca** (`transcode_args.go`): fuerza keyframes sin
-  `-forced-idr`, así que los segmentos de 6 s podrían no respetarse. Mirarlo
-  con la gráfica.
+- **NVENC en la biblioteca** (hecho, medido con una RTX 4060): los trozos
+  salían de 10,4 s en vez de 6; con `-forced-idr`, bien. QSV, igual pero sin
+  probar.
 - **HDR a SDR por CPU, a la mitad** (hecho, sin probar en casa): se reduce la
   imagen antes de pasar el tono. Medido con HDR real llevado a 4K, 3 s: a
   1080p, 26,9 → 13,9 s de CPU; a 720p, 27,5 → 9,5. La imagen es la misma a la
@@ -322,7 +315,12 @@ donde se dice):
   calidades que no llegan a tiempo real; a mano, sí. Lo online usa el mismo
   límite y el mismo preset. Acierta con 1, 2 y 4 núcleos; con gráfica, los
   costes por tipo de vídeo son los de la CPU: mirar que no baje de más.
-  El número de sesiones a la vez sigue yendo por núcleos.
+  Con otra conversión en marcha se reparte la velocidad y baja antes de
+  calidad (hecho, sin probar en casa). El tope de sesiones sigue yendo por
+  núcleos.
+- **Medido a 2 hilos sin gráfica** (vídeo fabricado de una escena real): a 720p,
+  H.264 y HEVC de 10 bits 1080p van a 3-3,7x, 1080i a 3,2x y 4K HEVC HDR a
+  0,9x. Cambiar los filtros no ahorra nada: solo queda convertir menos.
 - Sospechas, falta la gráfica: NVENC sin `-b:v` en canales y online se
   quedaría en 2 Mb/s; con GPU los fotogramas bajan a memoria para escalar, y
   hacerlo entero en la gráfica ahorraría CPU.
