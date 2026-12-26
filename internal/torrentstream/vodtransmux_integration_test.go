@@ -6,6 +6,9 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
+	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -167,4 +170,40 @@ func segFileSize(fi os.FileInfo) int64 {
 		return 0
 	}
 	return fi.Size()
+}
+
+// A 25 fps los segmentos salían de 3,84 s y alguno de 7,68.
+func TestReencode_SegmentosDeCuatroSegundos(t *testing.T) {
+	requireFFmpeg(t)
+	for _, fps := range []string{"24000/1001", "25", "30", "60"} {
+		t.Run(strings.ReplaceAll(fps, "/", "_"), func(t *testing.T) {
+			t.Parallel()
+			dir := t.TempDir()
+			src := filepath.Join(dir, "in.mkv")
+			if out, err := exec.Command("ffmpeg", "-v", "error", "-f", "lavfi", "-i", "testsrc2=s=320x180:d=17:r="+fps,
+				"-c:v", "libx264", "-preset", "ultrafast", src).CombinedOutput(); err != nil {
+				t.Fatalf("%v: %s", err, out)
+			}
+			args := buildVODReencodeArgs(src, dir, 0, 0, "", nil, AudioOut{}, ReencodeLimits{})
+			// Sin el freno de lectura: el test no tiene que ir al ritmo del vídeo.
+			i := slices.Index(args, paceArgs[0])
+			args = slices.Delete(args, i, i+len(paceArgs))
+			if out, err := exec.Command("ffmpeg", args...).CombinedOutput(); err != nil {
+				t.Fatalf("%v: %s", err, out)
+			}
+			list, err := os.ReadFile(filepath.Join(dir, "index.m3u8"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			segs := regexp.MustCompile(`#EXTINF:([\d.]+)`).FindAllStringSubmatch(string(list), -1)
+			if len(segs) != 5 {
+				t.Fatalf("%d segmentos de 17 s, quería 5:\n%s", len(segs), list)
+			}
+			for i, m := range segs[:4] {
+				if d, _ := strconv.ParseFloat(m[1], 64); d < 3.9 || d > 4.1 {
+					t.Errorf("segmento %d: %.3f s, quería 4", i, d)
+				}
+			}
+		})
+	}
 }

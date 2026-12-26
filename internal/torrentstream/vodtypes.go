@@ -85,6 +85,9 @@ type VODConfig struct {
 	// stream.DetectHWAccel); empty Encoder defaults to software libx264.
 	Encoder          string
 	HWAccelInputArgs []string
+	// Limits: lo que aguanta el equipo para una fuente de ese alto. Se
+	// pregunta en cada conversión porque se mide después de arrancar.
+	Limits func(height int) ReencodeLimits
 	// AllowReencode gates the CPU-heavy reencode path. Default true.
 	AllowReencode bool
 	// ReencodeOnRequest: con AllowReencode apagado, recodificar igualmente

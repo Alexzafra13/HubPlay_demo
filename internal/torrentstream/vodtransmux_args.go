@@ -43,7 +43,7 @@ func buildVODRemuxArgs(inputURL, workDir string, audio int, start float64, out A
 // "h264_vaapi"/"h264_nvenc"/"h264_qsv"/"h264_videotoolbox"); `hwAccelInputArgs`
 // are the matching `-hwaccel …` decode-side flags that MUST precede `-i` so
 // the decoder runs on the same accelerator. Mirrors the IPTV reencode path.
-func buildVODReencodeArgs(inputURL, workDir string, audio int, start float64, encoder string, hwAccelInputArgs []string, out AudioOut) []string {
+func buildVODReencodeArgs(inputURL, workDir string, audio int, start float64, encoder string, hwAccelInputArgs []string, out AudioOut, limits ReencodeLimits) []string {
 	if encoder == "" {
 		encoder = "libx264"
 	}
@@ -52,17 +52,19 @@ func buildVODReencodeArgs(inputURL, workDir string, audio int, start float64, en
 	args = append(args, paceArgs...)
 	args = append(args, seekArgs(start)...)
 	args = append(args, "-i", inputURL, "-map", "0:v:0", "-map", audioMap(audio), "-c:v", encoder)
-	args = append(args, vodEncoderTuningArgs(encoder)...)
+	args = append(args, vodEncoderTuningArgs(encoder, limits.Preset)...)
 	// VAAPI encodes from GPU memory: upload the decoded frames first.
-	vf := maxHeightFilter
+	vf := deinterlaceFilter + "," + maxHeightFilter(limits.MaxHeight)
 	if encoder == "h264_vaapi" {
 		vf += ",format=nv12,hwupload"
 	}
 	args = append(args, "-vf", vf)
 	args = append(args,
-		// GOP = HLS segment seconds × fps (hls_time 4, assume 24fps → 96),
-		// scenecut off so segments align to IDR boundaries.
-		"-g", "96",
+		// Un keyframe cada hls_time, por tiempo: con un GOP fijo de 96 los
+		// segmentos solo salían de 4 s a 24 fps (a 25, alguno de 7,68).
+		"-force_key_frames", "expr:if(isnan(prev_forced_t),1,gte(t,prev_forced_t+4))",
+		// Solo de tope: 4 s a 60 fps.
+		"-g", "240",
 		"-sc_threshold", "0",
 		// Re-encode audio to AAC: mixing a copied audio track with a
 		// transcoded video desyncs at startup; AAC encode is ~1% CPU.
@@ -75,18 +77,23 @@ func buildVODReencodeArgs(inputURL, workDir string, audio int, start float64, en
 // reencode path (a touch higher quality than the IPTV live preset since VOD
 // isn't latency-bound). Mirrors the encoder vocabulary in internal/stream and
 // the IPTV transmux.
-func vodEncoderTuningArgs(encoder string) []string {
+func vodEncoderTuningArgs(encoder, preset string) []string {
+	// NVENC y QSV: sin forced-idr el HLS no puede cortar en los keyframes
+	// forzados.
 	switch encoder {
 	case "h264_nvenc":
-		return []string{"-preset", "p4", "-rc", "vbr", "-pix_fmt", "yuv420p", "-profile:v", "main", "-level", "4.0"}
+		return []string{"-preset", "p4", "-rc", "vbr", "-forced-idr", "1", "-pix_fmt", "yuv420p", "-profile:v", "main", "-level", "4.0"}
 	case "h264_vaapi":
 		return []string{"-quality", "4", "-profile:v", "main", "-level", "40"}
 	case "h264_qsv":
-		return []string{"-preset", "fast", "-pix_fmt", "yuv420p", "-profile:v", "main", "-level", "40"}
+		return []string{"-preset", "fast", "-forced_idr", "1", "-pix_fmt", "yuv420p", "-profile:v", "main", "-level", "40"}
 	case "h264_videotoolbox":
 		return []string{"-allow_sw", "0", "-pix_fmt", "yuv420p", "-profile:v", "main", "-level", "4.0"}
 	default: // libx264 + unknown
-		return []string{"-preset", "veryfast", "-pix_fmt", "yuv420p", "-profile:v", "main", "-level", "4.0"}
+		if preset == "" {
+			preset = "veryfast"
+		}
+		return []string{"-preset", preset, "-pix_fmt", "yuv420p", "-profile:v", "main", "-level", "4.0"}
 	}
 }
 
@@ -125,13 +132,28 @@ func seekArgs(start float64) []string {
 	return []string{"-ss", strconv.FormatFloat(start, 'f', 3, 64), "-noaccurate_seek"}
 }
 
+// deinterlaceFilter quita las rayas de lo entrelazado (DVD, TV grabada). Va
+// antes de reducir y no toca lo demás.
+const deinterlaceFilter = "bwdif=mode=send_frame:deint=interlaced"
+
+// ReencodeLimits ajusta la recodificación a lo que aguanta el equipo.
+type ReencodeLimits struct {
+	Preset    string // de libx264; vacío: veryfast
+	MaxHeight int    // 0: 1080
+}
+
 // maxHeightFilter: al recodificar, como mucho 1080p. Casi todo el 4K es
 // HEVC y hay que recodificarlo; a 4K libx264 usaba todos los núcleos
 // (medido: la mitad de rápido que a 1080p) y aun así podía no llegar a
 // tiempo real. Lo pequeño se queda como está. Los fotogramas decodificados
 // por GPU llegan a memoria normal (sin -hwaccel_output_format), así que
 // sirve para todos los encoders.
-const maxHeightFilter = "scale=-2:'min(1080,ih)'"
+func maxHeightFilter(limit int) string {
+	if limit <= 0 || limit > 1080 {
+		limit = 1080
+	}
+	return "scale=-2:'min(" + strconv.Itoa(limit) + ",ih)'"
+}
 
 // paceArgs: leer la entrada al doble de la reproducción. Sin freno ffmpeg
 // bajaba la fuente a toda velocidad (5,3 GB en 90 s en el servidor) y

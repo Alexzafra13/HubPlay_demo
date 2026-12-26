@@ -271,8 +271,8 @@ func BuildFFmpegArgs(req TranscodeRequest) []string {
 			// mid-session requires a fresh transcode (enforced by
 			// sessionKey including BurnSubtitleIndex).
 			filterComplex := fmt.Sprintf(
-				"[0:v]%s[scaled];[scaled][0:s:%d]overlay%s[burned]",
-				vfChain, req.BurnSub.Index, hwUpload,
+				"[0:v]%s,%s[scaled];[scaled][0:s:%d]overlay%s[burned]",
+				deinterlaceFilter, vfChain, req.BurnSub.Index, hwUpload,
 			)
 			args = append(args,
 				"-filter_complex", filterComplex,
@@ -286,11 +286,11 @@ func BuildFFmpegArgs(req TranscodeRequest) []string {
 			// before scale/pad — text stays crisper through the
 			// downscale than rendering at output resolution would.
 			subPath := filterValueEscape(req.BurnSub.InputPath)
-			chain := fmt.Sprintf("subtitles=filename=%s:si=%d,%s%s",
-				subPath, req.BurnSub.Index, vfChain, hwUpload)
+			chain := fmt.Sprintf("%s,subtitles=filename=%s:si=%d,%s%s",
+				deinterlaceFilter, subPath, req.BurnSub.Index, vfChain, hwUpload)
 			args = append(args, "-vf", chain)
 		default:
-			args = append(args, "-vf", vfChain+hwUpload)
+			args = append(args, "-vf", deinterlaceFilter+","+vfChain+hwUpload)
 		}
 
 		// Techo, no valor fijo: con `-r` una película a 24 fps salía a 30
@@ -334,6 +334,11 @@ func BuildFFmpegArgs(req TranscodeRequest) []string {
 
 	return args
 }
+
+// deinterlaceFilter va lo primero, con los fotogramas enteros: reducidos, las
+// rayas de un DVD o de una grabación de TV ya no se pueden quitar. Solo toca
+// los marcados como entrelazados.
+const deinterlaceFilter = "bwdif=mode=send_frame:deint=interlaced"
 
 // buildVideoFilterChain assembles the value passed to ffmpeg's `-vf`.
 //

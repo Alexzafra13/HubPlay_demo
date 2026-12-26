@@ -370,7 +370,7 @@ func TestBuildFFmpegArgs_ToneMap_PrependsZscaleChain(t *testing.T) {
 		t.Fatal("missing -vf in args")
 	}
 	// Reducir va lo primero: el tono a 4K costaba el doble.
-	if !strings.HasPrefix(vf, "scale=w='min(iw,1280)':h='min(ih,720)':force_original_aspect_ratio=decrease:force_divisible_by=2,zscale=t=linear:npl=100,format=gbrpf32le,zscale=p=bt709,tonemap=hable,zscale=t=bt709:m=bt709:r=tv,") {
+	if !strings.HasPrefix(vf, "bwdif=mode=send_frame:deint=interlaced,scale=w='min(iw,1280)':h='min(ih,720)':force_original_aspect_ratio=decrease:force_divisible_by=2,zscale=t=linear:npl=100,format=gbrpf32le,zscale=p=bt709,tonemap=hable,zscale=t=bt709:m=bt709:r=tv,") {
 		t.Errorf("-vf must start with the tonemap chain; got %q", vf)
 	}
 	// Scale+pad must still be there afterwards (same expression as the SDR path).
@@ -501,10 +501,10 @@ func TestBuildFFmpegArgs_BurnSub_ASS_UsesSubtitlesFilter(t *testing.T) {
 	if vf == "" {
 		t.Fatalf("missing -vf; args=%v", args)
 	}
-	// subtitles filter must come first (full-resolution frames →
+	// subtitles go before the scale (full-resolution frames →
 	// crisper text after downscale).
-	if !strings.HasPrefix(vf, "subtitles=filename=") {
-		t.Errorf("-vf should start with subtitles= filter, got %q", vf)
+	if !strings.HasPrefix(vf, "bwdif=mode=send_frame:deint=interlaced,subtitles=filename=") {
+		t.Errorf("-vf should deinterlace and then burn the subtitles, got %q", vf)
 	}
 	// Colon in path must be escaped — otherwise ffmpeg parses
 	// :y/anime.mkv as a separate filter option and breaks.

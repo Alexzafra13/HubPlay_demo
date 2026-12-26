@@ -3,6 +3,8 @@ package stream
 import (
 	"os/exec"
 	"path/filepath"
+	"regexp"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -80,5 +82,33 @@ func TestTranscode_HDRPanoramico(t *testing.T) {
 	got := encodeAndProbe(t, TranscodeRequest{Input: src, ToneMap: true})
 	if !strings.Contains(got, "pix_fmt=yuv420p\n") {
 		t.Errorf("salida: %s", got)
+	}
+}
+
+// Un DVD o una grabación de TV convertidos salían con rayas en los
+// movimientos.
+func TestTranscode_QuitaElEntrelazado(t *testing.T) {
+	requireFFmpeg(t)
+	src := filepath.Join(t.TempDir(), "tv.mkv")
+	runFFmpeg(t, "-v", "error", "-f", "lavfi", "-i", "testsrc2=s=640x360:r=50:d=3", "-vf", "interlace",
+		"-c:v", "libx264", "-preset", "ultrafast", "-flags", "+ildct+ilme", src)
+	req := TranscodeRequest{Input: src, OutputDir: t.TempDir(), Profile: Profiles["360p"], AudioStreamIndex: -1}
+	runFFmpeg(t, BuildFFmpegArgs(req)...)
+	out, err := exec.Command("ffmpeg", "-hide_banner", "-i", filepath.Join(req.OutputDir, "segment00000.ts"),
+		"-vf", "idet", "-an", "-f", "null", "-").CombinedOutput()
+	if err != nil {
+		t.Fatalf("idet: %v\n%s", err, out)
+	}
+	all := regexp.MustCompile(`Multi frame detection: TFF:\s*(\d+) BFF:\s*(\d+) Progressive:\s*(\d+)`).
+		FindAllStringSubmatch(string(out), -1)
+	if len(all) == 0 {
+		t.Fatalf("idet sin resultado:\n%s", out)
+	}
+	last := all[len(all)-1]
+	tff, _ := strconv.Atoi(last[1])
+	bff, _ := strconv.Atoi(last[2])
+	prog, _ := strconv.Atoi(last[3])
+	if (tff+bff)*10 > prog {
+		t.Errorf("sigue entrelazado: %d de %d fotogramas", tff+bff, tff+bff+prog)
 	}
 }

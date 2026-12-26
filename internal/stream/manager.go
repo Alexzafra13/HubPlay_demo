@@ -10,6 +10,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"golang.org/x/sync/singleflight"
@@ -66,6 +67,9 @@ type Manager struct {
 	spawnMu sync.Mutex
 	// hwAccel es el snapshot de detección de acelerador al arranque.
 	hwAccel HWAccelResult
+
+	// speed es lo que aguanta el equipo (speed.go); nil hasta medirlo.
+	speed atomic.Pointer[speedResult]
 	// forceDirectPlayLookup es el hook opcional a runtime settings para
 	// `playback.force_direct_play`. Nil-safe.
 	forceDirectPlayLookup func(context.Context) bool
@@ -205,6 +209,8 @@ func NewManager(deps Deps) *Manager {
 	// Caché de índices de keyframes: sobrevive a las sesiones (cada una
 	// solo borra su propia carpeta).
 	m.keyframes = NewKeyframeStore(cfg.CacheSubdir("keyframes"), "", logger)
+
+	m.loadSpeed()
 
 	if deps.Metrics != nil {
 		m.metrics = deps.Metrics
