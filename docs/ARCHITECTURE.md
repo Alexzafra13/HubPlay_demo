@@ -65,7 +65,7 @@ y `EnforcePasswordChange`.
 |---|---|
 | `auth` | Login (bcrypt + rate-limit por IP y usuario@IP), access JWT HS256 con `kid` (claves en BD, rotables: `keystore.go`) + refresh opaco rotado en cada uso con detección de reutilización. Perfiles con PIN ("¿Quién está viendo?"). Emparejado de TV por código RFC 8628 (`device.go`). El access token lleva `sid` (sesión) y el rol se relee de BD en cada request |
 | `user` | CRUD de usuarios, rol, admin principal (inmutable), permisos (`can_upload` con su espacio…), acceso por biblioteca |
-| `library`, `scanner` | Bibliotecas, escaneo de carpetas (pelis/series, jerarquía de series por estructura de directorios), watcher, scheduler, refresco de imágenes. Un fichero se reconoce por su ruta y, si se movió, por su huella (tamaño + primeros 64 KB); lo que falta en disco se oculta (`is_available`), no se borra |
+| `library`, `scanner` | Bibliotecas, escaneo de carpetas (pelis/series, jerarquía de series por estructura de directorios), watcher, scheduler, refresco de imágenes. Un fichero se reconoce por su ruta y, si se movió, por su huella (tamaño + primeros 64 KB); si es anterior a su alta y mide lo mismo, ni se abre; lo que falta en disco se oculta (`is_available`), no se borra |
 | `provider` | Metadatos e imágenes: TMDb y Fanart, detrás de una interfaz con registro. La build oficial puede traer claves de proyecto (`-ldflags`, secretos `TMDB_API_KEY`/`FANART_API_KEY`); la del admin manda |
 | `imaging`, `blurhash` | Miniaturas, blurhash, paleta de colores, trickplay; descarga SSRF-safe y guarda anti decompression-bomb |
 | `probe` | Wrapper de ffprobe |

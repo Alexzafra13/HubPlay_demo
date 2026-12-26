@@ -12,23 +12,24 @@ import (
 
 // Lo que el escáner necesita para seguir los ficheros por el disco.
 
-// FilesByFingerprint: los ficheros conocidos de una biblioteca, por huella.
-func (r *ItemRepository) FilesByFingerprint(ctx context.Context, libraryID string) (map[string][]librarymodel.LibraryFile, error) {
+// LibraryFiles: los ficheros conocidos de una biblioteca.
+func (r *ItemRepository) LibraryFiles(ctx context.Context, libraryID string) ([]*librarymodel.LibraryFile, error) {
 	rows, err := r.db.QueryContext(ctx, rewritePlaceholders(r.driver(),
-		`SELECT id, path, fingerprint FROM items
-		 WHERE library_id = ? AND path IS NOT NULL AND fingerprint IS NOT NULL`), libraryID)
+		`SELECT id, path, type, title, sort_title, COALESCE(fingerprint, ''), added_at, is_available,
+		        COALESCE(content_rating, ''), EXISTS (SELECT 1 FROM images WHERE images.item_id = items.id)
+		 FROM items WHERE library_id = ? AND path IS NOT NULL`), libraryID)
 	if err != nil {
-		return nil, fmt.Errorf("files by fingerprint: %w", err)
+		return nil, fmt.Errorf("library files: %w", err)
 	}
 	defer rows.Close() //nolint:errcheck
-	out := make(map[string][]librarymodel.LibraryFile)
+	var out []*librarymodel.LibraryFile
 	for rows.Next() {
-		var f librarymodel.LibraryFile
-		var fp string
-		if err := rows.Scan(&f.ID, &f.Path, &fp); err != nil {
+		f := &librarymodel.LibraryFile{}
+		if err := rows.Scan(&f.ID, &f.Path, &f.Type, &f.Title, &f.SortTitle, &f.Fingerprint, &f.AddedAt,
+			&f.IsAvailable, &f.ContentRating, &f.HasImages); err != nil {
 			return nil, fmt.Errorf("scan library file: %w", err)
 		}
-		out[fp] = append(out[fp], f)
+		out = append(out, f)
 	}
 	return out, rows.Err()
 }

@@ -34,12 +34,15 @@ actualizando servidor y app a la vez. Los pasos (servidor, app por adb,
 lista de pruebas y qué guardar si falla) están en el §0 de
 `docs/memory/project-status.md` del repo de la app.
 
-**En marcha: optimizar antes de la 1.0** (rama `optimizar-1.0`, con
+**En marcha: optimizar antes de la 1.0** (una rama por bloque, con
 `/revisar <función>`; para 2-4 núcleos sin gráfica y 20.000 canales). Hecho:
 canales, "En directo ahora" (98 → 43 ms), nombres de canal, saltos al
-convertir en Windows (2,5 → 0,3 s) y código que solo usaban los tests. Sigue:
-biblioteca y escaneo, portada (`home_hero.go`, 12 ms), `me/iptv/channels`
-(126 ms y 11 MB sin comprimir con 20.000 canales), peso de la web, online.
+convertir en Windows (2,5 → 0,3 s), código que solo usaban los tests,
+reescaneo sin abrir lo que no ha cambiado (3.000 ficheros: 1,4 → 0,1 s) y web
+sin hls.js al arrancar (542 → 366 KB). Sigue: portada (`home_hero.go`, 12 ms;
+`visibleTo` mira el permiso título a título), `me/iptv/channels` (126 ms y
+11 MB sin comprimir con 20.000 canales), los dos idiomas en el arranque
+(30 KB de más), online.
 
 **Después**, por orden: lo que falle al probar; "Escala: 50 a 1.000
 espectadores", fase 0 (abajo); "Revisión del proyecto" (abajo).

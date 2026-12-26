@@ -153,7 +153,9 @@ type scanRun struct {
 	result *ScanResult
 	// known: ficheros que ya estaban, por huella, para reconocer los que
 	// solo han cambiado de sitio.
-	known map[string][]librarymodel.LibraryFile
+	known map[string][]*librarymodel.LibraryFile
+	// files: los mismos, por ruta.
+	files map[string]*librarymodel.LibraryFile
 }
 
 func (s *Scanner) ScanLibrary(ctx context.Context, lib *librarymodel.Library) (*ScanResult, error) {
@@ -199,11 +201,21 @@ func (s *Scanner) ScanLibrary(ctx context.Context, lib *librarymodel.Library) (*
 }
 
 func (s *Scanner) scan(ctx context.Context, lib *librarymodel.Library, result *ScanResult, log *slog.Logger) error {
-	known, err := s.items.FilesByFingerprint(ctx, lib.ID)
+	files, err := s.items.LibraryFiles(ctx, lib.ID)
 	if err != nil {
 		return fmt.Errorf("listing known files: %w", err)
 	}
-	run := &scanRun{lib: lib, cache: newShowCache(), result: result, known: known}
+	run := &scanRun{
+		lib: lib, cache: newShowCache(), result: result,
+		known: make(map[string][]*librarymodel.LibraryFile, len(files)),
+		files: make(map[string]*librarymodel.LibraryFile, len(files)),
+	}
+	for _, f := range files {
+		run.files[f.Path] = f
+		if f.Fingerprint != "" {
+			run.known[f.Fingerprint] = append(run.known[f.Fingerprint], f)
+		}
+	}
 	existingPaths, seasonIDs, err := s.loadExisting(ctx, run)
 	if err != nil {
 		return fmt.Errorf("listing existing items: %w", err)
@@ -376,16 +388,19 @@ func (s *Scanner) walkPath(ctx context.Context, run *scanRun, root string, seenP
 			return nil
 		}
 
-		// Resolvemos enlaces simbólicos para evitar que apunten fuera de la biblioteca.
-		realPath, err := filepath.EvalSymlinks(path)
-		if err != nil {
-			s.logger.Warn("cannot resolve symlink, skipping", "path", path, "error", err)
-			return nil
-		}
-		if !strings.HasPrefix(realPath, realRoot+string(os.PathSeparator)) && realPath != realRoot {
-			s.logger.Warn("symlink target outside library root, skipping",
-				"path", path, "target", realPath, "root", realRoot)
-			return nil
+		// Un enlace no puede sacar de la biblioteca. Solo se mira si el fichero
+		// lo es: WalkDir no entra en carpetas enlazadas.
+		if d.Type()&fs.ModeSymlink != 0 {
+			realPath, err := filepath.EvalSymlinks(path)
+			if err != nil {
+				s.logger.Warn("cannot resolve symlink, skipping", "path", path, "error", err)
+				return nil
+			}
+			if !isUnder(realPath, realRoot) {
+				s.logger.Warn("symlink target outside library root, skipping",
+					"path", path, "target", realPath, "root", realRoot)
+				return nil
+			}
 		}
 
 		seenPaths[path] = true

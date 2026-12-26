@@ -79,8 +79,7 @@ func (h *ImageHandler) persistManualImage(
 		return nil, fmt.Errorf("save file: %w", err)
 	}
 
-	bhash := imaging.ComputeBlurhash(data, h.logger)
-	vibrant, muted := imaging.ExtractDominantColors(data, h.logger)
+	bhash, vibrant, muted := imaging.Analyze(data, h.logger)
 
 	imgID := uuid.NewV4().String()
 	img := &librarymodel.Image{

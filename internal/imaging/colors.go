@@ -1,14 +1,12 @@
 package imaging
 
 import (
-	"bytes"
 	"fmt"
 	"image"
-	"log/slog"
 	"math"
 )
 
-// ExtractDominantColors devuelve dos colores CSS — uno vibrante y otro
+// paletteFromImage devuelve dos colores CSS — uno vibrante y otro
 // apagado oscuro — que el frontend usa para pintar el degradado del hero
 // de cada serie/película sin tener que procesar la imagen en el navegador.
 //
@@ -18,20 +16,6 @@ import (
 //     intermedia, para evitar zonas demasiado claras o demasiado oscuras.
 //   - el apagado oscuro: el color con tono más neutro entre los oscuros,
 //     para que se vea bien junto al fondo gris de la página.
-//
-// Devuelve cadenas vacías si la imagen no se puede decodificar; en ese
-// caso el frontend extrae los colores al vuelo.
-func ExtractDominantColors(data []byte, logger *slog.Logger) (vibrant, muted string) {
-	img, _, err := image.Decode(bytes.NewReader(data))
-	if err != nil {
-		if logger != nil {
-			logger.Warn("failed to decode image for dominant colors", "error", err)
-		}
-		return "", ""
-	}
-	return paletteFromImage(img)
-}
-
 func paletteFromImage(img image.Image) (vibrant, muted string) {
 	bounds := img.Bounds()
 	w, h := bounds.Dx(), bounds.Dy()

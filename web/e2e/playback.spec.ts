@@ -26,6 +26,12 @@ test.describe("smoke: reproducción VOD", () => {
     await server?.stop();
   });
 
+  test("abrir la app no descarga hls.js", async () => {
+    const html = await (await fetch(server.baseURL)).text();
+    expect(html).toMatch(/assets\/index-/);
+    expect(html).not.toContain("assets/hls-");
+  });
+
   test("play → primer frame → seek → cerrar → resume", async ({ page }) => {
     await loginViaUI(page, server);
 

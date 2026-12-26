@@ -142,7 +142,7 @@ func TestEnforceMaxPixels_NonImageAccepted(t *testing.T) {
 	// a malformed RIFF header that even the WebP decoder rejects, so
 	// we exercise the "DecodeConfig errored, accept anyway" branch.
 	// Note: a *valid* WebP header is now decoded by the registered
-	// x/image/webp decoder — see TestComputeBlurhash_* for that path.
+	// x/image/webp decoder — see TestAnalyze_* for that path.
 	if err := EnforceMaxPixels([]byte("RIFFxxxxWEBPVP8 ...")); err != nil {
 		t.Fatalf("unsupported format should not error: %v", err)
 	}
