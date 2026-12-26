@@ -339,13 +339,28 @@ func TestSystemHandler_Stats_DirSizeWalksImageDir(t *testing.T) {
 		Logger:   newQuietLogger(),
 	})
 
-	req := httptest.NewRequest(http.MethodGet, "/api/v1/admin/system/stats", nil)
-	rr := httptest.NewRecorder()
-	h.Stats(rr, req)
-
-	out := decodeStats(t, rr.Body)
-	if out.Data.Storage.ImageDirBytes != 1024+2048 {
-		t.Errorf("image_dir_bytes: %d want %d", out.Data.Storage.ImageDirBytes, 1024+2048)
+	imageBytes := func() int64 {
+		rr := httptest.NewRecorder()
+		h.Stats(rr, httptest.NewRequest(http.MethodGet, "/api/v1/admin/system/stats", nil))
+		return decodeStats(t, rr.Body).Data.Storage.ImageDirBytes
+	}
+	imageBytes()
+	h.imageSize.mu.Lock()
+	running := h.imageSize.running
+	h.imageSize.mu.Unlock()
+	if running != nil {
+		<-running
+	}
+	if got := imageBytes(); got != 1024+2048 {
+		t.Errorf("image_dir_bytes: %d want %d", got, 1024+2048)
+	}
+	// No la recorre otra vez en cada petición.
+	if err := os.WriteFile(filepath.Join(imageDir, "c.jpg"), make([]byte, 10), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	imageBytes()
+	if h.imageSize.running != nil {
+		t.Error("ha vuelto a medir la carpeta")
 	}
 }
 

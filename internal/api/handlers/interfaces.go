@@ -245,11 +245,11 @@ type EventBusSubscriber interface {
 	Subscribe(eventType event.Type, handler event.Handler) func()
 }
 
-// UploadAuditLister es la mínima superficie del repo de auditoría que
-// el handler /api/uploads/mine usa. Interface en vez del concreto para
-// que tests pasen un fake sin DB.
-type UploadAuditLister interface {
+// UploadAudit es el historial de subidas: quién subió qué y dónde está ahora.
+type UploadAudit interface {
 	ListByUser(ctx context.Context, userID string, limit int) ([]db.UploadAuditRow, error)
+	FileRemoved(ctx context.Context, libraryID, path string) error
+	FileMoved(ctx context.Context, libraryID, from, to string) error
 }
 
 // EventBusPublisher es el lado publish-only del bus, usado por los

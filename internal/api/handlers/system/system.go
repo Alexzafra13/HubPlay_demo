@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"sort"
+	"sync"
 	"time"
 
 	"hubplay/internal/api/handlers"
@@ -79,10 +80,12 @@ type SystemHandler struct {
 	settings       SettingsReader
 	host           HostInfoProvider // optional — nil disables the host section
 	imageDir       string           // <dataDir>/images
-	dbPath         string           // raw SQLite file path; "" disables disk size readout
-	bind           string           // configured listen address (host:port). Empty hides.
-	baseURLDefault string           // YAML fallback for server.base_url (overridden by app_settings).
-	mdnsURL        string           // "http://<host>.local:<port>" o "" si mDNS off.
+	imageSize      dirSize
+	cacheSize      dirSize
+	dbPath         string // raw SQLite file path; "" disables disk size readout
+	bind           string // configured listen address (host:port). Empty hides.
+	baseURLDefault string // YAML fallback for server.base_url (overridden by app_settings).
+	mdnsURL        string // "http://<host>.local:<port>" o "" si mDNS off.
 	startedAt      time.Time
 	version        string
 	commit         string
@@ -300,12 +303,12 @@ func (h *SystemHandler) Stats(w http.ResponseWriter, r *http.Request) {
 	// ── Storage ────────────────────────────────────────────────────────
 	if h.imageDir != "" {
 		out.Storage.ImageDirPath = h.imageDir
-		out.Storage.ImageDirBytes = dirSizeOrZero(h.imageDir, h.logger)
+		out.Storage.ImageDirBytes = h.imageSize.get(h.imageDir, h.logger)
 	}
 	if h.streams != nil {
 		if cache := h.streams.CacheDir(); cache != "" {
 			out.Storage.TranscodeCachePath = cache
-			out.Storage.TranscodeCacheBytes = dirSizeOrZero(cache, h.logger)
+			out.Storage.TranscodeCacheBytes = h.cacheSize.get(cache, h.logger)
 		}
 	}
 
@@ -364,15 +367,38 @@ func (h *SystemHandler) collectLibraryStats(ctx context.Context) libraryStats {
 	return out
 }
 
-// dirSizeOrZero walks the directory and sums every file's size in bytes.
-// Errors are logged at debug level and the result is reported as 0 — a
-// missing cache directory is normal at first boot, the panel must not
-// 500 just because nothing has been transcoded yet.
-//
-// Walk over a directory of typical hub size (a few GB across thousands of
-// images) takes well under a second on SSD, comfortably within the 30s
-// admin poll cadence. If this becomes a bottleneck we can cache the
-// result in-memory with a short TTL.
+// dirSizeTTL: el panel pregunta cada 30 s y recorrer 30.000 carátulas cuesta
+// medio segundo en un SSD y mucho más en un disco duro.
+const dirSizeTTL = 10 * time.Minute
+
+// dirSize recuerda lo que ocupa una carpeta. Se mide aparte: el panel recibe
+// la última medida (0 la primera vez) y no espera.
+type dirSize struct {
+	mu      sync.Mutex
+	bytes   int64
+	at      time.Time
+	running chan struct{} // no nil: midiéndose
+}
+
+func (d *dirSize) get(root string, logger *slog.Logger) int64 {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if d.running == nil && time.Since(d.at) >= dirSizeTTL {
+		d.running = make(chan struct{})
+		go func() {
+			n := dirSizeOrZero(root, logger)
+			d.mu.Lock()
+			defer d.mu.Unlock()
+			d.bytes, d.at = n, time.Now()
+			close(d.running)
+			d.running = nil
+		}()
+	}
+	return d.bytes
+}
+
+// dirSizeOrZero suma los ficheros de una carpeta. Si no existe (recién
+// instalado) o no se puede leer, 0.
 func dirSizeOrZero(root string, logger *slog.Logger) int64 {
 	var total int64
 	err := filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {

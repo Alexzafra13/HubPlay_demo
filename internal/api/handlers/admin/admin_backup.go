@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"mime/multipart"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -15,37 +16,9 @@ import (
 	"hubplay/internal/db"
 )
 
-// AdminBackupHandler covers the admin "Copia de seguridad" surface:
-// download a consistent SQLite snapshot, or upload one to be applied
-// at next restart. The two operations are file-shaped (octet-stream
-// download, multipart upload) and don't fit the JSON-shaped admin
-// endpoints, so they live in their own file rather than in
-// system.go.
-//
-// Design notes:
-//
-//   - Backup uses `VACUUM INTO`. It's the canonical SQLite live
-//     backup: takes a brief shared lock, walks every page into a
-//     fresh file, releases. No need to stop the server. We do it
-//     into a temp file inside the DB's directory (same FS, atomic
-//     rename), stream it to the response, then delete.
-//
-//   - Restore writes the upload to `<dbdir>/.pending-restore.db`.
-//     Swapping the live DB while the process holds open WAL +
-//     reader pool would leave SQLite in an undefined state, so we
-//     stage the file and the binary applies it on the next boot
-//     (see internal/db/restore.go). Operator gets a "restart to
-//     apply" hint in the response.
-//
-//   - Upload size cap is generous (10 GiB) because real catalogues
-//     do reach single-digit GBs on metadata + thumbnails. Set on
-//     ParseMultipartForm so the body itself is bounded.
-//
-//   - Postgres: both endpoints return 501 Not Implemented with a
-//     message pointing the operator at pg_dump / pg_restore. The
-//     application can't safely orchestrate those (they need cluster
-//     credentials, network access, and the operator's storage
-//     choices) — they live out-of-band.
+// Restaurar no cambia la base de datos en caliente: la copia se deja al lado
+// (db.PendingRestoreFilename) y la aplica el siguiente arranque. Con Postgres
+// las dos rutas dan 501: para eso están pg_dump y pg_restore.
 const maxRestoreUploadBytes = int64(10 * 1024 * 1024 * 1024)
 
 type AdminBackupHandler struct {
@@ -152,106 +125,81 @@ func (h *AdminBackupHandler) Download(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-// Upload receives a multipart upload of a backup file and stages it
-// at `<dbdir>/.pending-restore.db`. The applied swap happens at the
-// next process boot (see db.ApplyPendingRestoreIfAny). The response
-// always tells the operator to restart — there's no live swap mode.
+// Upload guarda la copia subida (campo "backup") para el próximo arranque.
 func (h *AdminBackupHandler) Upload(w http.ResponseWriter, r *http.Request) {
 	if h.notImplementedForPostgres(w, r, "Backup restore") {
 		return
 	}
-	// Cap the body so a malicious or runaway upload doesn't fill the
-	// data volume. ParseMultipartForm reads up to its argument as the
-	// in-memory cutoff; the rest spills to a temp file the stdlib
-	// manages. We pair the cap with MaxBytesReader so the connection
-	// dies past the limit instead of just buffering forever.
+	handlers.AllowSlowUpload(w)
 	r.Body = http.MaxBytesReader(w, r.Body, maxRestoreUploadBytes)
-	if err := r.ParseMultipartForm(32 << 20); err != nil {
-		handlers.RespondError(w, r, http.StatusBadRequest, "UPLOAD_TOO_LARGE",
-			fmt.Sprintf("upload failed (max %d bytes): %s", maxRestoreUploadBytes, err.Error()))
-		return
-	}
-
-	file, header, err := r.FormFile("backup")
+	file, err := backupPart(r)
 	if err != nil {
 		handlers.RespondError(w, r, http.StatusBadRequest, "VALIDATION_ERROR",
 			"missing 'backup' file in multipart form")
 		return
 	}
-	defer file.Close()
 
-	dir := filepath.Dir(h.dbPath)
-	tmpPath := filepath.Join(dir, db.PendingRestoreFilename+".tmp")
-	pendingPath := filepath.Join(dir, db.PendingRestoreFilename)
+	pendingPath := filepath.Join(filepath.Dir(h.dbPath), db.PendingRestoreFilename)
+	tmpPath := pendingPath + ".tmp"
+	defer os.Remove(tmpPath) //nolint:errcheck // si todo va bien ya está renombrado
 
-	out, err := os.OpenFile(tmpPath, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o600)
-	if err != nil {
-		handlers.RespondError(w, r, http.StatusInternalServerError, "RESTORE_FAILED",
-			"failed to open staging file")
+	written, err := saveFile(tmpPath, file)
+	var tooBig *http.MaxBytesError
+	switch {
+	case errors.As(err, &tooBig):
+		handlers.RespondError(w, r, http.StatusRequestEntityTooLarge, "UPLOAD_TOO_LARGE",
+			fmt.Sprintf("backup larger than %d bytes", maxRestoreUploadBytes))
 		return
-	}
-	written, copyErr := io.Copy(out, file)
-	closeErr := out.Close()
-	if copyErr != nil || closeErr != nil {
-		_ = os.Remove(tmpPath)
+	case err != nil:
+		h.logger.Error("save uploaded backup", "error", err)
 		handlers.RespondError(w, r, http.StatusInternalServerError, "RESTORE_FAILED",
 			"failed to write upload to staging file")
 		return
 	}
-
-	// Sanity-check the uploaded bytes are at least shaped like a
-	// SQLite database before we promote them. Same magic check the
-	// startup swap uses, but applied early so the operator hears
-	// "wrong file" now instead of seeing the server fail to boot.
-	if err := verifyUploadIsSQLite(tmpPath); err != nil {
-		_ = os.Remove(tmpPath)
+	// Lo comprueba también el arranque, pero así se entera ahora.
+	if err := db.VerifySQLiteHeader(tmpPath); err != nil {
 		handlers.RespondError(w, r, http.StatusBadRequest, "VALIDATION_ERROR",
 			"uploaded file does not look like a SQLite database")
 		return
 	}
-
-	// Atomic on the same filesystem.
 	if err := os.Rename(tmpPath, pendingPath); err != nil {
-		_ = os.Remove(tmpPath)
 		handlers.RespondError(w, r, http.StatusInternalServerError, "RESTORE_FAILED",
 			"failed to stage restore file")
 		return
 	}
 
 	h.logger.Info("backup staged for restore on next restart",
-		"path", pendingPath, "size_bytes", written, "uploaded_filename", header.Filename)
+		"path", pendingPath, "size_bytes", written, "uploaded_filename", file.FileName())
 	h.auditEmit().LogBackupRestored(r.Context(), r)
 
-	handlers.RespondJSON(w, http.StatusOK, map[string]any{
-		"data": map[string]any{
-			"staged":            true,
-			"size_bytes":        written,
-			"uploaded_filename": header.Filename,
-			"applies_on":        "next_restart",
-		},
+	handlers.RespondData(w, http.StatusOK, map[string]any{
+		"staged":            true,
+		"size_bytes":        written,
+		"uploaded_filename": file.FileName(),
+		"applies_on":        "next_restart",
 	})
 }
 
-// verifyUploadIsSQLite checks the magic header without reading the
-// whole file. We delegate to the same logic the startup-swap uses
-// so the two paths agree on what counts as "valid enough to accept".
-// A separate file at the package boundary keeps the magic constant
-// internal to db/.
-func verifyUploadIsSQLite(path string) error {
-	f, err := os.Open(path)
+// backupPart busca el campo "backup" sin guardar nada: ParseMultipartForm
+// escribía antes el fichero entero en /tmp.
+func backupPart(r *http.Request) (*multipart.Part, error) {
+	parts, err := r.MultipartReader()
 	if err != nil {
-		return err
+		return nil, err
 	}
-	defer f.Close()
-	buf := make([]byte, 16)
-	if _, err := io.ReadFull(f, buf); err != nil {
-		return err
-	}
-	expected := []byte("SQLite format 3\x00")
-	for i, b := range expected {
-		if buf[i] != b {
-			return fmt.Errorf("magic mismatch at byte %d", i)
+	for {
+		part, err := parts.NextPart()
+		if err != nil || part.FormName() == "backup" {
+			return part, err
 		}
 	}
-	return nil
+}
+
+func saveFile(path string, src io.Reader) (int64, error) {
+	out, err := os.OpenFile(path, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o600)
+	if err != nil {
+		return 0, err
+	}
+	n, err := io.Copy(out, src)
+	return n, errors.Join(err, out.Close())
 }

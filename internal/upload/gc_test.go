@@ -162,3 +162,30 @@ func TestGC_DevuelveLaCuota(t *testing.T) {
 		t.Errorf("staging not clean: %v", left)
 	}
 }
+
+// Un reinicio con todos los bytes ya subidos no pierde la película.
+func TestGC_TerminaLoQueCortoUnReinicio(t *testing.T) {
+	svc, users, audit, _, stagingRoot, libDir := newServiceFixture(t)
+	base := tusServer(t, svc, 0)
+	whole := filepath.Base(tusCreate(t, base, "Entera.mkv", 2048))
+	half := filepath.Base(tusCreate(t, base, "Media.mkv", 4096))
+	// Escritas por debajo de tusd: nadie ha llamado a Finish.
+	for id, name := range map[string]string{whole: "Entera.mkv", half: "Media.mkv"} {
+		if err := os.WriteFile(filepath.Join(stagingRoot, "u-alex", id, name), fakeMKV(2048), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	upload.NewGC(svc, time.Hour, 24*time.Hour, slog.Default()).Start(t.Context())
+
+	eventually(t, "accepted", func() bool { return audit.lastOutcome() == "accepted" })
+	if _, err := os.Stat(filepath.Join(libDir, "Entera.mkv")); err != nil {
+		t.Error(err)
+	}
+	if _, err := os.Stat(filepath.Join(stagingRoot, "u-alex", half, "Media.mkv")); err != nil {
+		t.Errorf("la que va a medias se puede retomar: %v", err)
+	}
+	if users.used != 2048+4096 {
+		t.Errorf("used=%d", users.used)
+	}
+}

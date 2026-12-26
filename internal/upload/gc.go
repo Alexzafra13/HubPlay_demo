@@ -6,6 +6,7 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"strings"
 	"time"
 
 	tushandler "github.com/tus/tusd/v2/pkg/handler"
@@ -43,22 +44,47 @@ func NewGC(svc *Service, interval, staleAfter time.Duration, logger *slog.Logger
 // discard cierra una subida abandonada con lo que tusd guardó de ella. Sin
 // `.info` legible no se sabe cuánto reservó: solo se borra.
 func (g *GC) discard(ctx context.Context, userID, uploadID string) error {
-	raw, err := os.ReadFile(g.staging.infoPath(uploadID))
+	in, err := g.readInfo(uploadID)
 	if err != nil {
 		return g.staging.RemoveUpload(userID, uploadID)
 	}
-	var info tushandler.FileInfo
-	if err := json.Unmarshal(raw, &info); err != nil {
-		return g.staging.RemoveUpload(userID, uploadID)
-	}
-	g.svc.Aborted(ctx, finishInput(info, g.staging.Root()))
+	g.svc.Aborted(ctx, in)
 	return nil
 }
 
-// Start arranca el bucle en una goroutine. Se cancela vía ctx.Done()
-// que main pasa al recibir SIGINT/SIGTERM. La primera pasada va con
-// 30s de retraso para que el boot del server no compita con I/O del
-// GC en el momento crítico de arranque.
+func (g *GC) readInfo(uploadID string) (FinishInput, error) {
+	raw, err := os.ReadFile(g.staging.infoPath(uploadID))
+	if err != nil {
+		return FinishInput{}, err
+	}
+	var info tushandler.FileInfo
+	if err := json.Unmarshal(raw, &info); err != nil {
+		return FinishInput{}, err
+	}
+	return finishInput(info, g.staging.Root()), nil
+}
+
+// unfinished son las subidas con todos sus bytes que el servidor no llegó a
+// llevar a la biblioteca antes de apagarse.
+func (g *GC) unfinished() []FinishInput {
+	infos, _ := filepath.Glob(g.staging.infoPath("*"))
+	var out []FinishInput
+	for _, path := range infos {
+		in, err := g.readInfo(strings.TrimSuffix(filepath.Base(path), ".info"))
+		if err != nil {
+			continue
+		}
+		if st, err := os.Stat(in.SourcePath); err == nil && st.Size() == in.Size {
+			out = append(out, in)
+		}
+	}
+	return out
+}
+
+// Start termina lo que quedó a medias y arranca el bucle de limpieza, que
+// para con ctx. Hay que llamarla antes de aceptar subidas: una que acabe
+// ahora ya la está atendiendo Finish. La primera limpieza espera 30 s para no
+// competir con el arranque.
 func (g *GC) Start(ctx context.Context) {
 	if g.interval <= 0 || g.staleAfter <= 0 {
 		g.logger.Warn("upload GC disabled — non-positive interval or staleAfter")
@@ -67,7 +93,13 @@ func (g *GC) Start(ctx context.Context) {
 	g.logger.Info("upload GC started",
 		"interval", g.interval, "stale_after", g.staleAfter)
 
+	unfinished := g.unfinished()
 	go func() {
+		for _, in := range unfinished {
+			g.logger.Info("finishing upload interrupted by a restart", "user", in.UserID, "upload", in.UploadID)
+			// Sin cancelar: un apagado a mitad la daría por mala y la borraría.
+			g.svc.Finish(context.WithoutCancel(ctx), in)
+		}
 		// Primera pasada diferida para no competir con el boot.
 		select {
 		case <-time.After(30 * time.Second):

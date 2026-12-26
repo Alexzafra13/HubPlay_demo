@@ -53,7 +53,7 @@ func ApplyPendingRestoreIfAny(livePath string, logger *slog.Logger) error {
 		return fmt.Errorf("pending restore: file too small (%d bytes)", info.Size())
 	}
 
-	if err := verifySQLiteHeader(pending); err != nil {
+	if err := VerifySQLiteHeader(pending); err != nil {
 		logger.Error("pending restore file has invalid SQLite header; refusing swap",
 			"path", pending, "error", err)
 		return fmt.Errorf("pending restore: %w", err)
@@ -89,12 +89,9 @@ func ApplyPendingRestoreIfAny(livePath string, logger *slog.Logger) error {
 	return nil
 }
 
-// verifySQLiteHeader reads the first 16 bytes and compares to the
-// canonical magic. Cheap sanity check; doesn't validate that every
-// page is intact — that's SQLite's job once we open the file. The
-// goal here is just to reject obvious garbage (text files, archives,
-// truncated downloads).
-func verifySQLiteHeader(path string) error {
+// VerifySQLiteHeader mira si el fichero empieza como una base SQLite. Que esté
+// entera lo dirá SQLite al abrirla.
+func VerifySQLiteHeader(path string) error {
 	f, err := os.Open(path)
 	if err != nil {
 		return err

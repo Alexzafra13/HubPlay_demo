@@ -78,7 +78,8 @@ func (dummyUserStore) ReleaseUploadBytes(_ context.Context, _ string, _ int64) e
 
 type dummyAuditStore struct{}
 
-func (dummyAuditStore) Insert(_ context.Context, _ AuditRow) error { return nil }
+func (dummyAuditStore) Insert(context.Context, AuditRow) error            { return nil }
+func (dummyAuditStore) FileRemoved(context.Context, string, string) error { return nil }
 
 type dummyBus struct{}
 

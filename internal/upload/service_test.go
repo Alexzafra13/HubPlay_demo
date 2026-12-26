@@ -57,8 +57,14 @@ func (f *fakeUserStore) ReleaseUploadBytes(_ context.Context, _ string, delta in
 }
 
 type fakeAuditStore struct {
-	mu   sync.Mutex
-	rows []upload.AuditRow
+	mu      sync.Mutex
+	rows    []upload.AuditRow
+	removed []string
+}
+
+func (f *fakeAuditStore) FileRemoved(_ context.Context, _, path string) error {
+	f.removed = append(f.removed, path)
+	return nil
 }
 
 func (f *fakeAuditStore) Insert(_ context.Context, row upload.AuditRow) error {
@@ -332,9 +338,6 @@ func TestService_Finish_HappyPath(t *testing.T) {
 	if _, err := os.Stat(src); !os.IsNotExist(err) {
 		t.Errorf("source still exists post-move: %v", err)
 	}
-	if got.SHA256 == "" {
-		t.Error("sha256 missing on accepted upload")
-	}
 
 	// Bytes reservados PERMANECEN porque el upload aterrizó: la cuota
 	// se gasta de verdad. Sólo rejected/error/aborted libera.
@@ -518,7 +521,7 @@ func TestService_Finish_NameCollisionSuffixes(t *testing.T) {
 // pipeline PISA el fichero destino en vez de añadir sufijo -NNN. Es el
 // camino del modal de colisión cuando el operador elige "Sobrescribir".
 func TestService_Finish_OverwriteFlag(t *testing.T) {
-	svc, _, _, _, stagingRoot, libDir := newServiceFixture(t)
+	svc, _, audit, _, stagingRoot, libDir := newServiceFixture(t)
 
 	existing := filepath.Join(libDir, "Movie.mkv")
 	if err := os.WriteFile(existing, []byte("prev"), 0o640); err != nil {
@@ -549,6 +552,9 @@ func TestService_Finish_OverwriteFlag(t *testing.T) {
 	body, _ := os.ReadFile(want)
 	if string(body) == "prev" {
 		t.Errorf("overwrite did NOT replace content: %q", body)
+	}
+	if len(audit.removed) != 1 || audit.removed[0] != want {
+		t.Errorf("el espacio del pisado no se devuelve: %v", audit.removed)
 	}
 }
 

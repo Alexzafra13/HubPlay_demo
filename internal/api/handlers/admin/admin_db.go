@@ -4,7 +4,6 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
-	"errors"
 	"log/slog"
 	"net/http"
 	"os"
@@ -476,6 +475,8 @@ func (h *AdminDBHandler) Migrate(w http.ResponseWriter, r *http.Request) {
 		handlers.RespondError(w, r, http.StatusInternalServerError, "INTERNAL_ERROR", "response writer does not support flushing")
 		return
 	}
+	// Sin esto, a los 30 s se cancelaba con los datos a medio copiar.
+	_ = handlers.DisableWriteDeadline(w)
 	w.Header().Set("Content-Type", "application/x-ndjson")
 	w.Header().Set("Cache-Control", handlers.CacheControlNoStore)
 	w.WriteHeader(http.StatusOK)
@@ -527,11 +528,7 @@ func (h *AdminDBHandler) Migrate(w http.ResponseWriter, r *http.Request) {
 	// operator's target now has the data); we log and stream a
 	// warning so the panel can show "data migrated, but the config
 	// flip failed — edit YAML manually before restarting".
-	persistDSN := req.TargetDSN
-	if req.UseBundled {
-		persistDSN = BundledPostgresDSN()
-	}
-	if err := h.saveDBConfig(db.DriverPostgres, "", persistDSN); err != nil {
+	if err := h.saveDBConfig(db.DriverPostgres, "", req.TargetDSN); err != nil {
 		h.logger.Error("migrate: save config after copy", "error", err)
 		emit(map[string]any{
 			"event":   "warning",
@@ -547,11 +544,3 @@ func (h *AdminDBHandler) Migrate(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 }
-
-// ─── Errors helper ──────────────────────────────────────────────────
-
-// ErrAdminDBNoRestart is the sentinel the wire layer returns when the
-// admin panel asks to restart on a build without the requester wired
-// (test rigs, etc.). Kept exported so the wire layer can pattern-match
-// without leaking handler internals.
-var ErrAdminDBNoRestart = errors.New("admin db: restart requester not wired")

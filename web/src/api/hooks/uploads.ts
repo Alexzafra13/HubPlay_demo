@@ -52,11 +52,10 @@ export function useDeleteUploadEntry() {
     mutationFn: ({ libraryID, path, recursive }) =>
       api.deleteUploadEntry(libraryID, path, recursive),
     onSuccess: (_d, vars) => {
-      // El padre se invalida para que la fila desaparezca. Idempotente
-      // — borrar un fichero que ya no estaba sigue devolviendo 204.
       qc.invalidateQueries({
         queryKey: queryKeys.uploadBrowse(vars.libraryID, vars.parentPath),
       });
+      qc.invalidateQueries({ queryKey: queryKeys.me }); // espacio usado
     },
   });
 }
@@ -97,7 +96,6 @@ interface UploadEventData {
   user_id?: string;
   phase?: UploadPhase;
   library_id?: string;
-  final_path?: string;
   reason?: string;
 }
 

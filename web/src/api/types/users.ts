@@ -145,7 +145,8 @@ export interface UploadAuditEntry {
   id: string;
   library_id: string;
   original_name: string;
-  final_path: string;
+  /** Nombre con el que se guardó; vacío si no entró o ya se borró. */
+  saved_as: string;
   bytes: number;
   mime_detected: string;
   outcome: "accepted" | "rejected" | "aborted" | "error";

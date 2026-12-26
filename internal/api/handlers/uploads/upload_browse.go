@@ -51,12 +51,14 @@ type LibraryLister interface {
 
 type UploadBrowseHandler struct {
 	libraries LibraryLister
+	audit     handlers.UploadAudit
 	logger    *slog.Logger
 }
 
-func NewUploadBrowseHandler(libraries LibraryLister, logger *slog.Logger) *UploadBrowseHandler {
+func NewUploadBrowseHandler(libraries LibraryLister, audit handlers.UploadAudit, logger *slog.Logger) *UploadBrowseHandler {
 	return &UploadBrowseHandler{
 		libraries: libraries,
+		audit:     audit,
 		logger:    logger.With("module", "upload-browse-handler"),
 	}
 }
@@ -278,6 +280,9 @@ func (h *UploadBrowseHandler) DeleteEntry(w http.ResponseWriter, r *http.Request
 		handlers.RespondError(w, r, http.StatusInternalServerError, "DELETE_FAILED", err.Error())
 		return
 	}
+	if err := h.audit.FileRemoved(r.Context(), lib.ID, abs); err != nil {
+		h.logger.Warn("release upload quota", "library", lib.ID, "path", canonical, "error", err)
+	}
 
 	h.logger.Info("upload entry deleted",
 		"library", lib.ID, "path", canonical, "was_dir", info.IsDir())
@@ -374,6 +379,9 @@ func (h *UploadBrowseHandler) RenameEntry(w http.ResponseWriter, r *http.Request
 	if err := os.Rename(fromAbs, toAbs); err != nil {
 		handlers.RespondError(w, r, http.StatusInternalServerError, "RENAME_FAILED", err.Error())
 		return
+	}
+	if err := h.audit.FileMoved(r.Context(), lib.ID, fromAbs, toAbs); err != nil {
+		h.logger.Warn("follow renamed upload", "library", lib.ID, "from", fromCanon, "error", err)
 	}
 
 	h.logger.Info("upload entry renamed",

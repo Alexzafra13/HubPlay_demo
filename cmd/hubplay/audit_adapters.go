@@ -32,17 +32,16 @@ func (a auditLogStore) Insert(ctx context.Context, row audit.LogRow) error {
 }
 
 // uploadAuditStore adapta *db.UploadAuditRepository a upload.AuditStore.
-type uploadAuditStore struct{ repo *db.UploadAuditRepository }
+type uploadAuditStore struct{ *db.UploadAuditRepository }
 
 func (a uploadAuditStore) Insert(ctx context.Context, row upload.AuditRow) error {
-	return a.repo.Insert(ctx, db.UploadAuditRow{
+	return a.UploadAuditRepository.Insert(ctx, db.UploadAuditRow{
 		ID:           row.ID,
 		UserID:       row.UserID,
 		LibraryID:    row.LibraryID,
 		OriginalName: row.OriginalName,
 		FinalPath:    row.FinalPath,
 		Bytes:        row.Bytes,
-		SHA256:       row.SHA256,
 		MimeDetected: row.MimeDetected,
 		Outcome:      row.Outcome,
 		ErrorMessage: row.ErrorMessage,

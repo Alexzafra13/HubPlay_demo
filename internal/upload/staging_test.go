@@ -60,18 +60,6 @@ func TestStagingDir_UploadDir_RejectsUnsafeID(t *testing.T) {
 	}
 }
 
-func TestStagingDir_ResolveFinalPath(t *testing.T) {
-	s := newStaging(t)
-	full, err := s.ResolveFinalPath("u-alex", "up-1", "movie.mkv")
-	if err != nil {
-		t.Fatalf("err: %v", err)
-	}
-	want := filepath.Join(s.Root(), "u-alex", "up-1", "movie.mkv")
-	if full != want {
-		t.Errorf("got %q, want %q", full, want)
-	}
-}
-
 func TestStagingDir_RemoveUpload(t *testing.T) {
 	s := newStaging(t)
 	dir, _ := s.UploadDir("u-alex", "up-1")

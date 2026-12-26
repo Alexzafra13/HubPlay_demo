@@ -14,7 +14,7 @@
 //   ├────────────────────────────────────────────────────────────────┤
 //   │ Historial — audit log del usuario (últimos 50)                 │
 //   │  · accepted, rejected, aborted, error                          │
-//   │  · final_path + mime + duración + bytes                        │
+//   │  · nombre guardado + bytes + fecha                             │
 //   └────────────────────────────────────────────────────────────────┘
 //
 // State machine de cada ActiveUpload:
@@ -312,4 +312,3 @@ export default function Uploads() {
   );
 }
 
-// ─── UploadDropzone ──────────────────────────────────────────────────

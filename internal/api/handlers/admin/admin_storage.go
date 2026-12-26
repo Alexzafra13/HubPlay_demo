@@ -1,10 +1,12 @@
 package admin
 
 import (
+	"cmp"
 	"context"
 	"log/slog"
 	"net/http"
-	"sort"
+	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/shirou/gopsutil/v4/disk"
@@ -13,53 +15,26 @@ import (
 	librarymodel "hubplay/internal/library/model"
 )
 
-// AdminStorageHandler expone el espacio en disco por mount-point +
-// el peso de cada biblioteca. Usa gopsutil/disk para los syscalls
-// statfs y la query SQL nueva SumItemSizesByLibrary para el peso por
-// biblioteca (cero filesystem I/O para la suma — el scanner ya
-// captura Size en cada item, ver scanner.go:448).
-//
-// Por que un endpoint dedicado y no añadirlo a /admin/system/stats:
-// el panel /admin/system es "salud del proceso" (CPU/RAM/sesiones/
-// DB), refresca cada 30s; storage es "que ocupa esto", cambia solo
-// cuando hay scan. Cadencia distinta justifica endpoint distinto -
-// el dashboard puede polling 60s en lugar de 30s. Tambien aisla la
-// dependencia a gopsutil/disk para que un crash de statfs (raro
-// pero posible en bind-mounts exoticos) no rompa /system/stats.
+// AdminStorageHandler cuenta lo que ocupa cada biblioteca y cómo están los
+// discos donde viven. Va aparte de /stats porque solo cambia al escanear.
 type AdminStorageHandler struct {
 	libraries StorageLibraryService
 	items     StorageItemReader
 	logger    *slog.Logger
 }
 
-// StorageLibraryService es el slice estrecho del library.Service que
-// el handler necesita. Interface local para mantener el handler
-// independiente del gigante LibraryService.
 type StorageLibraryService interface {
 	List(ctx context.Context) ([]*librarymodel.Library, error)
 }
 
-// StorageItemReader expone solo la suma por biblioteca. Mismo
-// patron - interface estrecha local. La shape devuelta es la del
-// repo (librarymodel.LibrarySizeRow), reusada por simplicidad - cero
-// conversion en el wiring.
 type StorageItemReader interface {
 	SumItemSizesByLibrary(ctx context.Context) (map[string]librarymodel.LibrarySizeRow, error)
 }
 
 func NewAdminStorageHandler(libraries StorageLibraryService, items StorageItemReader, logger *slog.Logger) *AdminStorageHandler {
-	if logger == nil {
-		logger = slog.Default()
-	}
-	return &AdminStorageHandler{
-		libraries: libraries,
-		items:     items,
-		logger:    logger.With("handler", "admin_storage"),
-	}
+	return &AdminStorageHandler{libraries: libraries, items: items, logger: logger.With("module", "admin-storage")}
 }
 
-// diskWire es lo que devolvemos al frontend - un disco fisico con
-// sus stats agregados + las bibliotecas que viven en el.
 type diskWire struct {
 	Mount       string            `json:"mount"`
 	Filesystem  string            `json:"filesystem,omitempty"`
@@ -79,19 +54,8 @@ type libraryDiskWire struct {
 	FileCount   int64  `json:"file_count"`
 }
 
-// Disks - GET /admin/system/storage/disks. Devuelve un array
-// agrupado por mount-point, con cada library asignada al mount
-// que la contiene (longest-prefix match sobre disk.Partitions).
-//
-// Eficiencia:
-//   - 1 query SQL (SumItemSizesByLibrary, indexed por library_id).
-//   - 1 call a disk.Partitions (cached internamente por gopsutil).
-//   - N calls a disk.Usage(mount) - 1 por mount unico. Cada call es
-//     un syscall statfs (sub-ms). Tipicamente N = 1-3.
-//   - O(L*M) longest-prefix match donde L=libraries, M=mounts.
-//     Trivial.
-//
-// Total: <50ms incluso en servidores con 50+ bibliotecas.
+// Disks devuelve los discos con bibliotecas, el más ocupado primero. El peso
+// sale de la base de datos (el escáner ya lo apuntó): no se recorre nada.
 func (h *AdminStorageHandler) Disks(w http.ResponseWriter, r *http.Request) {
 	libs, err := h.libraries.List(r.Context())
 	if err != nil {
@@ -106,109 +70,62 @@ func (h *AdminStorageHandler) Disks(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// disk.Partitions(false) excluye pseudo-fs (proc, sysfs, tmpfs).
-	// Si gopsutil falla aqui (raro - puede pasar en sandbox sin /proc),
-	// caemos a una "lista vacia de mounts" y el endpoint devuelve
-	// disks=[] en lugar de 500. El admin ve "no hay info de disco"
-	// y el resto del panel sigue funcionando.
-	parts, err := disk.Partitions(false)
+	// Todos los montajes, no solo los físicos: las bibliotecas en un NAS (NFS,
+	// SMB) se quedaban fuera.
+	mounts, err := disk.Partitions(true)
 	if err != nil {
-		h.logger.Warn("disk.Partitions failed; falling back to empty mount list", "error", err)
-		parts = nil
+		h.logger.Warn("list mounts", "error", err)
 	}
-	// Sort por mountpoint length desc para que longest-prefix-match
-	// funcione iterando.
-	sort.Slice(parts, func(i, j int) bool {
-		return len(parts[i].Mountpoint) > len(parts[j].Mountpoint)
-	})
-
-	// Acumula libraries por mount.
-	type mountBucket struct {
-		filesystem string
-		libraries  []libraryDiskWire
-	}
-	buckets := make(map[string]*mountBucket)
-
+	byMount := map[string]*diskWire{}
 	for _, lib := range libs {
-		if len(lib.Paths) == 0 {
-			// Bibliotecas livetv sin paths (M3U remotos) no tienen
-			// concepto "disco". Las saltamos del wire pero su size
-			// (rara vez >0 - solo si guarda algo localmente) podria
-			// agruparse bajo "remoto" si quisieramos. Para v1 las
-			// omitimos completamente.
-			continue
-		}
-		size := sizes[lib.ID]
-		for _, libPath := range lib.Paths {
-			mount, fs := mountFor(libPath, parts)
+		for _, path := range lib.Paths {
+			mount, fs := mountFor(path, mounts)
 			if mount == "" {
 				continue
 			}
-			b, ok := buckets[mount]
-			if !ok {
-				b = &mountBucket{filesystem: fs}
-				buckets[mount] = b
+			d := byMount[mount]
+			if d == nil {
+				d = &diskWire{Mount: mount, Filesystem: fs}
+				byMount[mount] = d
 			}
-			b.libraries = append(b.libraries, libraryDiskWire{
-				ID:          lib.ID,
-				Name:        lib.Name,
-				ContentType: lib.ContentType,
-				Path:        libPath,
-				SizeBytes:   size.TotalBytes,
-				FileCount:   size.FileCount,
+			d.Libraries = append(d.Libraries, libraryDiskWire{
+				ID: lib.ID, Name: lib.Name, ContentType: lib.ContentType, Path: path,
+				SizeBytes: sizes[lib.ID].TotalBytes, FileCount: sizes[lib.ID].FileCount,
 			})
 		}
 	}
 
-	// Pinta cada mount unico con su usage real.
-	disks := make([]diskWire, 0, len(buckets))
-	for mount, b := range buckets {
+	disks := make([]diskWire, 0, len(byMount))
+	for mount, d := range byMount {
 		usage, err := disk.Usage(mount)
 		if err != nil {
-			h.logger.Warn("disk.Usage failed; skipping mount",
-				"mount", mount, "error", err)
+			h.logger.Warn("disk usage", "mount", mount, "error", err)
 			continue
 		}
-		// Ordenamos las libraries del bucket por size desc para que
-		// la mas pesada aparezca primero en la UI.
-		sort.Slice(b.libraries, func(i, j int) bool {
-			return b.libraries[i].SizeBytes > b.libraries[j].SizeBytes
-		})
-		disks = append(disks, diskWire{
-			Mount:       mount,
-			Filesystem:  b.filesystem,
-			TotalBytes:  usage.Total,
-			UsedBytes:   usage.Used,
-			FreeBytes:   usage.Free,
-			UsedPercent: usage.UsedPercent,
-			Libraries:   b.libraries,
-		})
+		d.TotalBytes, d.UsedBytes, d.FreeBytes, d.UsedPercent = usage.Total, usage.Used, usage.Free, usage.UsedPercent
+		slices.SortFunc(d.Libraries, func(a, b libraryDiskWire) int { return cmp.Compare(b.SizeBytes, a.SizeBytes) })
+		disks = append(disks, *d)
 	}
-	// Sort disks por used_bytes desc para que el mas "lleno" salga
-	// arriba en el dashboard.
-	sort.Slice(disks, func(i, j int) bool {
-		return disks[i].UsedBytes > disks[j].UsedBytes
-	})
+	slices.SortFunc(disks, func(a, b diskWire) int { return cmp.Compare(b.UsedBytes, a.UsedBytes) })
 
-	handlers.RespondData(w, http.StatusOK, map[string]any{
-		"disks": disks,
-	})
+	handlers.RespondData(w, http.StatusOK, map[string]any{"disks": disks})
 }
 
-// mountFor resuelve la library path al mount que la contiene,
-// usando longest-prefix match sobre la lista (ya sorted desc por
-// length) de particiones del host.
-//
-// Devuelve ("", "") si no hay match - raro en Linux porque "/"
-// siempre matchea, pero defensivo por si parts viene vacio (sandbox
-// donde disk.Partitions fallo).
-func mountFor(libPath string, parts []disk.PartitionStat) (mount, fs string) {
-	for _, p := range parts {
-		if libPath == p.Mountpoint ||
-			strings.HasPrefix(libPath, p.Mountpoint+"/") ||
-			(p.Mountpoint == "/" && strings.HasPrefix(libPath, "/")) {
-			return p.Mountpoint, p.Fstype
+// mountFor da el montaje de una carpeta: el más largo que la contiene. En
+// Windows es la unidad (o el recurso de red, que no sale en la lista).
+func mountFor(path string, mounts []disk.PartitionStat) (mount, fs string) {
+	path, err := filepath.Abs(path)
+	if err != nil {
+		return "", ""
+	}
+	if vol := filepath.VolumeName(path); vol != "" {
+		return strings.ToUpper(vol) + string(filepath.Separator), ""
+	}
+	for _, m := range mounts {
+		inside := path == m.Mountpoint || strings.HasPrefix(path, strings.TrimSuffix(m.Mountpoint, "/")+"/")
+		if inside && len(m.Mountpoint) > len(mount) {
+			mount, fs = m.Mountpoint, m.Fstype
 		}
 	}
-	return "", ""
+	return mount, fs
 }

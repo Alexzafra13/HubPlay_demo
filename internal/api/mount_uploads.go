@@ -33,7 +33,7 @@ func mountUploads(r chi.Router, deps Dependencies) {
 	if deps.Catalog.Libraries == nil {
 		return
 	}
-	browseHandler := uploads.NewUploadBrowseHandler(deps.Catalog.Libraries, deps.Infra.Logger)
+	browseHandler := uploads.NewUploadBrowseHandler(deps.Catalog.Libraries, deps.Uploads.Audit, deps.Infra.Logger)
 	r.Group(func(r chi.Router) {
 		r.Use(deps.Auth.Permissions.Require(authmodel.PermUpload))
 		r.Get("/libraries/{id}/upload-browse", browseHandler.Browse)

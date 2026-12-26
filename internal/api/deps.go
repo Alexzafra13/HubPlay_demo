@@ -211,5 +211,5 @@ type SetupDeps struct {
 // requeridos juntos (si uno es nil el surface /uploads/* no se monta).
 type UploadsDeps struct {
 	Handler http.Handler
-	Audit   handlers.UploadAuditLister
+	Audit   handlers.UploadAudit
 }

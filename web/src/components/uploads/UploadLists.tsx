@@ -106,7 +106,7 @@ export function UploadHistoryList({ entries }: { entries: UploadAuditEntry[] }) 
       {entries.map((e) => (
         <li
           key={e.id}
-          className="flex flex-col gap-1 rounded-(--radius-md) border border-border bg-bg-elevated p-3 sm:flex-row sm:items-center sm:gap-4"
+          className="flex flex-col gap-1 rounded-(--radius-md) border border-border bg-bg-elevated p-3 sm:flex-row sm:flex-wrap sm:items-center sm:gap-x-4"
         >
           <span className="flex items-center gap-2 truncate text-sm">
             <OutcomeIcon outcome={e.outcome} />
@@ -121,6 +121,11 @@ export function UploadHistoryList({ entries }: { entries: UploadAuditEntry[] }) 
           <span className="text-xs text-text-muted sm:ml-auto">
             {t(`uploads.outcome_${e.outcome}`)}
           </span>
+          {e.saved_as && e.saved_as !== e.original_name && (
+            <span className="truncate text-xs text-text-muted sm:basis-full">
+              {t("uploads.savedAs", { name: e.saved_as })}
+            </span>
+          )}
           {e.error_message && (
             <span className="text-xs text-red-400 sm:basis-full">
               {e.error_message}
@@ -148,18 +153,3 @@ function OutcomeIcon({
   }
   return <XCircle size={14} className="text-red-500 shrink-0" aria-hidden />;
 }
-
-// ─── CollisionModal ──────────────────────────────────────────────────
-//
-// Cuando el operador suelta ficheros que ya existen en el destino, este
-// modal pide una decisión por fichero antes de continuar. Tres acciones
-// por fila:
-//   - Sobrescribir: el upload pisa el fichero existente.
-//   - Renombrar: el backend añade sufijo "-1", "-2"... (comportamiento
-//     por defecto pre-modal, mantenido como red de seguridad).
-//   - Saltar: el upload no se inicia para ese fichero.
-//
-// Tres botones globales arriba: "Sobrescribir todos", "Renombrar
-// todos", "Saltar todos" — para subidas masivas con muchas colisiones
-// (re-importar una librería desde otro servidor) hacer click por
-// fichero sería tedioso.
