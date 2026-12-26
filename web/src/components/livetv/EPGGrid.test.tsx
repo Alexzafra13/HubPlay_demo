@@ -504,7 +504,7 @@ describe("EPGGrid", () => {
     await settle();
     const asked = () => {
       const calls = requests.mock.calls.splice(0);
-      return { ids: [...new Set(calls.flatMap(([ids]) => ids))], days: new Set(calls.map(([, from]) => new Date(from).getDate())) };
+      return { ids: [...new Set(calls.flatMap(([ids]) => ids))], days: new Set(calls.map(([, , to]) => new Date(to).getDate())) };
     };
     const first = asked();
     expect(first.ids).toEqual(channels.slice(0, 20).map((c) => c.id));

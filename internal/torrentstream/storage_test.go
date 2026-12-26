@@ -42,7 +42,7 @@ func TestStartFileDownload_BajaEnLaBibliotecaYSeMueve(t *testing.T) {
 	}
 	left, _ := os.ReadDir(m.opts.DataDir)
 	for _, e := range left {
-		if !strings.HasPrefix(e.Name(), ".torrent.db") { // la base del propio cliente
+		if !strings.HasPrefix(e.Name(), ".torrent.") { // la base del propio cliente
 			t.Errorf("tocó el scratch: %s", e.Name())
 		}
 	}

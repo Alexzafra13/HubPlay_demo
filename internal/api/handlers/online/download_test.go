@@ -113,7 +113,7 @@ func TestDownload_PeliculaConSuNombre(t *testing.T) {
 	}
 	want := filepath.Join("/media/pelis", "Inception Origen (2010) [tmdbid-27205]", "Inception Origen (2010) [tmdbid-27205]")
 	if d.got.Dest != want || d.src != "magnet:?xt=urn:btih:x" || d.got.Spec.Index != 3 || d.got.Spec.Name != "Pride.S01E02.mkv" ||
-		d.got.ScratchDir != "/media/pelis/.hubplay-torrent" {
+		d.got.ScratchDir != filepath.Join("/media/pelis", ".hubplay-torrent") {
 		t.Fatalf("destino %q, %q %+v", d.got.Dest, d.src, d.got.Spec)
 	}
 	if i := d.got.Info; i.Title != "Inception: Origen" || i.Subtitle != "2010" || i.Link != "/online/movie/tt1375666" {
