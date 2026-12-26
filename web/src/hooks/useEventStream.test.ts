@@ -57,8 +57,8 @@ describe("useEventStream", () => {
     expect(es.url).toBe("/api/v1/events");
     expect(es.withCredentials).toBe(true);
 
-    es.emit("library.scan.completed", '{"library_id":"lib-1"}');
-    expect(onEvent).toHaveBeenCalledWith('{"library_id":"lib-1"}');
+    es.emit("library.scan.completed", '{"data":{"library_id":"lib-1"}}');
+    expect(onEvent).toHaveBeenCalledWith({ library_id: "lib-1" });
   });
 
   it("ignores events of a different type", () => {
@@ -122,7 +122,7 @@ describe("useEventStream", () => {
 
     // The latest handler closure must be invoked, not the one captured
     // when the EventSource was first opened.
-    firstES.emit("x", "payload");
+    firstES.emit("x", '{"data":"payload"}');
     expect(received).toBe("second:payload");
   });
 
@@ -138,10 +138,10 @@ describe("useEventStream", () => {
     expect(first.closed).toBe(true);
     expect(FakeEventSource.instances).toHaveLength(2);
 
-    FakeEventSource.instances[1].emit("a", "stale");
+    FakeEventSource.instances[1].emit("a", '{"data":"stale"}');
     expect(onEvent).not.toHaveBeenCalled();
 
-    FakeEventSource.instances[1].emit("b", "fresh");
+    FakeEventSource.instances[1].emit("b", '{"data":"fresh"}');
     expect(onEvent).toHaveBeenCalledWith("fresh");
   });
 });
@@ -166,8 +166,8 @@ describe("eventBus multiplexing", () => {
 
     // Both handlers fire from the single underlying source.
     const es = FakeEventSource.instances[0];
-    es.emit("a", "first");
-    es.emit("b", "second");
+    es.emit("a", '{"data":"first"}');
+    es.emit("b", '{"data":"second"}');
     expect(onA).toHaveBeenCalledWith("first");
     expect(onB).toHaveBeenCalledWith("second");
   });
@@ -193,7 +193,7 @@ describe("eventBus multiplexing", () => {
     renderHook(() => useEventStream("shared", onA2));
 
     expect(FakeEventSource.instances).toHaveLength(1);
-    FakeEventSource.instances[0].emit("shared", "broadcast");
+    FakeEventSource.instances[0].emit("shared", '{"data":"broadcast"}');
     expect(onA1).toHaveBeenCalledWith("broadcast");
     expect(onA2).toHaveBeenCalledWith("broadcast");
   });

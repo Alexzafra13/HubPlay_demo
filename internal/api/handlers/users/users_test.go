@@ -90,8 +90,6 @@ func (s *userFakeService) UploadAvatar(_ context.Context, _ string, _ []byte, _ 
 
 func (s *userFakeService) DeleteAvatar(_ context.Context, _ string) error { return nil }
 
-func (s *userFakeService) AvatarsDir() string { return "" }
-
 func (s *userFakeService) AvatarFilePath(_ string) (string, error) { return "", nil }
 
 func (s *userFakeService) EnsureOwner(_ context.Context, _ string) (bool, error) {

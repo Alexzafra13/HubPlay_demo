@@ -25,8 +25,8 @@ var (
 )
 
 // SSELimiter acota las conexiones concurrentes de Server-Sent Events. Una
-// instancia es compartida por cada handler SSE (events, me_events,
-// admin_logs) para que el cap global sea de verdad global — contado a
+// instancia es compartida por cada handler SSE (events,
+// admin_logs, auth_device) para que el cap global sea de verdad global — contado a
 // través de superficies, no por-handler.
 //
 // Cada conexión SSE además suscribe 1-20 callbacks al event bus y retiene

@@ -139,17 +139,16 @@ func (ks *KeyStore) Current() (*authmodel.SigningKey, error) {
 	return ks.primary, nil
 }
 
-// Lookup resolves a kid to its key for validation. Active keys win over
-// retired ones; retired keys still resolve so in-flight tokens keep working
-// until the admin prunes them. Returns domain.ErrNotFound when the kid is
-// unknown, so callers can render a 401 consistently.
+// Lookup da la clave con la que validar un token. La que se retiró deja de
+// valer en su fecha (con solape 0, ya): si no, quien la hubiera robado
+// seguiría firmando tokens hasta que un admin la purgase.
 func (ks *KeyStore) Lookup(kid string) (*authmodel.SigningKey, error) {
 	ks.mu.RLock()
 	defer ks.mu.RUnlock()
 	if k, ok := ks.active[kid]; ok {
 		return k, nil
 	}
-	if k, ok := ks.retired[kid]; ok {
+	if k, ok := ks.retired[kid]; ok && k.RetiredAt.Time.After(ks.clock.Now()) {
 		return k, nil
 	}
 	return nil, fmt.Errorf("kid %q: %w", kid, domain.ErrNotFound)

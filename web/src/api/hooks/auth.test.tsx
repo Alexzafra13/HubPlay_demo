@@ -69,11 +69,11 @@ describe("useMySessions", () => {
     expect(api.listMySessions).toHaveBeenCalledTimes(1);
   });
 
-  it("subscribes to user.logged_in + user.logged_out on the user-scoped /me/events stream", () => {
+  it("subscribes to user.logged_in + user.logged_out on /events", () => {
     const { wrapper } = makeWrapper();
     renderHook(() => useMySessions(), { wrapper });
     expect(FakeEventSource.instances).toHaveLength(1);
-    expect(FakeEventSource.instances[0].url).toBe("/api/v1/me/events");
+    expect(FakeEventSource.instances[0].url).toBe("/api/v1/events");
     const es = FakeEventSource.instances[0];
     expect(es.listeners.has("user.logged_in")).toBe(true);
     expect(es.listeners.has("user.logged_out")).toBe(true);

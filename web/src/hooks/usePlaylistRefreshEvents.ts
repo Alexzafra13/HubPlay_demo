@@ -12,14 +12,8 @@ import { useEventStream } from "./useEventStream";
  */
 export function usePlaylistRefreshEvents() {
   const queryClient = useQueryClient();
-  const onRefreshed = (raw: string) => {
-    let libraryId: string | undefined;
-    try {
-      libraryId = (JSON.parse(raw) as { data?: { library_id?: string } }).data?.library_id;
-    } catch {
-      return; // Trama malformada: se ignora.
-    }
-    if (libraryId) invalidateLiveTvLibrary(queryClient, libraryId);
+  const onRefreshed = (data: { library_id?: string }) => {
+    if (data.library_id) invalidateLiveTvLibrary(queryClient, data.library_id);
   };
   useEventStream("playlist.refreshed", onRefreshed);
   useEventStream("epg.updated", onRefreshed);

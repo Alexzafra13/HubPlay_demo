@@ -13,8 +13,8 @@ vi.mock("@/api/client", () => ({
   },
 }));
 
-vi.mock("@/hooks/useUserEventStream", () => ({
-  useUserEventStream: vi.fn(),
+vi.mock("@/hooks/useEventStream", () => ({
+  useEventStream: vi.fn(),
 }));
 
 import "@/i18n";

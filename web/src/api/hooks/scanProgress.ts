@@ -34,9 +34,8 @@ export function useScanProgress(): Map<string, ScanProgress> {
   const queryClient = useQueryClient();
   const [scans, setScans] = useState<Map<string, ScanProgress>>(new Map());
 
-  const handleStart = (raw: string) => {
-    const d = parseScanEvent(raw);
-    if (!d?.library_id) return;
+  const handleStart = (d: ScanEventData) => {
+    if (!d.library_id) return;
     const id = d.library_id;
     setScans((prev) =>
       new Map(prev).set(id, {
@@ -48,9 +47,8 @@ export function useScanProgress(): Map<string, ScanProgress> {
     );
   };
 
-  const handleProgress = (raw: string) => {
-    const d = parseScanEvent(raw);
-    if (!d?.library_id) return;
+  const handleProgress = (d: ScanEventData) => {
+    if (!d.library_id) return;
     const id = d.library_id;
     setScans((prev) => {
       const existing = prev.get(id);
@@ -64,9 +62,8 @@ export function useScanProgress(): Map<string, ScanProgress> {
     });
   };
 
-  const handleComplete = (raw: string) => {
-    const d = parseScanEvent(raw);
-    if (!d?.library_id) return;
+  const handleComplete = (d: ScanEventData) => {
+    if (!d.library_id) return;
     const id = d.library_id;
     setScans((prev) => {
       const next = new Map(prev);
@@ -85,12 +82,4 @@ export function useScanProgress(): Map<string, ScanProgress> {
   useEventStream("library.scan.completed", handleComplete);
 
   return scans;
-}
-
-function parseScanEvent(raw: string): ScanEventData | undefined {
-  try {
-    return (JSON.parse(raw) as { data?: ScanEventData }).data;
-  } catch {
-    return undefined; // Trama malformada: se ignora.
-  }
 }

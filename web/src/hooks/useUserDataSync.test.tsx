@@ -61,7 +61,7 @@ function makeWrapper() {
 }
 
 describe("useUserDataSync", () => {
-  it("multiplexes all three subscriptions through ONE EventSource at /api/v1/me/events", () => {
+  it("multiplexes all three subscriptions through ONE EventSource at /api/v1/events", () => {
     const { wrapper } = makeWrapper();
     renderHook(() => useUserDataSync(), { wrapper });
     // BEFORE the bus this opened three separate EventSources to the
@@ -69,7 +69,7 @@ describe("useUserDataSync", () => {
     // through Chrome's ~6 SSE-per-origin cap. The bus collapses them
     // to one connection with refcounted listeners.
     expect(FakeEventSource.instances).toHaveLength(1);
-    expect(FakeEventSource.instances[0].url).toBe("/api/v1/me/events");
+    expect(FakeEventSource.instances[0].url).toBe("/api/v1/events");
     // The single connection still carries listeners for all three
     // event types — the bus dispatches by event name internally.
     const es = FakeEventSource.instances[0];

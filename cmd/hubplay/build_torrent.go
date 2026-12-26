@@ -161,6 +161,7 @@ func (s torrentDownloadSink) PublishDownload(j torrentstream.DownloadJob) {
 		"bytes_done":  j.BytesDone,
 		"bytes_total": j.BytesTotal,
 		"error":       j.Error,
+		"retryable":   j.Retryable,
 		"title":       j.Title,
 		"subtitle":    j.Subtitle,
 		"poster_url":  j.PosterURL,

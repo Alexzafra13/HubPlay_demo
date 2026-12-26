@@ -88,14 +88,8 @@ export function LivetvAdminPanel({
   // this, an N-channel burst yields N refetches even when the result
   // is identical — wasted bytes for the admin and the server.
   const invalidateTimerRef = useRef<number | null>(null);
-  useEventStream("channel.health.changed", (raw) => {
-    try {
-      const evt = JSON.parse(raw) as { data?: { library_id?: string } };
-      if (evt.data?.library_id && evt.data.library_id !== libraryId) return;
-    } catch {
-      // Malformed payload — fall through to invalidate. Cheap and
-      // self-correcting; better than swallowing a real change.
-    }
+  useEventStream<{ library_id?: string }>("channel.health.changed", (data) => {
+    if (data.library_id && data.library_id !== libraryId) return;
     if (invalidateTimerRef.current !== null) return;
     invalidateTimerRef.current = window.setTimeout(() => {
       invalidateTimerRef.current = null;

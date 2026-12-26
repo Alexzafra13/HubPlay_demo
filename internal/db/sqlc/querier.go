@@ -458,7 +458,6 @@ type Querier interface {
 	// separado con SetServerAvatarPath para no reenviar los otros
 	// campos en cada upload.
 	UpdateServerIdentityProfile(ctx context.Context, arg UpdateServerIdentityProfileParams) error
-	UpdateSessionLastActive(ctx context.Context, arg UpdateSessionLastActiveParams) error
 	UpdateUser(ctx context.Context, arg UpdateUserParams) error
 	// NULL = no expiry (permanent). Non-null = JWT middleware + login
 	// reject after this timestamp. Lazy: no background job needed.

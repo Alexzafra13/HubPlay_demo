@@ -28,21 +28,15 @@ func mountAuthProtected(
 	}
 }
 
-// mountSSEEvents registra el server-sent events stream global y el
-// user-scoped (/me/events). Ambos requieren EventBus; sin él los tests
-// minimalistas no montan ninguna ruta SSE.
+// mountSSEEvents registra los avisos en vivo: /events (servidor y propios,
+// la web) y /me/events (solo los propios, la app de TV).
 func mountSSEEvents(r chi.Router, deps Dependencies) {
 	if deps.Infra.EventBus == nil {
 		return
 	}
-	eventHandler := me.NewEventHandler(deps.Infra.EventBus, deps.Infra.SSELimiter, deps.Infra.Logger)
-	r.Get("/events", eventHandler.Stream)
-
-	// User-scoped SSE: cross-device sync de progreso de visualizado,
-	// played, favourites. El handler filtra por claims.UserID así
-	// que otros usuarios del mismo server nunca ven estos events.
-	meEventsHandler := me.NewMeEventsHandler(deps.Infra.EventBus, deps.Infra.SSELimiter, deps.Infra.Logger)
-	r.Get("/me/events", meEventsHandler.Stream)
+	h := me.NewEventHandler(deps.Infra.EventBus, deps.Infra.SSELimiter, deps.Infra.Logger)
+	r.Get("/events", h.Stream)
+	r.Get("/me/events", h.StreamOwn)
 }
 
 // mountMeIdentity registra los endpoints "yo": información del usuario

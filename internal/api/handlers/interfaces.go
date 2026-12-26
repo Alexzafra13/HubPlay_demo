@@ -55,7 +55,6 @@ type UserService interface {
 	PrimaryAdminID(ctx context.Context) (string, error)
 	UploadAvatar(ctx context.Context, userID string, data []byte, contentType string) (string, error)
 	DeleteAvatar(ctx context.Context, userID string) error
-	AvatarsDir() string
 	AvatarFilePath(relName string) (string, error)
 	// EnsureOwner promueve a userID como owner si no hay owner aún
 	// (migración 055). Idempotente — la llama el setup wizard tras

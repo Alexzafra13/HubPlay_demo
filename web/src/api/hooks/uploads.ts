@@ -6,26 +6,13 @@
 //                          TanStack Query con staleTime corto porque
 //                          la página de uploads es 99% live SSE; el
 //                          query existe para repoblar al abrir.
-//   useUploadEvents()   — suscripción al SSE /api/v1/uploads/events.
-//                          Multiplexa via eventBus para que pestañas
-//                          que abren la página dos veces no encadenen
-//                          dos EventSources.
-//
-// El SSE entrega events tipados:
-//   upload.phase  { id, user_id, phase }    — validating/probing/moving/indexing
-//   upload.done   { id, user_id, library_id, final_path }
-//   upload.error  { id, user_id, reason }
-//   upload.bytes  { id, user_id, offset, total } — reservado para
-//                                                   futura sincronización
-//                                                   cross-device; v1
-//                                                   no la emite todavía.
+//   useUploadEvents()   — fases y final, en vivo.
 
 import type { Upload } from "tus-js-client";
-import { useEffect, useRef } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "../client";
 import { queryKeys } from "../queryKeys";
-import { subscribeSse } from "@/hooks/eventBus";
+import { useEventStream } from "@/hooks/useEventStream";
 import type { UploadAuditEntry, UploadBrowseResponse, UploadPhase } from "../types";
 
 // ─── File explorer (PR6) ─────────────────────────────────────────────
@@ -102,9 +89,9 @@ export function useMyUploads(limit = 50, enabled = true) {
   });
 }
 
-// ─── SSE stream ──────────────────────────────────────────────────────
+// ─── Avisos en vivo ──────────────────────────────────────────────────
 
-/** El payload tipado de cada evento upload.* emitido por el server. */
+/** Los datos de los avisos upload.* del servidor. */
 interface UploadEventData {
   id: string;
   user_id?: string;
@@ -112,63 +99,19 @@ interface UploadEventData {
   library_id?: string;
   final_path?: string;
   reason?: string;
-  offset?: number;
-  total?: number;
 }
 
 export interface UploadEvent {
-  type: "upload.phase" | "upload.done" | "upload.error" | "upload.bytes";
+  type: "upload.phase" | "upload.done" | "upload.error";
   data: UploadEventData;
 }
 
-/**
- * useUploadEvents — subscribe al SSE de uploads. El callback recibe
- * cada evento parseado; el componente que llama es responsable de
- * agregarlos al estado de su lista (mapa id → estado en curso).
- *
- * Se monta sólo si `enabled` es true (la página suele pasar
- * `me?.can_upload` para que un usuario sin permiso no abra socket
- * inútil).
- *
- * Reusa el eventBus multiplexado del proyecto — si dos componentes
- * se suscriben simultáneamente, hay UNA EventSource con dos handlers.
- */
-export function useUploadEvents(
-  onEvent: (evt: UploadEvent) => void,
-  enabled = true,
-) {
-  // Guardamos el callback en ref para que cambiar su identidad no
-  // desencadene un re-subscribe (el componente padre pasa una arrow
-  // function que cambia cada render).
-  const handlerRef = useRef(onEvent);
-  useEffect(() => {
-    handlerRef.current = onEvent;
-  }, [onEvent]);
-
-  useEffect(() => {
-    if (!enabled) return;
-    const types: UploadEvent["type"][] = [
-      "upload.phase",
-      "upload.done",
-      "upload.error",
-      "upload.bytes",
-    ];
-    const unsubs = types.map((t) =>
-      subscribeSse("/api/v1/uploads/events", true, t, (raw) => {
-        try {
-          const parsed = JSON.parse(raw) as UploadEvent;
-          handlerRef.current(parsed);
-        } catch {
-          // Trama malformada — la dejamos pasar silenciosa. El backend
-          // sólo emite JSON válido; un parse-fail aquí señala bug del
-          // dispatcher SSE upstream, no del cliente.
-        }
-      }),
-    );
-    return () => {
-      for (const u of unsubs) u();
-    };
-  }, [enabled]);
+/** Fases y final de las subidas propias. */
+export function useUploadEvents(onEvent: (evt: UploadEvent) => void, enabled = true) {
+  const forward = (type: UploadEvent["type"]) => (data: UploadEventData) => onEvent({ type, data });
+  useEventStream("upload.phase", forward("upload.phase"), enabled);
+  useEventStream("upload.done", forward("upload.done"), enabled);
+  useEventStream("upload.error", forward("upload.error"), enabled);
 }
 
 // ─── ActiveUpload local state ────────────────────────────────────────

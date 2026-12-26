@@ -173,8 +173,6 @@ func (m *mockUserService) UploadAvatar(_ context.Context, _ string, _ []byte, _ 
 
 func (m *mockUserService) DeleteAvatar(_ context.Context, _ string) error { return nil }
 
-func (m *mockUserService) AvatarsDir() string { return "" }
-
 func (m *mockUserService) AvatarFilePath(_ string) (string, error) { return "", nil }
 
 func (m *mockUserService) EnsureOwner(ctx context.Context, id string) (bool, error) {

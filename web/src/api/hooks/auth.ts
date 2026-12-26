@@ -11,7 +11,7 @@ import { useCallback } from "react";
 import { api } from "../client";
 import { queryKeys } from "../queryKeys";
 import type { AuthResponse, MySession, User } from "../types";
-import { useUserEventStream } from "@/hooks/useUserEventStream";
+import { useEventStream } from "@/hooks/useEventStream";
 
 const MY_SESSIONS_QUERY_KEY = ["me", "sessions"] as const;
 
@@ -45,23 +45,15 @@ export function useLogout() {
   });
 }
 
-// Active auth sessions for the calling user — drives the
-// "Tus dispositivos" panel in Settings.
-//
-// Previously polled every 30 s. Now driven by /me/events: the backend
-// publishes user.logged_in (new device authenticated) and
-// user.logged_out (Logout or RevokeSession) filtered to this user,
-// so the list reflects within ~50 ms instead of up to 30 s. The
-// server-side filter (me_events.go) only forwards events whose
-// Data.user_id matches the authenticated user, so other households
-// can't peek at each other's session activity through this channel.
+// Las sesiones abiertas de quien mira ("Tus dispositivos"). Se refresca
+// cuando se entra o se sale en cualquier aparato, sin preguntar cada poco.
 export function useMySessions(options?: Partial<UseQueryOptions<MySession[]>>) {
   const queryClient = useQueryClient();
   const invalidate = useCallback(() => {
     queryClient.invalidateQueries({ queryKey: MY_SESSIONS_QUERY_KEY });
   }, [queryClient]);
-  useUserEventStream("user.logged_in", invalidate);
-  useUserEventStream("user.logged_out", invalidate);
+  useEventStream("user.logged_in", invalidate);
+  useEventStream("user.logged_out", invalidate);
   return useQuery<MySession[]>({
     queryKey: MY_SESSIONS_QUERY_KEY,
     queryFn: () => api.listMySessions(),

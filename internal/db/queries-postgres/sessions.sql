@@ -59,9 +59,6 @@ WHERE sessions.id <> $1
   AND (sessions.user_id = $2
        OR sessions.user_id IN (SELECT u.id FROM users u WHERE u.parent_user_id = $3));
 
--- name: UpdateSessionLastActive :exec
-UPDATE sessions SET last_active_at = $1 WHERE id = $2;
-
 -- RotateSessionRefreshToken: hand-rolled in session_repository.go.
 -- sqlc 1.31.x mangles UPDATEs with 4+ placeholders by truncating the
 -- trailing `$3;` of the WHERE clause, so the rotation has to bypass

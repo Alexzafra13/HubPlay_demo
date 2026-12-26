@@ -7,11 +7,10 @@ import (
 	authmodel "hubplay/internal/auth/model"
 )
 
-// mountUploads registra las tres superficies del feature upload (PR2):
+// mountUploads registra las subidas:
 //
 //	POST/PATCH/HEAD/DELETE /uploads/         → protocolo tus
 //	GET                    /uploads/mine     → audit del usuario
-//	GET                    /uploads/events   → SSE filtrado
 //
 // El tus handler se monta con chi.Mount para que el path-routing
 // (basePath + uploadID) lo lleve tusd internamente sin que chi le pise
@@ -21,9 +20,8 @@ func mountUploads(r chi.Router, deps Dependencies) {
 	if deps.Uploads.Handler == nil || deps.Uploads.Audit == nil || deps.Infra.EventBus == nil {
 		return
 	}
-	uploadsAPI := uploads.NewUploadsHandler(deps.Uploads.Audit, deps.Infra.EventBus, deps.Infra.SSELimiter, deps.Infra.Logger)
+	uploadsAPI := uploads.NewUploadsHandler(deps.Uploads.Audit)
 	r.Get("/uploads/mine", uploadsAPI.ListMine)
-	r.Get("/uploads/events", uploadsAPI.Stream)
 	// tus handler. Importante: bajo /api/v1/uploads/ con el slash
 	// final — tusd compone Location: /api/v1/uploads/<id> tras el
 	// POST de creación, y el cliente PATCH-ea ahí mismo.
