@@ -70,8 +70,16 @@ func (s *Service) Update(ctx context.Context, u *authmodel.User) error {
 }
 
 func (s *Service) Delete(ctx context.Context, id string) error {
+	// Con la cuenta se borran sus perfiles: sus fotos se apuntan antes.
+	accounts, err := s.users.ListProfilesForOwner(ctx, id)
+	if err != nil {
+		return fmt.Errorf("deleting user: %w", err)
+	}
 	if err := s.users.Delete(ctx, id); err != nil {
 		return fmt.Errorf("deleting user: %w", err)
+	}
+	for _, u := range accounts {
+		s.removeAvatarFile(u.AvatarPath)
 	}
 	s.logger.Info("user deleted", "user_id", id)
 	return nil
@@ -213,10 +221,6 @@ func (s *Service) SetUpload(ctx context.Context, id string, canUpload bool, quot
 	return nil
 }
 
-// AvatarsDir devuelve el directorio donde se persisten los avatares.
-// Vacío = la feature está deshabilitada (NewService recibió "").
-func (s *Service) AvatarsDir() string { return s.avatarsDir }
-
 // AvatarFilePath devuelve la ruta absoluta en disco para un nombre
 // de fichero relativo. Comprueba que el resultante esté contenido
 // en avatarsDir para evitar path traversal aunque la DB acabara
@@ -236,6 +240,16 @@ func (s *Service) AvatarFilePath(relName string) (string, error) {
 	return full, nil
 }
 
+// removeAvatarFile: si falla solo queda un fichero suelto.
+func (s *Service) removeAvatarFile(name string) {
+	if name == "" {
+		return
+	}
+	if full, err := s.AvatarFilePath(name); err == nil {
+		_ = os.Remove(full)
+	}
+}
+
 // UploadAvatar valida + procesa + persiste el avatar de un usuario.
 // El flujo:
 //  1. Tamaño y MIME (jpeg/png/webp) — corta payloads no-imagen antes
@@ -248,9 +262,8 @@ func (s *Service) AvatarFilePath(relName string) (string, error) {
 //     el cambio sea atómico y sirva de cache-buster (el nombre cambia
 //     en cada upload, así que la URL pública cambia y peers/browsers
 //     refetchean sin ETag).
-//  5. Borra el anterior (best-effort — un fichero huérfano no rompe
-//     nada, sólo ocupa espacio hasta el próximo upload o el GC manual).
-//  6. Persiste la nueva ruta relativa en DB.
+//  5. Persiste la nueva ruta relativa en DB.
+//  6. Borra el fichero anterior.
 //
 // Devuelve la ruta relativa guardada para que el handler la incluya
 // en la respuesta sin re-leer del DB.
@@ -304,22 +317,15 @@ func (s *Service) UploadAvatar(ctx context.Context, userID string, data []byte, 
 		return "", fmt.Errorf("write avatar: %w", err)
 	}
 
-	// Best-effort cleanup del anterior. Si falla por permisos / IO,
-	// el avatar nuevo ya está guardado y la DB se actualizará igual;
-	// queda un fichero huérfano hasta el próximo upload (que también
-	// intentará borrarlo) o un GC manual.
 	prev, _ := s.users.GetByID(ctx, userID)
-	if prev != nil && prev.AvatarPath != "" && prev.AvatarPath != relName {
-		if oldFull, err := s.AvatarFilePath(prev.AvatarPath); err == nil {
-			_ = os.Remove(oldFull)
-		}
-	}
-
 	if err := s.users.SetAvatarPath(ctx, userID, relName); err != nil {
 		// Si la DB falla tras escribir el fichero, intentamos limpiar
 		// el huérfano que acabamos de crear; sin esto se acumulan.
 		_ = os.Remove(full)
 		return "", fmt.Errorf("persist avatar path: %w", err)
+	}
+	if prev != nil {
+		s.removeAvatarFile(prev.AvatarPath)
 	}
 	s.logger.Info("avatar uploaded", "user_id", userID, "bytes", len(resized), "file", relName)
 	return relName, nil
@@ -339,13 +345,10 @@ func (s *Service) DeleteAvatar(ctx context.Context, userID string) error {
 	if prev == nil || prev.AvatarPath == "" {
 		return nil
 	}
-	if full, err := s.AvatarFilePath(prev.AvatarPath); err == nil {
-		// Best-effort: si el fichero ya no está, seguimos limpiando DB.
-		_ = os.Remove(full)
-	}
 	if err := s.users.ClearAvatarPath(ctx, userID); err != nil {
 		return fmt.Errorf("clear avatar path: %w", err)
 	}
+	s.removeAvatarFile(prev.AvatarPath)
 	s.logger.Info("avatar removed", "user_id", userID)
 	return nil
 }

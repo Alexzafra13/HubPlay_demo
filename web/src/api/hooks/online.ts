@@ -4,7 +4,7 @@ import { api } from "../client";
 import { queryKeys } from "../queryKeys";
 import { useUserPreference } from "./preferences";
 import type { AddonDownload, OnlineHome, OnlineListPage, OnlineListRef, OnlineMeta, OnlineProgress, OnlineTitle } from "../types";
-import { useUserEventStream } from "@/hooks/useUserEventStream";
+import { useEventStream } from "@/hooks/useEventStream";
 
 // Los textos vienen traducidos al idioma de la app (TMDb, en el servidor).
 function useLang(): string {
@@ -125,10 +125,9 @@ export function useOnlineSearch(q: string) {
  */
 export function useOnlineDownloads(enabled: boolean) {
   const qc = useQueryClient();
-  useUserEventStream(
+  useEventStream<AddonDownload>(
     "torrent.download",
-    (data) => {
-      const job = JSON.parse(data) as AddonDownload;
+    (job) => {
       qc.setQueryData<AddonDownload[]>(queryKeys.onlineDownloads, (prev) => {
         const list = prev ?? [];
         const old = list.find((d) => d.id === job.id);

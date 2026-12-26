@@ -126,17 +126,26 @@ func TestKeyStore_LookupFindsActiveAndRetired(t *testing.T) {
 		}
 	}
 
-	// Advance past the overlap and confirm the old key is still looked up
-	// (it only moves to the retired map, not gone) — pruning removes it,
-	// not time.
+	// Pasado el solape la vieja ya no vale, aunque nadie la purgue.
 	clk.Advance(2 * time.Hour)
-	if err := ks.Reload(ctx); err != nil {
-		t.Fatalf("reload: %v", err)
-	}
+	current, _ := ks.Current()
 	for _, k := range all {
-		if _, err := ks.Lookup(k.ID); err != nil {
+		_, err := ks.Lookup(k.ID)
+		if valid := err == nil; valid != (k.ID == current.ID) {
 			t.Errorf("Lookup(%s) after overlap: %v", k.ID, err)
 		}
+	}
+}
+
+// Clave robada: con solape 0 se corta en el momento.
+func TestKeyStore_RotateZeroOverlapRejectsOldKey(t *testing.T) {
+	ks, _, _ := newKeystore(t, "seed")
+	old, _ := ks.Current()
+	if _, err := ks.Rotate(context.Background(), 0); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := ks.Lookup(old.ID); err == nil {
+		t.Error("la clave retirada sigue validando tokens")
 	}
 }
 

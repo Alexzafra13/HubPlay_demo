@@ -290,7 +290,8 @@ func (r *UserRepository) SetActive(ctx context.Context, id string, active bool) 
 // TransferOwnership NO existe — el owner es inmutable de por vida.
 // Si en algún momento futuro hace falta cederlo, se hará vía un
 // comando CLI fuera del HTTP path (hubplay set-owner <user_id>),
-// nunca por API. Ver GetOwnerID para el rationale.
+// nunca por API. Así un admin
+// comprometido no puede convencer al dueño de que se lo pase.
 
 // ListProfilesForOwner — raw SQL holdout. See the original SQLite-only
 // version's long comment about the sqlc 1.31.x parser bug. The query

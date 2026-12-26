@@ -41,8 +41,9 @@ HTTP (chi)  internal/api            middleware global + mount_*.go por área
   servida en `GET /api/v1/openapi.yaml`. Un test (`openapi_drift_test.go`)
   falla si una ruta del router no está en la spec. La app de TV se apoya
   en ella.
-- Tiempo real: **SSE** (`/api/v1/events` global, `/api/v1/me/events` por
-  usuario) alimentado por el bus interno `internal/event`.
+- Tiempo real: **SSE**. La web abre una sola conexión por pestaña
+  (`/api/v1/events`: avisos del servidor y propios); la app de TV,
+  `/api/v1/me/events` (solo los propios). Alimentado por el bus interno `internal/event`.
 
 ## Middleware HTTP (`internal/api/router.go`)
 
@@ -283,7 +284,7 @@ y `EnforcePasswordChange`.
   `/addons/play` responde 503 `TORRENTS_BUSY`. Las descargas van en cola
   (`MaxDownloads`, 2) y no cuentan para el cupo. La web enseña su progreso
   en la barra de arriba (`DownloadsIndicator`, admin) con los eventos
-  `torrent.download` de `/me/events`. El escáner no entra en carpetas que
+  `torrent.download` de `/events`. El escáner no entra en carpetas que
   empiezan por punto.
 - **Conversión (`VODTransmux`).** Su `VODTransmux` (directo / remux /
   reencode a HLS) lo reutilizan los add-ons; un enlace que corta o se calla

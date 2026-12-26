@@ -110,19 +110,6 @@ func TestUserRepository_SetPermission_RejectsUnknownColumn(t *testing.T) {
 
 // ─── Owner lookup ───────────────────────────────────────────────────
 
-func TestUserRepository_GetOwnerID_EmptyOnFreshDB(t *testing.T) {
-	database := testutil.NewTestDB(t)
-	repo := db.NewUserRepository(testutil.Driver(), database)
-
-	id, err := repo.GetOwnerID(context.Background())
-	if err != nil {
-		t.Fatalf("err: %v", err)
-	}
-	if id != "" {
-		t.Errorf("got id=%q on empty DB, want empty", id)
-	}
-}
-
 // ─── EnsureOwner ────────────────────────────────────────────────────
 
 func TestUserRepository_EnsureOwner_PromotesWhenNoneExists(t *testing.T) {
@@ -167,9 +154,8 @@ func TestUserRepository_EnsureOwner_IdempotentWhenOwnerExists(t *testing.T) {
 	if promoted {
 		t.Error("second EnsureOwner promoted despite existing owner")
 	}
-	gotID, _ := repo.GetOwnerID(context.Background())
-	if gotID != "u-first" {
-		t.Errorf("owner moved: %s, want u-first", gotID)
+	if first, _ := repo.GetByID(context.Background(), "u-first"); !first.IsOwner {
+		t.Error("u-first lost the ownership")
 	}
 	second, _ := repo.GetByID(context.Background(), "u-second")
 	if second.IsOwner {
@@ -228,36 +214,6 @@ func TestUserRepository_EnsureOwner_RejectsProfile(t *testing.T) {
 	}
 }
 
-func TestUserRepository_GetOwnerID_FindsBackfilledAdmin(t *testing.T) {
-	database := testutil.NewTestDB(t)
-	repo := db.NewUserRepository(testutil.Driver(), database)
-	newAdmin(t, repo, "u-alice", "alice", time.Now())
-
-	// La migración 055 promueve "el admin más antiguo" a is_owner=true.
-	// Pero esa promoción corre cuando la migración SE APLICA — en
-	// tests, primero corre la migración (sobre tabla vacía) y luego
-	// creamos al admin, así que el flag no está. Simulamos lo que
-	// haría el setup wizard.
-	driver := testutil.Driver()
-	// is_owner es BOOLEAN en ambos dialectos. SQLite acepta 1/0 por
-	// duck-typing pero Postgres es estricto y devuelve "boolean but
-	// expression is of type integer". TRUE es portable en los dos.
-	_, err := database.ExecContext(context.Background(),
-		rewritePlaceholdersForTest(driver, `UPDATE users SET is_owner = TRUE WHERE id = ?`),
-		"u-alice")
-	if err != nil {
-		t.Fatalf("seed owner: %v", err)
-	}
-
-	id, err := repo.GetOwnerID(context.Background())
-	if err != nil {
-		t.Fatalf("get: %v", err)
-	}
-	if id != "u-alice" {
-		t.Errorf("got owner=%q, want u-alice", id)
-	}
-}
-
 // ─── Can() helper ───────────────────────────────────────────────────
 
 func TestUserCan_OwnerHasEverything(t *testing.T) {
@@ -285,38 +241,3 @@ func TestUserCan_GranularFlags(t *testing.T) {
 }
 
 // ─── helpers locales para tests externos ────────────────────────────
-
-// rewritePlaceholdersForTest exporta rewritePlaceholders al tests
-// black-box. Vive aquí (en el test) en vez de exportarse en el repo
-// para que la API pública no acumule ruido.
-func rewritePlaceholdersForTest(driver, query string) string {
-	if driver != "postgres" {
-		return query
-	}
-	// Mini-implementación: reemplaza '?' por $1, $2, … en orden. Sin
-	// quoting (los tests no pasan literals con ? dentro).
-	out := []rune{}
-	n := 0
-	for _, c := range query {
-		if c == '?' {
-			n++
-			out = append(out, []rune("$")...)
-			out = append(out, []rune(itoa(n))...)
-		} else {
-			out = append(out, c)
-		}
-	}
-	return string(out)
-}
-
-func itoa(n int) string {
-	if n == 0 {
-		return "0"
-	}
-	var b []byte
-	for n > 0 {
-		b = append([]byte{byte('0' + n%10)}, b...)
-		n /= 10
-	}
-	return string(b)
-}

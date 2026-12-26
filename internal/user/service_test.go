@@ -1,9 +1,14 @@
 package user_test
 
 import (
+	"bytes"
 	"context"
 	"errors"
+	"image"
+	"image/png"
 	"log/slog"
+	"os"
+	"strings"
 	"testing"
 	"time"
 
@@ -62,5 +67,33 @@ func TestService_SetUpload(t *testing.T) {
 	}
 	if err := svc.SetUpload(ctx, id, true, -1); !errors.Is(err, domain.ErrValidation) {
 		t.Errorf("negative quota: got %v", err)
+	}
+}
+
+// Borrar una cuenta se lleva la foto suya y la de sus perfiles.
+func TestService_Delete_BorraLasFotos(t *testing.T) {
+	repo := db.NewUserRepository(testutil.Driver(), testutil.NewTestDB(t))
+	dir := t.TempDir()
+	svc := user.NewService(repo, slog.Default(), dir)
+	ctx := context.Background()
+	var img bytes.Buffer
+	if err := png.Encode(&img, image.NewRGBA(image.Rect(0, 0, 8, 8))); err != nil {
+		t.Fatal(err)
+	}
+	for _, u := range []authmodel.User{{ID: "u1"}, {ID: "p1", ParentUserID: "u1"}, {ID: "u2"}} {
+		u.Username, u.DisplayName, u.PasswordHash, u.Role, u.IsActive, u.CreatedAt = u.ID, u.ID, "x", "user", true, time.Now()
+		if err := repo.Create(ctx, &u); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := svc.UploadAvatar(ctx, u.ID, img.Bytes(), "image/png"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := svc.Delete(ctx, "u1"); err != nil {
+		t.Fatal(err)
+	}
+	left, _ := os.ReadDir(dir)
+	if len(left) != 1 || !strings.HasPrefix(left[0].Name(), "u2-") {
+		t.Errorf("quedan %v, solo debería estar la de u2", left)
 	}
 }

@@ -79,12 +79,6 @@ const (
 
 	// ── Subidas de media (PR2 de la feature upload).
 	//
-	// Bytes-in-flight: el cliente conoce mejor el progreso que el
-	// servidor durante la subida, así que UploadBytes se publica con
-	// throttle (2 Hz por upload) para sincronizar entre pestañas /
-	// dispositivos del mismo usuario, no para alimentar la barra del
-	// cliente que está enviando los bytes.
-	//
 	// UploadPhase marca transiciones del pipeline post-bytes
 	// (validating / probing / moving / indexing). Es la fase más
 	// valiosa de SSE: el cliente ve "100%" al cerrar el último
@@ -94,14 +88,14 @@ const (
 	// UploadDone y UploadError son terminales — tras emitir uno
 	// (nunca los dos) el upload deja de generar más eventos. Data
 	// incluye `id` (upload tus) en todos.
-	UploadBytes Type = "upload.bytes"
 	UploadPhase Type = "upload.phase"
 	UploadDone  Type = "upload.done"
 	UploadError Type = "upload.error"
 
 	// TorrentDownload se emite en cada cambio de estado de una descarga-a-
 	// biblioteca (queued → downloading → copying → completed/failed). Data
-	// lleva el job entero (id, name, status, bytes_done, bytes_total, error)
+	// lleva el job entero (id, name, status, bytes_done, bytes_total, error,
+	// retryable)
 	// para que el panel admin pinte el progreso sin polling. Evento global,
 	// no por-usuario: sólo lo inician admins y el panel es admin-only.
 	TorrentDownload Type = "torrent.download"

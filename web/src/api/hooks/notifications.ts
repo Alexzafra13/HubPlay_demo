@@ -1,9 +1,9 @@
 // Notifications inbox por usuario. Backend: internal/notification +
-// /me/notifications. Push en vivo via SSE de /me/events filtrando
+// /me/notifications. Push en vivo con el aviso
 // notification.created.
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useUserEventStream } from "@/hooks/useUserEventStream";
+import { useEventStream } from "@/hooks/useEventStream";
 import { api } from "../client";
 import { queryKeys } from "../queryKeys";
 import type { NotificationsResponse } from "../types";
@@ -21,7 +21,7 @@ export function useMyNotifications(enabled = true) {
 
   // Suscripcion SSE: cuando el backend publica notification.created
   // para nuestro user, invalidamos la query y triggers refetch.
-  useUserEventStream(
+  useEventStream(
     "notification.created",
     () => {
       queryClient.invalidateQueries({ queryKey: queryKeys.myNotifications });

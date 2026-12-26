@@ -219,17 +219,3 @@ func (q *Queries) ListSessionsByUser(ctx context.Context, userID string) ([]Sess
 	}
 	return items, nil
 }
-
-const updateSessionLastActive = `-- name: UpdateSessionLastActive :exec
-UPDATE sessions SET last_active_at = ? WHERE id = ?
-`
-
-type UpdateSessionLastActiveParams struct {
-	LastActiveAt time.Time `json:"last_active_at"`
-	ID           string    `json:"id"`
-}
-
-func (q *Queries) UpdateSessionLastActive(ctx context.Context, arg UpdateSessionLastActiveParams) error {
-	_, err := q.db.ExecContext(ctx, updateSessionLastActive, arg.LastActiveAt, arg.ID)
-	return err
-}

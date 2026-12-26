@@ -55,37 +55,6 @@ func (r *UserRepository) SetPermission(ctx context.Context, id, column string, v
 	return nil
 }
 
-// GetOwnerID devuelve el id del usuario con is_owner=true. Vacío si
-// no hay owner aún (instalación fresca antes del setup wizard).
-//
-// El owner es INMUTABLE de por vida — quien instala la app y crea la
-// primera cuenta es el dueño y no hay UI para transferirlo. Si el
-// owner pierde acceso (contraseña perdida, cuenta borrada
-// accidentalmente), la recuperación va vía acceso al servidor +
-// edición directa de la DB (es self-hosted; el operador tiene
-// shell). Decisión consciente para no exponer una vía de "ceder
-// instalación" que abre superficie de errores (admin secundario
-// comprometido convenciendo al owner de transferir, etc.).
-func (r *UserRepository) GetOwnerID(ctx context.Context) (string, error) {
-	driver := DriverSQLite
-	if !r.useSQLite() {
-		driver = DriverPostgres
-	}
-	q := rewritePlaceholders(driver, `SELECT id FROM users WHERE is_owner = 1 LIMIT 1`)
-	if driver == DriverPostgres {
-		q = `SELECT id FROM users WHERE is_owner = TRUE LIMIT 1`
-	}
-	var id string
-	err := r.db.QueryRowContext(ctx, q).Scan(&id)
-	if errors.Is(err, sql.ErrNoRows) {
-		return "", nil
-	}
-	if err != nil {
-		return "", fmt.Errorf("get owner id: %w", err)
-	}
-	return id, nil
-}
-
 // EnsureOwner promueve a `userID` como owner SI Y SOLO SI no existe
 // owner aún. Idempotente: si ya hay owner (de un backfill previo o
 // de otra llamada anterior a esta función), no toca nada. Devuelve

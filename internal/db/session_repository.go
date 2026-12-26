@@ -275,23 +275,6 @@ func (r *SessionRepository) GetByPreviousRefreshTokenHash(ctx context.Context, h
 	return &s, nil
 }
 
-func (r *SessionRepository) UpdateLastActive(ctx context.Context, id string, t time.Time) error {
-	if r.useSQLite() {
-		if err := r.sq.UpdateSessionLastActive(ctx, sqlc.UpdateSessionLastActiveParams{
-			LastActiveAt: t, ID: id,
-		}); err != nil {
-			return fmt.Errorf("update session last active: %w", err)
-		}
-		return nil
-	}
-	if err := r.pq.UpdateSessionLastActive(ctx, sqlc_pg.UpdateSessionLastActiveParams{
-		LastActiveAt: t, ID: id,
-	}); err != nil {
-		return fmt.Errorf("update session last active: %w", err)
-	}
-	return nil
-}
-
 // ── row mapping helpers ─────────────────────────────────────────────────
 
 func sessionFromSqliteRow(r sqlc.Session) authmodel.Session {

@@ -5,60 +5,93 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"slices"
 	"sync/atomic"
 	"time"
 
 	"hubplay/internal/api/handlers"
-	"hubplay/internal/auth"
 	"hubplay/internal/event"
+	"hubplay/internal/notification"
 )
 
-// sseKeepaliveInterval keeps an idle SSE stream below the typical
-// reverse-proxy idle cutoff (nginx default = 60s). Comment lines are
-// invisible to EventSource consumers but reset the proxy idle timer.
-// 25s leaves comfortable margin against jittery 30s upstream caps too.
+// sseKeepaliveInterval: nginx corta a los 60 s sin tráfico, y otros a los 30.
 const sseKeepaliveInterval = 25 * time.Second
 
-// EventHandler provides a Server-Sent Events (SSE) endpoint for real-time updates.
-// Clients connect via GET /api/v1/events and receive JSON events as they happen.
+// serverEvents: avisos del servidor, para cualquiera con sesión.
+var serverEvents = []event.Type{
+	event.LibraryScanStarted,
+	event.LibraryScanProgress,
+	event.LibraryScanCompleted,
+	event.ItemAdded,
+	event.ItemUpdated,
+	event.ItemRemoved,
+	event.MetadataUpdated,
+	event.TranscodeStarted,
+	event.TranscodeCompleted,
+	event.ChannelAdded,
+	event.ChannelRemoved,
+	event.EPGUpdated,
+	event.PlaylistRefreshed,
+	event.PlaylistRefreshFailed,
+	event.ChannelHealthChanged,
+	event.SegmentDetectStarted,
+	event.SegmentDetectProgress,
+	event.SegmentDetectCompleted,
+}
+
+// ownEvents: avisos de una persona. Solo le llegan a ella, así que quien los
+// publica pone su user_id en Data.
+var ownEvents = []event.Type{
+	event.ProgressUpdated,
+	event.PlayedToggled,
+	event.FavoriteToggled,
+	event.ChannelOrderUpdated,
+	event.UserLoggedIn,
+	event.UserLoggedOut,
+	event.UploadPhase,
+	event.UploadDone,
+	event.UploadError,
+	notification.EventCreated,
+}
+
+// EventHandler sirve los avisos en vivo (SSE).
 type EventHandler struct {
 	bus     handlers.EventBusSubscriber
 	limiter *handlers.SSELimiter
 	logger  *slog.Logger
 }
 
-// NewEventHandler — limiter is optional. nil means no cap enforcement
-// (test builds wire it that way); production passes the shared
-// SSELimiter from the router so global + per-user counts are unified
-// across every SSE surface.
+// NewEventHandler: limiter nil = sin tope de conexiones (tests).
 func NewEventHandler(bus handlers.EventBusSubscriber, limiter *handlers.SSELimiter, logger *slog.Logger) *EventHandler {
-	return &EventHandler{
-		bus:     bus,
-		limiter: limiter,
-		logger:  logger.With("module", "sse"),
-	}
+	return &EventHandler{bus: bus, limiter: limiter, logger: logger.With("module", "sse")}
 }
 
-// Stream opens an SSE connection and forwards events to the client.
+// Stream (/events): los del servidor y los propios por la misma conexión. Es
+// el de la web: el navegador solo abre seis por servidor entre todas las
+// pestañas.
 func (h *EventHandler) Stream(w http.ResponseWriter, r *http.Request) {
+	h.serve(w, r, true)
+}
+
+// StreamOwn (/me/events): solo los propios. Es el de la app de TV.
+func (h *EventHandler) StreamOwn(w http.ResponseWriter, r *http.Request) {
+	h.serve(w, r, false)
+}
+
+func (h *EventHandler) serve(w http.ResponseWriter, r *http.Request, server bool) {
 	_ = handlers.DisableWriteDeadline(w)
+	claims := handlers.RequireClaims(w, r)
+	if claims == nil {
+		return
+	}
 	flusher, ok := w.(http.Flusher)
 	if !ok {
 		handlers.RespondError(w, r, http.StatusInternalServerError, "SSE_NOT_SUPPORTED", "streaming not supported")
 		return
 	}
-
-	// Cap connections BEFORE the headers flush. Once the SSE response
-	// starts there's no way to return a 503; the client is committed
-	// to read forever. Tying the slot to claims.UserID means a single
-	// user opening 200 tabs can't starve the global cap for everyone
-	// else.
+	// Antes de las cabeceras: con la respuesta empezada ya no cabe un 503.
 	if h.limiter != nil {
-		userID := ""
-		if claims := auth.GetClaims(r.Context()); claims != nil {
-			userID = claims.UserID
-		}
-		release, err := h.limiter.Acquire(userID)
+		release, err := h.limiter.Acquire(claims.UserID)
 		if err != nil {
 			w.Header().Set("Retry-After", "30")
 			handlers.RespondError(w, r, http.StatusServiceUnavailable, "SSE_CAP_EXCEEDED",
@@ -71,112 +104,59 @@ func (h *EventHandler) Stream(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "text/event-stream")
 	w.Header().Set("Cache-Control", handlers.CacheControlNoCache)
 	w.Header().Set("Connection", "keep-alive")
-	w.Header().Set("X-Accel-Buffering", "no") // Disable nginx buffering
+	w.Header().Set("X-Accel-Buffering", "no") // nginx no debe acumular
 	w.WriteHeader(http.StatusOK)
 	flusher.Flush()
 
-	// Channel to receive events from the bus
+	// Un cliente lento pierde avisos; no frena a quien los publica.
 	eventCh := make(chan event.Event, 64)
-
-	// Subscribe to all relevant event types
-	types := []event.Type{
-		event.LibraryScanStarted,
-		event.LibraryScanProgress,
-		event.LibraryScanCompleted,
-		event.ItemAdded,
-		event.ItemUpdated,
-		event.ItemRemoved,
-		event.MetadataUpdated,
-		event.TranscodeStarted,
-		event.TranscodeCompleted,
-		event.ChannelAdded,
-		event.ChannelRemoved,
-		event.EPGUpdated,
-		event.PlaylistRefreshed,
-		event.PlaylistRefreshFailed,
-		event.ChannelHealthChanged,
-		event.SegmentDetectStarted,
-		event.SegmentDetectProgress,
-		event.SegmentDetectCompleted,
-		event.TorrentDownload,
-	}
-
-	// Collect unsubscribe funcs so we can detach every handler when the client
-	// disconnects. Without this, each SSE connection leaks 12 handlers into
-	// the bus for the lifetime of the process.
-	var sseDrops atomic.Int64
-	unsubs := make([]func(), 0, len(types))
-	// Las descargas de torrent son admin-only en la API REST
-	// (GET /torrent/downloads): la lista revela qué se está bajando.
-	// El SSE debe respetar el mismo límite — un usuario normal no
-	// recibe esos eventos.
-	isAdmin := false
-	if claims := auth.GetClaims(r.Context()); claims != nil {
-		isAdmin = claims.Role == "admin"
-	}
-	for _, t := range types {
-		t := t
-		if t == event.TorrentDownload && !isAdmin {
-			continue
+	var dropped atomic.Int64
+	send := func(e event.Event) {
+		select {
+		case eventCh <- e:
+		default:
+			dropped.Add(1)
 		}
-		unsub := h.bus.Subscribe(t, func(e event.Event) {
-			select {
-			case eventCh <- e:
-			default:
-				sseDrops.Add(1)
+	}
+	for _, t := range ownEvents {
+		defer h.bus.Subscribe(t, func(e event.Event) {
+			if id, _ := e.Data["user_id"].(string); id == claims.UserID {
+				send(e)
 			}
-		})
-		unsubs = append(unsubs, unsub)
+		})()
 	}
-	defer func() {
-		for _, u := range unsubs {
-			u()
+	if server {
+		types := serverEvents
+		// Dicen qué se está bajando: como en la API, solo para admins.
+		if claims.Role == "admin" {
+			types = append(slices.Clone(types), event.TorrentDownload)
 		}
-	}()
+		for _, t := range types {
+			defer h.bus.Subscribe(t, send)()
+		}
+	}
 
-	// Debug: red móvil reconecta seguido (cada cambio de wifi/4G). Un Info
-	// por connect/disconnect satura los logs sin aportar a operación.
-	h.logger.Debug("SSE client connected", "remote_addr", handlers.ClientIP(r))
-
-	// Initial keepalive comment doubles as a "connection ready"
-	// signal for the browser EventSource: anything we write before
-	// it forces the headers to flush.
-	fmt.Fprintf(w, ": connected\n\n")
+	_, _ = fmt.Fprint(w, ": connected\n\n")
 	flusher.Flush()
 
 	keepalive := time.NewTicker(sseKeepaliveInterval)
 	defer keepalive.Stop()
-
 	for {
 		select {
 		case <-r.Context().Done():
-			if d := sseDrops.Load(); d > 0 {
-				h.logger.Warn("SSE events dropped (slow client)", "remote_addr", handlers.ClientIP(r), "dropped", d)
+			if n := dropped.Load(); n > 0 {
+				h.logger.Warn("SSE events dropped (slow client)", "user_id", claims.UserID, "dropped", n)
 			}
-			h.logger.Debug("SSE client disconnected", "remote_addr", handlers.ClientIP(r))
 			return
-
 		case <-keepalive.C:
-			// Comment frames keep proxies happy without surfacing
-			// anything to the EventSource API. A failed write here
-			// means the client is gone — let the next ctx.Done()
-			// tick clean up rather than panicking on a half-closed
-			// writer.
-			if _, err := fmt.Fprint(w, ": ping\n\n"); err != nil {
-				continue
-			}
-			flusher.Flush()
-
-		case evt := <-eventCh:
-			data, err := json.Marshal(map[string]any{
-				"type": evt.Type,
-				"data": evt.Data,
-			})
+			_, _ = fmt.Fprint(w, ": ping\n\n")
+		case e := <-eventCh:
+			data, err := json.Marshal(map[string]any{"type": e.Type, "data": e.Data})
 			if err != nil {
 				continue
 			}
-			fmt.Fprintf(w, "event: %s\ndata: %s\n\n", evt.Type, data)
-			flusher.Flush()
+			_, _ = fmt.Fprintf(w, "event: %s\ndata: %s\n\n", e.Type, data)
 		}
+		flusher.Flush()
 	}
 }

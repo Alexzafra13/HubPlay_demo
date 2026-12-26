@@ -244,8 +244,8 @@ var outOfScopeExact = map[string]string{
 	"GET /peer/items/{itemId}/poster":                             "p2p poster bytes (origin side)",
 	"GET /peer/items/{itemId}/children":                           "p2p seasons/episodes of a shared item",
 
-	// ── Legacy global SSE (replaced by /me/events) ───────────────────
-	"GET /events": "legacy unscoped SSE; spec only documents /me/events",
+	// ── Avisos en vivo de la web ─────────────────────────────────────
+	"GET /events": "avisos del servidor y propios para la web; la spec documenta /me/events",
 
 	// ── IPTV admin channel curation ──────────────────────────────────
 	// Admin overlay of channels per library (Sesión L). Admin-only,
@@ -290,10 +290,9 @@ var outOfScopeExact = map[string]string{
 	// chi.Mount (protocolo tus, no es REST clásico — el cliente usa
 	// la lib tus-js-client / tus-android, no un SDK derivado del
 	// OpenAPI). Documentadas en docs/ARCHITECTURE.md cuando
-	// aterrice. Aquí listamos los dos endpoints custom de lectura,
-	// que sí son específicos del frontend (panel "tus uploads").
-	"GET /uploads/mine":   "frontend upload panel, listará audit del propio usuario",
-	"GET /uploads/events": "SSE filtrado a uploads del propio usuario",
+	// aterrice. Aquí listamos el endpoint custom de lectura,
+	// que sí es específico del frontend (panel "tus uploads").
+	"GET /uploads/mine": "frontend upload panel, listará audit del propio usuario",
 
 	// ── Admin permissions (PR3) ───────────────────────────────────────
 	// Panel admin de gestión de permisos granulares. El frontend la

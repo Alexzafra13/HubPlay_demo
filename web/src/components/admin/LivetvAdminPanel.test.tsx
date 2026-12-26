@@ -226,11 +226,11 @@ describe("LivetvAdminPanel routing", () => {
     const calls = () => apiMock.getChannelHealthSummary.mock.calls.length;
     const before = calls();
 
-    onEvent('{"type":"channel.health.changed","data":{"library_id":"otra"}}');
+    onEvent({ library_id: "otra" });
     await new Promise((r) => setTimeout(r, 350));
     expect(calls()).toBe(before);
 
-    onEvent('{"type":"channel.health.changed","data":{"library_id":"lib-1"}}');
+    onEvent({ library_id: "lib-1" });
     await waitFor(() => expect(calls()).toBe(before + 1));
   });
 });

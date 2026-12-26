@@ -1,9 +1,11 @@
 package me
 
 import (
+	"bufio"
 	"context"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 
@@ -60,4 +62,33 @@ func TestEventHandler_TorrentDownloadEvents_AdminOnly(t *testing.T) {
 		defer closeConn()
 		waitForHandlerCount(t, bus, event.TorrentDownload, 1)
 	})
+}
+
+// La web abre una sola conexión: por /events llegan también los avisos
+// propios, y nunca los de otra persona.
+func TestEventHandler_Stream_LlevaLosPropios(t *testing.T) {
+	bus, srv := newSSETestServerWithRole(t, "user") // user_id u1
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	req, _ := http.NewRequestWithContext(ctx, http.MethodGet, srv.URL, nil)
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close() //nolint:errcheck
+	waitForHandlerCount(t, bus, event.UploadDone, 1)
+	waitForHandlerCount(t, bus, event.ProgressUpdated, 1)
+
+	bus.Publish(event.Event{Type: event.ProgressUpdated, Data: map[string]any{"user_id": "u2", "item_id": "ajeno"}})
+	bus.Publish(event.Event{Type: event.UploadDone, Data: map[string]any{"user_id": "u1", "id": "propio"}})
+	sc := bufio.NewScanner(resp.Body)
+	for sc.Scan() {
+		if strings.Contains(sc.Text(), "ajeno") {
+			t.Fatal("llegó el aviso de otra persona")
+		}
+		if strings.Contains(sc.Text(), "propio") {
+			return
+		}
+	}
+	t.Fatalf("no llegó el aviso propio: %v", sc.Err())
 }

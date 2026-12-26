@@ -10,7 +10,6 @@ import (
 	"time"
 
 	"hubplay/internal/event"
-	"hubplay/internal/testutil"
 )
 
 // SSE handler is exercised against a real event.Bus because the subscribe /
@@ -19,11 +18,7 @@ import (
 
 func newSSETestServer(t *testing.T) (*event.Bus, *httptest.Server) {
 	t.Helper()
-	bus := event.NewBus(testutil.NopLogger())
-	h := NewEventHandler(bus, nil, testutil.NopLogger())
-	srv := httptest.NewServer(http.HandlerFunc(h.Stream))
-	t.Cleanup(srv.Close)
-	return bus, srv
+	return newSSETestServerWithRole(t, "user")
 }
 
 func TestEventHandler_Stream_DeliversPublishedEvent(t *testing.T) {

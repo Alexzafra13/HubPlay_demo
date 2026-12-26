@@ -3,6 +3,7 @@ import { render, screen, fireEvent, act, waitFor } from "@testing-library/react"
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import "@/i18n";
 import { api } from "@/api/client";
+import { subscribeSse } from "@/hooks/eventBus";
 import { DownloadsIndicator } from "./DownloadsIndicator";
 
 vi.mock("@/api/client", () => ({
@@ -10,12 +11,13 @@ vi.mock("@/api/client", () => ({
 }));
 
 // El canal de eventos: se guarda el manejador para mandar uno a mano.
-const sse: { emit?: (data: string) => void } = {};
-vi.mock("@/hooks/useUserEventStream", () => ({
-  useUserEventStream: (type: string, onEvent: (d: string) => void) => {
-    if (type === "torrent.download") sse.emit = onEvent;
-  },
-}));
+// Tal como lo escribe el servidor, con su sobre.
+vi.mock("@/hooks/eventBus", () => ({ subscribeSse: vi.fn(() => () => undefined) }));
+const emit = (job: object) => {
+  const call = vi.mocked(subscribeSse).mock.lastCall!;
+  expect([call[0], call[2]]).toEqual(["/api/v1/events", "torrent.download"]);
+  call[3](JSON.stringify({ type: "torrent.download", data: job }));
+};
 
 const wrap = () =>
   render(
@@ -64,10 +66,10 @@ describe("DownloadsIndicator", () => {
     wrap();
     await screen.findByRole("button", { name: /(Descargando|Downloading), 0 %/ });
     const calls = vi.mocked(api.getOnlineDownloads).mock.calls.length;
-    act(() => sse.emit?.(JSON.stringify({ id: "a", name: "Spider-Man (2026)", status: "downloading", bytes_done: 40, bytes_total: 100 })));
+    act(() => emit({ id: "a", name: "Spider-Man (2026)", status: "downloading", bytes_done: 40, bytes_total: 100 }));
     expect(await screen.findByRole("button", { name: /(Descargando|Downloading), 40 %/ })).toBeInTheDocument();
     // Una nueva (lanzada desde otro sitio) aparece también.
-    act(() => sse.emit?.(JSON.stringify({ id: "b", name: "Serie S01E02", status: "queued", bytes_done: 0, bytes_total: 0 })));
+    act(() => emit({ id: "b", name: "Serie S01E02", status: "queued", bytes_done: 0, bytes_total: 0 }));
     expect(await screen.findByRole("button", { name: /2 (descargas|downloads)/ })).toBeInTheDocument();
     expect(vi.mocked(api.getOnlineDownloads).mock.calls.length).toBe(calls);
   });

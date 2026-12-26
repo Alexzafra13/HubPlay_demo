@@ -23,7 +23,7 @@ import (
 func newMeEventsTestServer(t *testing.T, claims *auth.Claims) (*event.Bus, *httptest.Server) {
 	t.Helper()
 	bus := event.NewBus(testutil.NopLogger())
-	h := NewMeEventsHandler(bus, nil, testutil.NopLogger())
+	h := NewEventHandler(bus, nil, testutil.NopLogger())
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		// Inject the test claims into the request context — the
 		// handler reads them via auth.GetClaims, same path the real
@@ -31,7 +31,7 @@ func newMeEventsTestServer(t *testing.T, claims *auth.Claims) (*event.Bus, *http
 		if claims != nil {
 			r = r.WithContext(auth.WithClaims(r.Context(), claims))
 		}
-		h.Stream(w, r)
+		h.StreamOwn(w, r)
 	}))
 	t.Cleanup(srv.Close)
 	return bus, srv
@@ -192,11 +192,11 @@ func TestMeEvents_DropsEventsWithoutUserID(t *testing.T) {
 func TestMeEvents_RejectsWhenPerUserCapReached(t *testing.T) {
 	bus := event.NewBus(testutil.NopLogger())
 	limiter := handlers.NewSSELimiter(10, 1) // per-user cap = 1
-	h := NewMeEventsHandler(bus, limiter, testutil.NopLogger())
+	h := NewEventHandler(bus, limiter, testutil.NopLogger())
 
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		r = r.WithContext(auth.WithClaims(r.Context(), &auth.Claims{UserID: "u-cap"}))
-		h.Stream(w, r)
+		h.StreamOwn(w, r)
 	}))
 	t.Cleanup(srv.Close)
 

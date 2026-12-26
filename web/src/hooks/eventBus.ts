@@ -1,32 +1,9 @@
-// eventBus — process-wide multiplexer over EventSource connections.
+// Reparte los avisos del servidor (SSE): una conexión por URL aunque se
+// suscriban muchos, que se cierra cuando se va el último.
 //
-// Why this exists:
-//   useUserDataSync mounts three useUserEventStream calls (progress /
-//   played / favourite). Before the bus, each call opened its own
-//   EventSource against the same /me/events URL — three TCP/HTTP
-//   connections per logged-in tab to receive the exact same payload.
-//   Chrome caps SSE at ~6 connections per origin, so combined with
-//   admin streams (channel health, library scans) a power-user could
-//   silently saturate the limit and watch later subscriptions stall
-//   without any error surfaced to the UI.
-//
-//   The bus replaces N connections per URL with 1. Every subscriber
-//   gets its handler invoked from a single EventSource; refcounts
-//   close the connection when the last listener unsubscribes.
-//
-// Why this is not in a global store:
-//   The bus owns no React state — it is a pure side-effect cache. The
-//   hooks below wrap subscribe() in useEffect so React owns the
-//   lifecycle. Tests can reset the bus via __resetEventBusForTests.
-//
-// Failure semantics:
-//   A handler that throws does not poison the dispatch loop; the
-//   error is swallowed (already true of the previous per-call
-//   implementation). EventSource handles reconnect on its own with
-//   exponential backoff — we do not re-dispatch missed events.
-//   Pero ante una respuesta no-200 (401 con el token caducado tras
-//   reiniciar el servidor) el navegador la cierra para siempre: ahí
-//   refrescamos el token y reabrimos nosotros.
+// Sin red reconecta el navegador solo. Ante una respuesta que no sea 200
+// (401 con el token caducado tras reiniciar el servidor) la cierra para
+// siempre: ahí renovamos la sesión y reabrimos nosotros.
 
 import { api } from "@/api/client";
 import { sessionRejected } from "@/api/http";
