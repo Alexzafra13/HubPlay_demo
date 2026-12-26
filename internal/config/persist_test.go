@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"strings"
 	"testing"
 	"time"
 )
@@ -70,29 +71,51 @@ func TestSave_RoundTrip(t *testing.T) {
 	}
 }
 
-func TestSave_AtomicReplace(t *testing.T) {
-	dir := t.TempDir()
-	path := filepath.Join(dir, "hubplay.yaml")
-
-	// Pre-create an existing config the new Save must replace.
-	if err := os.WriteFile(path, []byte("stale: true\n"), 0o600); err != nil {
-		t.Fatalf("seed file: %v", err)
+// Guardarlo entero dejaba en el fichero las claves de las ${VAR}, y cambiarlas
+// después en el entorno no hacía nada.
+func TestSave_RespetaElFichero(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "hubplay.yaml")
+	t.Setenv("CLAVE_METRICAS", "secreto")
+	const original = `# mi servidor
+observability:
+  metrics_token: ${CLAVE_METRICAS} # no tocar
+server:
+  port: 9000
+`
+	if err := os.WriteFile(path, []byte(original), 0o600); err != nil {
+		t.Fatal(err)
 	}
-
-	cfg := defaults()
-	cfg.Database.Driver = "sqlite"
-	cfg.Database.Path = filepath.Join(dir, "hubplay.db")
-
-	if err := Save(cfg, path); err != nil {
-		t.Fatalf("Save: %v", err)
+	cfg, err := Load(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg.SetupCompleted = true
+	cfg.Database.Path = filepath.Join(filepath.Dir(path), "otra.db")
+	if err := Save(cfg, path, "setup_completed", "database"); err != nil {
+		t.Fatal(err)
 	}
 
 	raw, err := os.ReadFile(path)
 	if err != nil {
-		t.Fatalf("read replaced file: %v", err)
+		t.Fatal(err)
 	}
-	if string(raw) == "stale: true\n" {
-		t.Errorf("Save did not replace existing file")
+	for _, want := range []string{"# mi servidor", "${CLAVE_METRICAS} # no tocar"} {
+		if !strings.Contains(string(raw), want) {
+			t.Errorf("falta %q en:\n%s", want, raw)
+		}
+	}
+	if strings.Contains(string(raw), "secreto") {
+		t.Errorf("la clave está escrita:\n%s", raw)
+	}
+	again, err := Load(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !again.SetupCompleted || again.Database.Path != cfg.Database.Path || again.Server.Port != 9000 {
+		t.Errorf("no se ha guardado: %+v", again)
+	}
+	if again.Auth.JWTSecret != cfg.Auth.JWTSecret {
+		t.Error("la clave de sesión cambia en cada arranque")
 	}
 }
 

@@ -2,8 +2,6 @@ package upload
 
 import (
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
 	"errors"
 	"fmt"
 	"io"
@@ -40,7 +38,6 @@ type AuditRow struct {
 	OriginalName string
 	FinalPath    string // vacío si no llegó a la biblioteca
 	Bytes        int64
-	SHA256       string
 	MimeDetected string
 	Outcome      string // accepted | rejected | aborted | error
 	ErrorMessage string
@@ -52,6 +49,8 @@ type AuditRow struct {
 // AuditStore guarda las filas de auditoría.
 type AuditStore interface {
 	Insert(ctx context.Context, row AuditRow) error
+	// FileRemoved devuelve la cuota de lo subido en esa ruta.
+	FileRemoved(ctx context.Context, libraryID, path string) error
 }
 
 // EventPublisher es el lado de publicar del bus (event.Bus).
@@ -220,7 +219,6 @@ type FinishResult struct {
 	LibraryID    string
 	FinalPath    string // vacío si no llegó a la biblioteca
 	MimeDetected string
-	SHA256       string
 	DurationMs   int64
 	ErrorMessage string
 }
@@ -264,13 +262,6 @@ func (s *Service) Finish(ctx context.Context, in FinishInput) FinishResult {
 		}
 	}
 
-	// El hash es solo para la auditoría: si falla, se sigue.
-	if h, err := hashFile(in.SourcePath); err == nil {
-		res.SHA256 = h
-	} else {
-		s.logger.Warn("sha256 failed", "upload_id", in.UploadID, "error", err)
-	}
-
 	s.publishPhase(in, "moving")
 	lib, err := s.picker.PickDestination(ctx, in.UserID, in.LibraryIDHint, kind)
 	if err != nil {
@@ -279,6 +270,11 @@ func (s *Service) Finish(ctx context.Context, in FinishInput) FinishResult {
 	target, err := s.place(in, lib.Paths[0])
 	if err != nil {
 		return done("error", err.Error(), lib.ID, "")
+	}
+	if in.Overwrite { // el que había ya no ocupa
+		if err := s.audit.FileRemoved(ctx, lib.ID, target); err != nil {
+			s.logger.Warn("release overwritten upload", "path", target, "error", err)
+		}
 	}
 
 	s.publishPhase(in, "indexing")
@@ -323,7 +319,6 @@ func (s *Service) finalize(ctx context.Context, in FinishInput, started time.Tim
 		OriginalName: in.OriginalName,
 		FinalPath:    res.FinalPath,
 		Bytes:        in.Size,
-		SHA256:       res.SHA256,
 		MimeDetected: res.MimeDetected,
 		Outcome:      res.Outcome,
 		ErrorMessage: res.ErrorMessage,
@@ -335,7 +330,7 @@ func (s *Service) finalize(ctx context.Context, in FinishInput, started time.Tim
 
 	if res.Outcome == "accepted" {
 		s.bus.Publish(event.Event{Type: event.UploadDone, Data: map[string]any{
-			"id": in.UploadID, "user_id": in.UserID, "library_id": res.LibraryID, "final_path": res.FinalPath,
+			"id": in.UploadID, "user_id": in.UserID, "library_id": res.LibraryID,
 		}})
 		return
 	}
@@ -413,17 +408,4 @@ func (s *Service) claimFreeTarget(dir, name string) (string, error) {
 		s.claimed.Delete(candidate)
 	}
 	return "", fmt.Errorf("could not find free slot for %q after 1000 attempts", name)
-}
-
-func hashFile(path string) (string, error) {
-	f, err := os.Open(path)
-	if err != nil {
-		return "", err
-	}
-	defer f.Close() //nolint:errcheck
-	h := sha256.New()
-	if _, err := io.Copy(h, f); err != nil {
-		return "", err
-	}
-	return hex.EncodeToString(h.Sum(nil)), nil
 }

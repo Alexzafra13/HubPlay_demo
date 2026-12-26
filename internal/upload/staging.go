@@ -78,26 +78,6 @@ func (s *StagingDir) UploadDir(userID, uploadID string) (string, error) {
 	return dir, nil
 }
 
-// ResolveFinalPath compone la ruta del fichero ya validado dentro del
-// upload-dir. sanitizedName tiene que venir de SanitizeFilename. La
-// función vuelve a chequear que la ruta resultante sigue dentro del
-// dir confinado — barrera de profundidad por si la sanitización tiene
-// un bug futuro.
-func (s *StagingDir) ResolveFinalPath(userID, uploadID, sanitizedName string) (string, error) {
-	dir, err := s.UploadDir(userID, uploadID)
-	if err != nil {
-		return "", err
-	}
-	if sanitizedName == "" {
-		return "", fmt.Errorf("empty sanitized name")
-	}
-	full := filepath.Join(dir, sanitizedName)
-	if err := s.ensureInside(full); err != nil {
-		return "", err
-	}
-	return full, nil
-}
-
 // RemoveUpload borra la carpeta de la subida y el `.info` que tusd deja en
 // la raíz de staging.
 func (s *StagingDir) RemoveUpload(userID, uploadID string) error {

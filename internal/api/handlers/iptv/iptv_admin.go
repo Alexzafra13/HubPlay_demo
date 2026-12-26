@@ -92,6 +92,7 @@ func (h *iptvAdminHandler) UploadPlaylist(w http.ResponseWriter, r *http.Request
 		iptvDenyForbidden(w, r)
 		return
 	}
+	handlers.AllowSlowUpload(w)
 	r.Body = http.MaxBytesReader(w, r.Body, maxPlaylistUpload)
 	file, _, err := r.FormFile("file")
 	if err != nil {

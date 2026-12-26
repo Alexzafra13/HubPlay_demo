@@ -80,7 +80,7 @@ func TestUploadBrowse_ListsSubdirs(t *testing.T) {
 	_ = os.WriteFile(filepath.Join(root, "readme.txt"), []byte("x"), 0o644)
 
 	svc := &fakeListForUserSvc{libs: []*librarymodel.Library{lib}}
-	h := uploads.NewUploadBrowseHandler(svc, testutil.NopLogger())
+	h := uploads.NewUploadBrowseHandler(svc, &fakeAudit{}, testutil.NopLogger())
 
 	rr := doBrowseRequest(mountBrowse(h), http.MethodGet,
 		"/libraries/lib-mov/upload-browse", "", "u-alex")
@@ -130,7 +130,7 @@ func TestUploadBrowse_RejectsTraversal(t *testing.T) {
 	t.Parallel()
 	lib, _ := makeLib(t, "lib-mov", "Movies")
 	svc := &fakeListForUserSvc{libs: []*librarymodel.Library{lib}}
-	h := uploads.NewUploadBrowseHandler(svc, testutil.NopLogger())
+	h := uploads.NewUploadBrowseHandler(svc, &fakeAudit{}, testutil.NopLogger())
 
 	rr := doBrowseRequest(mountBrowse(h), http.MethodGet,
 		"/libraries/lib-mov/upload-browse?path=..%2Fescape", "", "u-alex")
@@ -143,7 +143,7 @@ func TestUploadBrowse_NotFoundOnLibraryWithoutAccess(t *testing.T) {
 	t.Parallel()
 	// El user no tiene acceso a "lib-secret" → 404 (NO 403).
 	svc := &fakeListForUserSvc{libs: nil}
-	h := uploads.NewUploadBrowseHandler(svc, testutil.NopLogger())
+	h := uploads.NewUploadBrowseHandler(svc, &fakeAudit{}, testutil.NopLogger())
 
 	rr := doBrowseRequest(mountBrowse(h), http.MethodGet,
 		"/libraries/lib-secret/upload-browse", "", "u-alex")
@@ -158,7 +158,7 @@ func TestUploadBrowse_CreateFolder_HappyPath(t *testing.T) {
 	t.Parallel()
 	lib, root := makeLib(t, "lib-mov", "Movies")
 	svc := &fakeListForUserSvc{libs: []*librarymodel.Library{lib}}
-	h := uploads.NewUploadBrowseHandler(svc, testutil.NopLogger())
+	h := uploads.NewUploadBrowseHandler(svc, &fakeAudit{}, testutil.NopLogger())
 
 	rr := doBrowseRequest(mountBrowse(h), http.MethodPost,
 		"/libraries/lib-mov/folders",
@@ -177,7 +177,7 @@ func TestUploadBrowse_CreateFolder_Idempotent(t *testing.T) {
 	lib, root := makeLib(t, "lib-mov", "Movies")
 	_ = os.MkdirAll(filepath.Join(root, "AlreadyHere"), 0o755)
 	svc := &fakeListForUserSvc{libs: []*librarymodel.Library{lib}}
-	h := uploads.NewUploadBrowseHandler(svc, testutil.NopLogger())
+	h := uploads.NewUploadBrowseHandler(svc, &fakeAudit{}, testutil.NopLogger())
 
 	rr := doBrowseRequest(mountBrowse(h), http.MethodPost,
 		"/libraries/lib-mov/folders",
@@ -191,7 +191,7 @@ func TestUploadBrowse_CreateFolder_RejectsEmpty(t *testing.T) {
 	t.Parallel()
 	lib, _ := makeLib(t, "lib-mov", "Movies")
 	svc := &fakeListForUserSvc{libs: []*librarymodel.Library{lib}}
-	h := uploads.NewUploadBrowseHandler(svc, testutil.NopLogger())
+	h := uploads.NewUploadBrowseHandler(svc, &fakeAudit{}, testutil.NopLogger())
 
 	rr := doBrowseRequest(mountBrowse(h), http.MethodPost,
 		"/libraries/lib-mov/folders",
@@ -205,7 +205,7 @@ func TestUploadBrowse_CreateFolder_RejectsTraversal(t *testing.T) {
 	t.Parallel()
 	lib, _ := makeLib(t, "lib-mov", "Movies")
 	svc := &fakeListForUserSvc{libs: []*librarymodel.Library{lib}}
-	h := uploads.NewUploadBrowseHandler(svc, testutil.NopLogger())
+	h := uploads.NewUploadBrowseHandler(svc, &fakeAudit{}, testutil.NopLogger())
 
 	rr := doBrowseRequest(mountBrowse(h), http.MethodPost,
 		"/libraries/lib-mov/folders",
@@ -233,7 +233,7 @@ func TestUploadBrowse_DeleteFile(t *testing.T) {
 	_ = os.WriteFile(path, []byte("data"), 0o640)
 
 	svc := &fakeListForUserSvc{libs: []*librarymodel.Library{lib}}
-	h := uploads.NewUploadBrowseHandler(svc, testutil.NopLogger())
+	h := uploads.NewUploadBrowseHandler(svc, &fakeAudit{}, testutil.NopLogger())
 
 	rr := doBrowseRequest(mountBrowseFull(h), http.MethodDelete,
 		"/libraries/lib-mov/files?path=movie.mkv", "", "u-alex")
@@ -256,7 +256,7 @@ func TestUploadBrowse_DeleteInFolderWithPunctuation(t *testing.T) {
 	_ = os.WriteFile(path, []byte("data"), 0o640)
 
 	svc := &fakeListForUserSvc{libs: []*librarymodel.Library{lib}}
-	h := uploads.NewUploadBrowseHandler(svc, testutil.NopLogger())
+	h := uploads.NewUploadBrowseHandler(svc, &fakeAudit{}, testutil.NopLogger())
 
 	rr := doBrowseRequest(mountBrowseFull(h), http.MethodDelete,
 		"/libraries/lib-mov/files?path="+url.QueryEscape("Ocean's Eleven (2001)/movie.mkv"), "", "u-alex")
@@ -274,7 +274,7 @@ func TestUploadBrowse_DeleteEmptyDir(t *testing.T) {
 	_ = os.MkdirAll(filepath.Join(root, "empty"), 0o755)
 
 	svc := &fakeListForUserSvc{libs: []*librarymodel.Library{lib}}
-	h := uploads.NewUploadBrowseHandler(svc, testutil.NopLogger())
+	h := uploads.NewUploadBrowseHandler(svc, &fakeAudit{}, testutil.NopLogger())
 
 	rr := doBrowseRequest(mountBrowseFull(h), http.MethodDelete,
 		"/libraries/lib-mov/files?path=empty", "", "u-alex")
@@ -290,7 +290,7 @@ func TestUploadBrowse_DeleteNonEmptyDir_RequiresRecursive(t *testing.T) {
 	_ = os.WriteFile(filepath.Join(root, "movies", "drama", "x.mkv"), []byte("x"), 0o640)
 
 	svc := &fakeListForUserSvc{libs: []*librarymodel.Library{lib}}
-	h := uploads.NewUploadBrowseHandler(svc, testutil.NopLogger())
+	h := uploads.NewUploadBrowseHandler(svc, &fakeAudit{}, testutil.NopLogger())
 
 	// Sin recursive: 409 CONFLICT.
 	rr := doBrowseRequest(mountBrowseFull(h), http.MethodDelete,
@@ -317,7 +317,7 @@ func TestUploadBrowse_DeleteMissing_Idempotent(t *testing.T) {
 	t.Parallel()
 	lib, _ := makeLib(t, "lib-mov", "Movies")
 	svc := &fakeListForUserSvc{libs: []*librarymodel.Library{lib}}
-	h := uploads.NewUploadBrowseHandler(svc, testutil.NopLogger())
+	h := uploads.NewUploadBrowseHandler(svc, &fakeAudit{}, testutil.NopLogger())
 
 	rr := doBrowseRequest(mountBrowseFull(h), http.MethodDelete,
 		"/libraries/lib-mov/files?path=ghost.mkv", "", "u-alex")
@@ -330,7 +330,7 @@ func TestUploadBrowse_DeleteRoot_Rejected(t *testing.T) {
 	t.Parallel()
 	lib, _ := makeLib(t, "lib-mov", "Movies")
 	svc := &fakeListForUserSvc{libs: []*librarymodel.Library{lib}}
-	h := uploads.NewUploadBrowseHandler(svc, testutil.NopLogger())
+	h := uploads.NewUploadBrowseHandler(svc, &fakeAudit{}, testutil.NopLogger())
 
 	rr := doBrowseRequest(mountBrowseFull(h), http.MethodDelete,
 		"/libraries/lib-mov/files?path=", "", "u-alex")
@@ -347,7 +347,7 @@ func TestUploadBrowse_Rename_File(t *testing.T) {
 	_ = os.WriteFile(filepath.Join(root, "old.mkv"), []byte("data"), 0o640)
 
 	svc := &fakeListForUserSvc{libs: []*librarymodel.Library{lib}}
-	h := uploads.NewUploadBrowseHandler(svc, testutil.NopLogger())
+	h := uploads.NewUploadBrowseHandler(svc, &fakeAudit{}, testutil.NopLogger())
 
 	rr := doBrowseRequest(mountBrowseFull(h), http.MethodPost,
 		"/libraries/lib-mov/files/rename",
@@ -370,7 +370,7 @@ func TestUploadBrowse_Rename_RejectsExistingTarget(t *testing.T) {
 	_ = os.WriteFile(filepath.Join(root, "new.mkv"), []byte("b"), 0o640)
 
 	svc := &fakeListForUserSvc{libs: []*librarymodel.Library{lib}}
-	h := uploads.NewUploadBrowseHandler(svc, testutil.NopLogger())
+	h := uploads.NewUploadBrowseHandler(svc, &fakeAudit{}, testutil.NopLogger())
 
 	rr := doBrowseRequest(mountBrowseFull(h), http.MethodPost,
 		"/libraries/lib-mov/files/rename",
@@ -389,7 +389,7 @@ func TestUploadBrowse_Rename_MissingSource(t *testing.T) {
 	t.Parallel()
 	lib, _ := makeLib(t, "lib-mov", "Movies")
 	svc := &fakeListForUserSvc{libs: []*librarymodel.Library{lib}}
-	h := uploads.NewUploadBrowseHandler(svc, testutil.NopLogger())
+	h := uploads.NewUploadBrowseHandler(svc, &fakeAudit{}, testutil.NopLogger())
 
 	rr := doBrowseRequest(mountBrowseFull(h), http.MethodPost,
 		"/libraries/lib-mov/files/rename",
@@ -404,7 +404,7 @@ func TestUploadBrowse_Rename_SamePath_Rejected(t *testing.T) {
 	lib, root := makeLib(t, "lib-mov", "Movies")
 	_ = os.WriteFile(filepath.Join(root, "same.mkv"), []byte("x"), 0o640)
 	svc := &fakeListForUserSvc{libs: []*librarymodel.Library{lib}}
-	h := uploads.NewUploadBrowseHandler(svc, testutil.NopLogger())
+	h := uploads.NewUploadBrowseHandler(svc, &fakeAudit{}, testutil.NopLogger())
 
 	rr := doBrowseRequest(mountBrowseFull(h), http.MethodPost,
 		"/libraries/lib-mov/files/rename",
@@ -419,7 +419,7 @@ func TestUploadBrowse_Rename_CreatesIntermediateDirs(t *testing.T) {
 	lib, root := makeLib(t, "lib-mov", "Movies")
 	_ = os.WriteFile(filepath.Join(root, "loose.mkv"), []byte("x"), 0o640)
 	svc := &fakeListForUserSvc{libs: []*librarymodel.Library{lib}}
-	h := uploads.NewUploadBrowseHandler(svc, testutil.NopLogger())
+	h := uploads.NewUploadBrowseHandler(svc, &fakeAudit{}, testutil.NopLogger())
 
 	rr := doBrowseRequest(mountBrowseFull(h), http.MethodPost,
 		"/libraries/lib-mov/files/rename",

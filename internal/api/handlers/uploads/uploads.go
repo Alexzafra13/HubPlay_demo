@@ -2,6 +2,7 @@ package uploads
 
 import (
 	"net/http"
+	"path/filepath"
 	"strconv"
 	"time"
 
@@ -12,10 +13,10 @@ import (
 // UploadsHandler: el historial de subidas de cada uno. El protocolo tus lo
 // sirve internal/upload y el progreso va por /events.
 type UploadsHandler struct {
-	audit handlers.UploadAuditLister
+	audit handlers.UploadAudit
 }
 
-func NewUploadsHandler(audit handlers.UploadAuditLister) *UploadsHandler {
+func NewUploadsHandler(audit handlers.UploadAudit) *UploadsHandler {
 	return &UploadsHandler{audit: audit}
 }
 
@@ -47,11 +48,15 @@ func (h *UploadsHandler) ListMine(w http.ResponseWriter, r *http.Request) {
 
 	out := make([]map[string]any, 0, len(rows))
 	for _, row := range rows {
+		savedAs := "" // la ruta entera es cosa del servidor
+		if row.FinalPath != "" {
+			savedAs = filepath.Base(row.FinalPath)
+		}
 		out = append(out, map[string]any{
 			"id":            row.ID,
 			"library_id":    row.LibraryID,
 			"original_name": row.OriginalName,
-			"final_path":    row.FinalPath,
+			"saved_as":      savedAs,
 			"bytes":         row.Bytes,
 			"mime_detected": row.MimeDetected,
 			"outcome":       row.Outcome,

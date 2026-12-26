@@ -2,6 +2,7 @@ package db_test
 
 import (
 	"context"
+	"path/filepath"
 	"testing"
 	"time"
 
@@ -108,4 +109,52 @@ func TestUploadAuditRepository_Insert_RejectsInvalidOutcome(t *testing.T) {
 	if err := repo.Insert(context.Background(), bad); err == nil {
 		t.Error("expected CHECK violation for invalid outcome")
 	}
+}
+
+// Borrar devuelve el espacio a quien lo subió, una sola vez, y renombrar no
+// pierde la pista.
+func TestUploadAuditRepository_SigueAlFichero(t *testing.T) {
+	repos := testutil.NewTestRepos(t)
+	ctx := t.Context()
+	u := createTestUser(t, repos.Users, "alex").ID
+	if err := repos.Users.SetUpload(ctx, u, true, 10_000); err != nil {
+		t.Fatal(err)
+	}
+	if err := repos.Users.ReserveUploadBytes(ctx, u, 700); err != nil {
+		t.Fatal(err)
+	}
+	root := t.TempDir()
+	drama, dramas := filepath.Join(root, "Drama"), filepath.Join(root, "Dramas")
+	for id, path := range map[string]string{"a": filepath.Join(drama, "a.mkv"), "b": filepath.Join(drama, "b.mkv"), "c": filepath.Join(dramas, "c.mkv")} {
+		row := newAuditRow(id, u, "accepted", time.Now())
+		row.LibraryID, row.FinalPath, row.Bytes = "pelis", path, 200
+		if err := repos.UploadAudit.Insert(ctx, row); err != nil {
+			t.Fatal(err)
+		}
+	}
+	used := func(want int64) {
+		t.Helper()
+		got, err := repos.Users.GetByID(ctx, u)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got.UploadUsedBytes != want {
+			t.Errorf("ocupa %d, quería %d", got.UploadUsedBytes, want)
+		}
+	}
+
+	cine := filepath.Join(root, "Cine")
+	if err := repos.UploadAudit.FileMoved(ctx, "pelis", drama, cine); err != nil {
+		t.Fatal(err)
+	}
+	for range 2 {
+		if err := repos.UploadAudit.FileRemoved(ctx, "pelis", filepath.Join(cine, "a.mkv")); err != nil {
+			t.Fatal(err)
+		}
+		used(500)
+	}
+	if err := repos.UploadAudit.FileRemoved(ctx, "pelis", cine); err != nil {
+		t.Fatal(err)
+	}
+	used(300) // Dramas/c.mkv no estaba dentro de Drama
 }

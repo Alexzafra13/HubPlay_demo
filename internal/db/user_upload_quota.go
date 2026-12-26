@@ -52,22 +52,17 @@ func (r *UserRepository) ReserveUploadBytes(ctx context.Context, id string, delt
 	return nil
 }
 
-// ReleaseUploadBytes decrementa la contabilidad cuando un upload se
-// cancela, falla la validación post-bytes, o se borra. El cap a 0
-// vive en la query (MAX en SQLite, GREATEST en Postgres) para que
-// sea robusto frente a llamadas duplicadas o un drift contable.
+// Con tope en 0. El CASE vale para los dos dialectos (MAX/GREATEST no).
+const releaseUploadBytesSQL = `UPDATE users
+	SET upload_used_bytes = CASE WHEN upload_used_bytes > ? THEN upload_used_bytes - ? ELSE 0 END
+	WHERE id = ?`
+
+// ReleaseUploadBytes devuelve el espacio de una subida que no llegó a entrar.
 func (r *UserRepository) ReleaseUploadBytes(ctx context.Context, id string, delta int64) error {
 	if delta <= 0 {
-		return nil // no-op: liberar 0 o negativo es contrato silencioso
+		return nil
 	}
-	var query string
-	if r.useSQLite() {
-		query = `UPDATE users SET upload_used_bytes = MAX(upload_used_bytes - ?, 0) WHERE id = ?`
-	} else {
-		query = rewritePlaceholders(DriverPostgres,
-			`UPDATE users SET upload_used_bytes = GREATEST(upload_used_bytes - ?, 0) WHERE id = ?`)
-	}
-	if _, err := r.db.ExecContext(ctx, query, delta, id); err != nil {
+	if _, err := r.db.ExecContext(ctx, rewritePlaceholders(r.driver(), releaseUploadBytesSQL), delta, delta, id); err != nil {
 		return fmt.Errorf("release upload bytes: %w", err)
 	}
 	return nil

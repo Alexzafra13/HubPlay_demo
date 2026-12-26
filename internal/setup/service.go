@@ -139,7 +139,7 @@ func isSensitivePath(absPath string) bool {
 func (s *Service) CompleteSetup() error {
 	s.config.SetupCompleted = true
 
-	if err := config.Save(s.config, s.configPath); err != nil {
+	if err := config.Save(s.config, s.configPath, "setup_completed"); err != nil {
 		return fmt.Errorf("persisting config: %w", err)
 	}
 
@@ -172,7 +172,7 @@ func (s *Service) SaveDatabaseConfig(driver, path, dsn string) error {
 	s.config.Database.Path = path
 	s.config.Database.DSN = dsn
 
-	if err := config.Save(s.config, s.configPath); err != nil {
+	if err := config.Save(s.config, s.configPath, "database"); err != nil {
 		return fmt.Errorf("persisting database config: %w", err)
 	}
 

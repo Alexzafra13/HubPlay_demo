@@ -46,7 +46,7 @@ dos. Servidores amigos: los carteles ya no gastan el límite general (salían 20
 de 50 en blanco y luego no dejaba reproducir) y los subtítulos usan la caché
 local. Mirado y no compensa: raíles personales (7 ms con 18.000 episodios),
 `visibleTo` (1,4 ms con 5.000 títulos), filtrar fuentes (300 en 11 ms). Sigue:
-admin; `me/iptv/channels` (11 MB sin comprimir con 20.000 canales), los dos idiomas
+repaso final; `me/iptv/channels` (11 MB sin comprimir con 20.000 canales), los dos idiomas
 en el arranque (30 KB de más).
 
 **Después**, por orden: lo que falle al probar; "Escala: 50 a 1.000
@@ -336,7 +336,7 @@ donde se dice):
 
 Claridad, lo siguiente si se sigue por ahí (funciona, sin prisa):
 - Funciones largas: `run()` de `cmd/hubplay` (351 líneas),
-  `BuildFFmpegArgs` (235), `mountAdminSystem` (228), `ContinueWatching`,
+  `BuildFFmpegArgs` (235), `ContinueWatching`,
   `runRefreshEPG`, `mkvCues`, `ItemRepository.List`.
 - Web cerca de 600: `FolderBrowser` (subidas),
   `ItemDetail`. `liquid-glass` es copiado: no tocar.
@@ -416,15 +416,10 @@ Los heredados de audits antiguos están sin verificar.
 - `DownloadAll` baja también basura; una copia a medias deja ficheros.
 
 **Subidas**
-- Borrar un fichero subido no devuelve su espacio a quien lo subió.
-- Un reinicio justo al acabar de subir pierde esa subida (el espacio vuelve
-  a las 24 h).
-- La web no avisa del nombre saneado (`Ocean's` → `Ocean_s`).
-- El historial y el aviso de fin llevan la ruta absoluta del servidor.
+- Borrar una película subida a mano en el disco (no desde Subidas) no
+  devuelve su espacio a quien la subió.
 
 **Config y operación**
-- `config.Save` guarda la config entera: los `${VAR}` quedan sustituidos.
-  Decidir: guardar solo lo tocado.
 - `trusted_proxies` incluye la red de Docker: con userland-proxy se cree
   el XFF de cualquiera.
 - Sin validar `bind`/`base_url`; sin alertas ni copia periódica; `/health` muestra el error crudo de BD.

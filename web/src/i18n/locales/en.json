@@ -1962,6 +1962,7 @@
     "statusIndexing": "Indexing…",
     "statusDone": "Done",
     "statusError": "Error",
+    "savedAs": "Saved as {{name}}",
     "outcome_accepted": "Accepted",
     "outcome_rejected": "Rejected",
     "outcome_aborted": "Aborted",
