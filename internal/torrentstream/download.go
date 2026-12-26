@@ -46,8 +46,10 @@ func (m *Manager) StartDownload(src, destDir string, onDone func(error)) Downloa
 	m.mu.Unlock()
 
 	m.publishDownload(j)
+	// La copia, antes de lanzarla: después ya puede estar bajando.
+	snap := j.get()
 	go m.runDownload(j, src, destDir, onDone, nil)
-	return j.get()
+	return snap
 }
 
 // FileTarget: bajar solo un fichero del torrent (el episodio de un pack, la
@@ -98,8 +100,9 @@ func (m *Manager) startFile(src string, ft FileTarget, onDone func(error), resum
 	m.mu.Unlock()
 
 	m.publishDownload(j)
+	snap := j.get()
 	go m.runDownload(j, src, "", onDone, &ft)
-	return j.get()
+	return snap
 }
 
 // runDownload lleva una descarga de la cola a la biblioteca y publica cómo
