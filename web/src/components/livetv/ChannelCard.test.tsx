@@ -20,7 +20,6 @@ function channel(overrides: Partial<Channel> = {}): Channel {
     library_id: "lib1",
     name: "La 1 HD",
     number: 1,
-    group: "General",
     group_name: "General",
     category: "general",
     logo_initials: "L1",

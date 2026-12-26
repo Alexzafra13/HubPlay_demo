@@ -29,9 +29,7 @@ type channelDTO struct {
 	// como badge sutil en la esquina del logo cuando no es "".
 	Quality string `json:"quality,omitempty"`
 	Number  int    `json:"number"`
-	// Group and GroupName are both the raw M3U `group-title`. `group` is kept
-	// as a historical alias for older frontend code; prefer `group_name`.
-	Group     string `json:"group"`
+	// GroupName: el `group-title` del M3U.
 	GroupName string `json:"group_name"`
 	// Category is the canonical, UI-stable classification derived from
 	// GroupName via iptv.Canonical. Computed per request so that keyword
@@ -109,12 +107,11 @@ func toChannelDTO(ch *iptvmodel.Channel, streamPath string) channelDTO {
 		rawName = ch.Name
 	}
 	return channelDTO{
-		ID:      ch.ID,
-		Name:    displayName,
-		RawName: rawName,
-		Quality: quality,
-		Number:  ch.Number,
-		Group:        group,
+		ID:           ch.ID,
+		Name:         displayName,
+		RawName:      rawName,
+		Quality:      quality,
+		Number:       ch.Number,
 		GroupName:    group,
 		Category:     string(iptv.Canonical(group)),
 		LogoURL:      logoProxyURL(ch),

@@ -25,8 +25,6 @@ export interface Channel {
   /** Cómo se enseña, si no es `number` tal cual ("0-1", HubPlay TV). */
   number_label?: string;
   logo_url: string | null;
-  group: string | null;
-  /** Igual que group; usar este. */
   group_name: string | null;
   category: ChannelCategory;
   // Logo de reserva, siempre presente.

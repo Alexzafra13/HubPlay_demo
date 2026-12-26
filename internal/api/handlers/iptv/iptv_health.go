@@ -19,6 +19,7 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+	"time"
 
 	"hubplay/internal/api/handlers"
 	iptvmodel "hubplay/internal/iptv/model"
@@ -206,9 +207,9 @@ func (h *iptvHealthHandler) ListUnhealthyChannels(w http.ResponseWriter, r *http
 		handlers.HandleServiceError(w, r, err)
 		return
 	}
-	out := make([]map[string]any, 0, len(channels))
+	out := make([]channelHealthDTO, 0, len(channels))
 	for _, ch := range channels {
-		out = append(out, channelHealthDTO(ch))
+		out = append(out, toChannelHealthDTO(ch))
 	}
 	handlers.RespondData(w, http.StatusOK, out)
 }
@@ -285,43 +286,25 @@ func (h *iptvHealthHandler) EnableChannel(w http.ResponseWriter, r *http.Request
 	w.WriteHeader(http.StatusNoContent)
 }
 
-// channelHealthDTO shapes a channel with its health fields. Built on
-// top of the regular `toChannelDTO` so the frontend can feed these
-// rows into the same `ChannelCard` component as normal channels with
-// just a `dimmed` flag flipped on — no parallel shape, no copy-paste
-// of derivation logic.
-//
-// The stream_url is still populated: the "Apagados" rail in Discover
-// lets viewers try the channel anyway (a click doesn't commit to a
-// belief the channel is dead; the proxy records another failure if
-// it still is, and resets the counter on first success).
-func channelHealthDTO(ch *iptvmodel.Channel) map[string]any {
-	base := toChannelDTO(ch, "/api/v1/channels/"+ch.ID+"/stream")
-	var lastProbe any
+// channelHealthDTO es un canal con sus comprobaciones, para que la web lo
+// pinte con la misma ChannelCard. Lleva stream_url: "Apagados" deja probarlo.
+type channelHealthDTO struct {
+	channelDTO
+	LastProbeAt         *time.Time `json:"last_probe_at"`
+	LastProbeStatus     string     `json:"last_probe_status"`
+	LastProbeError      string     `json:"last_probe_error"`
+	ConsecutiveFailures int        `json:"consecutive_failures"`
+}
+
+func toChannelHealthDTO(ch *iptvmodel.Channel) channelHealthDTO {
+	dto := channelHealthDTO{
+		channelDTO:          toChannelDTO(ch, "/api/v1/channels/"+ch.ID+"/stream"),
+		LastProbeStatus:     ch.LastProbeStatus,
+		LastProbeError:      ch.LastProbeError,
+		ConsecutiveFailures: ch.ConsecutiveFailures,
+	}
 	if !ch.LastProbeAt.IsZero() {
-		lastProbe = ch.LastProbeAt
+		dto.LastProbeAt = &ch.LastProbeAt
 	}
-	return map[string]any{
-		"id":                   base.ID,
-		"name":                 base.Name,
-		"number":               base.Number,
-		"group":                base.Group,
-		"group_name":           base.GroupName,
-		"category":             base.Category,
-		"logo_url":             base.LogoURL,
-		"logo_initials":        base.LogoInitials,
-		"logo_bg":              base.LogoBg,
-		"logo_fg":              base.LogoFg,
-		"stream_url":           base.StreamURL,
-		"library_id":           base.LibraryID,
-		"tvg_id":               base.TvgID,
-		"language":             base.Language,
-		"country":              base.Country,
-		"is_active":            base.IsActive,
-		"added_at":             base.AddedAt,
-		"last_probe_at":        lastProbe,
-		"last_probe_status":    ch.LastProbeStatus,
-		"last_probe_error":     ch.LastProbeError,
-		"consecutive_failures": ch.ConsecutiveFailures,
-	}
+	return dto
 }

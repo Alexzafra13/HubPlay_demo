@@ -29,6 +29,11 @@ func (s *Service) GetChannel(ctx context.Context, id string) (*iptvmodel.Channel
 	return s.channels.GetByID(ctx, id)
 }
 
+// ChannelLibraries: la biblioteca de cada canal; los desconocidos no salen.
+func (s *Service) ChannelLibraries(ctx context.Context, channelIDs []string) (map[string]string, error) {
+	return s.channels.Libraries(ctx, channelIDs)
+}
+
 // GetGroups returns channel group names for a library.
 //
 // Output is normalised + deduplicated: the M3U importer now strips

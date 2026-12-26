@@ -28,7 +28,6 @@ function channel(
     library_id: "lib1",
     name: `Channel ${id}`,
     number: 1,
-    group: null,
     group_name: null,
     logo_url: null,
     stream_url: `http://stream/${id}`,

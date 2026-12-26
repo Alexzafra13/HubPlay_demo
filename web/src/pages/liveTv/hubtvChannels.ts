@@ -25,7 +25,6 @@ export function toLiveChannel(c: HubTVChannelNow): Channel {
     // El mando de HubPlay: cuadrado y sobre fondo oscuro, como los
     // logos de los demás canales.
     logo_url: "/hubplay_icon_mark.svg",
-    group: "HubPlay TV",
     group_name: "HubPlay TV",
     category: "entertainment",
     logo_initials: "TV",

@@ -39,12 +39,7 @@ func (h *iptvChannelHandler) Schedule(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	result := make([]map[string]any, 0, len(programs))
-	for _, p := range programs {
-		result = append(result, programToJSON(p))
-	}
-
-	handlers.RespondData(w, http.StatusOK, result)
+	handlers.RespondData(w, http.StatusOK, toProgramDTOs(programs))
 }
 
 // onAirSample: con unos pocos canales basta para los destacados de la web.
@@ -103,17 +98,15 @@ func (h *iptvChannelHandler) BulkSchedule(w http.ResponseWriter, r *http.Request
 		return
 	}
 
+	libraries, err := h.svc.ChannelLibraries(r.Context(), bq.ChannelIDs)
+	if err != nil {
+		handlers.HandleServiceError(w, r, err)
+		return
+	}
 	canAccess := libraryAccess(r, h.access, h.logger)
-	allowed := make([]string, 0, len(bq.ChannelIDs))
-	for _, id := range bq.ChannelIDs {
-		if id == "" {
-			continue
-		}
-		ch, err := h.svc.GetChannel(r.Context(), id)
-		if err != nil {
-			continue // canal desconocido — skip sin 500
-		}
-		if canAccess(ch.LibraryID) {
+	allowed := make([]string, 0, len(libraries))
+	for id, libraryID := range libraries {
+		if canAccess(libraryID) {
 			allowed = append(allowed, id)
 		}
 	}
@@ -128,13 +121,9 @@ func (h *iptvChannelHandler) BulkSchedule(w http.ResponseWriter, r *http.Request
 		return
 	}
 
-	result := make(map[string]any)
+	result := make(map[string][]programDTO, len(schedules))
 	for chID, programs := range schedules {
-		progs := make([]map[string]any, 0, len(programs))
-		for _, p := range programs {
-			progs = append(progs, programToJSON(p))
-		}
-		result[chID] = progs
+		result[chID] = toProgramDTOs(programs)
 	}
 
 	handlers.RespondData(w, http.StatusOK, result)
@@ -225,14 +214,23 @@ func parseBulkTimeRange(fromRaw, toRaw string) (time.Time, time.Time) {
 	return from, to
 }
 
-func programToJSON(p *iptvmodel.EPGProgram) map[string]any {
-	return map[string]any{
-		"id":          p.ID,
-		"title":       p.Title,
-		"description": p.Description,
-		"category":    p.Category,
-		"icon_url":    p.IconURL,
-		"start_time":  p.StartTime,
-		"end_time":    p.EndTime,
+type programDTO struct {
+	ID          string    `json:"id"`
+	Title       string    `json:"title"`
+	Description string    `json:"description"`
+	Category    string    `json:"category"`
+	IconURL     string    `json:"icon_url"`
+	StartTime   time.Time `json:"start_time"`
+	EndTime     time.Time `json:"end_time"`
+}
+
+func toProgramDTOs(programs []*iptvmodel.EPGProgram) []programDTO {
+	out := make([]programDTO, 0, len(programs))
+	for _, p := range programs {
+		out = append(out, programDTO{
+			ID: p.ID, Title: p.Title, Description: p.Description, Category: p.Category,
+			IconURL: p.IconURL, StartTime: p.StartTime, EndTime: p.EndTime,
+		})
 	}
+	return out
 }

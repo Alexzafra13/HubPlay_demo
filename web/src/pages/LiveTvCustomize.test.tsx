@@ -49,7 +49,6 @@ function channel(id: string, name: string, opts: Partial<{ hidden: boolean; grou
     name,
     number: 1,
     logo_url: null,
-    group: opts.group ?? null,
     group_name: opts.group ?? null,
     category: "general",
     logo_initials: name.slice(0, 2).toUpperCase(),
