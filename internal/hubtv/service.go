@@ -80,7 +80,7 @@ func validate(c *Channel) error {
 	if _, ok := TemplateBlocks(c.Template); !ok {
 		fields["template"] = "unknown"
 	}
-	if c.Options.NoRepeatDays < 0 || c.Options.NoRepeatDays > 90 {
+	if c.Options.NoRepeatDays < 0 || c.Options.NoRepeatDays > historyDays {
 		fields["options.no_repeat_days"] = "0-90"
 	}
 	if len(fields) > 0 {

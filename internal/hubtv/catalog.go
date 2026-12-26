@@ -10,8 +10,7 @@ import (
 )
 
 // LibraryCatalog arma el catálogo de un canal con la biblioteca. Se usa
-// al generar un día (una vez al día por canal), así que va con las
-// consultas que ya hay en vez de una a medida.
+// al generar un día (una vez al día por canal).
 type LibraryCatalog struct {
 	Items       *db.ItemRepository
 	Collections *db.CollectionRepository
@@ -131,50 +130,22 @@ func (c LibraryCatalog) Catalog(ctx context.Context, content Content) (Catalog, 
 		}
 	}
 
-	for _, id := range seriesOrder {
-		eps, err := c.episodes(ctx, id, exclude)
-		if err != nil {
-			return Catalog{}, err
+	eps, err := c.Items.SeriesEpisodes(ctx, seriesOrder)
+	if err != nil {
+		return Catalog{}, err
+	}
+	bySeries := map[string][]Episode{}
+	for _, e := range eps {
+		if !exclude[e.ID] {
+			bySeries[e.SeriesID] = append(bySeries[e.SeriesID], Episode{ID: e.ID, Duration: ticks(e.DurationTicks)})
 		}
-		if len(eps) > 0 {
-			cat.Series = append(cat.Series, Series{ID: id, Episodes: eps})
+	}
+	for _, id := range seriesOrder {
+		if len(bySeries[id]) > 0 {
+			cat.Series = append(cat.Series, Series{ID: id, Episodes: bySeries[id]})
 		}
 	}
 	return cat, nil
 }
 
-// episodes: los de la serie en orden (temporada y número), sin los
-// especiales de la temporada 0.
-func (c LibraryCatalog) episodes(ctx context.Context, seriesID string, exclude map[string]bool) ([]Episode, error) {
-	seasons, err := c.Items.GetChildren(ctx, seriesID)
-	if err != nil {
-		return nil, err
-	}
-	slices.SortFunc(seasons, func(a, b *librarymodel.Item) int { return num(a.SeasonNumber) - num(b.SeasonNumber) })
-	var out []Episode
-	for _, s := range seasons {
-		if s.Type != "season" || num(s.SeasonNumber) == 0 {
-			continue
-		}
-		eps, err := c.Items.GetChildren(ctx, s.ID)
-		if err != nil {
-			return nil, err
-		}
-		slices.SortFunc(eps, func(a, b *librarymodel.Item) int { return num(a.EpisodeNumber) - num(b.EpisodeNumber) })
-		for _, e := range eps {
-			if e.Type == "episode" && e.IsAvailable && !exclude[e.ID] {
-				out = append(out, Episode{ID: e.ID, Duration: ticks(e.DurationTicks)})
-			}
-		}
-	}
-	return out, nil
-}
-
 func ticks(t int64) time.Duration { return time.Duration(t / ticksPerSecond * int64(time.Second)) }
-
-func num(p *int) int {
-	if p == nil {
-		return 0
-	}
-	return *p
-}
