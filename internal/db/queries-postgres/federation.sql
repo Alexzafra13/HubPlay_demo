@@ -134,19 +134,9 @@ ORDER BY created_at DESC;
 
 -- name: InsertFederationAuditEntry :exec
 INSERT INTO federation_audit_log
-    (peer_id, remote_user_id, method, endpoint, status_code,
-     bytes_out, item_id, session_id, error_kind, duration_ms,
-     occurred_at)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11);
-
--- name: ListFederationAuditEntries :many
-SELECT peer_id, remote_user_id, method, endpoint, status_code,
-       bytes_out, item_id, session_id, error_kind, duration_ms,
-       occurred_at
-FROM federation_audit_log
-WHERE peer_id = $1
-ORDER BY occurred_at DESC
-LIMIT $2;
+    (peer_id, method, endpoint, status_code,
+     bytes_out, error_kind, duration_ms, occurred_at)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8);
 
 -- name: PruneFederationAuditBefore :execrows
 DELETE FROM federation_audit_log

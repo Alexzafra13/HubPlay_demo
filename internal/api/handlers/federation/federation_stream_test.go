@@ -148,7 +148,8 @@ func newFedTestEnv(t *testing.T) *fedTestEnv {
 	// middleware production uses. Skipping the rate-limit + audit
 	// middlewares -- they have their own dedicated tests.
 	mediaStreams := &fakeMediaStreamRepoForFedTest{byItem: map[string][]*librarymodel.MediaStream{}}
-	fedHandler := NewFederationStreamHandler(mgr, streams, items, mediaStreams, testutil.NopLogger())
+	fedHandler := NewFederationStreamHandler(mgr, streams, items, mediaStreams,
+		stream.NewSubtitleCache(t.TempDir(), testutil.NopLogger()), testutil.NopLogger())
 
 	imageDir := t.TempDir()
 	imgSrv := media.NewImageHandler(nil, nil, nil, nil, nil, imageDir, nil, testutil.NopLogger())
@@ -163,6 +164,7 @@ func newFedTestEnv(t *testing.T) *fedTestEnv {
 		r.Get("/api/v1/peer/items/{itemId}", NewFederationPublicHandler(mgr, testutil.NopLogger()).GetItem)
 		r.Get("/api/v1/peer/stream/session/{sessionId}/master.m3u8", fedHandler.MasterPlaylist)
 		r.Get("/api/v1/peer/stream/session/{sessionId}/subtitles", fedHandler.Subtitles)
+		r.Get("/api/v1/peer/stream/session/{sessionId}/subtitles/{trackIndex}", fedHandler.SubtitleTrack)
 		r.Get("/api/v1/peer/stream/session/{sessionId}/{quality}/index.m3u8", fedHandler.QualityPlaylist)
 		r.Get("/api/v1/peer/stream/session/{sessionId}/{quality}/{segment}", fedHandler.Segment)
 		r.Get("/api/v1/peer/items/{itemId}/poster", fedImg.ItemPoster)
@@ -402,12 +404,11 @@ func (e *fedTestEnv) startSessionAndGetSID(t *testing.T) string {
 	return sid
 }
 
-// getSubtitles GETs the federated subtitle list for the given session
-// UUID with a fresh peer JWT.
-func (e *fedTestEnv) getSubtitles(t *testing.T, sessionID string) *http.Response {
+// getPeerSession pide algo que cuelga de una sesión, con un token nuevo.
+func (e *fedTestEnv) getPeerSession(t *testing.T, path string) *http.Response {
 	t.Helper()
 	req, err := http.NewRequest(http.MethodGet,
-		e.srv.URL+"/api/v1/peer/stream/session/"+sessionID+"/subtitles", nil)
+		e.srv.URL+"/api/v1/peer/stream/session/"+path, nil)
 	if err != nil {
 		t.Fatalf("new request: %v", err)
 	}
@@ -431,10 +432,12 @@ func TestFederationStream_Subtitles_ReturnsOnlySubtitleStreams(t *testing.T) {
 		{StreamType: "audio", StreamIndex: 1, Codec: "ac3", Language: "eng"},
 		{StreamType: "subtitle", StreamIndex: 2, Codec: "subrip", Language: "eng", Title: "English", IsDefault: true},
 		{StreamType: "subtitle", StreamIndex: 3, Codec: "subrip", Language: "spa", Title: "Español"},
+		// De imagen: aquí no hay quien la queme en el vídeo.
+		{StreamType: "subtitle", StreamIndex: 4, Codec: "hdmv_pgs_subtitle", Language: "fra"},
 	}
 
 	sid := env.startSessionAndGetSID(t)
-	resp := env.getSubtitles(t, sid)
+	resp := env.getPeerSession(t, sid+"/subtitles")
 	defer resp.Body.Close() //nolint:errcheck
 	if resp.StatusCode != http.StatusOK {
 		t.Fatalf("status = %d, want 200", resp.StatusCode)
@@ -463,13 +466,32 @@ func TestFederationStream_Subtitles_ReturnsOnlySubtitleStreams(t *testing.T) {
 	}
 }
 
+// Pedir una pista de imagen lanzaba un ffmpeg que fallaba con 500.
+func TestFederationStream_SubtitleTrack_OnlyText(t *testing.T) {
+	env := newFedTestEnv(t)
+	env.share(federation.ShareScopes{CanBrowse: true, CanPlay: true})
+	env.items.byID[env.itemID].Path = "/tmp/test.mkv"
+	env.mediaStreams.byItem[env.itemID] = []*librarymodel.MediaStream{
+		{StreamType: "video", StreamIndex: 0, Codec: "h264"},
+		{StreamType: "subtitle", StreamIndex: 2, Codec: "hdmv_pgs_subtitle"},
+	}
+	sid := env.startSessionAndGetSID(t)
+	for track, want := range map[string]int{"/0": http.StatusNotFound, "/2": http.StatusBadRequest, "/9": http.StatusNotFound} {
+		resp := env.getPeerSession(t, sid+"/subtitles"+track)
+		_ = resp.Body.Close()
+		if resp.StatusCode != want {
+			t.Errorf("pista %s: %d, want %d", track, resp.StatusCode, want)
+		}
+	}
+}
+
 func TestFederationStream_Subtitles_UnknownSession_Returns404(t *testing.T) {
 	env := newFedTestEnv(t)
 	env.share(federation.ShareScopes{CanBrowse: true, CanPlay: true})
 
 	// Session UUID conflated to "not found" -- otherwise a peer
 	// could enumerate other peers' active sessions.
-	resp := env.getSubtitles(t, uuid.NewV4().String())
+	resp := env.getPeerSession(t, uuid.NewV4().String()+"/subtitles")
 	defer resp.Body.Close() //nolint:errcheck
 	if resp.StatusCode != http.StatusNotFound {
 		t.Fatalf("status = %d, want 404", resp.StatusCode)
@@ -539,7 +561,7 @@ func TestFederationStream_Subtitles_NoMatchingTracks_ReturnsEmpty(t *testing.T) 
 	}
 
 	sid := env.startSessionAndGetSID(t)
-	resp := env.getSubtitles(t, sid)
+	resp := env.getPeerSession(t, sid+"/subtitles")
 	defer resp.Body.Close() //nolint:errcheck
 	if resp.StatusCode != http.StatusOK {
 		t.Fatalf("status = %d, want 200", resp.StatusCode)

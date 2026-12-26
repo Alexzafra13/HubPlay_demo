@@ -47,7 +47,7 @@ func (h *MePeersHandler) ProxyPeerItemPoster(w http.ResponseWriter, r *http.Requ
 	if v, err := strconv.Atoi(r.URL.Query().Get("w")); err == nil && v > 0 && v < maxPosterWidth {
 		width = v
 	}
-	resp, err := h.mgr.ProxyPeerItemPoster(r.Context(), peerID, itemID, width)
+	resp, err := h.mgr.ProxyPeerItemPoster(r.Context(), peerID, itemID, width, r.Header.Get("If-None-Match"))
 	if err != nil {
 		h.respondPeerError(w, r, "proxy peer poster", peerID, err)
 		return

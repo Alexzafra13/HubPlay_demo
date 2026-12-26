@@ -8,7 +8,6 @@ import (
 	"os"
 	"strconv"
 	"strings"
-	"sync"
 
 	"hubplay/internal/api/handlers"
 	"hubplay/internal/auth"
@@ -28,13 +27,7 @@ type StreamHandler struct {
 	baseURLDefault string
 	logger         *slog.Logger
 	playing        *nowplaying.Tracker
-
-	// Vacío = sin caché: se extrae en cada petición.
-	subtitleCacheDir string
-	// stream.ExtractSubtitlesVTT salvo en tests.
-	extractSubtitles func(ctx context.Context, inputPath string, outputs map[int]string) error
-	// Un lock por fichero: la segunda petición espera y encuentra la caché llena.
-	subtitleLocks sync.Map
+	subtitles      *stream.SubtitleCache
 }
 
 // NewStreamHandler crea el handler. access y settings pueden ser nil (los endpoints que los necesitan responden 503
@@ -46,6 +39,7 @@ func NewStreamHandler(
 	access handlers.ItemVisibility,
 	settings settingsReader,
 	baseURL string,
+	subtitles *stream.SubtitleCache,
 	logger *slog.Logger,
 ) *StreamHandler {
 	return &StreamHandler{
@@ -55,6 +49,7 @@ func NewStreamHandler(
 		access:         access,
 		settings:       settings,
 		baseURLDefault: strings.TrimRight(baseURL, "/"),
+		subtitles:      subtitles,
 		logger:         logger.With("module", "stream-handler"),
 	}
 }

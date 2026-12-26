@@ -292,7 +292,6 @@ type Querier interface {
 	ListEnabledIPTVScheduledJobs(ctx context.Context) ([]IptvScheduledJob, error)
 	ListEpisodeSegmentsByItem(ctx context.Context, itemID string) ([]EpisodeSegment, error)
 	ListExternalIDsByItem(ctx context.Context, itemID string) ([]ExternalID, error)
-	ListFederationAuditEntries(ctx context.Context, arg ListFederationAuditEntriesParams) ([]ListFederationAuditEntriesRow, error)
 	// Cross-peer Continue Watching rail. Only rows that look genuinely
 	// "in progress" are returned: not completed, position > 0, and (when
 	// duration is known) less than 90 percent played -- mirrors the local
