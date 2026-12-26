@@ -30,7 +30,8 @@ func packTorrent(t *testing.T, dir string) string {
 	return serveTorrent(t, root)
 }
 
-// serveTorrent sirve por http el .torrent de la carpeta root.
+// serveTorrent sirve por http el .torrent de root y deja los datos donde los
+// espera el motor: en la carpeta del torrent, al lado.
 func serveTorrent(t *testing.T, root string) string {
 	t.Helper()
 	info := metainfo.Info{PieceLength: 16 << 10}
@@ -42,6 +43,14 @@ func serveTorrent(t *testing.T, root string) string {
 		t.Fatal(err)
 	}
 	mi := metainfo.MetaInfo{InfoBytes: infoBytes}
+	own := filepath.Join(filepath.Dir(root), mi.HashInfoBytes().HexString())
+	_ = os.RemoveAll(own)
+	if err := os.Mkdir(own, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Rename(root, filepath.Join(own, filepath.Base(root))); err != nil {
+		t.Fatal(err)
+	}
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		_ = mi.Write(w)
 	}))

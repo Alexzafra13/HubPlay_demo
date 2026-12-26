@@ -87,7 +87,7 @@ type VODConfig struct {
 	HWAccelInputArgs []string
 	// Limits: lo que aguanta el equipo para una fuente de ese alto. Se
 	// pregunta en cada conversión porque se mide después de arrancar.
-	Limits func(height int) ReencodeLimits
+	Limits func(height int, hdr bool) ReencodeLimits
 	// AllowReencode gates the CPU-heavy reencode path. Default true.
 	AllowReencode bool
 	// ReencodeOnRequest: con AllowReencode apagado, recodificar igualmente

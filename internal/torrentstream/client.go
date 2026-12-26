@@ -26,7 +26,6 @@ const ListenPort = 42069
 // clientConfig: la configuración del cliente BitTorrent.
 func clientConfig(opts Options) *torrent.ClientConfig {
 	cfg := torrent.NewDefaultClientConfig()
-	cfg.DataDir = opts.DataDir
 	cfg.DisableIPv6 = true // many container hosts have no IPv6 socket family
 	cfg.Seed = false       // we are a leech-to-watch client, not a seeder
 	cfg.ListenPort = ListenPort
