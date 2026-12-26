@@ -661,12 +661,14 @@ se dice.
 - **Perfil de CPU** con 500 personas en canales: el 28 % son consultas a la
   base (sesión, usuario, canal y permiso, en cada segmento HLS).
 - **sendfile** funciona en el fichero original (visto con strace).
-- **Más rato:** 4 minutos con 500 personas en canales mezclados, RAM entre 82 y
-  91 MB y gorutinas estables; al irse todas, ningún ffmpeg ni trozo en disco y
-  41 gorutinas (35 al empezar). El ensayo de 12 minutos se paró: queda
-  pendiente.
-- **Red:** 1.000 personas son 4 Gbit/s a 4 Mbit/s y 8 Gbit/s a 8 Mbit/s. Una tarjeta de
-  1 Gbit/s se llena con unas 230 o 115. En canales HLS entra tanto como sale.
+- **Más rato:** solo 4 minutos con 500 personas en canales mezclados: RAM entre
+  82 y 91 MB y gorutinas estables (hubo cortes en MPEG-TS porque el proveedor
+  falso iba lento; ya corregido). Repetido 1 minuto, 0 cortes, y al irse todas
+  quedaron 41 gorutinas (35 al empezar), ningún ffmpeg y ningún trozo en disco.
+  El ensayo largo no se terminó.
+- **Red:** 1.000 personas son 4 Gbit/s a 4 Mbit/s y 8 Gbit/s a 8 Mbit/s. Una
+  tarjeta de 1 Gbit/s se llena con unas 230 o 115. En canales HLS entra tanto
+  como sale.
 
 **Sin medir** (pendiente): gráficas, HTTPS, red y proveedores reales, disco
 mecánico, más de 150 canales MPEG-TS, más de 12 remux (por regla de tres, 1.000
