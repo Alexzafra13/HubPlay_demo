@@ -70,11 +70,12 @@ export class HubplayServer {
       `  port: ${this.port}`,
       "database:",
       '  driver: "sqlite"',
-      `  path: "${path.join(this.workDir, "hubplay.db")}"`,
+      // JSON.stringify: en Windows las barras de la ruta rompían el YAML.
+      `  path: ${JSON.stringify(path.join(this.workDir, "hubplay.db"))}`,
       "logging:",
       '  level: "warn"',
       "streaming:",
-      `  cache_dir: "${path.join(this.workDir, "transcode")}"`,
+      `  cache_dir: ${JSON.stringify(path.join(this.workDir, "transcode"))}`,
       // El smoke de LiveTV sirve el upstream M3U/MPEG-TS sintético en
       // loopback; el guard SSRF del transmux lo bloquearía sin esto.
       "iptv:",
