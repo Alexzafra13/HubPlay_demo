@@ -34,7 +34,11 @@ func (m *VODTransmux) startTranscode(ctx context.Context, s *vodSession, mode Pl
 	inputURL := m.baseURL + "/r/" + ih
 	var args []string
 	if mode == PlayReencode {
-		args = buildVODReencodeArgs(inputURL, workDir, info.AudioIndex, info.Start, m.encoder, m.hwAccelInputArgs, out)
+		var limits ReencodeLimits
+		if m.limits != nil {
+			limits = m.limits(info.Height)
+		}
+		args = buildVODReencodeArgs(inputURL, workDir, info.AudioIndex, info.Start, m.encoder, m.hwAccelInputArgs, out, limits)
 	} else {
 		args = buildVODRemuxArgs(inputURL, workDir, info.AudioIndex, info.Start, out)
 	}

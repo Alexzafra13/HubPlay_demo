@@ -42,7 +42,7 @@ func TestBuildVODRemuxArgs_AudioTranscode(t *testing.T) {
 
 func TestBuildVODReencodeArgs(t *testing.T) {
 	// Software path.
-	sw := strings.Join(buildVODReencodeArgs("http://127.0.0.1:9/x", "/tmp/w", 0, 0, "", nil, AudioOut{Codec: "aac", Channels: 2}), " ")
+	sw := strings.Join(buildVODReencodeArgs("http://127.0.0.1:9/x", "/tmp/w", 0, 0, "", nil, AudioOut{Codec: "aac", Channels: 2}, ReencodeLimits{}), " ")
 	if !strings.Contains(sw, "-c:v libx264") {
 		t.Errorf("empty encoder should default to libx264: %s", sw)
 	}
@@ -50,18 +50,24 @@ func TestBuildVODReencodeArgs(t *testing.T) {
 		t.Errorf("reencode should output aac audio: %s", sw)
 	}
 	// Un 4K se baja a 1080p: a 4K el encoder por software satura la CPU.
-	if !strings.Contains(sw, "-vf "+maxHeightFilter) {
+	if !strings.Contains(sw, "-vf "+deinterlaceFilter+","+maxHeightFilter(0)) {
 		t.Errorf("reencode should cap the height: %s", sw)
+	}
+
+	// Un equipo flojo: menos alto y el preset de la biblioteca.
+	weak := strings.Join(buildVODReencodeArgs("http://127.0.0.1:9/x", "/tmp/w", 0, 0, "", nil, AudioOut{}, ReencodeLimits{Preset: "ultrafast", MaxHeight: 480}), " ")
+	if !strings.Contains(weak, "min(480,ih)") || !strings.Contains(weak, "-preset ultrafast") {
+		t.Errorf("limits not applied: %s", weak)
 	}
 
 	// Hardware path: VAAPI needs the decode-side flags BEFORE -i and a
 	// hwupload filter before the encoder.
-	hw := buildVODReencodeArgs("http://127.0.0.1:9/x", "/tmp/w", 0, 0, "h264_vaapi", []string{"-hwaccel", "vaapi"}, AudioOut{Codec: "aac", Channels: 2})
+	hw := buildVODReencodeArgs("http://127.0.0.1:9/x", "/tmp/w", 0, 0, "h264_vaapi", []string{"-hwaccel", "vaapi"}, AudioOut{Codec: "aac", Channels: 2}, ReencodeLimits{})
 	joined := strings.Join(hw, " ")
 	if !strings.Contains(joined, "-c:v h264_vaapi") {
 		t.Errorf("encoder not applied: %s", joined)
 	}
-	if !strings.Contains(joined, maxHeightFilter+",format=nv12,hwupload") {
+	if !strings.Contains(joined, maxHeightFilter(0)+",format=nv12,hwupload") {
 		t.Errorf("vaapi should upload frames to the GPU: %s", joined)
 	}
 	iHwaccel := indexOf(hw, "-hwaccel")
@@ -100,7 +106,7 @@ func TestVODHLSOutputArgs_VODSeekable(t *testing.T) {
 func TestVODArgs_LeenAlRitmoDeLaReproduccion(t *testing.T) {
 	for name, args := range map[string][]string{
 		"remux":       buildVODRemuxArgs("http://x/r/a", "/w", 0, 0, AudioOut{}),
-		"recodificar": buildVODReencodeArgs("http://x/r/a", "/w", 0, 0, "", nil, AudioOut{Codec: "aac", Channels: 2}),
+		"recodificar": buildVODReencodeArgs("http://x/r/a", "/w", 0, 0, "", nil, AudioOut{Codec: "aac", Channels: 2}, ReencodeLimits{}),
 	} {
 		rr, in := indexOf(args, "-readrate"), indexOf(args, "-i")
 		if rr < 0 || in < 0 || rr > in || args[rr+1] != "2" {

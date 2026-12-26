@@ -249,9 +249,8 @@ donde se dice):
   alguien esperándolos.
 - **Canales convertidos** (hecho, sin probar en casa): sin entrelazado y con
   segmentos de 2 s a cualquier velocidad, medido por CPU. Con NVENC y QSV
-  depende de `-forced-idr`, sin probar. Quedan por hacer lo online (`-g 96`:
-  a 25 fps, segmentos de 3,84 s y alguno de 7,68) y el entrelazado en online
-  y biblioteca.
+  depende de `-forced-idr`, sin probar. Lo mismo en lo online (segmentos de
+  4 s) y, en la biblioteca, el entrelazado.
 - **NVENC y QSV en la biblioteca** (`transcode_args.go`): fuerza keyframes sin
   `-forced-idr`, así que los segmentos de 6 s podrían no respetarse. Mirarlo
   con la gráfica.
@@ -259,10 +258,13 @@ donde se dice):
   imagen antes de pasar el tono. Medido con HDR real llevado a 4K, 3 s: a
   1080p, 26,9 → 13,9 s de CPU; a 720p, 27,5 → 9,5. La imagen es la misma a la
   vista (53 dB entre las dos; comprimir a 4 Mb/s la cambia más, 43-46).
-- **Para equipos modestos, lo siguiente:** `RecommendPreset` y
-  `RecommendMaxSessions` van por número de núcleos (una Raspberry y un i5 de
-  4 salen iguales): medirlo con una conversión corta al arrancar y, si no
-  llega, ofrecer 720p (~40 % menos de CPU que 1080p).
+- **Lo que aguanta el equipo, medido** (`stream/speed.go`; hecho, sin probar en
+  casa): al minuto de arrancar y sin nadie viendo nada, convierte una muestra
+  y lo guarda en `speed.json` de la caché. En automático no se ofrecen las
+  calidades que no llegan a tiempo real; a mano, sí. Lo online usa el mismo
+  límite y el mismo preset. Acierta con 1, 2 y 4 núcleos; con gráfica, los
+  costes por tipo de vídeo son los de la CPU: mirar que no baje de más.
+  El número de sesiones a la vez sigue yendo por núcleos.
 - Sospechas, falta la gráfica: NVENC sin `-b:v` en canales y online se
   quedaría en 2 Mb/s; con GPU los fotogramas bajan a memoria para escalar, y
   hacerlo entero en la gráfica ahorraría CPU.

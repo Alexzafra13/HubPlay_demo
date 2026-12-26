@@ -44,6 +44,7 @@ func buildTorrent(cfg *config.Config, base torrentstream.Options, streamManager 
 			IdleTimeout:      cfg.Torrent.IdleTimeout,
 			Encoder:          vodHW.Encoder,
 			HWAccelInputArgs: stream.HWAccelInputArgs(vodHW.Selected, vodHW.Device),
+			Limits:           reencodeLimits(streamManager),
 			AllowReencode:    !cfg.Torrent.DisableReencode,
 		}, logger)
 		if err != nil {
@@ -56,6 +57,14 @@ func buildTorrent(cfg *config.Config, base torrentstream.Options, streamManager 
 	}
 
 	return api.TorrentDeps{Manager: torrentMgr, VOD: torrentVOD}, nil
+}
+
+// reencodeLimits: el preset de la biblioteca y la calidad que se ha medido
+// que aguanta el equipo.
+func reencodeLimits(m *stream.Manager) func(int) torrentstream.ReencodeLimits {
+	return func(height int) torrentstream.ReencodeLimits {
+		return torrentstream.ReencodeLimits{Preset: m.TranscodePreset(), MaxHeight: m.AutoHeight(height, false)}
+	}
 }
 
 // torrentOptions: las del yaml (sección torrent), para el motor del yaml y

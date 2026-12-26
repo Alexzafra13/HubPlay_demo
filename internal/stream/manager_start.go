@@ -100,7 +100,8 @@ func (m *Manager) decidePlayback(ctx context.Context, item *librarymodel.Item, m
 
 // Variants son las variantes que se anuncian para req. Una calidad elegida va
 // sola y convertida, y se ignora si no tiene sentido para esta fuente. En
-// automático, si el vídeo se copia todas serían la misma copia: solo una.
+// automático, si el vídeo se copia todas serían la misma copia: solo una; y
+// si se convierte, las que el equipo aguanta.
 func (m *Manager) Variants(ctx context.Context, item *librarymodel.Item, mediaStreams []*librarymodel.MediaStream, req StartSessionRequest) []string {
 	names := Qualities(mediaStreams)
 	burnSub := resolveBurnSubtitle(mediaStreams, req.BurnSubIndex, item.Path)
@@ -111,7 +112,8 @@ func (m *Manager) Variants(ctx context.Context, item *librarymodel.Item, mediaSt
 	if m.decidePlayback(ctx, item, mediaStreams, req, burnSub).CopyVideo {
 		return names[:1]
 	}
-	return names
+	video, _ := pickStreams(mediaStreams, -1)
+	return m.sustainable(names, video)
 }
 
 // validateAudioStreamIndex rechaza índices de audio fuera de rango

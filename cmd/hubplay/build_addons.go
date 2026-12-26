@@ -29,6 +29,7 @@ func buildAddons(cfg *config.Config, repos *db.Repositories, streamManager *stre
 		IdleTimeout:      5 * time.Minute,
 		Encoder:          hw.Encoder,
 		HWAccelInputArgs: stream.HWAccelInputArgs(hw.Selected, hw.Device),
+		Limits:           reencodeLimits(streamManager),
 		// Sin GPU se recodifica por CPU y satura el servidor: solo si el
 		// usuario lo pide para esa fuente.
 		AllowReencode:     gpu && !cfg.Torrent.DisableReencode,

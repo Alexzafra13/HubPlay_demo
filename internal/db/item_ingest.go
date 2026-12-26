@@ -82,6 +82,10 @@ func pgCreateItemParams(item *librarymodel.Item) sqlc_pg.CreateItemParams {
 // pre-existing children to clear); the update path keeps using the
 // per-table Replace methods.
 func (r *ItemRepository) IngestItem(ctx context.Context, item *librarymodel.Item, streams []*librarymodel.MediaStream, chapters []librarymodel.Chapter) error {
+	if r.useSQLite() {
+		r.ingestMu.Lock()
+		defer r.ingestMu.Unlock()
+	}
 	tx, err := r.db.BeginTx(ctx, nil)
 	if err != nil {
 		return fmt.Errorf("begin tx: %w", err)
