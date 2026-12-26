@@ -18,15 +18,18 @@ func TestSpeedResult_Best(t *testing.T) {
 		r      *speedResult
 		height int
 		hdr    bool
+		others int
 		want   string
 	}{
-		{"sin medir, como siempre", nil, 2160, true, "1080p"},
-		{"flojo, 1080p", weak, 1080, false, "720p"},
-		{"flojo, 4K", weak, 2160, false, "480p"},
-		{"flojo, 4K HDR: no baja de 480p", weak, 1606, true, "480p"},
-		{"fuerte, 4K HDR", strong, 2160, true, "1080p"},
+		{"sin medir, como siempre", nil, 2160, true, 1, "1080p"},
+		{"flojo, 1080p", weak, 1080, false, 0, "720p"},
+		{"flojo, 1080p con otro", weak, 1080, false, 1, "480p"},
+		{"flojo, 4K", weak, 2160, false, 0, "480p"},
+		{"flojo, 4K HDR: no baja de 480p", weak, 1606, true, 0, "480p"},
+		{"fuerte, 4K HDR", strong, 2160, true, 0, "1080p"},
+		{"fuerte, 4K HDR con dos más: solo se midió 1080p", strong, 2160, true, 2, "480p"},
 	} {
-		if got := c.r.best(c.height, c.hdr); got != c.want {
+		if got := c.r.best(c.height, c.hdr, c.others); got != c.want {
 			t.Errorf("%s: %s, quería %s", c.name, got, c.want)
 		}
 	}
@@ -53,6 +56,13 @@ func TestVariants_EquipoFlojo(t *testing.T) {
 	if got := f.m.Variants(ctx, item, streams, req); !slices.Equal(got, []string{"720p", "480p", "360p"}) {
 		t.Errorf("flojo = %v, quiero de 720p para abajo", got)
 	}
+	// Con otra conversión en marcha baja más; la propia no cuenta.
+	f.m.sessions[SessionKey("otro", "peli2", "1080p", -1, -1, "")] = &ManagedSession{}
+	f.m.sessions[SessionKey(req.UserID, "peli", "1080p", -1, -1, "")] = &ManagedSession{}
+	if got := f.m.Variants(ctx, item, streams, req); !slices.Equal(got, []string{"480p", "360p"}) {
+		t.Errorf("flojo con otro = %v, quiero de 480p para abajo", got)
+	}
+	clear(f.m.sessions)
 	// Una fuente pequeña nunca se queda sin variantes.
 	small := []*librarymodel.MediaStream{{StreamType: "video", Codec: "mpeg4", Width: 320, Height: 240}}
 	if got := f.m.Variants(ctx, item, small, req); !slices.Equal(got, []string{"360p"}) {

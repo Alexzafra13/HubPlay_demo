@@ -113,7 +113,7 @@ func (m *Manager) Variants(ctx context.Context, item *librarymodel.Item, mediaSt
 		return names[:1]
 	}
 	video, _ := pickStreams(mediaStreams, -1)
-	return m.sustainable(names, video)
+	return m.sustainable(names, video, itemPrefix(req.owner(), item.ID))
 }
 
 // validateAudioStreamIndex rechaza índices de audio fuera de rango

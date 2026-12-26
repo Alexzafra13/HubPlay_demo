@@ -99,8 +99,8 @@ func TestFanout_LlegarTardeEIrseAntes(t *testing.T) {
 		}
 		f.leave(late)
 
-		synctest.Wait()
 		time.Sleep(segmentShareTTL + time.Second)
+		synctest.Wait()
 		if f.bytes != 0 || len(f.fetches) != 0 {
 			t.Errorf("quedan %d bytes y %d trozos sin soltar", f.bytes, len(f.fetches))
 		}
