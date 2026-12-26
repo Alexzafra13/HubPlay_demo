@@ -180,7 +180,8 @@ def main():
     if len(sys.argv) != 2:
         sys.exit(__doc__)
     binary = os.path.abspath(sys.argv[1])
-    root = tempfile.mkdtemp(prefix="hubplay-seek-")
+    # Con "/": en YAML las "\\" de una ruta de Windows son escapes.
+    root = tempfile.mkdtemp(prefix="hubplay-seek-").replace("\\", "/")
     proc = None
     try:
         movies = gen_media(root)

@@ -299,6 +299,11 @@ func (m *TransmuxManager) GetOrStart(ctx context.Context, channelID, upstreamURL
 	if upstreamURL == "" {
 		return nil, fmt.Errorf("iptv-transmux: empty upstream URL")
 	}
+	// Ya en marcha: ni DNS ni cortacircuitos. La lista se pide cada pocos
+	// segundos, y un DNS caído un momento cortaba a todos los que la veían.
+	if s, err := m.Touch(channelID); err == nil {
+		return m.waitReady(ctx, s)
+	}
 	err := isSafeUpstream(upstreamURL, m.cfg.AllowPrivateUpstreams)
 	if errors.Is(err, ErrUnsafeUpstream) && m.cfg.TrustedUpstream != nil && m.cfg.TrustedUpstream(ctx, channelID, upstreamURL) {
 		err = nil
@@ -310,8 +315,7 @@ func (m *TransmuxManager) GetOrStart(ctx context.Context, channelID, upstreamURL
 
 	m.mu.Lock()
 	if s, ok := m.sessions[channelID]; ok && !s.stopped.Load() {
-		// Si ya está en marcha el upstream funciona: no se consulta el
-		// cortacircuitos por fallos antiguos.
+		// Otro lo arrancó mientras se comprobaba la dirección.
 		s.lastTouchUnixNano.Store(m.now().UnixNano())
 		m.mu.Unlock()
 		return m.waitReady(ctx, s)

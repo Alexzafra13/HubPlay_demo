@@ -121,15 +121,22 @@ func detectQuality(raw string) string {
 	return ""
 }
 
-// hasWord comprueba si `token` aparece como palabra completa en `s`
-// (delimitada por non-alphanumeric a ambos lados o bordes). Sin esto
-// "Studio 4K Network" matchearía como "4K" pero también "Channel News
-// Asia HD" produciría "HD" desde "Asia" — no queremos.
+// hasWord dice si token sale como palabra entera en s, ya en minúsculas: sin
+// esto "Asia HDTV" contaría como HD. A mano y no con regexp porque se llama
+// varias veces por canal y hay listas de miles.
 func hasWord(s, token string) bool {
-	// regexp.MustCompile cada vez es caro; este helper se llama N veces
-	// por listado de canales (potencialmente miles). Pero las regexes
-	// se reusan vía closure de regexp; aceptable para v1. Si se vuelve
-	// hot path, se puede memoizar el wordRe por token.
-	wordRe := regexp.MustCompile(`(^|[^a-z0-9])` + regexp.QuoteMeta(token) + `($|[^a-z0-9])`)
-	return wordRe.MatchString(s)
+	for from := 0; ; {
+		i := strings.Index(s[from:], token)
+		if i < 0 {
+			return false
+		}
+		start := from + i
+		end := start + len(token)
+		if (start == 0 || !isAlnum(s[start-1])) && (end == len(s) || !isAlnum(s[end])) {
+			return true
+		}
+		from = start + 1
+	}
 }
+
+func isAlnum(b byte) bool { return 'a' <= b && b <= 'z' || '0' <= b && b <= '9' }

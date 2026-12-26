@@ -2,7 +2,6 @@ package library
 
 import (
 	"context"
-	"fmt"
 	"log/slog"
 
 	"hubplay/internal/db"
@@ -126,11 +125,7 @@ func (q *ItemQueries) LatestTitles(ctx context.Context, libraryIDs []string, mov
 func (q *ItemQueries) ItemCount(ctx context.Context, libraryID string) (int, error) {
 	lib, err := q.libraries.GetByID(ctx, libraryID)
 	if err == nil && lib != nil && lib.ContentType == "livetv" && q.channels != nil {
-		chs, err := q.channels.ListByLibrary(ctx, libraryID, false)
-		if err != nil {
-			return 0, fmt.Errorf("count channels: %w", err)
-		}
-		return len(chs), nil
+		return q.channels.CountByLibrary(ctx, libraryID)
 	}
 	return q.items.CountByLibrary(ctx, libraryID)
 }

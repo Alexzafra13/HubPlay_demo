@@ -1,6 +1,8 @@
 package iptv
 
 import (
+	"bytes"
+	"cmp"
 	"context"
 	"crypto/rand"
 	"errors"
@@ -10,8 +12,8 @@ import (
 	"net"
 	"net/http"
 	"net/url"
+	"strconv"
 	"sync"
-	"sync/atomic"
 	"time"
 
 	"hubplay/internal/clock"
@@ -40,6 +42,7 @@ type StreamProxy struct {
 	client   *http.Client
 	reporter ChannelHealthReporter
 	breaker  *channelBreaker
+	shared   *fanout
 
 	// signKey firma las URLs upstream que el proxy reescribe en las
 	// playlists HLS. ProxyURL (vía el handler) solo acepta URLs que el
@@ -109,7 +112,9 @@ func NewStreamProxy(logger *slog.Logger) *StreamProxy {
 		TLSHandshakeTimeout:   proxyTimeouts.tlsHandshake,
 		ResponseHeaderTimeout: proxyTimeouts.responseHeader,
 		IdleConnTimeout:       proxyTimeouts.idleConn,
-		MaxIdleConnsPerHost:   4,
+		// Muchos canales cuelgan del mismo proveedor: con 4 se abría una
+		// conexión nueva casi por trozo.
+		MaxIdleConnsPerHost: 64,
 		ForceAttemptHTTP2:     true,
 	}
 	signKey := make([]byte, 32)
@@ -123,6 +128,7 @@ func NewStreamProxy(logger *slog.Logger) *StreamProxy {
 	p.logger = logger.With("module", "stream-proxy")
 	p.breaker = newChannelBreaker(clock.New(), logger)
 	p.signKey = signKey
+	p.shared = newFanout(shareMaxBytes)
 	// Sin timeout a nivel de cliente: contaría también la lectura del
 	// cuerpo y cortaría cada stream a los N segundos. Los timeouts van en
 	// el transport.
@@ -307,6 +313,9 @@ func (p *StreamProxy) fetchUpstream(ctx context.Context, targetURL string) (*htt
 
 // streamOnceWithChannel connects to upstream. For HLS content, rewrites the playlist.
 func (p *StreamProxy) streamOnceWithChannel(ctx context.Context, w http.ResponseWriter, channelID, streamURL string) error {
+	if channelID != "" && isHLSURL(streamURL) {
+		return p.streamPlaylist(ctx, w, channelID, streamURL)
+	}
 	// Contexto propio para que el vigilante de pipeStream pueda cortar una
 	// lectura parada sin cancelar la petición del cliente (que reconecta).
 	ctx, cancel := context.WithCancel(ctx)
@@ -392,29 +401,16 @@ func (e *streamDroppedError) Unwrap() error { return e.err }
 // petición al upstream si se para (ver upstreamStallTimeout).
 func (p *StreamProxy) pipeStream(w http.ResponseWriter, body io.Reader, cancel context.CancelFunc) error {
 	flusher, canFlush := w.(http.Flusher)
+	upstream := watchStall(body, cancel)
+	defer upstream.stop()
 	buf := make([]byte, 32*1024)
-	var stalled atomic.Bool
-	watchdog := time.AfterFunc(upstreamStallTimeout, func() {
-		stalled.Store(true)
-		cancel()
-	})
-	defer watchdog.Stop()
 
 	start := time.Now()
 	lastData := start
-	dropped := func(err error) error {
-		return &streamDroppedError{flowing: lastData.Sub(start), err: err}
-	}
 	for {
-		n, readErr := body.Read(buf)
+		n, readErr := upstream.Read(buf)
 		if n > 0 {
-			watchdog.Reset(upstreamStallTimeout)
 			lastData = time.Now()
-		}
-		if readErr != nil && stalled.Load() {
-			return dropped(errUpstreamStalled)
-		}
-		if n > 0 {
 			if _, writeErr := w.Write(buf[:n]); writeErr != nil {
 				return nil // Client disconnected
 			}
@@ -426,7 +422,7 @@ func (p *StreamProxy) pipeStream(w http.ResponseWriter, body io.Reader, cancel c
 			if readErr == io.EOF {
 				readErr = errors.New("upstream closed connection")
 			}
-			return dropped(readErr)
+			return &streamDroppedError{flowing: lastData.Sub(start), err: readErr}
 		}
 	}
 }
@@ -451,85 +447,106 @@ func (p *StreamProxy) ProxyURL(ctx context.Context, w http.ResponseWriter, chann
 
 	p.logger.Debug("proxying URL", "channel", channelID, "url", redactURL(rawURL))
 
+	fetch := func(ctx context.Context) (*http.Response, string, error) { return p.fetchUpstream(ctx, rawURL) }
+	f, first := p.shared.join(ctx, shareKey(channelID, rawURL), fetch)
+	if f == nil {
+		return p.proxyAlone(ctx, w, channelID, rawURL)
+	}
+	defer p.shared.leave(f)
+	if err := f.header(ctx); err != nil {
+		// Una descarga fallida es un fallo, aunque la esperasen varios.
+		p.rejectURL(ctx, w, channelID, rawURL, err, first)
+		return nil
+	}
+	p.breaker.RecordSuccess(channelID)
+	return p.serveShared(ctx, w, f, channelID)
+}
+
+func shareKey(channelID, rawURL string) string { return channelID + "\x00" + rawURL }
+
+// rejectURL contesta 502. Al historial del canal solo va un fallo cuando son
+// varios seguidos (se abre el circuito): los aciertos de aquí no lo ponen a
+// cero, y contando cada segmento perdido tres tropiezos en horas ocultaban un
+// canal que funcionaba. Cambiar de canal cancela la petición y no cuenta.
+func (p *StreamProxy) rejectURL(ctx context.Context, w http.ResponseWriter, channelID, rawURL string, err error, count bool) {
+	p.logger.Warn("proxy URL fetch failed", "channel", channelID, "url", redactURL(rawURL), "error", err)
+	if count && !errors.Is(ctx.Err(), context.Canceled) &&
+		p.breaker.recordFailure(channelID) && p.reporter != nil {
+		p.reporter.RecordProbeFailure(ctx, channelID, err)
+	}
+	http.Error(w, "upstream error", http.StatusBadGateway)
+}
+
+// proxyAlone descarga solo para este cliente, sin guardar nada: es el camino
+// cuando no queda memoria para compartir.
+func (p *StreamProxy) proxyAlone(ctx context.Context, w http.ResponseWriter, channelID, rawURL string) error {
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
 	resp, finalURL, err := p.fetchUpstream(ctx, rawURL)
 	if err != nil {
-		p.logger.Warn("proxy URL fetch failed", "channel", channelID, "url", redactURL(rawURL), "error", err)
-		// Al historial del canal solo va un fallo cuando son varios
-		// seguidos (se abre el circuito): los aciertos de aquí no lo ponen
-		// a cero, y contando cada segmento perdido tres tropiezos en horas
-		// ocultaban un canal que funcionaba. Cambiar de canal cancela la
-		// petición y no cuenta.
-		if !errors.Is(ctx.Err(), context.Canceled) &&
-			p.breaker.recordFailure(channelID) && p.reporter != nil {
-			p.reporter.RecordProbeFailure(ctx, channelID, err)
-		}
-		http.Error(w, "upstream error", http.StatusBadGateway)
+		p.rejectURL(ctx, w, channelID, rawURL, err, true)
 		return nil
 	}
 	defer resp.Body.Close() //nolint:errcheck
-
-	// Segment 200 is a valid "URL is up right now" signal for the
-	// breaker, even though the DB-backed prober deliberately
-	// IGNORES these (it owns the per-channel health bit and
-	// segment-level resets would mask flaky variants between
-	// failures). The breaker has different semantics: it gates
-	// upstream attempts, not health reporting, so recovery should
-	// be observed at the earliest reachability evidence.
 	p.breaker.RecordSuccess(channelID)
 
-	ct := resp.Header.Get("Content-Type")
-	if ct == "" {
-		ct = "video/mp2t"
+	upstream := watchStall(resp.Body, cancel)
+	defer upstream.stop()
+	ct := cmp.Or(resp.Header.Get("Content-Type"), "video/mp2t")
+	head, isHLS, err := peekForHLS(upstream)
+	if err != nil {
+		return fmt.Errorf("read upstream: %w", err)
 	}
-
-	// Check if this is an HLS sub-playlist (by content-type or URL)
-	if isHLSContentType(ct) || isHLSURL(finalURL) {
-		body, err := io.ReadAll(io.LimitReader(resp.Body, 2*1024*1024))
-		if err != nil {
-			return fmt.Errorf("read sub-playlist: %w", err)
-		}
-		if looksLikeHLSPlaylist(body) {
-			return p.serveRewrittenPlaylistBody(w, body, channelID, finalURL)
-		}
-		// Not a real playlist, serve raw
-		w.Header().Set("Content-Type", ct)
-		w.Header().Set("Cache-Control", "no-cache, no-store")
-		_, err = w.Write(body)
-		return err
+	if isHLS {
+		return p.absorbAndRewriteHLS(w, head, upstream, channelID, finalURL)
 	}
-
-	// For segments with ambiguous content-type, peek to check for HLS.
-	// The segment path treats `video/mp2t` as unambiguously non-HLS
-	// (a TS segment is the expected payload for that CT), so we reuse
-	// isAmbiguousStreamCT minus that entry via an inline check.
-	if ct == "text/plain" || ct == "application/octet-stream" || ct == "binary/octet-stream" {
-		peek, isHLS, peekErr := peekForHLS(resp.Body)
-		if peekErr != nil {
-			return fmt.Errorf("peek upstream: %w", peekErr)
-		}
-		if isHLS {
-			return p.absorbAndRewriteHLS(w, peek, resp.Body, channelID, finalURL)
-		}
-
-		// Not a playlist — serve peeked data + rest
-		w.Header().Set("Content-Type", ct)
-		w.Header().Set("Cache-Control", "no-cache, no-store")
-		if _, err := w.Write(peek); err != nil {
-			return nil
-		}
-		_, err = io.Copy(w, resp.Body)
-		return err
+	setStreamHeaders(w, ct)
+	if resp.ContentLength > 0 {
+		w.Header().Set("Content-Length", strconv.FormatInt(resp.ContentLength, 10))
 	}
-
-	// Raw segment — pipe through
-	w.Header().Set("Content-Type", ct)
-	w.Header().Set("Cache-Control", "no-cache, no-store")
-	if cl := resp.Header.Get("Content-Length"); cl != "" {
-		w.Header().Set("Content-Length", cl)
-	}
-
-	_, err = io.Copy(w, resp.Body)
+	_, err = io.Copy(newClientWriter(w), io.MultiReader(bytes.NewReader(head), upstream))
 	return err
+}
+
+// streamPlaylist sirve la lista HLS de un canal, compartida entre los que la
+// piden a la vez.
+func (p *StreamProxy) streamPlaylist(ctx context.Context, w http.ResponseWriter, channelID, streamURL string) error {
+	fetch := func(ctx context.Context) (*http.Response, string, error) { return p.fetchUpstream(ctx, streamURL) }
+	f, first := p.shared.join(ctx, shareKey(channelID, streamURL), fetch)
+	if f == nil {
+		return p.proxyAlone(ctx, w, channelID, streamURL)
+	}
+	defer p.shared.leave(f)
+	if err := f.header(ctx); err != nil {
+		return err
+	}
+	if first {
+		p.reportOutcome(context.WithoutCancel(ctx), ctx, channelID, nil)
+	}
+	return p.serveShared(ctx, w, f, channelID)
+}
+
+// serveShared manda la descarga; si es una lista HLS, con sus URLs pasando
+// por aquí. El tipo no basta: hay CDNs que la sirven como texto o binario.
+func (p *StreamProxy) serveShared(ctx context.Context, w http.ResponseWriter, f *sharedFetch, channelID string) error {
+	head, err := f.from(ctx, 0)
+	if err != nil && err != io.EOF {
+		return fmt.Errorf("read upstream: %w", err)
+	}
+	if looksLikeHLSPlaylist(head) {
+		body, err := f.all(ctx)
+		if err != nil {
+			return fmt.Errorf("read playlist: %w", err)
+		}
+		return p.serveRewrittenPlaylistBody(w, body, channelID, f.finalURL)
+	}
+	setStreamHeaders(w, f.contentType)
+	return f.writeTo(ctx, w)
+}
+
+func setStreamHeaders(w http.ResponseWriter, contentType string) {
+	w.Header().Set("Content-Type", contentType)
+	w.Header().Set("Cache-Control", "no-cache, no-store")
 }
 
 func (p *StreamProxy) removeListener(channelID string) {
