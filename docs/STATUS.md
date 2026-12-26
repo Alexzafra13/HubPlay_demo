@@ -248,14 +248,17 @@ donde se dice). Sin arreglar:
 - **App de TV:** un 403 (sin permiso) dice "Tu sesión ha caducado", y un 429 o
   503 (servidor lleno) no dice que se espere (`ErrorMessages.kt`).
 - **Ruta de API que no existe:** da 404, pero en texto y no con `{"error"}`.
-- **Trabajos de fondo sin prioridad baja:** miniaturas, huellas de intros y
-  subtítulos no usan `procutil.Background`; créditos y keyframes sí.
-- **Entrelazado:** ninguna receta lo quita. Medido: un 1080i convertido sale
-  igual de entrelazado y marcado como progresivo.
-- **Canales convertidos:** `-g 48` supone 24 fps. Medido: a 25 fps los
-  segmentos salen de 1,92 s y alguno de 3,84; a 30 fps, de 1,6 a 3,2. Con
-  `-force_key_frames` cada 2 s salen todos de 2,00. En lo online (`-g 96`), a
-  25 fps, 3,84 y alguno de 7,68.
+- **Miniaturas y huellas de intros con prioridad baja** (hecho, sin probar en
+  casa); con alguien viendo algo tardan más. Los subtítulos no: siempre hay
+  alguien esperándolos.
+- **Canales convertidos** (hecho, sin probar en casa): sin entrelazado y con
+  segmentos de 2 s a cualquier velocidad, medido por CPU. Con NVENC y QSV
+  depende de `-forced-idr`, sin probar. Quedan por hacer lo online (`-g 96`:
+  a 25 fps, segmentos de 3,84 s y alguno de 7,68) y el entrelazado en online
+  y biblioteca.
+- **NVENC y QSV en la biblioteca** (`transcode_args.go`): fuerza keyframes sin
+  `-forced-idr`, así que los segmentos de 6 s podrían no respetarse. Mirarlo
+  con la gráfica.
 - Sospechas, falta la gráfica: NVENC sin `-b:v` en canales y online se
   quedaría en 2 Mb/s; con GPU los fotogramas bajan a memoria para escalar, y
   hacerlo entero en la gráfica ahorraría CPU.

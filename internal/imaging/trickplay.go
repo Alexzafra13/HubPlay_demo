@@ -1,6 +1,7 @@
 package imaging
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -9,6 +10,8 @@ import (
 	"os/exec"
 	"path/filepath"
 	"time"
+
+	"hubplay/internal/procutil"
 )
 
 // TrickplayManifest describes the layout of a trickplay sprite sheet
@@ -171,11 +174,14 @@ func GenerateTrickplay(ctx context.Context, inputPath, outputDir string, params 
 		spritePath,
 	}
 	cmd := exec.CommandContext(ctx, "ffmpeg", args...)
-	if out, err := cmd.CombinedOutput(); err != nil {
+	var out bytes.Buffer
+	cmd.Stdout, cmd.Stderr = &out, &out
+	// Lee el vídeo entero, y se suele pedir justo al empezar a verlo.
+	if err := procutil.RunBackground(cmd); err != nil {
 		// Best-effort cleanup so a partial sprite from a failed run
 		// doesn't get served.
 		_ = os.Remove(spritePath)
-		return nil, fmt.Errorf("ffmpeg: %s: %w", string(out), err)
+		return nil, fmt.Errorf("ffmpeg: %s: %w", out.String(), err)
 	}
 
 	// Re-read so we can report dimensions back to the manifest. The
@@ -238,15 +244,17 @@ func readPNGDimensions(path string) (int, int, error) {
 	return w, h, nil
 }
 
+const trickplayTimeout = 15 * time.Minute
+
 // GenerateTrickplayWithDeadline is the timeout-bounded helper most
 // HTTP callers want. ffmpeg can stall forever on a corrupt input,
 // and the keyframe-only decode for a 4-hour film at 30 s intervals
-// can take 90-120 s on a stock laptop, so the default budget is
-// 180 s — short enough to fail fast on corrupt inputs, long enough
-// that legitimate long-form content always completes.
+// can take 90-120 s on a stock laptop. The default budget is 15 min
+// because the job runs at background priority: while someone is
+// watching, it only gets the disk time that playback leaves free.
 func GenerateTrickplayWithDeadline(parent context.Context, inputPath, outputDir string, params TrickplayParams, timeout time.Duration) (*TrickplayManifest, error) {
 	if timeout <= 0 {
-		timeout = 180 * time.Second
+		timeout = trickplayTimeout
 	}
 	ctx, cancel := context.WithTimeout(parent, timeout)
 	defer cancel()

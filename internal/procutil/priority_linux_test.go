@@ -37,3 +37,23 @@ func TestBackground_BajaCPUyDisco(t *testing.T) {
 		t.Errorf("clase de E/S %d, quería idle (%d)", class, ioprioClassIdle)
 	}
 }
+
+// El proceso corre ya con la prioridad baja, y su salida y su error llegan
+// como con cmd.Run.
+func TestRunBackground(t *testing.T) {
+	var out strings.Builder
+	cmd := exec.Command("sh", "-c", "sleep 0.3; cut -d')' -f2 /proc/$$/stat | cut -d' ' -f18")
+	cmd.Stdout = &out
+	if err := RunBackground(cmd); err != nil {
+		t.Fatal(err)
+	}
+	if nice := strings.TrimSpace(out.String()); nice != "10" {
+		t.Errorf("nice %q, quería 10", nice)
+	}
+	if err := RunBackground(exec.Command("sh", "-c", "exit 3")); err == nil {
+		t.Error("el fallo del proceso no llega")
+	}
+	if err := RunBackground(exec.Command("/no/existe")); err == nil {
+		t.Error("no poder arrancarlo no da error")
+	}
+}

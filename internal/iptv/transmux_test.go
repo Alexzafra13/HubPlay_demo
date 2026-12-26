@@ -988,7 +988,7 @@ func TestBuildReencodeArgs_LibX264_Default(t *testing.T) {
 		"-c:a aac",
 		"-f hls",
 		"-user_agent " + defaultTransmuxUserAgent,
-		"-x264-params keyint=48:min-keyint=48:scenecut=0",
+		"-vf " + deinterlaceFilter + " ",
 	} {
 		if !strings.Contains(joined, want) {
 			t.Errorf("missing %q in reencode argv: %s", want, joined)
@@ -1015,6 +1015,7 @@ func TestBuildReencodeArgs_NVENC_AddsHWAccelAndPreset(t *testing.T) {
 		"-preset p4",
 		"-tune ll",
 		"-rc cbr",
+		"-forced-idr 1",
 	} {
 		if !strings.Contains(joined, want) {
 			t.Errorf("missing %q in nvenc argv: %s", want, joined)
@@ -1056,7 +1057,7 @@ func TestBuildReencodeArgs_VAAPI_PerEncoderTuning(t *testing.T) {
 	}
 	// h264_vaapi solo acepta frames GPU: el upload debe estar en la
 	// cadena o ffmpeg muere al arrancar (PB-5).
-	if !strings.Contains(joined, "-vf format=nv12,hwupload") {
+	if !strings.Contains(joined, "-vf "+deinterlaceFilter+",format=nv12,hwupload") {
 		t.Errorf("missing hwupload chain for h264_vaapi: %s", joined)
 	}
 	if strings.Contains(joined, "-x264-params") {
