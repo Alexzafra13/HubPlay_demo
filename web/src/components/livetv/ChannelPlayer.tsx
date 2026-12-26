@@ -87,6 +87,12 @@ export function ChannelPlayer({ channel }: ChannelPlayerProps) {
     videoRef,
     streamUrl,
     unavailableMessage: t("liveTV.channelUnavailable"),
+    messageByCode: {
+      UPSTREAM_REJECTED: t("liveTV.channelRejected"),
+      UPSTREAM_NOT_FOUND: t("liveTV.channelNotFound"),
+      UPSTREAM_TIMEOUT: t("liveTV.channelNoAnswer"),
+      TRANSMUX_BUSY: t("liveTV.serverBusy"),
+    },
     onFirstPlay,
     onFatalError,
   });
