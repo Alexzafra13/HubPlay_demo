@@ -132,11 +132,12 @@ func (t *TMDbProvider) GetMetadata(ctx context.Context, externalID string, itemT
 	}
 
 	result := &MetadataResult{
-		Title:         coalesce(detail.Title, detail.Name),
-		OriginalTitle: coalesce(detail.OriginalTitle, detail.OriginalName),
-		Overview:      detail.Overview,
-		Tagline:       detail.Tagline,
-		ExternalIDs:   make(map[string]string),
+		Title:          coalesce(detail.Title, detail.Name),
+		OriginalTitle:  coalesce(detail.OriginalTitle, detail.OriginalName),
+		Overview:       detail.Overview,
+		Tagline:        detail.Tagline,
+		RuntimeMinutes: detail.Runtime,
+		ExternalIDs:    make(map[string]string),
 	}
 
 	result.ExternalIDs["tmdb"] = externalID

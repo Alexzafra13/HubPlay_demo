@@ -169,7 +169,7 @@ func TestRefreshItemMetadata_ProviderDownKeepsEverything(t *testing.T) {
 func TestRefreshItemMetadata_ReplacesImagesButNotLocked(t *testing.T) {
 	r := newArtworkRig(t)
 	ctx := context.Background()
-	r.add(t, librarymodel.Item{ID: "m1", Type: "movie", Title: "Dune", Year: 2021, Path: "/x/dune.mkv"})
+	r.add(t, librarymodel.Item{ID: "m1", Type: "movie", Title: "Dune", Year: 2021, Path: "/x/Dune.mkv"})
 	chosen, _ := r.addImage(t, "m1", "primary", true)
 	oldBackdrop, oldFile := r.addImage(t, "m1", "backdrop", false)
 	r.tmdb.search = map[string]string{"Dune": "1"}
@@ -212,7 +212,7 @@ func TestRefreshMetadata_KeepsFieldsAndCoversEveryItem(t *testing.T) {
 	for i := range n {
 		id, title := fmt.Sprintf("m%03d", i), fmt.Sprintf("Peli %03d", i)
 		r.add(t, librarymodel.Item{ID: id, Type: "movie", Title: title, SortTitle: sortTitle(title), Year: 2000,
-			Fingerprint: "fp-" + id, ContentRating: "12", Path: "/x/" + id + ".mkv"})
+			Fingerprint: "fp-" + id, ContentRating: "12", Path: "/x/" + title + ".mkv"})
 		r.tmdb.search[title] = id
 		// El título nuevo ordena al revés: movía los items entre páginas.
 		r.tmdb.meta[id] = provider.MetadataResult{Title: fmt.Sprintf("Film %03d", n-i), Year: 2000}

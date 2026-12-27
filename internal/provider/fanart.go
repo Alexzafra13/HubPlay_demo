@@ -85,7 +85,7 @@ func (f *FanartProvider) getMovieImages(ctx context.Context, externalIDs map[str
 			Language: img.Lang,
 			Width:    800,
 			Height:   310,
-			Score:    fanartScore(img, 2000), // logos are high priority from fanart
+			Score:    fanartScore(img, 500),
 		})
 	}
 
@@ -97,7 +97,7 @@ func (f *FanartProvider) getMovieImages(ctx context.Context, externalIDs map[str
 			Language: img.Lang,
 			Width:    400,
 			Height:   155,
-			Score:    fanartScore(img, 1500),
+			Score:    fanartScore(img, 200),
 		})
 	}
 
@@ -109,7 +109,7 @@ func (f *FanartProvider) getMovieImages(ctx context.Context, externalIDs map[str
 			Language: img.Lang,
 			Width:    1920,
 			Height:   1080,
-			Score:    fanartScore(img, 100),
+			Score:    fanartScore(img, 0),
 		})
 	}
 
@@ -121,7 +121,7 @@ func (f *FanartProvider) getMovieImages(ctx context.Context, externalIDs map[str
 			Language: img.Lang,
 			Width:    1000,
 			Height:   1426,
-			Score:    fanartScore(img, 100),
+			Score:    fanartScore(img, 0),
 		})
 	}
 
@@ -133,7 +133,7 @@ func (f *FanartProvider) getMovieImages(ctx context.Context, externalIDs map[str
 			Language: img.Lang,
 			Width:    1000,
 			Height:   562,
-			Score:    fanartScore(img, 100),
+			Score:    fanartScore(img, 0),
 		})
 	}
 
@@ -145,7 +145,7 @@ func (f *FanartProvider) getMovieImages(ctx context.Context, externalIDs map[str
 			Language: img.Lang,
 			Width:    1000,
 			Height:   185,
-			Score:    fanartScore(img, 100),
+			Score:    fanartScore(img, 0),
 		})
 	}
 
@@ -157,7 +157,7 @@ func (f *FanartProvider) getMovieImages(ctx context.Context, externalIDs map[str
 			Language: img.Lang,
 			Width:    1000,
 			Height:   562,
-			Score:    fanartScore(img, 100),
+			Score:    fanartScore(img, 0),
 		})
 	}
 
@@ -186,7 +186,7 @@ func (f *FanartProvider) getShowImages(ctx context.Context, externalIDs map[stri
 			Language: img.Lang,
 			Width:    800,
 			Height:   310,
-			Score:    fanartScore(img, 2000),
+			Score:    fanartScore(img, 500),
 		})
 	}
 
@@ -198,7 +198,7 @@ func (f *FanartProvider) getShowImages(ctx context.Context, externalIDs map[stri
 			Language: img.Lang,
 			Width:    400,
 			Height:   155,
-			Score:    fanartScore(img, 1500),
+			Score:    fanartScore(img, 200),
 		})
 	}
 
@@ -210,7 +210,7 @@ func (f *FanartProvider) getShowImages(ctx context.Context, externalIDs map[stri
 			Language: img.Lang,
 			Width:    1920,
 			Height:   1080,
-			Score:    fanartScore(img, 100),
+			Score:    fanartScore(img, 0),
 		})
 	}
 
@@ -222,7 +222,7 @@ func (f *FanartProvider) getShowImages(ctx context.Context, externalIDs map[stri
 			Language: img.Lang,
 			Width:    1000,
 			Height:   1426,
-			Score:    fanartScore(img, 100),
+			Score:    fanartScore(img, 0),
 		})
 	}
 
@@ -234,7 +234,7 @@ func (f *FanartProvider) getShowImages(ctx context.Context, externalIDs map[stri
 			Language: img.Lang,
 			Width:    1000,
 			Height:   562,
-			Score:    fanartScore(img, 100),
+			Score:    fanartScore(img, 0),
 		})
 	}
 
@@ -246,7 +246,7 @@ func (f *FanartProvider) getShowImages(ctx context.Context, externalIDs map[stri
 			Language: img.Lang,
 			Width:    1000,
 			Height:   185,
-			Score:    fanartScore(img, 100),
+			Score:    fanartScore(img, 0),
 		})
 	}
 
@@ -258,7 +258,7 @@ func (f *FanartProvider) getShowImages(ctx context.Context, externalIDs map[stri
 			Language: img.Lang,
 			Width:    1000,
 			Height:   562,
-			Score:    fanartScore(img, 100),
+			Score:    fanartScore(img, 0),
 		})
 	}
 
@@ -304,17 +304,10 @@ func (f *FanartProvider) get(ctx context.Context, endpoint string, out any) erro
 
 // ──────────────────── Scoring ────────────────────
 
-// fanartScore computes a sort score from likes + a base bonus.
-// English images get a small boost; language-neutral ("00") gets higher.
+// fanartScore: base según el tipo más los "me gusta", con tope para que no
+// pasen por encima del idioma (que suma el Manager, de mil en mil).
 func fanartScore(img fanartImage, base float64) float64 {
-	score := base + float64(img.Likes)
-	switch img.Lang {
-	case "en":
-		score += 100
-	case "00", "":
-		score += 500 // language-neutral (no text) is versatile
-	}
-	return score
+	return base + float64(min(img.Likes, 400))
 }
 
 // ──────────────────── Fanart.tv API types ────────────────────

@@ -1620,8 +1620,8 @@ paths:
   /items/{id}/identify/candidates:
     parameters:
       - { name: id, in: path, required: true, schema: { type: string } }
-      - { name: query, in: query, schema: { type: string }, description: 'Search terms; defaults to the item title when omitted.' }
-      - { name: year, in: query, schema: { type: integer }, description: 'Release year filter; defaults to the item year when omitted.' }
+      - { name: query, in: query, schema: { type: string }, description: 'Search terms; defaults to the title in the file name when omitted.' }
+      - { name: year, in: query, schema: { type: integer }, description: 'Release year filter; if nothing matches, the search is repeated without it.' }
     get:
       tags: [admin]
       summary: 'Admin: list TMDb candidates for re-identifying an item'

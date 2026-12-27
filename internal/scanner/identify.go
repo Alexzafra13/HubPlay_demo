@@ -21,7 +21,7 @@ import (
 )
 
 // SearchCandidates ejecuta una búsqueda en los providers de metadatos
-// usando el título y año del propio item como semilla por defecto, o
+// usando lo que dice el fichero como semilla por defecto, o
 // los que el operador haya escrito en el diálogo de "Identify". Devuelve
 // los candidatos en bruto para que el frontend pueda renderizar la lista
 // con pósters; la decisión de cuál aplicar la toma la persona, no el
@@ -39,19 +39,20 @@ func (s *Scanner) SearchCandidates(ctx context.Context, itemID, query string, ye
 		return nil, fmt.Errorf("scanner: identify not supported for %s items", item.Type)
 	}
 	if query == "" {
-		query = searchName(item).Title
-		if query == "" {
-			query = item.Title
+		name := searchName(item)
+		query = name.Title
+		if year == 0 {
+			year = name.Year
 		}
 	}
-	if year == 0 {
-		year = item.Year
+	q := provider.SearchQuery{Title: query, Year: year, ItemType: itemTypeForProvider(item.Type)}
+	results, err := s.providers.SearchMetadata(ctx, q)
+	if err != nil || len(results) > 0 || year == 0 {
+		return results, err
 	}
-	return s.providers.SearchMetadata(ctx, provider.SearchQuery{
-		Title:    query,
-		Year:     year,
-		ItemType: itemTypeForProvider(item.Type),
-	})
+	// El año puede ser el de la película con la que se confundió.
+	q.Year = 0
+	return s.providers.SearchMetadata(ctx, q)
 }
 
 // IdentifyAndApply forza el emparejamiento del item con un externalID

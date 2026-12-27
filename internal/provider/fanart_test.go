@@ -236,25 +236,25 @@ func TestFanart_Score(t *testing.T) {
 			name: "english with likes",
 			img:  fanartImage{Lang: "en", Likes: 5},
 			base: 2000,
-			want: 2105, // 2000 + 5 + 100
+			want: 2005,
 		},
 		{
 			name: "neutral language",
 			img:  fanartImage{Lang: "00", Likes: 3},
 			base: 2000,
-			want: 2503, // 2000 + 3 + 500
+			want: 2003,
 		},
 		{
 			name: "empty lang (neutral)",
 			img:  fanartImage{Lang: "", Likes: 10},
 			base: 100,
-			want: 610, // 100 + 10 + 500
+			want: 110,
 		},
 		{
-			name: "other language",
-			img:  fanartImage{Lang: "de", Likes: 2},
+			name: "con tope, para no saltarse el idioma",
+			img:  fanartImage{Lang: "ru", Likes: 5000},
 			base: 100,
-			want: 102, // 100 + 2 + 0
+			want: 500,
 		},
 	}
 

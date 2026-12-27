@@ -145,9 +145,13 @@ Camino a 1.0: `docs/ROADMAP.md` → "Versión 1.0".
    - Títulos: el siguiente escaneo pone el de TMDb a las 184 películas que
      tenían el nombre del fichero (log: "item title changed" / "failed to
      complete item").
-   - Identificación: se puntúa título y año; si nada convence queda sin
-     identificar ("no confident TMDB match"). Las ya mal emparejadas se
-     corrigen con "Identificar".
+   - Identificación: ahora mira el número de la entrega, el año de la
+     carpeta, `{imdb-tt…}` y la duración si hay varias con el mismo título; y
+     elige carteles por idioma y votos. Las ya mal emparejadas se corrigen
+     con "Actualizar metadatos" de la biblioteca (busca por el fichero), y
+     las que queden, con "Identificar". Poner antes TMDb en español (Admin →
+     Proveedores): en inglés no reconoce los títulos en castellano. Falta
+     buscar por los títulos alternativos de TMDb ("Duro de matar").
    - Online y torrents: lo de la lista "Probar" del punto 2.
    - Segunda tanda (2026-12-22): reiniciar con una descarga a medias y ver
      que sigue; saltar en una fuente de debrid (más rápido); el mismo

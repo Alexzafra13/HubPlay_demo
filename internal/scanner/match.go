@@ -68,7 +68,9 @@ func yearGap(a, b int) int {
 // orden ("Fast & Furious 2" / "2 Fast 2 Furious") cuentan como iguales.
 // Si el candidato tiene todas las del fichero y alguna más ("Toy Story 4"
 // para "Toy Story"), 0,8; si es al revés (el fichero lleva de más, como
-// "Extended"), 0,9. Si no, por distancia de edición.
+// "Extended"), 0,9. Si no, por distancia de edición. Con otro número es otra
+// entrega: como mucho 0,8, que sin año no basta ("Gladiator" puntuaba más que
+// "Gladiator II" para "Gladiator 2").
 func titleSimilarity(file, candidate string) float64 {
 	ta, tb := titleWords(file), titleWords(candidate)
 	if len(ta) == 0 || len(tb) == 0 {
@@ -78,20 +80,59 @@ func titleSimilarity(file, candidate string) float64 {
 	if len(sa) == len(sb) && containsAll(sa, sb) {
 		return 1
 	}
-	if containsAll(sa, sb) {
-		return 0.9
+	var sim float64
+	switch {
+	case containsAll(sa, sb):
+		sim = 0.9
+	case containsAll(sb, sa):
+		sim = subsetScore
+	default:
+		x, y := []rune(strings.Join(ta, " ")), []rune(strings.Join(tb, " "))
+		sim = 1 - float64(levenshtein(x, y))/float64(max(len(x), len(y)))
 	}
-	if containsAll(sb, sa) {
-		return 0.8
+	if !sameNumbers(sa, sb) {
+		sim = min(sim, subsetScore)
 	}
-	x, y := []rune(strings.Join(ta, " ")), []rune(strings.Join(tb, " "))
-	return 1 - float64(levenshtein(x, y))/float64(max(len(x), len(y)))
+	return sim
 }
 
+// subsetScore: el candidato tiene palabras que el fichero no.
+const subsetScore = 0.8
+
+// sameNumbers: los dos títulos llevan los mismos números. El 1 no cuenta:
+// "Toy Story 1" es "Toy Story".
+func sameNumbers(a, b map[string]bool) bool {
+	in := func(x, y map[string]bool) bool {
+		for w := range x {
+			if w != "1" && unicode.IsDigit(rune(w[0])) && !y[w] {
+				return false
+			}
+		}
+		return true
+	}
+	return in(a, b) && in(b, a)
+}
+
+// titleWords: las palabras en minúsculas y sin acentos, con los números
+// siempre en cifras ("Rocky II" y "Parte dos").
 func titleWords(s string) []string {
-	return strings.FieldsFunc(sortTitle(s), func(r rune) bool {
+	words := strings.FieldsFunc(sortTitle(s), func(r rune) bool {
 		return !unicode.IsLetter(r) && !unicode.IsDigit(r)
 	})
+	for i, w := range words {
+		if n, ok := numberWords[w]; ok && i > 0 {
+			words[i] = n
+		}
+	}
+	return words
+}
+
+// numberWords: solo detrás de otra palabra ("V de Vendetta", "Uno de los
+// nuestros" y "I, Robot" no son números). Sin la "x" ni la "v" de cinco por
+// lo mismo ("Malcolm X").
+var numberWords = map[string]string{
+	"ii": "2", "iii": "3", "iv": "4", "vi": "6", "vii": "7", "viii": "8", "ix": "9",
+	"uno": "1", "dos": "2", "tres": "3", "cuatro": "4", "one": "1", "two": "2", "three": "3", "four": "4",
 }
 
 // sortTitle: título para ordenar, en minúsculas y sin acentos ("Águila
