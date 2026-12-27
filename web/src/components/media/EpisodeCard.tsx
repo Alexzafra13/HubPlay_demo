@@ -64,7 +64,7 @@ const EpisodeCard: FC<EpisodeCardProps> = ({ item, progress, onClick }) => {
             still/screencap del episodio) + Refresh. Identify/Edit no
             aplican (heredan de la serie). El kebab se filtra solo. */}
         <div className="absolute top-2 right-2 z-10">
-          <ItemKebab itemID={item.id} itemType={item.type} detailHref={href} />
+          <ItemKebab itemID={item.id} itemType={item.type} />
         </div>
 
         {/* Hover play icon */}

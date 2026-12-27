@@ -86,10 +86,12 @@ function place(
   const width = Math.max(size.width, matchWidth ? trigger.width : 0);
   const minWidth = matchWidth ? trigger.width : undefined;
   const maxHeight = size.height > room ? room : undefined;
-  // Alineado al borde izquierdo del botón si cabe; si no, al derecho.
+  // Alineado al borde izquierdo del botón si cabe; si no, al derecho, sin
+  // salirse de la pantalla: en el móvil, con el botón hacia el centro, no
+  // cabe por ningún lado.
   return trigger.left + width <= vw - EDGE
     ? { side, top, left: Math.max(EDGE, trigger.left), minWidth, maxHeight }
-    : { side, top, right: Math.max(EDGE, vw - trigger.right), minWidth, maxHeight };
+    : { side, top, right: Math.max(EDGE, Math.min(vw - trigger.right, vw - EDGE - width)), minWidth, maxHeight };
 }
 
 export function GlassMenu({

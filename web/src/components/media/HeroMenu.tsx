@@ -24,6 +24,8 @@ export function HeroMenu({ items }: { items: HeroMenuItem[] }) {
         label: it.label,
         icon: it.icon,
         danger: it.variant === "danger",
+        disabled: it.disabled,
+        hint: it.hint,
         onSelect: it.onClick,
       }))}
     />

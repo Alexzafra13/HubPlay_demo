@@ -11,6 +11,7 @@
 import { useItem } from "@/api/hooks";
 import { useItemActions } from "@/store/itemActions";
 import { IdentifyDialog } from "./IdentifyDialog";
+import { FileInfoDialog } from "./FileInfoDialog";
 import { MetadataEditorDialog } from "./MetadataEditorDialog";
 import { ImageManager } from "./ImageManager";
 
@@ -49,6 +50,10 @@ export function ItemActionModals() {
   // modal pre-rellena los inputs con title/year/overview actuales.
   if (!itemQ.data) return null;
   const item = itemQ.data;
+
+  if (action === "file-info") {
+    return <FileInfoDialog isOpen={true} onClose={close} item={item} />;
+  }
 
   // Sólo películas y series para identify/editor — episodios y
   // temporadas heredan metadata del padre.

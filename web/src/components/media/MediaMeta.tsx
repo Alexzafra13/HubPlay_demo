@@ -6,8 +6,10 @@ interface MediaMetaProps {
   streams: MediaStream[];
 }
 
-function getResolutionLabel(height: number | null): string | null {
-  if (height == null) return null;
+function getResolutionLabel(stream: MediaStream): string | null {
+  if (stream.height == null) return null;
+  // Una película panorámica recorta el alto: 3840×1600 es 4K, no 1440p.
+  const height = Math.max(stream.height, Math.round(((stream.width ?? 0) * 9) / 16));
   if (height >= 2160) return "4K";
   if (height >= 1440) return "1440p";
   if (height >= 1080) return "1080p";
@@ -27,8 +29,7 @@ function getChannelLayout(channels: number | null): string | null {
 
 // Info técnica del medio en la portada: resolución, HDR, códec de vídeo,
 // audio por defecto y subtítulos. Etiquetas pequeñas con borde, como las
-// de las tiendas de vídeo. El id es el destino de "Info del medio" en
-// los menús de los pósters.
+// de las tiendas de vídeo.
 const MediaMeta: FC<MediaMetaProps> = ({ streams }) => {
   const { t } = useTranslation();
   const videoStream = streams.find((s) => s.type === "video");
@@ -39,7 +40,7 @@ const MediaMeta: FC<MediaMetaProps> = ({ streams }) => {
   const badges: { label: string; key: string }[] = [];
 
   if (videoStream) {
-    const resolution = getResolutionLabel(videoStream.height);
+    const resolution = getResolutionLabel(videoStream);
     if (resolution) badges.push({ label: resolution, key: "resolution" });
     if (videoStream.hdr_type) badges.push({ label: videoStream.hdr_type, key: "hdr" });
     badges.push({ label: videoStream.codec.toUpperCase(), key: "video" });
@@ -62,9 +63,8 @@ const MediaMeta: FC<MediaMetaProps> = ({ streams }) => {
 
   return (
     <div
-      id="media-info-section"
       aria-label={t("itemDetail.mediaInfo")}
-      className="flex scroll-mt-24 flex-wrap items-center justify-center gap-1.5 md:justify-start"
+      className="flex flex-wrap items-center justify-center gap-1.5 md:justify-start"
     >
       {badges.map(({ label, key }) => (
         <span

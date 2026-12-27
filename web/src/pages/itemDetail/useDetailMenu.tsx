@@ -6,7 +6,8 @@ import {
   ImageIcon,
   RefreshIcon,
 } from "@/components/media/icons";
-import { Search, Edit3, Lock, Unlock } from "lucide-react";
+import { Search, Edit3, Info, Lock, Unlock } from "lucide-react";
+import { useItemActions } from "@/store/itemActions";
 
 // Builds the hero kebab menu rows for a detail page. Lives here as a
 // hook (not a useMemo inside the page) because the result depends on
@@ -16,7 +17,7 @@ import { Search, Edit3, Lock, Unlock } from "lucide-react";
 // Composition rules:
 //
 //   - Editing tools come first, each behind its own permission.
-//   - "Media info" jumps to the section anchor on the same page.
+//   - "File info" shows server paths: only for metadata editors.
 //
 // External-provider deep links (IMDb / TMDb) used to live here too
 // but moved to inline chips in the hero (`<ExternalIdRow>`) since
@@ -62,6 +63,7 @@ export function useDetailMenu({
 }: UseDetailMenuArgs): HeroMenuItem[] {
   const { t } = useTranslation();
   const refresh = useRefreshItemMetadata(itemId ?? "");
+  const openFileInfo = useItemActions((s) => s.openFileInfo);
   const items: HeroMenuItem[] = [];
 
   // El flujo de "Identify" sólo aplica a películas y series — los
@@ -111,6 +113,9 @@ export function useDetailMenu({
     items.push({
       label: t("itemDetail.refreshMetadata"),
       icon: <RefreshIcon />,
+      // El servidor se salta los bloqueados, y sin decirlo parecía roto.
+      disabled: metadataLocked,
+      hint: metadataLocked ? t("itemDetail.refreshLocked") : undefined,
       // Llamada real al backend (no sólo invalidar caché como antes).
       // Re-corre el enrich del scanner: nuevo match TMDb, re-link
       // a estudio/saga, descarga de imágenes. Lock-aware.
@@ -118,6 +123,14 @@ export function useDetailMenu({
         refresh.mutate();
       },
     });
+
+    if (item?.type === "movie" || item?.type === "episode") {
+      items.push({
+        label: t("itemKebab.fileInfo"),
+        icon: <Info className="size-4" />,
+        onClick: () => openFileInfo(itemId, item.type),
+      });
+    }
   }
 
   return items;
