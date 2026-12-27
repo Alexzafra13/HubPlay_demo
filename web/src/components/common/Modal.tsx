@@ -3,6 +3,7 @@ import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
 import type { FC, ReactNode } from "react";
 import { useModalStack, modalStackSelectors } from "@/store/modalStack";
+import { COHESION } from "@/components/liquid-glass/engine";
 import { GlassCard } from "@/components/liquid-glass/glass-card";
 
 type ModalSize = "sm" | "md" | "lg";
@@ -12,6 +13,8 @@ interface ModalProps {
   onClose: () => void;
   title?: string;
   children: ReactNode;
+  /** Botones fijos abajo, fuera de lo que se desplaza. */
+  footer?: ReactNode;
   size?: ModalSize;
 }
 
@@ -39,11 +42,20 @@ function focusableWithin(root: HTMLElement): HTMLElement[] {
   ).filter((el) => !el.hasAttribute("aria-hidden"));
 }
 
+// Con una ventana abierta la página no se desplaza, y sus botones de cristal
+// no se funden con los de la ventana: el motor junta los que caen cerca en
+// pantalla, y uno de detrás dejaba recortado el de delante.
+function holdPage(held: boolean) {
+  document.body.style.overflow = held ? "hidden" : "";
+  COHESION.on = !held;
+}
+
 const Modal: FC<ModalProps> = ({
   isOpen,
   onClose,
   title,
   children,
+  footer,
   size = "md",
 }) => {
   const { t } = useTranslation();
@@ -76,7 +88,7 @@ const Modal: FC<ModalProps> = ({
     return () => {
       remove(id);
       if (useModalStack.getState().stack.length === 0) {
-        document.body.style.overflow = "";
+        holdPage(false);
       }
     };
   }, [isOpen, id, push, remove]);
@@ -90,16 +102,16 @@ const Modal: FC<ModalProps> = ({
   // this whole refactor exists to kill.
   useEffect(() => {
     if (stackCount === 0) {
-      document.body.style.overflow = "";
+      holdPage(false);
       return;
     }
-    document.body.style.overflow = "hidden";
+    holdPage(true);
     // Defensive: route-level unmount while still open. The first
     // useEffect's cleanup handles the close path, but if the parent
     // tree disappears before we reach close, reset the lock here too.
     return () => {
       if (useModalStack.getState().stack.length === 0) {
-        document.body.style.overflow = "";
+        holdPage(false);
       }
     };
   }, [stackCount]);
@@ -197,14 +209,14 @@ const Modal: FC<ModalProps> = ({
         // tabIndex=-1 so the dialog itself can receive focus as a
         // last-resort fallback when no interactive children exist.
         tabIndex={-1}
-        className={["relative w-full outline-none animate-fade-in", sizeStyles[size]].join(" ")}
+        className={["relative flex max-h-full w-full flex-col outline-none animate-fade-in", sizeStyles[size]].join(" ")}
       >
         {/* Cristal oscuro como los menús; el tinte alto deja leer los
             formularios sobre cualquier fondo. */}
-        <GlassCard tint={0.78} className="rounded-[28px] text-white">
+        <GlassCard tint={0.78} className="flex min-h-0 flex-col rounded-[28px] text-white">
           {/* Header */}
           {title && (
-            <div className="flex items-center justify-between px-6 py-4 border-b border-white/10">
+            <div className="flex shrink-0 items-center justify-between px-6 py-4 border-b border-white/10">
               <h2 className="text-lg font-semibold text-text-primary">{title}</h2>
               <button
                 onClick={onClose}
@@ -222,8 +234,10 @@ const Modal: FC<ModalProps> = ({
             </div>
           )}
 
-          {/* Body */}
-          <div className="px-6 py-4">{children}</div>
+          {/* Se desplaza el cuerpo: una lista larga se salía de la pantalla
+              por arriba y por abajo, y en el móvil no se podía mover. */}
+          <div className="min-h-0 overflow-y-auto overscroll-contain px-6 py-4">{children}</div>
+          {footer && <div className="shrink-0 border-t border-white/10 px-6 py-3">{footer}</div>}
         </GlassCard>
       </div>
     </div>,

@@ -514,3 +514,13 @@ select:focus-visible {
     width: 66.6667%;
   }
 }
+
+/* Con menos de 16px, el iPhone amplía la página al tocar un campo y ya no
+   vuelve sola. */
+@media (pointer: coarse) {
+  input,
+  textarea,
+  select {
+    font-size: max(16px, 1em);
+  }
+}

@@ -68,6 +68,8 @@ export function IdentifyDialog({ isOpen, onClose, item }: IdentifyDialogProps) {
   const handleSearch = useCallback(() => {
     setSelectedID(null);
     setHasSearched(true);
+    // Guarda el teclado del móvil, que tapaba los resultados.
+    (document.activeElement as HTMLElement | null)?.blur();
     // Si ya hay datos cacheados de una búsqueda anterior con los mismos
     // params, refetch para asegurar que el operador ve TMDb actual.
     void candidatesQ.refetch();
@@ -85,6 +87,21 @@ export function IdentifyDialog({ isOpen, onClose, item }: IdentifyDialogProps) {
       onClose={onClose}
       title={t("identify.title", { defaultValue: "Identify item" })}
       size="lg"
+      footer={
+        <div className="flex justify-end gap-2">
+          <Button variant="ghost" onClick={onClose} disabled={apply.isPending}>
+            {t("common.cancel", { defaultValue: "Cancelar" })}
+          </Button>
+          <Button
+            variant="primary"
+            onClick={handleApply}
+            disabled={!selectedID || apply.isPending}
+          >
+            {apply.isPending ? <Spinner size="sm" /> : <Check className="size-4" />}
+            {t("identify.apply", { defaultValue: "Aplicar match" })}
+          </Button>
+        </div>
+      }
     >
       <div className="flex flex-col gap-4">
         <p className="text-sm text-text-muted">
@@ -212,20 +229,6 @@ export function IdentifyDialog({ isOpen, onClose, item }: IdentifyDialogProps) {
             </span>
           </div>
         )}
-
-        <div className="flex justify-end gap-2 border-t border-border pt-3">
-          <Button variant="ghost" onClick={onClose} disabled={apply.isPending}>
-            {t("common.cancel", { defaultValue: "Cancelar" })}
-          </Button>
-          <Button
-            variant="primary"
-            onClick={handleApply}
-            disabled={!selectedID || apply.isPending}
-          >
-            {apply.isPending ? <Spinner size="sm" /> : <Check className="size-4" />}
-            {t("identify.apply", { defaultValue: "Aplicar match" })}
-          </Button>
-        </div>
       </div>
     </Modal>
   );
