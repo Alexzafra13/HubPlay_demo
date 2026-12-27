@@ -187,6 +187,17 @@ describe("OnlinePlayer", () => {
     expect(api.addonPlay).toHaveBeenCalledTimes(3);
   });
 
+  it("con un torrent, dice cuál pedirá después para que el servidor lo vaya abriendo", async () => {
+    vi.mocked(api.getOnlineStreams).mockResolvedValue(streamList(cands.map((c) => ({ ...c, torrent: c.key !== "c" }))));
+    vi.mocked(api.addonPlay).mockImplementation((key) =>
+      key === "a" ? Promise.reject(new Error("502")) : Promise.resolve({ mode: "direct", url: `/s/${key}` }),
+    );
+    renderPlayer();
+    await waitFor(() => expect(screen.getByTestId("online-video")).toHaveAttribute("src", "/s/b"));
+    // "c" es un enlace: arranca al momento, no hace falta adelantarlo.
+    expect(vi.mocked(api.addonPlay).mock.calls.map(([key, opts]) => [key, opts?.next])).toEqual([["a", "b"], ["b", undefined]]);
+  });
+
   it("si la fuente se cae a mitad, la siguiente sigue en el mismo punto", async () => {
     vi.mocked(api.getOnlineStreams).mockResolvedValue(streamList(cands));
     vi.mocked(api.addonPlay).mockImplementation((key) =>

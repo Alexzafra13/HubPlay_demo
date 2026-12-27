@@ -152,6 +152,31 @@ func TestStreamLangs(t *testing.T) {
 	}
 }
 
+// Textos reales de Torrentio: el idioma de los subtítulos contaba como audio y
+// se perdía el rato de prepararla para acabar oyéndola en inglés.
+func TestLangMatch_SubtitulosNoSonAudio(t *testing.T) {
+	for title, want := range map[string]string{
+		"Metropolis 1927 - 2010 - 1080p ENG SUBS ESP BY NEMO.mkv\n👤 4\n🇬🇧 / 🇪🇸":     "eng",
+		"Metropolis 1927 1080p DEU SUBS ENG ESP POR BY NEMO.mkv\n🇬🇧 / 🇵🇹 / 🇪🇸 / 🇩🇪": "ger",
+		"Nosferatu (1922) Cine mudo [HDrip-XviD-AC3-VOS-ESP]\n🇪🇸":                   "",
+		"Metropolis 1927 - 480p ENG MULTISUBS BY NEMO.mkv\nMulti Subs / 🇬🇧 / 🇪🇸":    "eng",
+		"Peli 2026 1080p VOSE\n🇪🇸":            "",
+		"Peli 2026 1080p WEB-DL Spanish Subs": "",
+		"La noche de los muertos vivientes [BluRay 1080p][AC3 2.0 Castellano AC3 2.0-Ingles+Subs][ES-EN]\n🇬🇧 / 🇪🇸": "spa,eng",
+		"Peli 1080p Castellano Subs":                                  "spa",
+		"Charada (1963) [HDrip-AC3][Spanish]\n🇪🇸":                     "spa",
+		"Metropolis (1927) DVDRip\n👤 0 💾 1.36 GB ⚙️ MejorTorrent\n🇪🇸": "spa",
+	} {
+		st := Stream{Title: title}
+		if got := strings.Join(audioLangs(st), ","); got != want {
+			t.Errorf("%q: %q, quería %q", title, got, want)
+		}
+		if got := langMatch(st, []string{"spa"}) != ""; got != strings.Contains(want, "spa") {
+			t.Errorf("%q: en español = %v", title, got)
+		}
+	}
+}
+
 // Las fuentes que nadie usa en streamsTTL se olvidan al llenarse el mapa;
 // las que se siguen usando no.
 func TestRegisterStream_OlvidaLasViejas(t *testing.T) {

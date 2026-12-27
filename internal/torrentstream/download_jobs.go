@@ -120,6 +120,9 @@ type DownloadJob struct {
 	Error      string         `json:"error,omitempty"`
 	// Retryable: falló y se puede reintentar (lo bajado sigue en disco).
 	Retryable bool `json:"retryable,omitempty"`
+	// Stalled: nadie lo comparte (lleva stalledAfter sin recibir nada, o falló
+	// por eso): la web ofrece elegir otra fuente.
+	Stalled bool `json:"stalled,omitempty"`
 	DownloadInfo
 }
 

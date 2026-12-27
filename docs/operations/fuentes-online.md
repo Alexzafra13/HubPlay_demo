@@ -40,7 +40,11 @@ esas piezas.
 - Se ve el fichero que dice el add-on: en un pack de temporada, el
   episodio elegido.
 - Usa los trackers que da el add-on y descarta los torrents con menos de
-  3 seeders.
+  3 seeders. Con 10 o más, primero los 1080p, luego 4K y 720p; las
+  grabadas en el cine, las últimas. Si una tarda más de 5 s, va abriendo
+  la siguiente.
+- Una descarga que lleva 2 min sin recibir nada lo dice y deja elegir otra
+  fuente; a los 30 min (`download_stall_timeout`) se da por fallida.
 - Solo baja lo que se ve. Si el fichero no cabe en el disco del
   `data_dir` (con 2 GB de margen), no empieza: un remux 4K pesa 60–90 GB.
 - Al cerrar, la sesión se suelta a los `idle_timeout` (5 min) y se borra

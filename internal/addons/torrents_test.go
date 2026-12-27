@@ -1,10 +1,14 @@
 package addons
 
 import (
+	"cmp"
 	"context"
+	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -211,6 +215,39 @@ func TestStreams_TorrentsPorSeedersYQueQuepan(t *testing.T) {
 	}
 	if len(got) != 2 || !strings.HasPrefix(got[0].Label, "1080p · B") || !strings.HasPrefix(got[1].Label, "1080p · A") {
 		t.Fatalf("quería B (300) y A (12), sin el de 58 GB: %+v", got)
+	}
+}
+
+// Con gente de sobra manda la calidad: la más compartida de un estreno es la
+// grabada en el cine, y un 4K de 60 GB iba por delante del 1080p.
+func TestStreams_OrdenDeLosTorrents(t *testing.T) {
+	want := []string{"1080p a", "1080p b", "4k", "720p", "pocos", "cine"}
+	seeds := map[string]int{"1080p a": 220, "1080p b": 90, "4k": 310, "720p": 500, "pocos": 5, "cine": 900}
+	names := map[string]string{"4k": "Peli 2160p REMUX", "720p": "Peli 720p", "pocos": "Peli 1080p", "cine": "Peli 1080p HDCAM"}
+	var streams []Stream
+	for i, k := range []string{"cine", "720p", "4k", "1080p b", "pocos", "1080p a"} {
+		streams = append(streams, Stream{
+			Name: k, Title: fmt.Sprintf("%s\n👤 %d", cmp.Or(names[k], "Peli 1080p"), seeds[k]), InfoHash: fmt.Sprintf("%040d", i),
+		})
+	}
+	body, _ := json.Marshal(map[string]any{"streams": streams})
+	srv, _ := fakeAddon(t, map[string]string{
+		"/manifest.json":         `{"id":"t","name":"Torrentio","resources":["stream"],"types":["movie"]}`,
+		"/stream/movie/tt1.json": string(body),
+	})
+	s := newTestService([]string{srv.URL + "/manifest.json"}, &memStore{})
+	s.SetTorrents(true)
+	res, err := s.Streams(context.Background(), "movie", "tt1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	for _, c := range res {
+		name, _, _ := strings.Cut(c.Label, " · ")
+		got = append(got, name)
+	}
+	if !slices.Equal(got, want) {
+		t.Errorf("orden %v, quiero %v", got, want)
 	}
 }
 

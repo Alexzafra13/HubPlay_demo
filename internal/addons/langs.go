@@ -92,7 +92,7 @@ func countFlags(text string) int {
 	return n / 2
 }
 
-// langHits: lo que cita el texto, por orden de aparición.
+// langHits: el audio que cita el texto, por orden de aparición.
 func langHits(st Stream) []langHit {
 	text := streamText(st)
 	var hits []langHit
@@ -102,21 +102,17 @@ func langHits(st Stream) []langHit {
 		}
 	}
 	low := strings.ToLower(text)
-	start := -1
-	for i, r := range low + " " {
-		if unicode.IsLetter(r) {
-			if start < 0 {
-				start = i
-			}
-			continue
-		}
-		if start >= 0 {
-			if l, ok := langWords[low[start:i]]; ok {
-				hits = append(hits, langHit{at: start, lang: l, token: low[start:i], word: true})
-			}
-			start = -1
+	words := langTokens(low)
+	subs, allFlags := markSubtitles(low, words)
+	for _, w := range words {
+		if w.lang != "" && !w.sub {
+			hits = append(hits, langHit{at: w.at, lang: w.lang, token: w.text, word: true})
 		}
 	}
+	// Una bandera no confirma el audio si el texto dice que es de subtítulos.
+	hits = slices.DeleteFunc(hits, func(h langHit) bool {
+		return !h.word && (allFlags || subs[h.lang] && !slices.ContainsFunc(hits, func(o langHit) bool { return o.word && o.lang == h.lang }))
+	})
 	// "Español latino" es latino, no castellano: el "español" suelto va con
 	// el latino salvo que algo diga castellano (la palabra o 🇪🇸).
 	if hasLang(hits, "lat") && !strings.Contains(low, "castellano") && !strings.Contains(text, "🇪🇸") {
@@ -131,6 +127,68 @@ func langHits(st Stream) []langHit {
 	// Orden de aparición: el primero suele ser el principal.
 	sort.SliceStable(hits, func(i, j int) bool { return hits[i].at < hits[j].at })
 	return hits
+}
+
+// langToken: una palabra del texto; lang, si es un idioma, y sub, si es el de
+// los subtítulos.
+type langToken struct {
+	at, end int
+	text    string
+	lang    string
+	sub     bool
+}
+
+func langTokens(low string) []langToken {
+	var out []langToken
+	start := -1
+	for i, r := range low + " " {
+		switch {
+		case unicode.IsLetter(r):
+			if start < 0 {
+				start = i
+			}
+		case start >= 0:
+			w := low[start:i]
+			out = append(out, langToken{at: start, end: i, text: w, lang: langWords[w]})
+			start = -1
+		}
+	}
+	return out
+}
+
+var subWords = map[string]bool{
+	"sub": true, "subs": true, "subbed": true, "subtitles": true, "subtitled": true,
+	"subtitulos": true, "subtítulos": true, "subtitulado": true, "subtitulada": true,
+	"vos": true, "vose": true, "multisub": true, "multisubs": true,
+}
+
+// markSubtitles marca los idiomas que son de subtítulos: los que siguen a
+// "sub" ("ENG SUBS ESP", "VOS-ESP") o, si no sigue ninguno, el de delante
+// ("Eng Subs"). "Ingles+Subs" no: ahí es el audio. allFlags: tampoco valen
+// las banderas (VOSE, "Multi Subs").
+func markSubtitles(low string, words []langToken) (subs map[string]bool, allFlags bool) {
+	subs = map[string]bool{}
+	joined := func(a, b langToken, seps string) bool { return strings.Trim(low[a.end:b.at], seps) == "" }
+	mark := func(w *langToken) { w.sub, subs[w.lang] = true, true }
+	for i, w := range words {
+		if !subWords[w.text] {
+			continue
+		}
+		allFlags = allFlags || strings.HasPrefix(w.text, "vos") || strings.HasPrefix(w.text, "multi")
+		n := i + 1
+		for ; n < len(words) && words[n].lang != "" && joined(words[n-1], words[n], " ._-:,/+&"); n++ {
+			mark(&words[n])
+		}
+		// "Castellano" y "latino" delante siempre son el audio.
+		if n > i+1 || i == 0 || strings.HasPrefix(w.text, "multi") || !joined(words[i-1], w, " ._-") {
+			continue
+		}
+		if prev := &words[i-1]; prev.lang != "" && prev.lang != "lat" && prev.text != "castellano" {
+			mark(prev)
+			allFlags = allFlags || prev.lang == "mul"
+		}
+	}
+	return subs, allFlags
 }
 
 type langHit struct {

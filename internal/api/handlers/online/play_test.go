@@ -280,12 +280,13 @@ func TestPlay_ConvertirIgualmenteSinGPU(t *testing.T) {
 }
 
 // Sin GPU, lo que casi seguro hay que recodificar va al final; con GPU
-// se respeta el orden de los add-ons.
+// se respeta el orden de los add-ons. La grabada en cine, la última.
 func TestStreams_SinGPULoPesadoAlFinal(t *testing.T) {
 	log := slog.New(slog.NewTextHandler(io.Discard, nil))
 	cands := []addons.Candidate{
 		{Key: "a", Label: "4K HDR · HEVC"}, {Key: "b", Label: "1080p x265"},
 		{Key: "c", Label: "1080p WEB-DL"}, {Key: "d", Label: "2160p"}, {Key: "e", Label: "720p"},
+		{Key: "f", Label: "1080p HDCAM", Quality: &addons.Quality{Source: "CAM"}},
 	}
 	order := func(auto bool) string {
 		p := NewPlayer(fakeStreamer{cands: append([]addons.Candidate(nil), cands...)}, fakeVOD{auto: auto}, fakeUsers{}, log)
@@ -305,10 +306,10 @@ func TestStreams_SinGPULoPesadoAlFinal(t *testing.T) {
 		}
 		return keys
 	}
-	if got := order(false); got != "ceabd" {
+	if got := order(false); got != "ceabdf" {
 		t.Errorf("sin GPU: %s", got)
 	}
-	if got := order(true); got != "abcde" {
+	if got := order(true); got != "abcdef" {
 		t.Errorf("con GPU: %s", got)
 	}
 }

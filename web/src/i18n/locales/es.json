@@ -2156,6 +2156,8 @@
     "camWarning": "Grabada en el cine: mala imagen y sonido",
     "downloadMoveFailed": "Bajada, pero no se pudo pasar a la biblioteca",
     "downloadRetry": "Reintentar",
+    "downloadNoPeers": "Nadie lo está compartiendo ahora",
+    "downloadPickOther": "Elegir otra fuente",
     "noneInLangToDownload": "Ninguna fuente confirma audio en {{lang}}.",
     "showOtherLangs_one": "Ver 1 más sin audio confirmado en {{lang}}",
     "showOtherLangs_other": "Ver {{count}} más sin audio confirmado en {{lang}}",

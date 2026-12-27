@@ -97,6 +97,8 @@ export interface AddonDownload {
   error?: string;
   /** Falló pero se puede reintentar: lo bajado sigue en disco. */
   retryable?: boolean;
+  /** Nadie lo comparte: parada o fallida por eso. */
+  stalled?: boolean;
   /** Para la lista: título, año o episodio, póster y su ficha. */
   title?: string;
   subtitle?: string;

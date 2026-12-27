@@ -180,7 +180,9 @@ Camino a 1.0: `docs/ROADMAP.md` → "Versión 1.0".
      add-on caído: motivo, reintentos y estado en Admin → Fuentes.
    - **Probar**: comprobación antes de descargar (resolución y audio
      reales), indicador de puerto y subida en Admin → Fuentes, paso solo a
-     otros idiomas, arranque y saltos de un torrent. En el servidor falta
+     otros idiomas, saltos de un torrent; con torrents de verdad: que elija
+     bien la primera (1080p, sin contar subtítulos como audio), que abra la
+     segunda si tarda y el aviso de descarga parada. En el servidor falta
      publicar `42069` TCP/UDP en su compose y abrirlo en el router.
    - **Pendiente**: subtítulos (add-on OpenSubtitles); descargar temporada
      entera y enlaces debrid; búfer limitado al ver un torrent (hoy baja el

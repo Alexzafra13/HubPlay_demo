@@ -8,6 +8,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
 	"sync"
 	"testing"
 	"time"
@@ -218,5 +219,29 @@ func TestDownload_StallTimeout(t *testing.T) {
 	jobs := m.Downloads()
 	if len(jobs) != 1 || jobs[0].Status != DownloadFailed {
 		t.Fatalf("stalled job should stay listed as failed: %+v", jobs)
+	}
+	if !jobs[0].Stalled {
+		t.Error("no dice que falló porque nadie lo comparte")
+	}
+}
+
+// Mucho antes de darla por fallida (30 min) se avisa de que no llega nada.
+func TestAwaitPieces_AvisaSiNoLlegaNada(t *testing.T) {
+	sink := &recordingSink{}
+	m := newTestManager(t, Options{Sink: sink, DownloadStallTimeout: 5 * time.Minute})
+	m.downloadTick = time.Millisecond
+	start, ticks := time.Now(), 0
+	m.now = func() time.Time { ticks++; return start.Add(time.Duration(ticks) * time.Minute) }
+	j := &downloadJob{ctx: t.Context()}
+	err := m.awaitPieces(j, wanted{done: func() int64 { return 1 }, missing: func() int64 { return 9 }})
+	if !errors.Is(err, ErrDownloadStalled) {
+		t.Fatal(err)
+	}
+	var got []bool
+	for _, s := range sink.snapshot() {
+		got = append(got, s.Stalled)
+	}
+	if want := []bool{false, false, false, true, true, true, true}; !slices.Equal(got, want) {
+		t.Errorf("avisos %v", got)
 	}
 }
