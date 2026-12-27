@@ -6,6 +6,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode"
 
 	librarymodel "hubplay/internal/library/model"
 )
@@ -30,6 +31,9 @@ var (
 	imdbIDPattern = regexp.MustCompile(`(?i)[\[\{]\s*imdb(?:id)?[-=\s]?(tt\d{7,})\s*[\]\}]`)
 	// La web de descargas metida en el nombre ("www.sitio.com - Dune").
 	sitePattern = regexp.MustCompile(`(?i)[\[\(]?\s*www\.[\w-]+\.[a-z]{2,5}\s*[\]\)]?`)
+	// El orden en una saga: "01. Star Wars", "1 - Alien", "03 Rocky III". Sin
+	// punto ni guion, solo con cero delante: "12 monos" es el título.
+	orderPattern = regexp.MustCompile(`^\s*(?:\d{1,3}(?:\.\s+|\s+-\s+|\)\s*)|0\d[\s._\-]+)`)
 	// Al final del título, idioma y edición: con ellos TMDb no encuentra nada.
 	editionPattern = regexp.MustCompile(`(?i)[\s._\-\[\(]+(?:castellano|espa[nñ]ol|spanish|latino|dual|multi|vose|extended|extendida|remastered|remasterizad[ao]|unrated|uncut|repack|proper|imax|theatrical|(?:versi[oó]n|edici[oó]n)[\s._]+(?:extendida|especial|remasterizada)|(?:montaje|corte)[\s._]+del[\s._]+director|director'?s[\s._]+cut)[\s._\-\[\]\(\)]*$`)
 	// "Loki S01", "La casa de papel - Temporada 1": la temporada en la
@@ -54,6 +58,9 @@ func parseReleaseName(name string) releaseName {
 	}
 	if clean := sitePattern.ReplaceAllString(name, " "); cleanTitle(clean) != "" {
 		name = clean
+	}
+	if rest := orderPattern.ReplaceAllString(name, ""); strings.ContainsFunc(rest, unicode.IsLetter) {
+		name = rest
 	}
 	if loc := releaseTagPattern.FindStringIndex(name); loc != nil && loc[0] > 0 {
 		name = name[:loc[0]]

@@ -76,8 +76,10 @@ func newCatalog() *catalog {
 		{"torrente", "Torrente, el brazo tonto de la ley", "Torrente, el brazo tonto de la ley", 1998, 97},
 		{"torrente-2", "Torrente 2: Misión en Marbella", "Torrente 2: Misión en Marbella", 2001, 99},
 		{"infinity", "Vengadores: Infinity War", "Avengers: Infinity War", 2018, 149},
+		{"sw-1", "La guerra de las galaxias. Episodio I: La amenaza fantasma", "Star Wars: Episode I - The Phantom Menace", 1999, 136},
+		{"12-monos", "12 monos", "Twelve Monkeys", 1995, 129},
 		{"cars", "Cars", "Cars", 2006, 116}, {"2012", "2012", "2012", 2009, 158},
-	}, alt: map[string][]string{"jungla": {"Duro de matar", "Piège de cristal"}, "origen": {"El origen"}, "corto": {"Toy Story: Lamp Life"}}}
+	}, alt: map[string][]string{"jungla": {"Duro de matar", "Piège de cristal"}, "origen": {"El origen"}, "corto": {"Toy Story: Lamp Life"}, "sw-1": {"Star Wars Episodio I La amenaza fantasma"}}}
 }
 
 // Nombres como los que se ven en una biblioteca de verdad. Un "" es mejor
@@ -118,6 +120,11 @@ func TestEnrichMetadata_NombresReales(t *testing.T) {
 		// El título de otro país.
 		{"/p/Duro de matar (1988).mkv", 0, "jungla"},
 		{"/p/El Origen.mkv", 0, "origen"},
+		// El orden en la saga no es del título.
+		{"/p/Star Wars/01. Star Wars Episodio I, La amenaza fantasma [1999].mkv", 0, "sw-1"},
+		{"/p/Torrente/02 Torrente 2.avi", 0, "torrente-2"},
+		{"/p/Pixar/7 - Cars.mkv", 0, "cars"},
+		{"/p/12 monos.mkv", 0, "12-monos"},
 		{"/p/Torrente 2.avi", 0, "torrente-2"},
 		{"/p/Los Vengadores Infinity War.mkv", 0, "infinity"},
 		{"/p/peli {imdb-tt1160419}.mkv", 0, "dune-2021"},

@@ -5,6 +5,7 @@
 
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { cleanup, render, screen } from "@testing-library/react";
+import { COHESION } from "@/components/liquid-glass/engine";
 import { Modal } from "./Modal";
 import { useModalStack } from "@/store/modalStack";
 
@@ -38,6 +39,21 @@ describe("Modal", () => {
     expect(screen.getByRole("dialog")).toBeTruthy();
     expect(useModalStack.getState().stack).toHaveLength(1);
     expect(document.body.style.overflow).toBe("hidden");
+    expect(COHESION.on).toBe(false);
+    cleanup();
+    expect(COHESION.on).toBe(true);
+  });
+
+  it("los botones de abajo quedan fuera de lo que se desplaza", () => {
+    render(
+      <Modal isOpen onClose={() => {}} title="Larga" footer={<button>Aplicar</button>}>
+        <p>lista</p>
+      </Modal>,
+    );
+    const body = screen.getByText("lista").parentElement!;
+    expect(body).toHaveClass("overflow-y-auto", "min-h-0");
+    expect(body).not.toContainElement(screen.getByText("Aplicar"));
+    expect(screen.getByRole("dialog")).toHaveClass("max-h-full");
   });
 
   it("clears the body scroll lock only when the LAST modal unmounts", () => {
