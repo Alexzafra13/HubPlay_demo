@@ -155,8 +155,8 @@ Camino a 1.0: `docs/ROADMAP.md` → "Versión 1.0".
      para que los textos salgan en castellano.
    - Series: se entienden "Cap.105", "T1E05" y "Capítulo 5"; una carpeta por
      temporada es una sola serie. Los episodios que quedaron sueltos se
-     colocan en el siguiente escaneo; las series que ya salían repetidas no
-     se unen solas (falta).
+     colocan en el siguiente escaneo, y las series que ya salían repetidas se
+     unen (mismo nombre y mismo id de TMDb).
    - Online y torrents: lo de la lista "Probar" del punto 2.
    - Segunda tanda (2026-12-22): reiniciar con una descarga a medias y ver
      que sigue; saltar en una fuente de debrid (más rápido); el mismo

@@ -219,6 +219,10 @@ func (s *Scanner) scan(ctx context.Context, lib *librarymodel.Library, result *S
 		}
 	}
 	existingPaths, seasonIDs, err := s.loadExisting(ctx, run)
+	if err == nil && s.mergeRepeatedSeries(ctx, run.cache) {
+		run.cache = newShowCache()
+		existingPaths, seasonIDs, err = s.loadExisting(ctx, run)
+	}
 	if err != nil {
 		return fmt.Errorf("listing existing items: %w", err)
 	}

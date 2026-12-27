@@ -19,7 +19,8 @@ import (
 // preguntar lo mismo.
 type showCache struct {
 	mu                      sync.Mutex
-	series                  map[string]string // nombre de serie → id
+	series                  map[string]string // carpeta o título de la serie → id
+	seriesByKey             map[string]string // seriesKey → id
 	season                  map[string]string // "<seriesID>|<num>" → id
 	checkedEnrichment       map[string]bool   // serie ya repasada en este scan
 	checkedSeasonEnrichment map[string]bool   // temporada ya repasada en este scan
@@ -28,6 +29,7 @@ type showCache struct {
 func newShowCache() *showCache {
 	return &showCache{
 		series:                  make(map[string]string),
+		seriesByKey:             make(map[string]string),
 		season:                  make(map[string]string),
 		checkedEnrichment:       make(map[string]bool),
 		checkedSeasonEnrichment: make(map[string]bool),
@@ -40,8 +42,8 @@ func (c *showCache) rememberSeries(name, id string) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	c.series[name] = id
-	if k := seriesKey(name); c.series[k] == "" {
-		c.series[k] = id
+	if k := seriesKey(name); c.seriesByKey[k] == "" {
+		c.seriesByKey[k] = id
 	}
 }
 
@@ -51,7 +53,7 @@ func (c *showCache) seriesID(name string) (string, bool) {
 	if id, ok := c.series[name]; ok {
 		return id, true
 	}
-	id, ok := c.series[seriesKey(name)]
+	id, ok := c.seriesByKey[seriesKey(name)]
 	return id, ok
 }
 

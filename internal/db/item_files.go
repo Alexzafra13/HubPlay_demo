@@ -52,6 +52,31 @@ func (r *ItemRepository) Move(ctx context.Context, id, path, parentID string) er
 	return nil
 }
 
+// Merge pasa a "to" lo que cuelga de "from" y sus favoritos, y borra "from".
+func (r *ItemRepository) Merge(ctx context.Context, from, to string) error {
+	tx, err := r.db.BeginTx(ctx, nil)
+	if err != nil {
+		return fmt.Errorf("begin tx: %w", err)
+	}
+	defer tx.Rollback() //nolint:errcheck
+	for _, q := range []struct {
+		sql  string
+		args []any
+	}{
+		{`UPDATE items SET parent_id = ? WHERE parent_id = ?`, []any{to, from}},
+		{`UPDATE user_data SET is_favorite = TRUE WHERE item_id = ?
+		  AND user_id IN (SELECT user_id FROM user_data WHERE item_id = ? AND is_favorite)`, []any{to, from}},
+		{`UPDATE user_data SET item_id = ? WHERE item_id = ?
+		  AND user_id NOT IN (SELECT user_id FROM user_data WHERE item_id = ?)`, []any{to, from, to}},
+		{`DELETE FROM items WHERE id = ?`, []any{from}},
+	} {
+		if _, err := tx.ExecContext(ctx, rewritePlaceholders(r.driver(), q.sql), q.args...); err != nil {
+			return fmt.Errorf("merge item: %w", err)
+		}
+	}
+	return tx.Commit()
+}
+
 // SyncShowAvailability: una temporada está disponible si le queda algún
 // episodio, y una serie si le queda alguna temporada. No tienen fichero
 // propio, así que al borrar una serie del disco seguían saliendo vacías.
