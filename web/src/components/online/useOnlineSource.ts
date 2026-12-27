@@ -99,7 +99,7 @@ export function useOnlineSource({
     let cancelled = false;
     // El idioma por ref: al llegar los ajustes cambia y volvía a pedir la
     // misma fuente (que ya estaba en camino).
-    const opts: { lang: string; audio?: number; start?: number; reencode?: 1; why?: string; any_lang?: 1 } = {
+    const opts: { lang: string; audio?: number; start?: number; reencode?: 1; why?: string; any_lang?: 1; next?: string } = {
       lang: langRef.current,
     };
     if (whyReq) opts.why = whyReq;
@@ -108,6 +108,9 @@ export function useOnlineSource({
     if (startReq) opts.start = startReq;
     if (forceReq) opts.reencode = 1;
     const { key, torrent } = candidates[idx];
+    // Si este torrent tarda, el servidor va abriendo el que se pediría después
+    // (en un salto o al cambiar de audio, no: se quiere seguir en este).
+    if (torrent && !forceReq && whyReq !== "salto" && whyReq !== "audio" && candidates[idx + 1]?.torrent) opts.next = candidates[idx + 1].key;
     api
       .addonPlay(key, opts, torrent)
       .then(

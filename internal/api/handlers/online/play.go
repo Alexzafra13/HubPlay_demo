@@ -53,11 +53,13 @@ type Player struct {
 
 	viewers *viewers
 	grace   time.Duration // torrentGrace; los tests lo bajan
+
+	spareAfter time.Duration // los tests lo bajan
 }
 
 func NewPlayer(st Streamer, vod VOD, users UserGetter, logger *slog.Logger) *Player {
 	return &Player{st: st, vod: vod, users: users, logger: logger.With("module", "online-player"),
-		stall: torrentStall, viewers: newViewers(), grace: torrentGrace}
+		stall: torrentStall, viewers: newViewers(), grace: torrentGrace, spareAfter: spareAfter}
 }
 
 // source: la fuente de una clave, enlace o torrent.
@@ -130,7 +132,13 @@ func (p *Player) Play(w http.ResponseWriter, r *http.Request) {
 	}
 	defer cancel()
 
-	src, err := p.source(ctx, req.key)
+	open := func() (torrentstream.Playable, error) { return p.source(ctx, req.key) }
+	if req.torrent {
+		open = func() (torrentstream.Playable, error) {
+			return p.torrentOrSpare(ctx, req.key, r.URL.Query().Get("next"))
+		}
+	}
+	src, err := open()
 	if err != nil {
 		p.respondNoSource(w, r, req, err)
 		return

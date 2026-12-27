@@ -1,6 +1,7 @@
 package addons
 
 import (
+	"cmp"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -75,7 +76,7 @@ func (s *Service) Streams(ctx context.Context, typ, id string) ([]Candidate, err
 // StreamsReport pide /stream a todos los add-ons que lo sirven, a la vez,
 // y devuelve las fuentes en orden: primero los enlaces, por add-on (el
 // orden de Ajustes) y en el orden que da cada uno; luego los torrents,
-// que tardan más en arrancar. Uno caído no tapa al resto. anyLang: sin
+// que tardan más en arrancar (ver betterTorrent). Uno caído no tapa al resto. anyLang: sin
 // el filtro de idiomas (la web lo pide a mano y luego /addons/play con
 // any_lang, que no mira las pistas).
 func (s *Service) StreamsReport(ctx context.Context, typ, id string, anyLang bool) (StreamsResult, error) {
@@ -98,10 +99,9 @@ func (s *Service) StreamsReport(ctx context.Context, typ, id string, anyLang boo
 			f.add(addons[i].Manifest.Name, st)
 		}
 	}
-	// Los torrents con más gente arrancan antes y no se quedan sin pares
-	// a mitad (5 de 10 caían sin pares). Torrentio los da por calidad.
-	slices.SortStableFunc(f.torrents, func(a, b Candidate) int { return b.seeders - a.seeders })
+	slices.SortStableFunc(f.torrents, betterTorrent)
 	res.Candidates = append(append(res.Candidates, f.links...), f.torrents...)
+	slices.SortStableFunc(res.Candidates, func(a, b Candidate) int { return cmp.Compare(a.cam(), b.cam()) })
 	res.Found = len(f.found)
 	// Lo visto al abrir la ficha vale para la tarjeta ("otro idioma"). Un
 	// "no hay nada" no se apunta: ocultar es cosa de la comprobación de
@@ -119,6 +119,46 @@ func (s *Service) StreamsReport(ctx context.Context, typ, id string, anyLang boo
 		"offered", len(res.Candidates), "dropped", res.Dropped, "langs", langs,
 		"any_lang", anyLang, "lang_samples", f.langSamples, "match", f.matches)
 	return res, nil
+}
+
+// enoughSeeders: con estos un torrent arranca y aguanta; a partir de aquí
+// manda la calidad.
+const enoughSeeders = 10
+
+// betterTorrent: primero los que tienen gente de sobra (de los demás, 5 de 10
+// se quedaban sin pares), luego la calidad y luego los que tienen más.
+func betterTorrent(a, b Candidate) int {
+	few := func(c Candidate) int {
+		if c.seeders < enoughSeeders {
+			return 1
+		}
+		return 0
+	}
+	return cmp.Or(
+		cmp.Compare(few(a), few(b)),
+		cmp.Compare(a.resolutionRank(), b.resolutionRank()),
+		cmp.Compare(b.seeders, a.seeders),
+	)
+}
+
+// resolutionRank: 1080p antes que 4K, que pesa 3-4 veces más (como la
+// recomendada al descargar).
+func (c Candidate) resolutionRank() int {
+	if c.Quality != nil {
+		if i := slices.Index([]string{"1080p", "2160p", "720p"}, c.Quality.Resolution); i >= 0 {
+			return i
+		}
+	}
+	return 3
+}
+
+// cam: 1 si está grabada en el cine; va al final aunque sea la que más gente
+// comparte (en un estreno siempre lo es).
+func (c Candidate) cam() int {
+	if c.Quality != nil && c.Quality.Source == "CAM" {
+		return 1
+	}
+	return 0
 }
 
 // askAddons: las fuentes de cada add-on, en el orden de addons, y los que

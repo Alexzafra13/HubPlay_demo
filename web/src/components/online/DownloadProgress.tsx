@@ -37,6 +37,7 @@ function DownloadRow({
   // Bajando: a la izquierda cuánto lleva, a la derecha velocidad y lo que
   // falta (en una sola línea no cabía en el móvil).
   const status = (() => {
+    if (job.stalled) return t("online.downloadNoPeers");
     switch (job.status) {
       case "queued":
         return t("online.downloadQueued");
@@ -93,6 +94,12 @@ function DownloadRow({
           </span>
           {rate && <span className="shrink-0 tabular-nums">{rate}</span>}
         </div>
+        {/* En su ficha ya está el botón de descargar. */}
+        {job.stalled && job.link && onOpen && (
+          <Link to={job.link} onClick={onOpen} className="mt-1 inline-block text-xs font-medium text-accent hover:underline">
+            {t("online.downloadPickOther")}
+          </Link>
+        )}
       </div>
     </>
   );

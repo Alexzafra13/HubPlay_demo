@@ -2156,6 +2156,8 @@
     "camWarning": "Recorded in a cinema: poor picture and sound",
     "downloadMoveFailed": "Downloaded, but it couldn't be moved to the library",
     "downloadRetry": "Retry",
+    "downloadNoPeers": "Nobody is sharing it right now",
+    "downloadPickOther": "Pick another source",
     "noneInLangToDownload": "No source confirms {{lang}} audio.",
     "showOtherLangs_one": "Show 1 more without confirmed {{lang}} audio",
     "showOtherLangs_other": "Show {{count}} more without confirmed {{lang}} audio",

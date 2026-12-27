@@ -132,6 +132,7 @@ func (m *Manager) runDownload(j *downloadJob, src, destDir string, onDone func(e
 	}
 	j.mu.Lock()
 	j.snap.Status, j.snap.Error, j.snap.Retryable = status, msg, keep
+	j.snap.Stalled = errors.Is(err, ErrDownloadStalled) || errors.Is(err, ErrMetadataTimeout)
 	j.leftover, j.finished = leftover, m.now()
 	j.mu.Unlock()
 	// Solo borra el scratch si es el último que usa el torrent: puede estar
@@ -274,6 +275,10 @@ func (m *Manager) startPieces(j *downloadJob, t *torrent.Torrent, w wanted) erro
 	return nil
 }
 
+// stalledAfter: sin nada nuevo en este rato, se avisa; se sigue esperando
+// hasta DownloadStallTimeout por si vuelve alguien.
+const stalledAfter = 2 * time.Minute
+
 // awaitPieces publica el avance hasta tenerlo todo. Un swarm muerto no
 // avanza nunca: sin el corte, el job retenía su goroutine, el torrent y el
 // scratch para siempre (T-9).
@@ -287,16 +292,16 @@ func (m *Manager) awaitPieces(j *downloadJob, w wanted) error {
 			return m.downloadErr(j)
 		case <-tick.C:
 		}
-		done := w.done()
-		j.set(func(s *DownloadJob) { s.BytesDone = done })
+		done, now := w.done(), m.now()
+		if done != lastDone {
+			lastDone, lastProgress = done, now
+		}
+		j.set(func(s *DownloadJob) { s.BytesDone, s.Stalled = done, now.Sub(lastProgress) > stalledAfter })
 		m.publishDownload(j)
 		if w.missing() == 0 {
 			return nil
 		}
-		now := m.now()
-		if done != lastDone {
-			lastDone, lastProgress = done, now
-		} else if now.Sub(lastProgress) > m.opts.DownloadStallTimeout {
+		if now.Sub(lastProgress) > m.opts.DownloadStallTimeout {
 			return fmt.Errorf("%w for %s", ErrDownloadStalled, m.opts.DownloadStallTimeout)
 		}
 	}

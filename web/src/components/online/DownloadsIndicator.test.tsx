@@ -1,6 +1,7 @@
 import { describe, it, expect, vi } from "vitest";
 import { render, screen, fireEvent, act, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { MemoryRouter } from "react-router";
 import "@/i18n";
 import { api } from "@/api/client";
 import { subscribeSse } from "@/hooks/eventBus";
@@ -22,7 +23,9 @@ const emit = (job: object) => {
 const wrap = () =>
   render(
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-      <DownloadsIndicator />
+      <MemoryRouter>
+        <DownloadsIndicator />
+      </MemoryRouter>
     </QueryClientProvider>,
   );
 
@@ -87,6 +90,18 @@ describe("descarga fallida", () => {
     expect(screen.getByText(/no se pudo pasar a la biblioteca|couldn't be moved/)).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: /^(Reintentar|Retry)$/ }));
     await waitFor(() => expect(api.retryOnlineDownload).toHaveBeenCalledWith("f"));
+  });
+});
+
+describe("descarga parada", () => {
+  it("dice que nadie la comparte y lleva a su ficha a elegir otra", async () => {
+    vi.mocked(api.getOnlineDownloads).mockResolvedValue([
+      { id: "p", name: "x", title: "Sherlock Holmes", status: "downloading", bytes_done: 5, bytes_total: 12, stalled: true, link: "/online/movie/tt1" },
+    ]);
+    wrap();
+    fireEvent.click(await screen.findByRole("button", { name: /(Descargando|Downloading)/ }));
+    expect(screen.getByText(/Nadie lo está compartiendo|Nobody is sharing/)).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /Elegir otra fuente|Pick another source/ })).toHaveAttribute("href", "/online/movie/tt1");
   });
 });
 

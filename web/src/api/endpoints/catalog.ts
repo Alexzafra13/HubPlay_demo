@@ -299,7 +299,7 @@ export function catalogApi(h: Http) {
     // arrancar en el servidor (metadatos, primeras piezas y análisis).
     addonPlay: (
       key: string,
-      opts: { audio?: number; lang?: string; start?: number; reencode?: 1; why?: string; any_lang?: 1 } = {},
+      opts: { audio?: number; lang?: string; start?: number; reencode?: 1; why?: string; any_lang?: 1; next?: string } = {},
       torrent = false,
     ) =>
       h.get<AddonPlay>(`/addons/play/${encodeURIComponent(key)}`, opts, {

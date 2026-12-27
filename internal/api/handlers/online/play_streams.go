@@ -1,6 +1,7 @@
 package online
 
 import (
+	"cmp"
 	"net/http"
 	"net/url"
 	"regexp"
@@ -39,7 +40,7 @@ func (p *Player) Streams(w http.ResponseWriter, r *http.Request) {
 		// Sin GPU estas se saltan (o se convierten a mano): al final, para
 		// no gastar segundos analizándolas antes que las que van solas.
 		slices.SortStableFunc(res.Candidates, func(a, b addons.Candidate) int {
-			return cmpBool(heavy(a.Label), heavy(b.Label))
+			return cmp.Or(cmpBool(isCam(a), isCam(b)), cmpBool(heavy(a.Label), heavy(b.Label)))
 		})
 	}
 	// limited: add-ons en pausa por limitar (429); found, dropped y failed
@@ -53,6 +54,8 @@ func (p *Player) Streams(w http.ResponseWriter, r *http.Request) {
 // heavyLabel: lo que casi seguro hay que recodificar (el navegador no
 // decodifica HEVC) o es 4K.
 var heavyLabel = regexp.MustCompile(`(?i)\b(hevc|[xh]\.?265|2160p|4k|uhd)\b`)
+
+func isCam(c addons.Candidate) bool { return c.Quality != nil && c.Quality.Source == "CAM" }
 
 func heavy(label string) bool { return heavyLabel.MatchString(label) }
 

@@ -934,7 +934,9 @@ paths:
         grouped by add-on in Settings order. The real URL stays on the
         server; clients get a `key` for `/addons/play/{key}`. Clients try
         the first and move to the next when one fails.
-        Without a GPU, sources whose label says HEVC/x265/4K/2160p go last.
+        Torrents with enough seeders go by resolution (1080p, 4K, 720p);
+        cinema recordings go last. Without a GPU, sources whose label says
+        HEVC/x265/4K/2160p go after the rest.
       responses:
         "200":
           description: Candidates (possibly empty)
@@ -1142,6 +1144,7 @@ paths:
       - { name: lang, in: query, schema: { type: string, example: spa }, description: "Preferred audio language when `audio` is not given (ISO 639-1 or 639-2)" }
       - { name: start, in: query, schema: { type: number, minimum: 0 }, description: "Remux only: start the conversion here (seconds), for a jump past what is converted. It starts on the keyframe before; `start` in the answer says where." }
       - { name: reencode, in: query, schema: { type: string, enum: ["1"] }, description: "Transcode even though the server only does it on request (no GPU): the answer to NEEDS_TRANSCODE" }
+      - { name: next, in: query, schema: { type: string }, description: "Torrents only: the source you will ask for if this one fails. If this one takes more than 5 s it is opened too; if it starts first, this request fails so you move on" }
       - { name: any_lang, in: query, schema: { type: string, enum: ["1"] }, description: "The source was listed with any_lang: its audio tracks are not checked against the chosen languages" }
       - $ref: "#/components/parameters/ClientCapabilitiesHeader"
     get:
@@ -4007,6 +4010,7 @@ components:
         bytes_total: { type: integer, format: int64 }
         error: { type: string }
         retryable: { type: boolean, description: "Failed but can be retried: what was downloaded is still on disk" }
+        stalled: { type: boolean, description: "Nobody is sharing it: no data for 2 minutes, or it failed for that reason" }
         title: { type: string, description: "For the downloads list" }
         subtitle: { type: string, example: "T1 · E2", description: "Episode, or the year" }
         poster_url: { type: string, description: "Through /addons/image" }

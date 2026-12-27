@@ -220,10 +220,12 @@ y `EnforcePasswordChange`.
   en el yaml es ese motor, fijo).
 - **Abrir una fuente.** Encendido, las fuentes `infoHash` de los add-ons
   (Torrentio sin debrid) son candidatos `torrent` (detrás de los enlaces,
-  sin las de menos de 3 seeders) y `/addons/play` las abre con
+  sin las de menos de 3 seeders; con 10 o más manda la calidad: 1080p, 4K,
+  720p, y las grabadas en cine al final) y `/addons/play` las abre con
   `GetOrStartFile`: el fichero que dice el add-on (`behaviorHints.filename`,
   si no `fileIdx`; cada fichero de un pack es su sesión), magnet con los
-  trackers del add-on, y no empieza si lo que falta del fichero no cabe en
+  trackers del add-on (si tarda más de 5 s se va abriendo la siguiente,
+  `play_spare.go`), y no empieza si lo que falta del fichero no cabe en
   el disco del scratch con 2 GB de margen. Las fuentes debrid (`[RD+]` sí,
   `[RD download]` no) van como enlaces; un enlace que acaba en un vídeo de
   aviso de Torrentio (`/videos/…_vN.mp4`) falla.
