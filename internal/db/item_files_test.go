@@ -66,3 +66,38 @@ func TestMissingFilesAreNotCounted(t *testing.T) {
 		}
 	}
 }
+
+// Al unir dos series no se pierde el favorito de nadie ni sus temporadas.
+func TestMerge(t *testing.T) {
+	repos := visibilityFixture(t)
+	ctx := context.Background()
+	must := func(err error) {
+		t.Helper()
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	users := []string{"admin", createTestUser(t, repos.Users, "luis").ID}
+	must(repos.UserData.Upsert(ctx, &librarymodel.UserData{UserID: users[0], ItemID: "adultos", IsFavorite: true}))
+	must(repos.UserData.Upsert(ctx, &librarymodel.UserData{UserID: users[0], ItemID: "infantil"}))
+	must(repos.UserData.Upsert(ctx, &librarymodel.UserData{UserID: users[1], ItemID: "adultos", IsFavorite: true}))
+	season, err := repos.Items.GetByID(ctx, "adultos-1")
+	must(err)
+	n := 7
+	season.SeasonNumber = &n
+	must(repos.Items.Update(ctx, season))
+
+	must(repos.Items.Merge(ctx, "adultos", "infantil"))
+
+	if _, err := repos.Items.GetByID(ctx, "adultos"); err == nil {
+		t.Error("la repetida sigue")
+	}
+	if season, err := repos.Items.GetByID(ctx, "adultos-1"); err != nil || season.ParentID != "infantil" {
+		t.Errorf("temporada: %+v %v", season, err)
+	}
+	for _, u := range users {
+		if ud, err := repos.UserData.Get(ctx, u, "infantil"); err != nil || ud == nil || !ud.IsFavorite {
+			t.Errorf("favorito de %s: %+v %v", u, ud, err)
+		}
+	}
+}
