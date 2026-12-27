@@ -175,6 +175,9 @@ export function catalogApi(h: Http) {
 
     // ─── Imágenes de items ───
 
+    // Entera, para que quede en la caché del navegador.
+    loadImage: async (file: string) =>
+      (await h.request<Response>("GET", `/images/file/${file}`, { raw: true })).blob(),
     getItemImages: (itemId: string) => h.get<ImageInfo[]>(`/items/${itemId}/images`),
 
     getAvailableImages: (itemId: string, type?: string) =>

@@ -231,6 +231,7 @@ func (s *Scanner) enrichMetadata(ctx context.Context, item *librarymodel.Item) {
 
 // searchBest busca en TMDb y elige con pickMatch, de lo más fiable a lo
 // menos: título y año; el año como parte del título ("Wonder Woman 1984");
+// el número de la entrega en cifras o en romanos;
 // cada mitad de un título doble ("Origen - Inception"); sin el artículo ("Los
 // Vengadores"); los títulos de otros países; y sin el año, que en muchos
 // ficheros es una pista del operador y no el de estreno ("Toy Story
@@ -266,6 +267,11 @@ func (s *Scanner) searchBest(ctx context.Context, log *slog.Logger, q releaseNam
 		}
 	}
 	if t, ok := strings.CutSuffix(q.Title, " 1"); ok { // "Toy Story 1"
+		if best, ok := try(releaseName{Title: t, Year: q.Year}, false); ok {
+			return best, true
+		}
+	}
+	if t := otherNumeral(q.Title); t != "" { // "Terminator III"
 		if best, ok := try(releaseName{Title: t, Year: q.Year}, false); ok {
 			return best, true
 		}

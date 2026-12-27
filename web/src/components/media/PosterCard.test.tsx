@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter } from "react-router";
 import "@/i18n";
@@ -68,6 +68,13 @@ function renderCard(item: MediaItem, progress?: number) {
 }
 
 describe("PosterCard", () => {
+  it("enseña la inicial si el póster no carga", () => {
+    renderCard(makeItem({ poster_url: "/poster.jpg" }));
+    fireEvent.error(screen.getByAltText("Foo poster"));
+    expect(screen.queryByAltText("Foo poster")).toBeNull();
+    expect(screen.getByText("F")).toBeInTheDocument();
+  });
+
   it("renders the title and links to the right detail route by type", () => {
     renderCard(makeItem({ type: "series", id: "s-1" }));
     const link = screen.getByRole("link");

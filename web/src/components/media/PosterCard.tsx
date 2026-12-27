@@ -63,6 +63,7 @@ const PosterCard: FC<PosterCardProps> = memo(({ item, progress, href, cornerBadg
   // mounts, so the flag is irrelevant; we only flip it for the cases
   // it matters.
   const [imageLoaded, setImageLoaded] = useState(false);
+  const [failedUrl, setFailedUrl] = useState<string | null>(null);
 
   return (
     <Link
@@ -86,13 +87,14 @@ const PosterCard: FC<PosterCardProps> = memo(({ item, progress, href, cornerBadg
             className="absolute inset-0 size-full object-cover transition-opacity duration-300"
           />
         )}
-        {item.poster_url ? (
+        {item.poster_url && item.poster_url !== failedUrl ? (
           <img
             src={thumb(item.poster_url, POSTER_THUMB_WIDTH) ?? item.poster_url}
             alt={`${item.title} poster`}
             loading="lazy"
             decoding="async"
             onLoad={() => setImageLoaded(true)}
+            onError={() => setFailedUrl(item.poster_url)}
             className="relative size-full object-cover"
           />
         ) : (

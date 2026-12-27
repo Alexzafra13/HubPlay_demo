@@ -152,7 +152,7 @@ Camino a 1.0: `docs/ROADMAP.md` → "Versión 1.0".
      las que queden, con "Identificar", que enseña carpeta, duración,
      idiomas y el título grabado en el vídeo. También busca por los títulos de
      otros países ("Duro de matar") y sin el orden de la saga ("01. Star
-     Wars…"). TMDb en español (Admin → Proveedores)
+     Wars…"), con el número en cifras o en romanos. TMDb en español (Admin → Proveedores)
      para que los textos salgan en castellano.
    - Series: se entienden "Cap.105", "T1E05" y "Capítulo 5"; una carpeta por
      temporada es una sola serie. Los episodios que quedaron sueltos se

@@ -15,6 +15,7 @@ package scanner
 import (
 	"context"
 	"fmt"
+	"slices"
 
 	librarymodel "hubplay/internal/library/model"
 	"hubplay/internal/provider"
@@ -46,13 +47,31 @@ func (s *Scanner) SearchCandidates(ctx context.Context, itemID, query string, ye
 		}
 	}
 	q := provider.SearchQuery{Title: query, Year: year, ItemType: itemTypeForProvider(item.Type)}
-	results, err := s.providers.SearchMetadata(ctx, q)
+	results, err := s.searchBothNumerals(ctx, q)
 	if err != nil || len(results) > 0 || year == 0 {
 		return results, err
 	}
 	// El año puede ser el de la película con la que se confundió.
 	q.Year = 0
-	return s.providers.SearchMetadata(ctx, q)
+	return s.searchBothNumerals(ctx, q)
+}
+
+// searchBothNumerals junta lo que sale con el número en cifras y en romanos.
+func (s *Scanner) searchBothNumerals(ctx context.Context, q provider.SearchQuery) ([]provider.SearchResult, error) {
+	results, err := s.providers.SearchMetadata(ctx, q)
+	if q.Title = otherNumeral(q.Title); err != nil || q.Title == "" {
+		return results, err
+	}
+	more, err := s.providers.SearchMetadata(ctx, q)
+	if err != nil {
+		return results, nil
+	}
+	for _, m := range more {
+		if !slices.ContainsFunc(results, func(r provider.SearchResult) bool { return r.ExternalID == m.ExternalID }) {
+			results = append(results, m)
+		}
+	}
+	return results, nil
 }
 
 // EmbeddedTitle: el título grabado dentro del vídeo, para reconocer uno con

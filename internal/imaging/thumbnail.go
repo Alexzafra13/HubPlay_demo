@@ -7,6 +7,7 @@ import (
 	"image/png"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 
 	xdraw "golang.org/x/image/draw"
@@ -17,6 +18,33 @@ import (
 // el blocking de JPEG en degradados (cielos, fundidos a negro) y el coste
 // en bytes es ~15 %.
 const ThumbnailQuality = 85
+
+// PosterThumbWidth: el ancho que pide la web en las rejillas. Se crea al
+// descargar el póster, no la primera vez que alguien lo mira.
+const PosterThumbWidth = 480
+
+// ThumbVariant va en el nombre del fichero y en el ETag: al cambiar la forma
+// de generar las miniaturas, súbelo y las viejas dejan de servirse.
+const ThumbVariant = "_r2"
+
+// thumbSlots: un póster original ocupa unos 50 MB al descodificarlo. Sin
+// límite, abrir una biblioteca recién escaneada pasaba de 1,5 GB.
+var thumbSlots = make(chan struct{}, min(4, runtime.GOMAXPROCS(0)))
+
+// Thumbnail devuelve la ruta de la miniatura de una imagen; la crea si falta.
+func Thumbnail(imageDir, imageID, srcPath string, width int) (string, error) {
+	dst := filepath.Join(imageDir, ".thumbnails",
+		fmt.Sprintf("%s_w%d%s%s", imageID, width, ThumbVariant, filepath.Ext(srcPath)))
+	if _, err := os.Stat(dst); err == nil {
+		return dst, nil
+	}
+	thumbSlots <- struct{}{}
+	defer func() { <-thumbSlots }()
+	if _, err := os.Stat(dst); err == nil { // la hizo otra petición mientras
+		return dst, nil
+	}
+	return dst, GenerateThumbnail(srcPath, dst, width)
+}
 
 // GenerateThumbnail: resize a maxWidth (aspect-ratio preservado, filtro
 // Catmull-Rom) y escribe a dstPath. Sólo JPEG y PNG (std-lib + x/image).

@@ -1,6 +1,10 @@
 package media
 
-import "testing"
+import (
+	"testing"
+
+	"hubplay/internal/imaging"
+)
 
 func TestStrongImageETag(t *testing.T) {
 	t.Parallel()
@@ -8,8 +12,8 @@ func TestStrongImageETag(t *testing.T) {
 		id, w, want string
 	}{
 		{"abc-123", "", `"abc-123"`},
-		{"abc-123", "320", `"abc-123:w320` + thumbVariant + `"`},
-		{"d4f8-uuid", "1280", `"d4f8-uuid:w1280` + thumbVariant + `"`},
+		{"abc-123", "320", `"abc-123:w320` + imaging.ThumbVariant + `"`},
+		{"d4f8-uuid", "1280", `"d4f8-uuid:w1280` + imaging.ThumbVariant + `"`},
 	}
 	for _, tt := range tests {
 		got := strongImageETag(tt.id, tt.w)

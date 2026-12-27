@@ -154,6 +154,32 @@ var numberWords = map[string]string{
 	"uno": "1", "dos": "2", "tres": "3", "cuatro": "4", "one": "1", "two": "2", "three": "3", "four": "4",
 }
 
+// romans: del 2 al 9. La X no: "Malcolm X".
+var romans = [...]string{2: "II", 3: "III", 4: "IV", 5: "V", 6: "VI", 7: "VII", 8: "VIII", 9: "IX"}
+
+// otherNumeral escribe el número de la entrega de la otra forma, o "" si no
+// lleva. TMDb no los relaciona: con "Terminator III" no sale "Terminator 3".
+func otherNumeral(title string) string {
+	words := strings.Fields(title)
+	changed := false
+	for i, w := range words {
+		w = strings.ToLower(strings.Trim(w, ".,:;"))
+		n := numberWords[w]
+		if w == "v" {
+			n = "5"
+		} else if len(w) == 1 && w[0] >= '2' && w[0] <= '9' {
+			n = romans[w[0]-'0']
+		}
+		if n != "" && i > 0 {
+			words[i], changed = n, true
+		}
+	}
+	if !changed {
+		return ""
+	}
+	return strings.Join(words, " ")
+}
+
 // sortTitle: título para ordenar, en minúsculas y sin acentos ("Águila
 // roja" va en la A, no detrás de la Z).
 func sortTitle(title string) string {
