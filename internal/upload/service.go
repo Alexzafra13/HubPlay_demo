@@ -73,14 +73,6 @@ type Config struct {
 	MinDurationMs int64
 }
 
-// DefaultConfig son los valores si el YAML no dice nada.
-func DefaultConfig() Config {
-	return Config{
-		MaxUploadBytes: 50 << 30, // 50 GiB
-		MinDurationMs:  1000,
-	}
-}
-
 // Service lleva una subida desde que tusd la crea hasta que el fichero está
 // en la biblioteca: PreCreate valida y reserva cuota; Finish valida el
 // contenido, lo mueve, audita y avisa al escáner.

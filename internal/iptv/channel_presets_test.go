@@ -54,7 +54,7 @@ func TestTvgMatchKey(t *testing.T) {
 // never match anything.
 func TestChannelOrderPresets_AliasesAreNormalised(t *testing.T) {
 	seenCodes := map[string]bool{}
-	for _, p := range ChannelOrderPresets() {
+	for _, p := range channelOrderPresets {
 		if seenCodes[p.Code] {
 			t.Errorf("duplicate preset code %q", p.Code)
 		}

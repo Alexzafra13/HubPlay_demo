@@ -3,6 +3,7 @@ package system_test
 import (
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"strings"
 	"testing"
 
@@ -86,7 +87,7 @@ func TestOpenAPIHandler_HEADSendsHeadersOnly(t *testing.T) {
 // the YAML syntax, this fails before the binary ships.
 func TestOpenAPISpec_ParsesAsValidYAML(t *testing.T) {
 	var doc map[string]any
-	if err := yaml.Unmarshal(system.OpenAPIBytes(), &doc); err != nil {
+	if err := yaml.Unmarshal(readSpec(t), &doc); err != nil {
 		t.Fatalf("openapi.yaml does not parse as valid YAML: %v", err)
 	}
 
@@ -111,7 +112,7 @@ func TestOpenAPISpec_CoversCriticalPaths(t *testing.T) {
 	var doc struct {
 		Paths map[string]any `yaml:"paths"`
 	}
-	if err := yaml.Unmarshal(system.OpenAPIBytes(), &doc); err != nil {
+	if err := yaml.Unmarshal(readSpec(t), &doc); err != nil {
 		t.Fatal(err)
 	}
 	required := []string{
@@ -152,7 +153,7 @@ func TestOpenAPISpec_CoversCriticalPaths(t *testing.T) {
 // había un $ref a un schema inexistente y `security` dentro de components.
 func TestOpenAPISpec_StructureValidForGenerators(t *testing.T) {
 	var doc map[string]any
-	if err := yaml.Unmarshal(system.OpenAPIBytes(), &doc); err != nil {
+	if err := yaml.Unmarshal(readSpec(t), &doc); err != nil {
 		t.Fatal(err)
 	}
 	components, _ := doc["components"].(map[string]any)
@@ -214,4 +215,13 @@ func TestOpenAPISpec_StructureValidForGenerators(t *testing.T) {
 		}
 	}
 	walk(doc)
+}
+
+func readSpec(t *testing.T) []byte {
+	t.Helper()
+	b, err := os.ReadFile("openapi.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	return b
 }

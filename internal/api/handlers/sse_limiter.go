@@ -3,7 +3,6 @@ package handlers
 import (
 	"errors"
 	"sync"
-	"time"
 )
 
 // Defaults dimensionados para un servidor self-hosted: un hogar de ~10
@@ -40,11 +39,6 @@ type SSELimiter struct {
 	mu      sync.Mutex
 	global  int
 	perUser map[string]int
-
-	// changes señaliza cada Acquire/release para que los tests puedan
-	// esperar transiciones sin polling con time.Sleep. Buffer 32 +
-	// envío non-blocking: producción nunca lee.
-	changes chan struct{}
 }
 
 func NewSSELimiter(globalMax, perUserMax int) *SSELimiter {
@@ -58,7 +52,6 @@ func NewSSELimiter(globalMax, perUserMax int) *SSELimiter {
 		globalMax:  globalMax,
 		perUserMax: perUserMax,
 		perUser:    make(map[string]int),
-		changes:    make(chan struct{}, 32),
 	}
 }
 
@@ -83,7 +76,6 @@ func (l *SSELimiter) Acquire(userID string) (release func(), err error) {
 		l.perUser[userID]++
 	}
 	l.mu.Unlock()
-	l.notifyChange()
 	var once sync.Once
 	return func() {
 		once.Do(func() {
@@ -96,49 +88,6 @@ func (l *SSELimiter) Acquire(userID string) (release func(), err error) {
 				}
 			}
 			l.mu.Unlock()
-			l.notifyChange()
 		})
 	}, nil
-}
-
-func (l *SSELimiter) notifyChange() {
-	select {
-	case l.changes <- struct{}{}:
-	default:
-	}
-}
-
-// Snapshot devuelve el contador global actual y una copia del mapa
-// por-usuario. Pensado para tests y futura observability — no está en
-// ningún hot path, así que el coste de copiar el mapa es aceptable.
-func (l *SSELimiter) Snapshot() (global int, perUser map[string]int) {
-	l.mu.Lock()
-	defer l.mu.Unlock()
-	out := make(map[string]int, len(l.perUser))
-	for k, v := range l.perUser {
-		out[k] = v
-	}
-	return l.global, out
-}
-
-// WaitForGlobal bloquea hasta que el contador global == want o el
-// timeout vence. Devuelve true si la condición se cumplió. Test-only.
-func (l *SSELimiter) WaitForGlobal(want int, timeout time.Duration) bool {
-	deadline := time.After(timeout)
-	for {
-		l.mu.Lock()
-		got := l.global
-		l.mu.Unlock()
-		if got == want {
-			return true
-		}
-		select {
-		case <-l.changes:
-		case <-deadline:
-			l.mu.Lock()
-			got := l.global
-			l.mu.Unlock()
-			return got == want
-		}
-	}
 }

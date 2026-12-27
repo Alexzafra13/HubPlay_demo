@@ -28,6 +28,7 @@ type RateLimiter struct {
 
 	mu      sync.RWMutex
 	buckets map[string]*peerBucket
+	sweepAt time.Time
 }
 
 type peerBucket struct {
@@ -108,10 +109,30 @@ func (rl *RateLimiter) bucketFor(peerID string) *peerBucket {
 	if b, ok := rl.buckets[peerID]; ok {
 		return b
 	}
+	now := rl.clock.Now()
+	rl.sweepLocked(now)
 	b = &peerBucket{
 		tokens:         rl.burst, // start with a full bucket — first request is always allowed
-		lastRefillUnix: rl.clock.Now().UnixNano(),
+		lastRefillUnix: now.UnixNano(),
 	}
 	rl.buckets[peerID] = b
 	return b
+}
+
+// sweepLocked olvida a quien lleva parado lo bastante como para tener el cubo
+// lleno, que es como no tenerlo. Con una clave por IP el mapa crecía sin fin.
+func (rl *RateLimiter) sweepLocked(now time.Time) {
+	if now.Before(rl.sweepAt) {
+		return
+	}
+	refill := time.Duration(rl.burst / rl.rate * float64(time.Second))
+	rl.sweepAt = now.Add(refill)
+	limit := now.Add(-refill).UnixNano()
+	for id, b := range rl.buckets {
+		b.mu.Lock()
+		if b.lastRefillUnix <= limit {
+			delete(rl.buckets, id)
+		}
+		b.mu.Unlock()
+	}
 }

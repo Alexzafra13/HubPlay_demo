@@ -146,19 +146,3 @@ func (r *Runner) sweep(ctx context.Context) {
 	default:
 	}
 }
-
-// WaitForSweep blocks until at least n sweeps have completed (or
-// timeout elapses). Test-only.
-func (r *Runner) WaitForSweep(n int64, timeout time.Duration) bool {
-	deadline := time.After(timeout)
-	for {
-		if r.sweepsDone.Load() >= n {
-			return true
-		}
-		select {
-		case <-r.sweepsDoneNotify:
-		case <-deadline:
-			return r.sweepsDone.Load() >= n
-		}
-	}
-}

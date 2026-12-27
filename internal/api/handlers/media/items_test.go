@@ -522,7 +522,7 @@ func trickplayEnv(t *testing.T) (*itemTestEnv, string) {
 	// Wait for any background ffmpeg goroutine before t.TempDir's
 	// RemoveAll runs — without this the cleanup races with writes
 	// into the dir and fails with "directory not empty".
-	t.Cleanup(env.handler.WaitTrickplayInflight)
+	t.Cleanup(env.handler.trickplayBG.Wait)
 	return env, dir
 }
 

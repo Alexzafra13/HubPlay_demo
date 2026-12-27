@@ -19,8 +19,7 @@ import (
 //	ItemDetailHandler       → Get, Children, buildItemDetail (priv),
 //	                          attach×8 helpers, callerCapRating (priv)
 //	TrickplayHandler        → TrickplayManifest, TrickplaySprite,
-//	                          WaitTrickplayInflight + estado mutex/WG
-//	                          propio
+//	                          estado mutex/WG propio
 //	SearchHandler           → Search (con filter surface + cap rating)
 //	RecommendationsHandler  → Recommendations (TMDb passthrough +
 //	                          in-library cross-reference)

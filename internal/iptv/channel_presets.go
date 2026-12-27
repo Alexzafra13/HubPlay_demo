@@ -134,9 +134,6 @@ var channelOrderPresets = []ChannelOrderPreset{
 	},
 }
 
-// ChannelOrderPresets returns the built-in presets.
-func ChannelOrderPresets() []ChannelOrderPreset { return channelOrderPresets }
-
 // findChannelOrderPreset returns the preset with the given code.
 func findChannelOrderPreset(code string) (ChannelOrderPreset, bool) {
 	code = strings.ToLower(strings.TrimSpace(code))

@@ -3,7 +3,7 @@
 > Leer al empezar; actualizar al cerrar. Solo lo vivo (lo hecho está en
 > el git log). Una línea por punto, máximo ~150 líneas.
 
-Última actualización: **2026-12-26**.
+Última actualización: **2026-12-27**.
 
 ## Cómo retomar
 
@@ -34,7 +34,7 @@ actualizando servidor y app a la vez. Los pasos (servidor, app por adb,
 lista de pruebas y qué guardar si falla) están en el §0 de
 `docs/memory/project-status.md` del repo de la app.
 
-**En marcha: optimizar antes de la 1.0** (una rama por bloque, con
+**Optimizar antes de la 1.0: terminado** (nueve bloques, #610 a #618, con
 `/revisar <función>`; para 2-4 núcleos sin gráfica y 20.000 canales). Hecho:
 canales, "En directo ahora" (98 → 43 ms), nombres de canal, saltos al
 convertir en Windows (2,5 → 0,3 s), código que solo usaban los tests,
@@ -45,9 +45,13 @@ HDR a SDR en lo online, carpeta propia por torrent, HubPlay TV (montar el día:
 dos. Servidores amigos: los carteles ya no gastan el límite general (salían 20
 de 50 en blanco y luego no dejaba reproducir) y los subtítulos usan la caché
 local. Mirado y no compensa: raíles personales (7 ms con 18.000 episodios),
-`visibleTo` (1,4 ms con 5.000 títulos), filtrar fuentes (300 en 11 ms). Sigue:
-repaso final; `me/iptv/channels` (11 MB sin comprimir con 20.000 canales), los dos idiomas
-en el arranque (30 KB de más).
+`visibleTo` (1,4 ms con 5.000 títulos), filtrar fuentes (300 en 11 ms), la
+lista de 20.000 canales (11 MB, pero viaja en 0,9 MB y 160 ms con dos hilos),
+cargar un solo idioma (30 KB menos a cambio de otra petición). Administración:
+el estado del servidor ya no recorre las carátulas (24 → 5 ms), y restaurar una
+copia o migrar a Postgres ya no se cortan por tiempo.
+Falta probarlo en el servidor del usuario: pares de torrent, HDR con gráfica,
+proveedor de canales, la tele y dos servidores amigos de verdad.
 
 **Después**, por orden: lo que falle al probar; "Escala: 50 a 1.000
 espectadores", fase 0 (abajo); "Revisión del proyecto" (abajo).
@@ -422,7 +426,7 @@ Los heredados de audits antiguos están sin verificar.
 **Config y operación**
 - `trusted_proxies` incluye la red de Docker: con userland-proxy se cree
   el XFF de cualquiera.
-- Sin validar `bind`/`base_url`; sin alertas ni copia periódica; `/health` muestra el error crudo de BD.
+- Sin validar `bind`/`base_url`; sin alertas ni copia periódica.
 - `POST /setup/libraries` no usa snake_case; `/health` sin `/api/v1`
   devuelve la SPA.
 

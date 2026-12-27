@@ -39,7 +39,7 @@ func trickplayACLEnv(t *testing.T, access LibraryACL) (chi.Router, string) {
 		}, nil
 	}}
 	h := newTrickplayHandler(lib, access, dir, testutil.NopLogger())
-	t.Cleanup(h.WaitTrickplayInflight)
+	t.Cleanup(h.trickplayBG.Wait)
 
 	r := chi.NewRouter()
 	r.Route("/api/v1/items/{id}", func(r chi.Router) {

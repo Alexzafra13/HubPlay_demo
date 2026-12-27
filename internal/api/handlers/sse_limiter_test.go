@@ -59,7 +59,7 @@ func TestSSELimiter_ReleaseIsIdempotent(t *testing.T) {
 	rel()
 	rel() // second call must not double-decrement.
 
-	global, perUser := l.Snapshot()
+	global, perUser := l.global, l.perUser
 	if global != 0 {
 		t.Errorf("global after double-release: got %d want 0", global)
 	}
@@ -95,7 +95,7 @@ func TestSSELimiter_PerUserMapCleansUp(t *testing.T) {
 		t.Fatal(err)
 	}
 	rel()
-	_, perUser := l.Snapshot()
+	perUser := l.perUser
 	if _, ok := perUser["u-clean"]; ok {
 		t.Errorf("perUser map kept zero entry for u-clean: %v", perUser)
 	}
@@ -125,7 +125,7 @@ func TestSSELimiter_ConcurrentAcquireAndRelease(t *testing.T) {
 	}
 	wg.Wait()
 
-	global, perUser := l.Snapshot()
+	global, perUser := l.global, l.perUser
 	if global != 0 {
 		t.Errorf("global non-zero after all releases: %d", global)
 	}
@@ -136,11 +136,10 @@ func TestSSELimiter_ConcurrentAcquireAndRelease(t *testing.T) {
 
 func TestSSELimiter_DefaultsWhenZero(t *testing.T) {
 	l := NewSSELimiter(0, 0)
-	global, _ := l.Snapshot()
-	if global != 0 {
+	if l.global != 0 {
 		t.Fatal("fresh limiter must start at 0")
 	}
-	// We can't observe the constants directly via Snapshot, but we
+	// We can't observe the constants directly, but we
 	// can probe the boundary: the (DefaultSSEPerUserMax + 1)th
 	// acquire for the same user must fail with the per-user cap.
 	rels := make([]func(), 0, DefaultSSEPerUserMax)

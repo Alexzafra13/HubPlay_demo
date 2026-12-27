@@ -1,6 +1,7 @@
 package federation
 
 import (
+	"strconv"
 	"sync"
 	"testing"
 	"time"
@@ -82,6 +83,28 @@ func TestRateLimiter_ResetClearsBucket(t *testing.T) {
 	rl.Reset("peer-A")
 	if !rl.Allow("peer-A") {
 		t.Fatal("reset should hand back a full bucket")
+	}
+}
+
+// Los endpoints públicos usan la IP como clave: sin olvidar, cada visita
+// ocupaba memoria hasta reiniciar.
+func TestRateLimiter_OlvidaAQuienYaNoViene(t *testing.T) {
+	clk := &fixedClock{now: time.Date(2026, 4, 29, 12, 0, 0, 0, time.UTC)}
+	rl := NewRateLimiter(clk, 60, 3)
+	for i := range 1000 {
+		rl.Allow(strconv.Itoa(i))
+	}
+	clk.now = clk.now.Add(2 * time.Second)
+	for range 3 {
+		rl.Allow("insistente")
+	}
+	clk.now = clk.now.Add(time.Second)
+	rl.Allow("otro")
+	if n := len(rl.buckets); n != 2 {
+		t.Errorf("quedan %d cubos, quiero 2", n)
+	}
+	if rl.Allow("insistente"); rl.Allow("insistente") {
+		t.Error("al limpiar se ha perdonado a quien estaba al límite")
 	}
 }
 

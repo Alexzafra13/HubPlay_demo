@@ -80,8 +80,3 @@ func openapiETag() string {
 	})
 	return etagVal
 }
-
-// OpenAPIBytes returns the embedded spec for tests that need to
-// validate the YAML parses, etc. Internal use only — production code
-// goes through ServeYAML.
-func OpenAPIBytes() []byte { return openapiYAML }
