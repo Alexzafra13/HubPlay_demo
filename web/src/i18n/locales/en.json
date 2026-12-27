@@ -385,6 +385,7 @@
     "dismissTrailer": "Skip preview",
     "seasons": "Seasons",
     "refreshMetadata": "Refresh metadata",
+    "refreshLocked": "Locked: unlock them or use Identify",
     "addToFavorites": "Add to favorites",
     "removeFromFavorites": "Remove from favorites",
     "directedBy": "Directed by {{name}}",
@@ -1777,6 +1778,9 @@
     "minutes": "{{count}} min",
     "embeddedTitle": "Title embedded in the video: {{title}}",
     "useTitle": "Use this title"
+  },
+  "fileInfo": {
+    "video": "Video"
   },
   "itemKebab": {
     "label": "Item actions",

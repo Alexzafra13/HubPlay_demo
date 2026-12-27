@@ -15,7 +15,7 @@
 
 import { create } from "zustand";
 
-type ItemAction = "identify" | "edit-metadata" | "images";
+type ItemAction = "identify" | "edit-metadata" | "images" | "file-info";
 
 interface ItemActionsState {
   // Acción activa + id + tipo del item al que aplica. null cuando no
@@ -30,6 +30,7 @@ interface ItemActionsState {
   openIdentify: (itemID: string, itemType: string) => void;
   openEditor: (itemID: string, itemType: string) => void;
   openImages: (itemID: string, itemType: string) => void;
+  openFileInfo: (itemID: string, itemType: string) => void;
   close: () => void;
 }
 
@@ -43,5 +44,7 @@ export const useItemActions = create<ItemActionsState>((set) => ({
     set({ action: "edit-metadata", itemID, itemType }),
   openImages: (itemID, itemType) =>
     set({ action: "images", itemID, itemType }),
+  openFileInfo: (itemID, itemType) =>
+    set({ action: "file-info", itemID, itemType }),
   close: () => set({ action: null, itemID: null, itemType: null }),
 }));

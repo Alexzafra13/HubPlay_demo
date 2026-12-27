@@ -38,6 +38,8 @@ export interface HeroMenuItem {
   icon: ReactNode;
   onClick: () => void;
   variant?: "default" | "danger";
+  disabled?: boolean;
+  hint?: string;
   adminOnly?: boolean;
 }
 

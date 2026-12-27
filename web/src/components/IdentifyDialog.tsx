@@ -18,11 +18,11 @@ import { useCallback, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Search, Check, AlertCircle } from "lucide-react";
 
-import { useApplyIdentify, useIdentifyCandidates, useIdentifyFile } from "@/api/hooks";
+import { useApplyIdentify, useIdentifyCandidates } from "@/api/hooks";
 import type { IdentifyCandidate, ItemDetail } from "@/api/types";
 import { Modal } from "@/components/common/Modal";
 import { Button, Spinner } from "@/components/common";
-import { formatBytes } from "@/utils/formatBytes";
+import { FileFacts } from "./FileFacts";
 
 interface IdentifyDialogProps {
   isOpen: boolean;
@@ -229,48 +229,6 @@ export function IdentifyDialog({ isOpen, onClose, item }: IdentifyDialogProps) {
       </div>
     </Modal>
   );
-}
-
-/** Lo que se sabe del fichero, para reconocer una con el nombre equivocado. */
-function FileFacts({ item, onUseTitle }: { item: ItemDetail; onUseTitle: (title: string) => void }) {
-  const { t, i18n } = useTranslation();
-  const embedded = useIdentifyFile(item.id, true).data?.embedded_title;
-  const [folder, file] = (item.path ?? "").split(/[\\/]/).slice(-2);
-  const video = item.media_streams.find((s) => s.type === "video");
-  const languages = item.media_streams
-    .filter((s) => s.type === "audio" && s.language && s.language !== "und")
-    .map((s) => languageName(s.language!, i18n.language));
-  const facts = [
-    item.duration_ticks ? t("identify.minutes", { count: Math.round(item.duration_ticks / 600_000_000) }) : "",
-    [...new Set(languages)].join(", "),
-    video?.width ? `${video.width}×${video.height}` : "",
-    formatBytes(item.size, ""),
-  ].filter(Boolean);
-
-  return (
-    <div className="space-y-1 rounded-(--radius-md) border border-border bg-bg-card px-3 py-2 text-xs text-text-muted">
-      <p className="break-all font-mono text-text-primary">{file ?? folder}</p>
-      {file && folder && <p className="break-all">{t("identify.folder", { folder })}</p>}
-      {facts.length > 0 && <p>{facts.join(" · ")}</p>}
-      {embedded && (
-        <p className="flex flex-wrap items-center gap-x-2">
-          <span className="break-all">{t("identify.embeddedTitle", { title: embedded })}</span>
-          <button type="button" className="text-accent hover:underline" onClick={() => onUseTitle(embedded)}>
-            {t("identify.useTitle")}
-          </button>
-        </p>
-      )}
-    </div>
-  );
-}
-
-// "spa" → "español"; lo que Intl no conozca, tal cual.
-function languageName(code: string, lang: string): string {
-  try {
-    return new Intl.DisplayNames([lang], { type: "language" }).of(code) ?? code;
-  } catch {
-    return code;
-  }
 }
 
 interface CandidateCardProps {

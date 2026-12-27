@@ -385,6 +385,7 @@
     "dismissTrailer": "Saltar avance",
     "seasons": "Temporadas",
     "refreshMetadata": "Actualizar metadatos",
+    "refreshLocked": "Bloqueados: desbloquéalos o usa Identificar",
     "addToFavorites": "Añadir a favoritos",
     "removeFromFavorites": "Quitar de favoritos",
     "directedBy": "Dirigida por {{name}}",
@@ -1777,6 +1778,9 @@
     "minutes": "{{count}} min",
     "embeddedTitle": "Título grabado en el vídeo: {{title}}",
     "useTitle": "Usar este título"
+  },
+  "fileInfo": {
+    "video": "Vídeo"
   },
   "itemKebab": {
     "label": "Acciones del item",

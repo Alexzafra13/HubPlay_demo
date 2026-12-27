@@ -74,6 +74,19 @@ describe("GlassMenu", () => {
     await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());
   });
 
+  it("en el móvil no se sale por la izquierda con el botón hacia el centro", () => {
+    const width = vi.spyOn(HTMLElement.prototype, "offsetWidth", "get").mockReturnValue(300);
+    const screenWidth = vi.spyOn(document.documentElement, "clientWidth", "get").mockReturnValue(430);
+    const { trigger } = setup();
+    trigger.getBoundingClientRect = () =>
+      ({ top: 120, bottom: 156, left: 135, right: 171, width: 36, height: 36, x: 135, y: 120, toJSON: () => ({}) }) as DOMRect;
+    fireEvent.click(trigger);
+    // A 259 px del borde derecho, un menú de 300 empezaba en -129.
+    expect(screen.getByRole("menu").parentElement!.style.right).toBe("122px");
+    width.mockRestore();
+    screenWidth.mockRestore();
+  });
+
   it("como selector marca la opción elegida y la enfoca", () => {
     const onPick = vi.fn();
     const { trigger } = setup([

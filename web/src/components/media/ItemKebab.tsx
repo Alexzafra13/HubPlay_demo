@@ -10,8 +10,7 @@
 //                           episodes, que tienen su propio póster +
 //                           fondo editable)
 //   - Refrescar metadatos  (admin, todos los tipos)
-//   - Información del archivo (todos los usuarios, sólo cuando hay
-//                              detailHref + tipo con media_streams)
+//   - Información del archivo (admin, movie/episode)
 //
 // Visibilidad: el kebab entero se oculta cuando no hay ninguna acción
 // aplicable (usuario no admin sobre canal IPTV, etc.).
@@ -22,7 +21,6 @@
 
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { useNavigate } from "react-router";
 import {
   MoreVertical,
   Search,
@@ -38,20 +36,16 @@ import { useRefreshItemMetadata } from "@/api/hooks";
 interface Props {
   itemID: string;
   itemType: string;
-  /** Path al detalle del item — usado para "Información del archivo"
-   *  cuando el kebab está en un poster fuera de la página detail.
-   *  Cuando lo omitimos, esa entrada del menú no se renderiza. */
-  detailHref?: string;
 }
 
-export function ItemKebab({ itemID, itemType, detailHref }: Props) {
+export function ItemKebab({ itemID, itemType }: Props) {
   const { t } = useTranslation();
-  const navigate = useNavigate();
   const canEditMetadata = useCan("can_edit_metadata");
   const canEditImages = useCan("can_change_artwork"); // también temporadas y episodios
   const openIdentify = useItemActions((s) => s.openIdentify);
   const openEditor = useItemActions((s) => s.openEditor);
   const openImages = useItemActions((s) => s.openImages);
+  const openFileInfo = useItemActions((s) => s.openFileInfo);
   const refresh = useRefreshItemMetadata(itemID);
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
@@ -83,10 +77,9 @@ export function ItemKebab({ itemID, itemType, detailHref }: Props) {
   // Determina qué acciones aplican. Si no hay ninguna, devolvemos null
   // — el botón del kebab desaparece y la card queda limpia.
   const canIdentify = canEditMetadata && (itemType === "movie" || itemType === "series");
-  const canShowFileInfo =
-    !!detailHref && (itemType === "movie" || itemType === "episode");
+  const canShowFileInfo = canEditMetadata && (itemType === "movie" || itemType === "episode");
 
-  if (!canIdentify && !canEditImages && !canEditMetadata && !canShowFileInfo) {
+  if (!canEditImages && !canEditMetadata) {
     return null;
   }
 
@@ -173,7 +166,7 @@ export function ItemKebab({ itemID, itemType, detailHref }: Props) {
               }}
             />
           )}
-          {canShowFileInfo && detailHref && (
+          {canShowFileInfo && (
             <MenuButton
               icon={<Info className="size-3.5" />}
               label={t("itemKebab.fileInfo", {
@@ -181,7 +174,7 @@ export function ItemKebab({ itemID, itemType, detailHref }: Props) {
               })}
               onClick={(e) => {
                 stopAll(e);
-                navigate(`${detailHref}#media-info-section`);
+                openFileInfo(itemID, itemType);
                 setOpen(false);
               }}
             />

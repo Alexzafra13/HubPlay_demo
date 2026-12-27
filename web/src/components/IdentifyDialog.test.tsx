@@ -104,14 +104,14 @@ describe("IdentifyDialog", () => {
         { type: "video", width: 1920, height: 800 },
         { type: "audio", language: "spa" },
         { type: "audio", language: "spa" },
-        { type: "audio", language: "no válido" },
+        { type: "audio", language: "xx" },
       ],
     } as unknown as ItemDetail;
     render(wrap(<IdentifyDialog isOpen={true} onClose={vi.fn()} item={item} />));
 
     expect(screen.getByText("ash 1.mkv")).toBeInTheDocument();
     expect(screen.getByText(/Descargas/)).toBeInTheDocument();
-    expect(screen.getByText(/^95 min · (español|Spanish), no válido · 1920×800 · 2\.0 GB$/)).toBeInTheDocument();
+    expect(screen.getByText(/^95 min · (Español|Spanish), XX · 1920×800 · 2\.0 GB$/)).toBeInTheDocument();
 
     fireEvent.click(await screen.findByRole("button", { name: /usar este título|use this title/i }));
     expect(screen.getByDisplayValue("Cenizas")).toBeInTheDocument();

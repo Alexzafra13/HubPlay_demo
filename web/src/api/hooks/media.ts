@@ -180,11 +180,10 @@ export function useIdentifyCandidates(
 }
 
 /** El título grabado en el vídeo: abre el fichero, así que solo al identificar. */
-export function useIdentifyFile(id: string, enabled: boolean) {
+export function useIdentifyFile(id: string) {
   return useQuery({
     queryKey: ["items", id, "identify", "file"] as const,
     queryFn: () => api.getIdentifyFile(id),
-    enabled,
     staleTime: Infinity,
     retry: false,
   });
