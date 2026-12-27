@@ -149,7 +149,8 @@ Camino a 1.0: `docs/ROADMAP.md` → "Versión 1.0".
      carpeta, `{imdb-tt…}` y la duración si hay varias con el mismo título; y
      elige carteles por idioma y votos. Las ya mal emparejadas se corrigen
      con "Actualizar metadatos" de la biblioteca (busca por el fichero), y
-     las que queden, con "Identificar". También busca por los títulos de
+     las que queden, con "Identificar", que enseña carpeta, duración,
+     idiomas y el título grabado en el vídeo. También busca por los títulos de
      otros países ("Duro de matar"). TMDb en español (Admin → Proveedores)
      para que los textos salgan en castellano.
    - Series: se entienden "Cap.105", "T1E05" y "Capítulo 5"; una carpeta por

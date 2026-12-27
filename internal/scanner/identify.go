@@ -55,6 +55,31 @@ func (s *Scanner) SearchCandidates(ctx context.Context, itemID, query string, ye
 	return s.providers.SearchMetadata(ctx, q)
 }
 
+// EmbeddedTitle: el título grabado dentro del vídeo, para reconocer uno con
+// un nombre que no dice nada. Se lee al pedirlo: no hace falta reescanear.
+func (s *Scanner) EmbeddedTitle(ctx context.Context, itemID string) (string, error) {
+	item, err := s.items.GetByID(ctx, itemID)
+	if err != nil {
+		return "", fmt.Errorf("scanner: load item %s: %w", itemID, err)
+	}
+	if item.Path == "" {
+		return "", nil // una serie no tiene fichero
+	}
+	res, err := s.prober.Probe(ctx, item.Path)
+	if err != nil {
+		return "", err
+	}
+	if res.Format.Title != "" {
+		return res.Format.Title, nil
+	}
+	for _, st := range res.Streams {
+		if st.CodecType == "video" && !st.IsAttachedPic {
+			return st.Title, nil
+		}
+	}
+	return "", nil
+}
+
 // IdentifyAndApply forza el emparejamiento del item con un externalID
 // concreto elegido por el operador (TMDb id que se ha visto en el diálogo
 // de "Identify"). Lo de la identificación anterior se quita (forgetMatch).

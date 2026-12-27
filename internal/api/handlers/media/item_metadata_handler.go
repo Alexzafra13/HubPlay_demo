@@ -21,6 +21,7 @@ import (
 // real.
 type MetadataIdentifier interface {
 	SearchCandidates(ctx context.Context, itemID, query string, year int) ([]provider.SearchResult, error)
+	EmbeddedTitle(ctx context.Context, itemID string) (string, error)
 	IdentifyAndApply(ctx context.Context, itemID, externalID string) error
 	UpdateItemMetadata(ctx context.Context, itemID string, patch scanner.ItemMetadataPatch) (*librarymodel.Item, error)
 	SetMetadataLock(ctx context.Context, itemID string, locked bool) error
@@ -112,6 +113,27 @@ func (h *MetadataHandler) IdentifyCandidates(w http.ResponseWriter, r *http.Requ
 	}
 
 	handlers.RespondData(w, http.StatusOK, data)
+}
+
+// IdentifyFile: lo que solo se sabe abriendo el fichero.
+//
+// GET /items/{id}/identify/file
+func (h *MetadataHandler) IdentifyFile(w http.ResponseWriter, r *http.Request) {
+	id := handlers.RequireParam(w, r, "id")
+	if id == "" {
+		return
+	}
+	title, err := h.identifier.EmbeddedTitle(r.Context(), id)
+	if err != nil {
+		if errors.Is(err, domain.ErrNotFound) {
+			handlers.RespondAppError(w, r.Context(), domain.NewNotFound("item"))
+			return
+		}
+		h.logger.Warn("identify file failed", "id", id, "error", err)
+		handlers.RespondError(w, r, http.StatusBadGateway, "FILE_UNREADABLE", "could not read the file")
+		return
+	}
+	handlers.RespondData(w, http.StatusOK, map[string]any{"embedded_title": title})
 }
 
 type identifyRequest struct {

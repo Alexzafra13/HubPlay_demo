@@ -43,6 +43,13 @@ func (f *fakeIdentifier) SearchCandidates(_ context.Context, itemID, query strin
 	return f.searchResults, f.searchErr
 }
 
+func (f *fakeIdentifier) EmbeddedTitle(_ context.Context, itemID string) (string, error) {
+	if itemID != "item-1" {
+		return "", domain.NewNotFound("item")
+	}
+	return "Ash", f.searchErr
+}
+
 func (f *fakeIdentifier) IdentifyAndApply(_ context.Context, itemID, externalID string) error {
 	f.applyCalledWith.itemID = itemID
 	f.applyCalledWith.externalID = externalID
@@ -80,9 +87,32 @@ func newIdentifyEnv(t *testing.T, id *fakeIdentifier) identifyEnv {
 	r := chi.NewRouter()
 	r.Route("/api/v1/items/{id}", func(r chi.Router) {
 		r.Get("/identify/candidates", handler.IdentifyCandidates)
+		r.Get("/identify/file", handler.IdentifyFile)
 		r.Post("/identify", handler.Identify)
 	})
 	return identifyEnv{handler: handler, id: id, router: r}
+}
+
+func TestIdentifyFile(t *testing.T) {
+	for _, c := range []struct {
+		item string
+		err  error
+		code int
+	}{
+		{"item-1", nil, http.StatusOK},
+		{"otro", nil, http.StatusNotFound},
+		{"item-1", errors.New("ffprobe"), http.StatusBadGateway},
+	} {
+		env := newIdentifyEnv(t, &fakeIdentifier{searchErr: c.err})
+		rec := httptest.NewRecorder()
+		env.router.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/v1/items/"+c.item+"/identify/file", nil))
+		if rec.Code != c.code {
+			t.Errorf("%s %v: %d, quiero %d", c.item, c.err, rec.Code, c.code)
+		}
+		if c.code == http.StatusOK && !bytes.Contains(rec.Body.Bytes(), []byte(`"embedded_title":"Ash"`)) {
+			t.Errorf("cuerpo: %s", rec.Body)
+		}
+	}
 }
 
 func TestIdentifyCandidates_Success(t *testing.T) {

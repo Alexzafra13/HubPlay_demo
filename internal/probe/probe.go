@@ -33,6 +33,7 @@ type Format struct {
 	Size       int64
 	BitRate    int
 	FormatName string
+	Title      string // el que grabó quien hizo el fichero; a menudo, vacío
 }
 
 type Stream struct {
@@ -144,6 +145,8 @@ type ffprobeFormat struct {
 	Size       string `json:"size"`
 	BitRate    string `json:"bit_rate"`
 	FormatName string `json:"format_name"`
+
+	Tags map[string]any `json:"tags"`
 }
 
 type ffprobeStream struct {
@@ -191,6 +194,7 @@ func parseOutput(data []byte) (*Result, error) {
 			Size:       parseInt64(raw.Format.Size),
 			BitRate:    parseInt(raw.Format.BitRate),
 			FormatName: raw.Format.FormatName,
+			Title:      tag(raw.Format.Tags, "title"),
 		},
 	}
 

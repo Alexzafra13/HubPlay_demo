@@ -1657,6 +1657,30 @@ paths:
         "502": { description: Provider error }
         "503": { description: No metadata provider configured }
 
+  /items/{id}/identify/file:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string } }
+    get:
+      tags: [admin]
+      summary: 'Admin: title embedded in the video file'
+      description: Read from the file on each call. Empty when the file carries none.
+      responses:
+        "200":
+          description: File details
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      embedded_title: { type: string }
+        "401": { description: Unauthorized }
+        "403": { description: Forbidden — admin required }
+        "404": { description: Item not found }
+        "502": { description: File could not be read }
+
   /items/{id}/refresh-metadata:
     parameters:
       - { name: id, in: path, required: true, schema: { type: string } }

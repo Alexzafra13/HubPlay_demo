@@ -13,6 +13,7 @@ import type { ItemDetail } from "@/api/types";
 const apiMock = vi.hoisted(() => ({
   getIdentifyCandidates: vi.fn(),
   applyIdentify: vi.fn(),
+  getIdentifyFile: vi.fn(),
 }));
 vi.mock("@/api/client", () => ({ api: apiMock }));
 
@@ -37,6 +38,7 @@ const stubItem: ItemDetail = {
 beforeEach(() => {
   apiMock.getIdentifyCandidates.mockReset();
   apiMock.applyIdentify.mockReset();
+  apiMock.getIdentifyFile.mockReset().mockResolvedValue({ embedded_title: "" });
   apiMock.applyIdentify.mockResolvedValue({
     item_id: "item-1",
     provider: "tmdb",
@@ -91,9 +93,33 @@ describe("IdentifyDialog", () => {
     expect(screen.getByText("Fight Club")).toBeInTheDocument();
   });
 
-  it("enseña el nombre del fichero, que dice qué es de verdad", () => {
-    render(wrap(<IdentifyDialog isOpen={true} onClose={vi.fn()} item={{ ...stubItem, path: "/media/pelis/Gladiator 2.mkv" }} />));
-    expect(screen.getByText("Gladiator 2.mkv")).toBeInTheDocument();
+  it("enseña los datos del fichero y deja buscar por el título que lleva dentro", async () => {
+    apiMock.getIdentifyFile.mockResolvedValue({ embedded_title: "Cenizas" });
+    const item = {
+      ...stubItem,
+      path: "/media/pelis/Descargas/ash 1.mkv",
+      size: 2 * 1024 ** 3,
+      duration_ticks: 95 * 600_000_000,
+      media_streams: [
+        { type: "video", width: 1920, height: 800 },
+        { type: "audio", language: "spa" },
+        { type: "audio", language: "spa" },
+        { type: "audio", language: "no válido" },
+      ],
+    } as unknown as ItemDetail;
+    render(wrap(<IdentifyDialog isOpen={true} onClose={vi.fn()} item={item} />));
+
+    expect(screen.getByText("ash 1.mkv")).toBeInTheDocument();
+    expect(screen.getByText(/Descargas/)).toBeInTheDocument();
+    expect(screen.getByText(/^95 min · (español|Spanish), no válido · 1920×800 · 2\.0 GB$/)).toBeInTheDocument();
+
+    fireEvent.click(await screen.findByRole("button", { name: /usar este título|use this title/i }));
+    expect(screen.getByDisplayValue("Cenizas")).toBeInTheDocument();
+  });
+
+  it("una serie no tiene fichero que leer", () => {
+    render(wrap(<IdentifyDialog isOpen={true} onClose={vi.fn()} item={stubItem} />));
+    expect(apiMock.getIdentifyFile).not.toHaveBeenCalled();
   });
 
   it("applies the selected candidate and closes on success", async () => {
