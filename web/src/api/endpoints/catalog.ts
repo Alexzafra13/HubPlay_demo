@@ -145,6 +145,8 @@ export function catalogApi(h: Http) {
         year: options?.year,
       }),
 
+    getIdentifyFile: (id: string) => h.get<{ embedded_title: string }>(`/items/${id}/identify/file`),
+
     applyIdentify: (id: string, payload: { provider?: string; external_id: string }) =>
       h.post<{ item_id: string; provider: string; external_id: string }>(`/items/${id}/identify`, {
         provider: payload.provider ?? "tmdb",

@@ -1772,7 +1772,11 @@
     "empty": "Ningún match. Prueba con otro título o quita el año.",
     "errorSearch": "No se ha podido consultar TMDb. Revisa la configuración del provider o intenta de nuevo.",
     "errorApply": "No se ha podido aplicar el match. Inténtalo de nuevo.",
-    "candidatesAriaLabel": "Candidatos TMDb"
+    "candidatesAriaLabel": "Candidatos TMDb",
+    "folder": "Carpeta: {{folder}}",
+    "minutes": "{{count}} min",
+    "embeddedTitle": "Título grabado en el vídeo: {{title}}",
+    "useTitle": "Usar este título"
   },
   "itemKebab": {
     "label": "Acciones del item",

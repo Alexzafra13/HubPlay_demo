@@ -299,6 +299,7 @@ export interface IdentifyCandidate {
 }
 
 export interface ItemDetail extends MediaItem {
+  size?: number;
   media_streams: MediaStream[];
   /** Solo admins. Bloqueado = el escáner no toca sus metadatos. */
   metadata_locked?: boolean;

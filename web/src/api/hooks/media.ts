@@ -179,6 +179,17 @@ export function useIdentifyCandidates(
   });
 }
 
+/** El título grabado en el vídeo: abre el fichero, así que solo al identificar. */
+export function useIdentifyFile(id: string, enabled: boolean) {
+  return useQuery({
+    queryKey: ["items", id, "identify", "file"] as const,
+    queryFn: () => api.getIdentifyFile(id),
+    enabled,
+    staleTime: Infinity,
+    retry: false,
+  });
+}
+
 // Editor manual de metadatos. Distinto del flujo identify: no consulta
 // TMDb, sólo escribe los campos que el operador suministra. Bloquea
 // el item al guardar para que el siguiente "Refresh metadata" no pise

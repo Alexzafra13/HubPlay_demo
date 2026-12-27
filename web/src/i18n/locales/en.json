@@ -1772,7 +1772,11 @@
     "empty": "No matches. Try a different title or drop the year.",
     "errorSearch": "Could not query TMDb. Check the provider configuration or try again.",
     "errorApply": "Could not apply the match. Please try again.",
-    "candidatesAriaLabel": "TMDb candidates"
+    "candidatesAriaLabel": "TMDb candidates",
+    "folder": "Folder: {{folder}}",
+    "minutes": "{{count}} min",
+    "embeddedTitle": "Title embedded in the video: {{title}}",
+    "useTitle": "Use this title"
   },
   "itemKebab": {
     "label": "Item actions",

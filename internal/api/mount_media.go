@@ -201,6 +201,7 @@ func mountLibrariesItemsAndIPTV(r chi.Router, deps Dependencies, fedImageDir str
 		r.Group(func(r chi.Router) {
 			r.Use(deps.Auth.Permissions.Require(authmodel.PermEditMetadata))
 			r.Get("/identify/candidates", itemHandler.IdentifyCandidates)
+			r.Get("/identify/file", itemHandler.IdentifyFile)
 			r.Post("/identify", itemHandler.Identify)
 			// Editor manual de metadatos. Distinto de identify:
 			// no consulta TMDb, sólo escribe los campos que el
