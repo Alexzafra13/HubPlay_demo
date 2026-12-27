@@ -355,6 +355,11 @@ func (r *ImageRefresher) downloadAndPersist(ctx context.Context, itemID, imgType
 	if err := r.pathmap.Write(imgID, ing.LocalPath); err != nil {
 		log.Warn("refresh: pathmap write failed", "image_id", imgID, "error", err)
 	}
+	if imgType == "primary" {
+		if _, err := imaging.Thumbnail(r.imageDir, imgID, ing.LocalPath, imaging.PosterThumbWidth); err != nil {
+			log.Debug("refresh: poster thumbnail failed", "image_id", imgID, "error", err)
+		}
+	}
 	return true
 }
 

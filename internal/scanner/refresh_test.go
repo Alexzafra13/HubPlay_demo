@@ -192,12 +192,28 @@ func TestRefreshItemMetadata_ReplacesImagesButNotLocked(t *testing.T) {
 	if exists(oldFile) {
 		t.Error("el fichero del fondo viejo se quedó en disco")
 	}
-	// Otra vez con las mismas imágenes: el fichero es el mismo y no se borra.
+	// Otra vez con las mismas imágenes: siguen siendo las mismas, con su id.
 	if err := r.RefreshItemMetadata(ctx, "m1"); err != nil {
 		t.Fatal(err)
 	}
-	if path, err := r.pathmap.Read(r.imagesOf(t, "m1")["backdrop"].ID); err != nil || !exists(path) {
+	again := r.imagesOf(t, "m1")["backdrop"].ID
+	if again != imgs["backdrop"].ID {
+		t.Error("la misma imagen cambió de id: rompe las páginas abiertas")
+	}
+	if path, err := r.pathmap.Read(again); err != nil || !exists(path) {
 		t.Errorf("fondo sin fichero tras actualizar dos veces: %q %v", path, err)
+	}
+}
+
+// El póster llega con su miniatura hecha: la primera visita a la biblioteca
+// las creaba todas a la vez.
+func TestStoreImage_PosterConMiniatura(t *testing.T) {
+	r := newArtworkRig(t)
+	r.add(t, librarymodel.Item{ID: "m1", Type: "movie", Title: "Dune", Path: "/x/Dune.mkv"})
+	id, _ := r.addImage(t, "m1", "primary", false)
+	thumbs, _ := filepath.Glob(filepath.Join(r.imageDir, ".thumbnails", id+"_w480*"))
+	if len(thumbs) != 1 {
+		t.Errorf("miniaturas del póster: %v", thumbs)
 	}
 }
 

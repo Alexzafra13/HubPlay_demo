@@ -71,7 +71,21 @@ func (s *Scanner) storeImage(ctx context.Context, itemID string, img provider.Im
 		return
 	}
 
+	// La misma imagen conserva su id: con otro, "Actualizar metadatos" dejaba
+	// sin póster a quien tuviera la biblioteca abierta y vaciaba las cachés.
+	for _, old := range previous {
+		if path, err := s.pathmap.Read(old.ID); err == nil && path == ing.LocalPath && old.IsPrimary {
+			s.warmPoster(old.ID, img.Type, path)
+			return
+		}
+	}
+
 	imgID := uuid.NewV4().String()
+	// Antes que la fila: en cuanto está, alguien puede pedir la imagen.
+	if err := s.pathmap.Write(imgID, ing.LocalPath); err != nil {
+		log.Warn("pathmap write failed", "image_id", imgID, "error", err)
+	}
+	s.warmPoster(imgID, img.Type, ing.LocalPath)
 	if err := s.images.Create(ctx, &librarymodel.Image{
 		ID:                 imgID,
 		ItemID:             itemID,
@@ -87,15 +101,23 @@ func (s *Scanner) storeImage(ctx context.Context, itemID string, img provider.Im
 		DominantColorMuted: ing.DominantColorMuted,
 	}); err != nil {
 		log.Warn("store image row failed", "error", err)
+		_ = s.pathmap.Remove(imgID)
 		return
-	}
-	if err := s.pathmap.Write(imgID, ing.LocalPath); err != nil {
-		log.Warn("pathmap write failed", "image_id", imgID, "error", err)
 	}
 	for _, old := range previous {
 		if old.Type == img.Type {
 			s.removeImage(ctx, old, ing.LocalPath)
 		}
+	}
+}
+
+// warmPoster deja hecha la miniatura de las rejillas.
+func (s *Scanner) warmPoster(imageID, kind, path string) {
+	if kind != "primary" {
+		return
+	}
+	if _, err := imaging.Thumbnail(s.imageDir, imageID, path, imaging.PosterThumbWidth); err != nil {
+		s.logger.Debug("poster thumbnail failed", "image_id", imageID, "error", err)
 	}
 }
 

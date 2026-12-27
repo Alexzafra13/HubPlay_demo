@@ -3,7 +3,9 @@ package scanner
 import (
 	"context"
 	"slices"
+	"strings"
 	"testing"
+	"unicode"
 
 	librarymodel "hubplay/internal/library/model"
 	"hubplay/internal/provider"
@@ -36,7 +38,10 @@ func (c *catalog) SearchMetadata(_ context.Context, q provider.SearchQuery) ([]p
 			continue
 		}
 		for _, t := range append([]string{f.title, f.orig}, c.alt[f.id]...) {
-			if containsAll(wordSet(titleWords(t)), wordSet(titleWords(q.Title))) {
+			// Como TMDb: "III" y "3" son palabras distintas.
+			if words := func(s string) map[string]bool {
+				return wordSet(strings.FieldsFunc(sortTitle(s), func(r rune) bool { return !unicode.IsLetter(r) && !unicode.IsDigit(r) }))
+			}; containsAll(words(t), words(q.Title)) {
 				out = append(out, provider.SearchResult{ExternalID: f.id, Title: f.title, OriginalTitle: f.orig, Year: f.year})
 				break
 			}
@@ -78,6 +83,7 @@ func newCatalog() *catalog {
 		{"infinity", "Vengadores: Infinity War", "Avengers: Infinity War", 2018, 149},
 		{"sw-1", "La guerra de las galaxias. Episodio I: La amenaza fantasma", "Star Wars: Episode I - The Phantom Menace", 1999, 136},
 		{"12-monos", "12 monos", "Twelve Monkeys", 1995, 129},
+		{"terminator-3", "Terminator 3: La rebelión de las máquinas", "Terminator 3: Rise of the Machines", 2003, 109},
 		{"cars", "Cars", "Cars", 2006, 116}, {"2012", "2012", "2012", 2009, 158},
 	}, alt: map[string][]string{"jungla": {"Duro de matar", "Piège de cristal"}, "origen": {"El origen"}, "corto": {"Toy Story: Lamp Life"}, "sw-1": {"Star Wars Episodio I La amenaza fantasma"}}}
 }
@@ -98,6 +104,8 @@ func TestEnrichMetadata_NombresReales(t *testing.T) {
 		{"/p/Toy Story 1.avi", 0, "toy"},
 		{"/p/Toy Story (2020).mkv", 0, "toy"},
 		{"/p/Cars 3.mkv", 0, ""},
+		{"/p/Terminator III La rebelion de las maquinas.mkv", 0, "terminator-3"},
+		{"/p/Terminator III.mkv", 0, "terminator-3"},
 		// Un número del título que parece año.
 		{"/p/Wonder.Woman.1984.1080p.mkv", 0, "ww84"},
 		{"/p/Blade.Runner.2049.2160p.mkv", 0, "br2049"},
@@ -186,6 +194,23 @@ func TestSearchName_SerieConLaTemporadaEnLaCarpeta(t *testing.T) {
 	} {
 		if got := searchName(&librarymodel.Item{Type: "series", Title: in}).Title; got != want {
 			t.Errorf("%q: %q, quiero %q", in, got, want)
+		}
+	}
+}
+
+// Escrito a mano en "Identificar", el número vale de las dos formas.
+func TestSearchCandidates_NumeroDeLaEntrega(t *testing.T) {
+	s, items, _ := newTestScanner(t)
+	s.providers = newCatalog()
+	if err := items.Create(t.Context(), &librarymodel.Item{ID: "m", LibraryID: "lib-test", Type: "movie", Title: "x", SortTitle: "x"}); err != nil {
+		t.Fatal(err)
+	}
+	for query, want := range map[string]string{
+		"Terminator III": "terminator-3", "terminator 3": "terminator-3", "Gladiator 2": "gladiator-2", "Gladiator II": "gladiator-2",
+	} {
+		got, err := s.SearchCandidates(t.Context(), "m", query, 0)
+		if err != nil || len(got) != 1 || got[0].ExternalID != want {
+			t.Errorf("%s: %+v %v, quiero solo %s", query, got, err, want)
 		}
 	}
 }

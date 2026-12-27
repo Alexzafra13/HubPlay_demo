@@ -5,6 +5,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { App } from "./App";
 import "./styles/globals.css";
 import "./i18n";
+import { watchImages } from "./utils/imageRetry";
 import { watchForUpdates } from "./utils/swUpdate";
 
 // Default staleTime: 60 seconds.
@@ -32,6 +33,7 @@ const queryClient = new QueryClient({
 });
 
 watchForUpdates();
+watchImages();
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
