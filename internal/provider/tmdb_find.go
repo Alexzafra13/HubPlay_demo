@@ -195,6 +195,56 @@ type tmdbFindHit struct {
 	PosterPath string `json:"poster_path"`
 }
 
+// AltTitles: el título en cada país y en cada idioma.
+func (t *TMDbProvider) AltTitles(ctx context.Context, externalID string, itemType ItemType) ([]string, error) {
+	mediaType := "movie"
+	if itemType == ItemSeries {
+		mediaType = "tv"
+	}
+	type title struct {
+		Title string `json:"title"`
+		Name  string `json:"name"`
+	}
+	var raw struct {
+		Alternative struct {
+			Titles  []title `json:"titles"`  // cine
+			Results []title `json:"results"` // series
+		} `json:"alternative_titles"`
+		Translations struct {
+			Translations []struct {
+				Data title `json:"data"`
+			} `json:"translations"`
+		} `json:"translations"`
+	}
+	params := url.Values{"append_to_response": {"alternative_titles,translations"}}
+	if err := t.get(ctx, "/"+mediaType+"/"+externalID, params, &raw); err != nil {
+		return nil, err
+	}
+	all := append(raw.Alternative.Titles, raw.Alternative.Results...)
+	for _, tr := range raw.Translations.Translations {
+		all = append(all, tr.Data)
+	}
+	var out []string
+	for _, x := range all {
+		if s := coalesce(x.Title, x.Name); s != "" {
+			out = append(out, s)
+		}
+	}
+	return out, nil
+}
+
+// AltTitles: los del primer proveedor que los sepa (TMDb).
+func (m *Manager) AltTitles(ctx context.Context, externalID string, itemType ItemType) ([]string, error) {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	for _, p := range m.metadata {
+		if a, ok := p.(AltTitler); ok {
+			return a.AltTitles(ctx, externalID, itemType)
+		}
+	}
+	return nil, nil
+}
+
 // FindByIMDb: el id de TMDb de un id de IMDb, o "" si no lo conoce.
 func (m *Manager) FindByIMDb(ctx context.Context, imdbID string, itemType ItemType) (string, error) {
 	l := m.Localizer()

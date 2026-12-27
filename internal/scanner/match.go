@@ -33,6 +33,9 @@ func pickMatch(results []provider.SearchResult, q releaseName, anyYear bool) (pr
 	)
 	for _, r := range results {
 		sim := max(titleSimilarity(q.Title, r.Title), titleSimilarity(q.Title, r.OriginalTitle))
+		for _, t := range r.AltTitles {
+			sim = max(sim, titleSimilarity(q.Title, t))
+		}
 		score, gap := sim, yearGap(q.Year, r.Year)
 		switch {
 		case anyYear || gap < 0: // sin año fiable

@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"log/slog"
+	"slices"
 	"strings"
 	"time"
 
@@ -31,6 +32,7 @@ func (s *Scanner) RefreshMetadata(ctx context.Context, lib *librarymodel.Library
 	}); err != nil {
 		return fmt.Errorf("listing items for refresh: %w", err)
 	}
+	ctx = provider.WithFresh(ctx) // una vez para todos: comparten temporadas
 	for _, id := range ids {
 		if err := ctx.Err(); err != nil {
 			return err
@@ -278,6 +280,9 @@ func (s *Scanner) searchBest(ctx context.Context, log *slog.Logger, q releaseNam
 			return best, true
 		}
 	}
+	if best, ok := s.matchAltTitles(ctx, seen, q, itemType); ok {
+		return best, true
+	}
 	if len(seen) == 0 {
 		log.Debug("no TMDB results", "year", q.Year)
 	} else {
@@ -287,6 +292,27 @@ func (s *Scanner) searchBest(ctx context.Context, log *slog.Logger, q releaseNam
 			"first", seen[0].Title, "first_year", seen[0].Year)
 	}
 	return provider.SearchResult{}, false
+}
+
+// matchAltTitles: el fichero puede llevar el título de otro país ("Duro de
+// matar") o el servidor tener TMDb en otro idioma. TMDb lo encuentra, pero
+// contesta con el suyo; antes de rendirse se miran todos los que tiene.
+func (s *Scanner) matchAltTitles(ctx context.Context, seen []provider.SearchResult, q releaseName, itemType provider.ItemType) (provider.SearchResult, bool) {
+	var cands []provider.SearchResult
+	for _, r := range seen {
+		if yearGap(q.Year, r.Year) > 1 || slices.ContainsFunc(cands, func(c provider.SearchResult) bool { return c.ExternalID == r.ExternalID }) {
+			continue
+		}
+		titles, err := s.providers.AltTitles(ctx, r.ExternalID, itemType)
+		if err != nil {
+			s.logger.Debug("TMDB alternative titles failed", "tmdb_id", r.ExternalID, "error", err)
+		}
+		r.AltTitles = titles
+		if cands = append(cands, r); len(cands) == maxNamesakes {
+			break
+		}
+	}
+	return pickMatch(cands, q, false)
 }
 
 const (

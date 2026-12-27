@@ -62,6 +62,29 @@ func TestParseEpisode_StandardLayout(t *testing.T) {
 	}
 }
 
+// Como se nombran aquí: estos salían sueltos, sin serie.
+func TestParseEpisode_NombresEspañoles(t *testing.T) {
+	for path, want := range map[string]EpisodeMatch{
+		"Los Serrano/Los Serrano [HDTV][Cap.105][Castellano].avi": {SeasonNumber: 1, EpisodeNumber: 5},
+		"Los Serrano/Temporada 10/Los.Serrano.Cap.1012.720p.mkv":  {SeasonNumber: 10, EpisodeNumber: 12},
+		"Aida/Aida T2E07.mkv":                           {SeasonNumber: 2, EpisodeNumber: 7},
+		"Aida/Aida - Temporada 3 Capítulo 4.mkv":        {SeasonNumber: 3, EpisodeNumber: 4},
+		"Aida/2ª Temporada/Capitulo 05.mkv":             {SeasonNumber: 2, EpisodeNumber: 5},
+		"Chernobyl/Episodio 3.mkv":                      {SeasonNumber: 1, EpisodeNumber: 3},
+		"Loki S02 1080p/Loki E04.mkv":                   {SeasonNumber: 2, EpisodeNumber: 4},
+		"Loki/Temporada 2 [HDTV 720p]/03.mkv":           {SeasonNumber: 2, EpisodeNumber: 3, EpisodeTitle: "03"},
+		"Loki S01-S02/Loki.S02E01.1080p.WEB-DL.mkv":     {SeasonNumber: 2, EpisodeNumber: 1},
+		"Loki/Loki.S01E02.La.variante.1080p.WEB-DL.mkv": {SeasonNumber: 1, EpisodeNumber: 2, EpisodeTitle: "La variante"},
+		"Doctor Who/Especiales/Doctor.Who.S00E02.mkv":   {SeasonNumber: 0, EpisodeNumber: 2},
+	} {
+		got := ParseEpisode("/s", "/s/"+path)
+		got.SeriesName, want.OK = "", true
+		if got != want {
+			t.Errorf("%s: %+v, quiero %+v", path, got, want)
+		}
+	}
+}
+
 func TestParseEpisode_RejectsBadShapes(t *testing.T) {
 	root := "/media/shows"
 	tests := []string{
@@ -94,7 +117,8 @@ func TestParseSeasonDir(t *testing.T) {
 		{"S01", 1, true},
 		{"s12", 12, true},
 		{"Season01", 1, true},
-		{"Specials", 0, false},
+		{"Specials", 0, true},
+		{"2ª Temporada", 2, true},
 		{"Random Folder", 0, false},
 	}
 	for _, tt := range tests {

@@ -22,20 +22,30 @@ type EpisodeMatch struct {
 	OK            bool
 }
 
-// Patrones que entienden Plex, Jellyfin y Kodi: "S01E05", "s01e05",
-// "S1E5", "1x05", "01x05", "S01.E05". Captura temporada y episodio.
-// Anclado para que un año no se cuele (p.ej. "2024 1x05" funciona).
+// Temporada y episodio, como los entienden Plex, Jellyfin y Kodi: "S01E05",
+// "1x05", "S01.E05"; y como los nombran aquí: "T1E05", "Temporada 1
+// Capítulo 5" y "Cap.105". Un año no se cuela ("2024 1x05" vale).
 var epPatterns = []*regexp.Regexp{
-	regexp.MustCompile(`(?i)(?:^|[^a-z\d])s(\d{1,3})[\.\s_-]?e(\d{1,3})(?:[^a-z\d]|$)`),
+	regexp.MustCompile(`(?i)(?:^|[^a-z\d])[st](\d{1,3})[\.\s_-]?e(\d{1,3})(?:[^a-z\d]|$)`),
 	regexp.MustCompile(`(?:^|\D)(\d{1,3})x(\d{1,3})(?:\D|$)`),
+	regexp.MustCompile(`(?i)(?:temporada|season)[\.\s_-]*(\d{1,2})[\.\s_,-]*(?:cap[ií]tulo|cap|episodio|episode|ep)[\.\s_-]*(\d{1,3})(?:\D|$)`),
+	regexp.MustCompile(`(?i)(?:^|[^a-z])cap[\.\s_-]*(\d{1,2})(\d{2})(?:\D|$)`),
 }
+
+// Solo el episodio: "Capítulo 5", "Ep 05", "E05".
+var episodeOnlyRE = regexp.MustCompile(`(?i)(?:^|[^a-z])(?:cap[ií]tulo|cap|episodio|episode|ep|e)[\.\s_-]*(\d{1,3})(?:\D|$)`)
 
 // Patrones para reconocer el número de temporada en la carpeta padre,
 // cuando el fichero por sí solo no lo lleva (ej. "Season 03/01.mkv").
 var seasonDirPatterns = []*regexp.Regexp{
 	regexp.MustCompile(`(?i)^(?:season|temporada|saison|staffel)[\.\s_-]*(\d{1,3})$`),
-	regexp.MustCompile(`(?i)^s(\d{1,3})$`),
+	regexp.MustCompile(`(?i)^[st](\d{1,3})$`),
+	regexp.MustCompile(`(?i)^(\d{1,2})\s?[ªa]?[\.\s_-]*temporada$`),
 }
+
+// La temporada con más cosas en la carpeta: "Loki S01 1080p", "Temporada 2
+// [HDTV]". Solo si el fichero no la dice: "S01-S05" trae varias.
+var seasonInNameRE = regexp.MustCompile(`(?i)(?:^|[\s\._\-\[\(])(?:season[\.\s_-]*|temporada[\.\s_-]*|[st])(\d{1,2})(?:\D|$)`)
 
 // Caracteres que recortamos a los lados del título.
 const titleStripChars = " .-_[]()"
@@ -79,6 +89,16 @@ func ParseEpisode(libraryRoot, filePath string) EpisodeMatch {
 		}
 	}
 
+	if !hasSE && !hasSeasonDir {
+		for i := len(parts) - 2; i >= 0 && !hasSeasonDir; i-- {
+			if m := seasonInNameRE.FindStringSubmatch(parts[i]); m != nil {
+				seasonFromDir, _ = strconv.Atoi(m[1])
+				hasSeasonDir = true
+			}
+		}
+	}
+	episodeOnly := episodeOnlyRE.FindStringSubmatch(strings.TrimSuffix(fileName, filepath.Ext(fileName)))
+
 	switch {
 	case hasSE:
 		// El fichero ya lleva SxxExx. Si además hay una carpeta de
@@ -107,6 +127,14 @@ func ParseEpisode(libraryRoot, filePath string) EpisodeMatch {
 				OK:            true,
 			}
 		}
+	}
+	if !hasSE && episodeOnly != nil {
+		// "Chernobyl/Episodio 3.mkv": sin temporada en ningún sitio, la 1.
+		n, _ := strconv.Atoi(episodeOnly[1])
+		if !hasSeasonDir {
+			seasonFromDir = 1
+		}
+		return EpisodeMatch{SeriesName: seriesDir, SeasonNumber: seasonFromDir, EpisodeNumber: n, OK: true}
 	}
 
 	return EpisodeMatch{OK: false}
@@ -149,7 +177,14 @@ func extractEpisodeFromFilename(name string) (*episodeInfo, bool) {
 		// Lo que viene después del SxxExx puede ser el título.
 		tail := ""
 		if m[1] < len(base) {
-			tail = cleanTitle(base[m[1]:])
+			tail = " " + base[m[1]:]
+			// "1080p WEB-DL" o "Castellano" no son el título.
+			for _, noise := range []*regexp.Regexp{releaseTagPattern, editionPattern} {
+				if loc := noise.FindStringIndex(tail); loc != nil {
+					tail = tail[:loc[0]]
+				}
+			}
+			tail = cleanTitle(tail)
 		}
 		return &episodeInfo{Season: s, Episode: e, Title: tail}, true
 	}
@@ -174,6 +209,10 @@ func extractTrailingEpisodeNumber(name string) (int, bool) {
 // matchea ningún patrón conocido (el caller sigue probando arriba).
 func parseSeasonDir(name string) (int, bool) {
 	trimmed := strings.TrimSpace(name)
+	switch strings.ToLower(trimmed) {
+	case "specials", "especiales":
+		return 0, true // la temporada 0 de TMDb
+	}
 	for _, re := range seasonDirPatterns {
 		m := re.FindStringSubmatch(trimmed)
 		if m == nil {

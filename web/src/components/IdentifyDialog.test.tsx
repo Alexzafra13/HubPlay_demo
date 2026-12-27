@@ -91,6 +91,11 @@ describe("IdentifyDialog", () => {
     expect(screen.getByText("Fight Club")).toBeInTheDocument();
   });
 
+  it("enseña el nombre del fichero, que dice qué es de verdad", () => {
+    render(wrap(<IdentifyDialog isOpen={true} onClose={vi.fn()} item={{ ...stubItem, path: "/media/pelis/Gladiator 2.mkv" }} />));
+    expect(screen.getByText("Gladiator 2.mkv")).toBeInTheDocument();
+  });
+
   it("applies the selected candidate and closes on success", async () => {
     apiMock.getIdentifyCandidates.mockResolvedValue([
       {

@@ -42,6 +42,7 @@ func IsMediaFile(path string) bool {
 type providerFetcher interface {
 	SearchMetadata(ctx context.Context, query provider.SearchQuery) ([]provider.SearchResult, error)
 	FetchMetadata(ctx context.Context, externalID string, itemType provider.ItemType) (*provider.MetadataResult, error)
+	AltTitles(ctx context.Context, externalID string, itemType provider.ItemType) ([]string, error)
 	FindByIMDb(ctx context.Context, imdbID string, itemType provider.ItemType) (string, error)
 	FetchImages(ctx context.Context, ids map[string]string, itemType provider.ItemType) ([]provider.ImageResult, error)
 	FetchEpisodeMetadata(ctx context.Context, showExternalID string, seasonNumber, episodeNumber int) (*provider.EpisodeMetadataResult, error)

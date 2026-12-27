@@ -21,6 +21,11 @@ type catalog struct {
 	stubProvider
 	films    []film
 	searches int
+	alt      map[string][]string // id → títulos en otros países
+}
+
+func (c *catalog) AltTitles(_ context.Context, id string, _ provider.ItemType) ([]string, error) {
+	return c.alt[id], nil
 }
 
 func (c *catalog) SearchMetadata(_ context.Context, q provider.SearchQuery) ([]provider.SearchResult, error) {
@@ -30,7 +35,7 @@ func (c *catalog) SearchMetadata(_ context.Context, q provider.SearchQuery) ([]p
 		if q.Year != 0 && q.Year != f.year {
 			continue
 		}
-		for _, t := range []string{f.title, f.orig} {
+		for _, t := range append([]string{f.title, f.orig}, c.alt[f.id]...) {
 			if containsAll(wordSet(titleWords(t)), wordSet(titleWords(q.Title))) {
 				out = append(out, provider.SearchResult{ExternalID: f.id, Title: f.title, OriginalTitle: f.orig, Year: f.year})
 				break
@@ -65,8 +70,9 @@ func newCatalog() *catalog {
 		{"titanic", "Titanic", "Titanic", 1997, 194}, {"origen", "Origen", "Inception", 2010, 148},
 		{"toy", "Toy Story", "Toy Story", 1995, 81}, {"toy-4", "Toy Story 4", "Toy Story 4", 2019, 100},
 		{"nieve", "La sociedad de la nieve", "La sociedad de la nieve", 2023, 144}, {"rec-2", "[REC]²", "[REC] 2", 2009, 85},
+		{"jungla", "Jungla de cristal", "Die Hard", 1988, 132},
 		{"cars", "Cars", "Cars", 2006, 116}, {"2012", "2012", "2012", 2009, 158},
-	}}
+	}, alt: map[string][]string{"jungla": {"Duro de matar", "Piège de cristal"}, "origen": {"El origen"}}}
 }
 
 // Nombres como los que se ven en una biblioteca de verdad. Un "" es mejor
@@ -104,6 +110,10 @@ func TestEnrichMetadata_NombresReales(t *testing.T) {
 		{"/p/Titanic (Castellano) (1997).mkv", 0, "titanic"},
 		{"/p/Origen - Inception (2010).mkv", 0, "origen"},
 		{"/p/[REC] 2 (2009).mkv", 0, "rec-2"},
+		// El título de otro país.
+		{"/p/Duro de matar (1988).mkv", 0, "jungla"},
+		{"/p/El Origen.mkv", 0, "origen"},
+		{"/p/Duro de matar (2013).mkv", 0, ""},
 		{"/p/peli {imdb-tt1160419}.mkv", 0, "dune-2021"},
 	} {
 		s, items, _ := newTestScanner(t)
