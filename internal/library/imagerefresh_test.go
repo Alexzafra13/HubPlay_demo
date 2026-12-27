@@ -412,3 +412,21 @@ func TestImageRefresher_CoversTheWholeLibrary(t *testing.T) {
 		t.Errorf("títulos mirados = %d, want %d", len(asked), n)
 	}
 }
+
+// Con todas las imágenes puestas no se pregunta a los proveedores: el repaso
+// semanal pedía dos veces por cada título.
+func TestImageRefresher_CompletoNoPregunta(t *testing.T) {
+	r, items, ext, images, providers, _ := newTestRefresher(t)
+	items.items = []*librarymodel.Item{{ID: "it-1", Type: "movie"}}
+	ext.byItem["it-1"] = []*librarymodel.ExternalID{{Provider: "tmdb", ExternalID: "42"}}
+	for _, kind := range []string{"primary", "backdrop", "logo", "thumb"} {
+		images.byItem["it-1"] = append(images.byItem["it-1"], &librarymodel.Image{ID: kind, ItemID: "it-1", Type: kind})
+	}
+	providers.fn = func(context.Context, map[string]string, provider.ItemType) ([]provider.ImageResult, error) {
+		t.Error("preguntó por un título completo")
+		return nil, nil
+	}
+	if _, err := r.RefreshForLibrary(context.Background(), "lib-1"); err != nil {
+		t.Fatal(err)
+	}
+}

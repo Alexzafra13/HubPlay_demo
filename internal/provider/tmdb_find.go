@@ -195,6 +195,19 @@ type tmdbFindHit struct {
 	PosterPath string `json:"poster_path"`
 }
 
+// FindByIMDb: el id de TMDb de un id de IMDb, o "" si no lo conoce.
+func (m *Manager) FindByIMDb(ctx context.Context, imdbID string, itemType ItemType) (string, error) {
+	l := m.Localizer()
+	if l == nil {
+		return "", nil
+	}
+	found, err := l.FindByIMDb(ctx, imdbID, itemType, "")
+	if err != nil || found == nil {
+		return "", err
+	}
+	return found.ExternalID, nil
+}
+
 // Localizer: el primer proveedor que sepa traducir por IMDb (TMDb).
 func (m *Manager) Localizer() IMDbFinder {
 	m.mu.RLock()

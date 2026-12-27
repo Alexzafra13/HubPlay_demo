@@ -42,11 +42,13 @@ type MetadataResult struct {
 	PremiereDate  *time.Time
 	Rating        *float64 // community/average rating
 	ContentRating string   // PG-13, TV-MA, etc.
-	Studio        string
-	Genres        []string
-	Tags          []string
-	People        []Person
-	ExternalIDs   map[string]string // e.g. {"imdb": "tt1234567", "tmdb": "550"}
+	// RuntimeMinutes: lo que dura la película; 0 si no se sabe.
+	RuntimeMinutes int
+	Studio         string
+	Genres         []string
+	Tags           []string
+	People         []Person
+	ExternalIDs    map[string]string // e.g. {"imdb": "tt1234567", "tmdb": "550"}
 	// TrailerKey + TrailerSite identify the best-matched preview clip
 	// for the item (typically a YouTube key from TMDb's `/videos`
 	// endpoint). Empty when no provider returned a trailer — callers

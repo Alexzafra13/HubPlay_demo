@@ -20,53 +20,44 @@ func (t *TMDbProvider) GetImages(ctx context.Context, externalIDs map[string]str
 		mediaType = "tv"
 	}
 
-	// Pass include_image_language to get preferred language + English + null (no-text) images
-	langCode := strings.Split(t.lang, "-")[0] // "en-US" → "en"
-	params := url.Values{
-		"include_image_language": {langCode + ",en,null"},
-	}
-
+	lang := strings.Split(t.lang, "-")[0] // "es-ES" → "es"
+	endpoint := fmt.Sprintf("/%s/%s/images", mediaType, tmdbID)
 	var raw tmdbImagesResponse
-	if err := t.get(ctx, fmt.Sprintf("/%s/%s/images", mediaType, tmdbID), params, &raw); err != nil {
+	if err := t.get(ctx, endpoint, url.Values{"include_image_language": {lang + ",en,null"}}, &raw); err != nil {
 		return nil, err
 	}
+	if len(raw.Posters) == 0 {
+		// Cine de otro país sin cartel traducido: el original antes que ninguno.
+		var all tmdbImagesResponse
+		if err := t.get(ctx, endpoint, url.Values{}, &all); err != nil {
+			return nil, err
+		}
+		raw.Posters = all.Posters
+	}
+	images := t.toImages(raw.Posters, "primary")
+	images = append(images, t.toImages(raw.Backdrops, "backdrop")...)
+	return append(images, t.toImages(raw.Logos, "logo")...), nil
+}
 
-	var images []ImageResult
+// tmdbBase: en el mismo idioma, carteles y fondos mejor de TMDb (hay más y
+// más votados) y logos mejor los HD de fanart.tv (ver fanartScore).
+var tmdbBase = map[string]float64{"primary": 500, "backdrop": 500, "logo": 300}
 
-	for _, img := range raw.Posters {
-		images = append(images, ImageResult{
-			URL:      tmdbImageURL + "original" + img.FilePath,
-			Type:     "primary",
-			Language: img.Language,
-			Width:    img.Width,
-			Height:   img.Height,
-			Score:    t.langScore(img, langCode),
+func (t *TMDbProvider) toImages(raw []tmdbImage, kind string) []ImageResult {
+	out := make([]ImageResult, 0, len(raw))
+	for _, img := range raw {
+		if strings.HasSuffix(img.FilePath, ".svg") {
+			continue // no se puede analizar ni redimensionar
+		}
+		// La nota, ponderada por votos: un 10 de una sola persona ganaba al
+		// cartel que han votado cientos.
+		votes := float64(img.VoteCount)
+		out = append(out, ImageResult{
+			URL: tmdbImageURL + "original" + img.FilePath, Type: kind, Language: img.Language, Width: img.Width, Height: img.Height,
+			Score: tmdbBase[kind] + img.VoteAverage*votes/(votes+5),
 		})
 	}
-
-	for _, img := range raw.Backdrops {
-		images = append(images, ImageResult{
-			URL:      tmdbImageURL + "original" + img.FilePath,
-			Type:     "backdrop",
-			Language: img.Language,
-			Width:    img.Width,
-			Height:   img.Height,
-			Score:    t.langScore(img, langCode),
-		})
-	}
-
-	for _, img := range raw.Logos {
-		images = append(images, ImageResult{
-			URL:      tmdbImageURL + "original" + img.FilePath,
-			Type:     "logo",
-			Language: img.Language,
-			Width:    img.Width,
-			Height:   img.Height,
-			Score:    t.langScore(img, langCode),
-		})
-	}
-
-	return images, nil
+	return out
 }
 
 // GetCollectionImages devuelve TODAS las imágenes (posters + backdrops)
@@ -78,63 +69,16 @@ func (t *TMDbProvider) GetImages(ctx context.Context, externalIDs map[string]str
 // Las colecciones NO tienen logos en TMDb (al contrario que películas
 // y series). Si en el futuro las llegan a tener, basta con añadir un
 // loop más aquí.
-//
-// Aplicamos el mismo langScore que GetImages para que el idioma del
-// usuario aparezca primero — los posters de una saga en castellano
-// son distintos de los en inglés, y el operador casi siempre quiere
-// el que coincide con la región del catálogo.
 func (t *TMDbProvider) GetCollectionImages(ctx context.Context, tmdbCollectionID string) ([]ImageResult, error) {
 	if tmdbCollectionID == "" {
 		return nil, nil
 	}
 
-	langCode := strings.Split(t.lang, "-")[0]
-	params := url.Values{
-		"include_image_language": {langCode + ",en,null"},
-	}
-
+	lang := strings.Split(t.lang, "-")[0]
+	params := url.Values{"include_image_language": {lang + ",en,null"}}
 	var raw tmdbImagesResponse
 	if err := t.get(ctx, fmt.Sprintf("/collection/%s/images", tmdbCollectionID), params, &raw); err != nil {
 		return nil, err
 	}
-
-	var images []ImageResult
-	for _, img := range raw.Posters {
-		images = append(images, ImageResult{
-			URL:      tmdbImageURL + "original" + img.FilePath,
-			Type:     "primary",
-			Language: img.Language,
-			Width:    img.Width,
-			Height:   img.Height,
-			Score:    t.langScore(img, langCode),
-			Source:   "tmdb",
-		})
-	}
-	for _, img := range raw.Backdrops {
-		images = append(images, ImageResult{
-			URL:      tmdbImageURL + "original" + img.FilePath,
-			Type:     "backdrop",
-			Language: img.Language,
-			Width:    img.Width,
-			Height:   img.Height,
-			Score:    t.langScore(img, langCode),
-			Source:   "tmdb",
-		})
-	}
-	return images, nil
-}
-
-// langScore boosts images that match the preferred language so they sort first.
-// Preferred language → +1000, language-neutral (no text) → +500, English fallback → +100.
-func (t *TMDbProvider) langScore(img tmdbImage, langCode string) float64 {
-	bonus := 0.0
-	switch img.Language {
-	case langCode:
-		bonus = 1000
-	case "", "xx":
-		bonus = 500
-	case "en":
-		bonus = 100
-	}
-	return img.VoteAverage + bonus
+	return append(t.toImages(raw.Posters, "primary"), t.toImages(raw.Backdrops, "backdrop")...), nil
 }

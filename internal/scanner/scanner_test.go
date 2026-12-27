@@ -562,6 +562,9 @@ type stubProvider struct {
 func (s *stubProvider) SearchMetadata(_ context.Context, _ provider.SearchQuery) ([]provider.SearchResult, error) {
 	return nil, nil
 }
+func (s *stubProvider) FindByIMDb(context.Context, string, provider.ItemType) (string, error) {
+	return "", nil
+}
 func (s *stubProvider) FetchMetadata(_ context.Context, _ string, _ provider.ItemType) (*provider.MetadataResult, error) {
 	return nil, nil
 }
@@ -1079,6 +1082,9 @@ type stubProviderTrackingCalls struct {
 
 func (s *stubProviderTrackingCalls) SearchMetadata(_ context.Context, _ provider.SearchQuery) ([]provider.SearchResult, error) {
 	return nil, nil
+}
+func (s *stubProviderTrackingCalls) FindByIMDb(context.Context, string, provider.ItemType) (string, error) {
+	return "", nil
 }
 func (s *stubProviderTrackingCalls) FetchMetadata(_ context.Context, _ string, _ provider.ItemType) (*provider.MetadataResult, error) {
 	return nil, nil

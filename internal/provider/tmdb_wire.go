@@ -46,6 +46,7 @@ type tmdbDetail struct {
 	ReleaseDate   string  `json:"release_date"`
 	FirstAirDate  string  `json:"first_air_date"`
 	VoteAverage   float64 `json:"vote_average"`
+	Runtime       int     `json:"runtime"`
 	Genres        []struct {
 		Name string `json:"name"`
 	} `json:"genres"`
@@ -151,5 +152,6 @@ type tmdbImage struct {
 	Width       int     `json:"width"`
 	Height      int     `json:"height"`
 	VoteAverage float64 `json:"vote_average"`
+	VoteCount   int     `json:"vote_count"`
 	Language    string  `json:"iso_639_1"`
 }

@@ -9,7 +9,8 @@ import (
 	"encoding/json"
 	"fmt"
 	"log/slog"
-	"path/filepath"
+	"strings"
+	"time"
 
 	librarymodel "hubplay/internal/library/model"
 	"hubplay/internal/provider"
@@ -183,8 +184,15 @@ func (s *Scanner) enrichMetadata(ctx context.Context, item *librarymodel.Item) {
 
 	itemType := itemTypeForProvider(item.Type)
 
-	// Id de TMDb en el nombre ("Dune (2021) [tmdbid-438631]", como lo
-	// nombran Jellyfin y Radarr): no hace falta buscar.
+	// Id en el nombre ("Dune (2021) [tmdbid-438631]", como lo nombran
+	// Jellyfin y Radarr): no hace falta buscar.
+	if q.TMDbID == "" && q.IMDbID != "" {
+		id, err := s.providers.FindByIMDb(ctx, q.IMDbID, itemType)
+		if err != nil {
+			log.Debug("TMDB find by imdb id failed", "imdb_id", q.IMDbID, "error", err)
+		}
+		q.TMDbID = id
+	}
 	if q.TMDbID != "" {
 		meta, err := s.providers.FetchMetadata(ctx, q.TMDbID, itemType)
 		if err == nil && meta != nil {
@@ -194,12 +202,12 @@ func (s *Scanner) enrichMetadata(ctx context.Context, item *librarymodel.Item) {
 		log.Debug("TMDB fetch by id in name failed", "tmdb_id", q.TMDbID, "error", err)
 	}
 
-	best, ok := s.searchBest(ctx, log, q, itemType)
+	best, ok := s.searchBest(ctx, log, q, itemType, item.DurationTicks)
 	// Si el fichero no dice nada útil ("pelicula.mkv"), la carpeta suele
 	// llevar "Título (Año)". Sin año no se usa: podría ser la raíz.
 	if !ok && item.Path != "" && item.Type == "movie" {
-		if dir := parseReleaseName(filepath.Base(filepath.Dir(item.Path))); dir.Year > 0 && dir.Title != q.Title {
-			best, ok = s.searchBest(ctx, log, dir, itemType)
+		if dir := folderName(item.Path); dir.Year > 0 && dir.Title != q.Title {
+			best, ok = s.searchBest(ctx, log, dir, itemType, item.DurationTicks)
 		}
 	}
 	id := best.ExternalID
@@ -219,38 +227,102 @@ func (s *Scanner) enrichMetadata(ctx context.Context, item *librarymodel.Item) {
 	s.applyMetadata(ctx, item, meta, itemType, id)
 }
 
-// searchBest busca en TMDb con título y año y elige con pickMatch; sin
-// nada con el año, busca sin él: muchos ficheros traen el año como pista
-// del operador y NO el de estreno ("Toy Story (2020).mkv" cuando es de
-// 1995).
-func (s *Scanner) searchBest(ctx context.Context, log *slog.Logger, q releaseName, itemType provider.ItemType) (provider.SearchResult, bool) {
-	results, err := s.providers.SearchMetadata(ctx, provider.SearchQuery{Title: q.Title, Year: q.Year, ItemType: itemType})
-	if err != nil {
-		log.Debug("TMDB search failed", "year", q.Year, "error", err)
-		return provider.SearchResult{}, false
+// searchBest busca en TMDb y elige con pickMatch, de lo más fiable a lo
+// menos: título y año; el año como parte del título ("Wonder Woman 1984");
+// cada mitad de un título doble ("Origen - Inception"); y sin el año, que en
+// muchos ficheros es una pista del operador y no el de estreno ("Toy Story
+// (2020).mkv", de 1995).
+func (s *Scanner) searchBest(ctx context.Context, log *slog.Logger, q releaseName, itemType provider.ItemType, ticks int64) (provider.SearchResult, bool) {
+	var seen []provider.SearchResult
+	try := func(q releaseName, anyYear bool) (provider.SearchResult, bool) {
+		query := provider.SearchQuery{Title: q.Title, Year: q.Year, ItemType: itemType}
+		if anyYear {
+			query.Year = 0
+		}
+		results, err := s.providers.SearchMetadata(ctx, query)
+		if err != nil {
+			log.Debug("TMDB search failed", "year", query.Year, "error", err)
+			return provider.SearchResult{}, false
+		}
+		seen = append(seen, results...)
+		best, ok := pickMatch(results, q, anyYear)
+		if ok && q.Year == 0 {
+			best = s.closestRuntime(ctx, results, best, itemType, ticks)
+		}
+		return best, ok
 	}
-	if best, ok := pickMatch(results, q, false); ok {
+
+	if best, ok := try(q, false); ok {
 		return best, true
 	}
-	if q.Year > 0 {
-		retry, err := s.providers.SearchMetadata(ctx, provider.SearchQuery{Title: q.Title, ItemType: itemType})
-		if err == nil {
-			if best, ok := pickMatch(retry, q, true); ok {
-				log.Debug("TMDB matched after year-less retry", "skipped_year", q.Year)
-				return best, true
-			}
-			results = append(results, retry...)
+	if q.WithYear != "" {
+		if best, ok := try(releaseName{Title: q.WithYear}, false); ok {
+			return best, true
 		}
 	}
-	if len(results) == 0 {
+	if t, ok := strings.CutSuffix(q.Title, " 1"); ok { // "Toy Story 1"
+		if best, ok := try(releaseName{Title: t, Year: q.Year}, false); ok {
+			return best, true
+		}
+	}
+	if q.Year > 0 {
+		if parts := strings.Split(q.Title, " - "); len(parts) == 2 {
+			for _, p := range parts {
+				if best, ok := try(releaseName{Title: p, Year: q.Year}, false); ok && best.Year == q.Year {
+					return best, true
+				}
+			}
+		}
+		if best, ok := try(q, true); ok {
+			log.Debug("TMDB matched after year-less retry", "skipped_year", q.Year)
+			return best, true
+		}
+	}
+	if len(seen) == 0 {
 		log.Debug("no TMDB results", "year", q.Year)
 	} else {
 		// Hubo candidatos pero ninguno se parece lo bastante: se queda sin
 		// identificar en vez de con la película equivocada.
-		log.Info("no confident TMDB match", "year", q.Year, "candidates", len(results),
-			"first", results[0].Title, "first_year", results[0].Year)
+		log.Info("no confident TMDB match", "year", q.Year, "candidates", len(seen),
+			"first", seen[0].Title, "first_year", seen[0].Year)
 	}
 	return provider.SearchResult{}, false
+}
+
+const (
+	maxNamesakes   = 4               // fichas que se piden para desempatar
+	runtimeMargin  = 5 * time.Minute // créditos, PAL a 25 fps…
+	ticksPerSecond = 10_000_000
+)
+
+// closestRuntime desempata entre películas que se llaman igual cuando el
+// fichero no dice el año: la que dura lo mismo. Antes, la más popular, que
+// suele ser el remake.
+func (s *Scanner) closestRuntime(ctx context.Context, results []provider.SearchResult, best provider.SearchResult, itemType provider.ItemType, ticks int64) provider.SearchResult {
+	if ticks <= 0 || itemType != provider.ItemMovie {
+		return best
+	}
+	var same []provider.SearchResult
+	for _, r := range results {
+		if sortTitle(r.Title) == sortTitle(best.Title) && len(same) < maxNamesakes {
+			same = append(same, r)
+		}
+	}
+	if len(same) < 2 {
+		return best
+	}
+	length := time.Duration(ticks/ticksPerSecond) * time.Second
+	gap := runtimeMargin
+	for _, r := range same {
+		meta, err := s.providers.FetchMetadata(ctx, r.ExternalID, itemType)
+		if err != nil || meta == nil || meta.RuntimeMinutes == 0 {
+			continue
+		}
+		if d := (length - time.Duration(meta.RuntimeMinutes)*time.Minute).Abs(); d < gap {
+			best, gap = r, d
+		}
+	}
+	return best
 }
 
 // applyMetadata aplica un MetadataResult ya obtenido sobre un item en BD:

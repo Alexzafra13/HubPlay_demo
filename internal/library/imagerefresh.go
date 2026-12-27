@@ -225,6 +225,23 @@ func (r *ImageRefresher) refreshForItem(ctx context.Context, item *librarymodel.
 	// Sub-logger con item_id para no repetir el campo en cada Warn de abajo.
 	log := r.logger.With("item_id", item.ID)
 
+	// Con todo puesto no se pregunta fuera: eran dos peticiones por título
+	// cada semana.
+	existing, err := r.images.ListByItem(ctx, item.ID)
+	if err != nil {
+		// Warn: la query de imágenes existentes es DB local; si falla
+		// algo serio pasa en la DB.
+		log.Warn("refresh: list existing images failed", "error", err)
+		return 0
+	}
+	existingTypes := make(map[string]bool, len(existing))
+	for _, img := range existing {
+		existingTypes[img.Type] = true
+	}
+	if existingTypes["primary"] && existingTypes["backdrop"] && existingTypes["logo"] && existingTypes["thumb"] {
+		return 0
+	}
+
 	extIDs, err := r.externalIDs.ListByItem(ctx, item.ID)
 	if err != nil {
 		// Debug: si la consulta falla puntualmente, el siguiente refresh
@@ -250,18 +267,6 @@ func (r *ImageRefresher) refreshForItem(ctx context.Context, item *librarymodel.
 	}
 	if len(results) == 0 {
 		return 0
-	}
-
-	existing, err := r.images.ListByItem(ctx, item.ID)
-	if err != nil {
-		// Warn: la query de imágenes existentes es DB local; si falla
-		// algo serio pasa en la DB.
-		log.Warn("refresh: list existing images failed", "error", err)
-		return 0
-	}
-	existingTypes := make(map[string]bool, len(existing))
-	for _, img := range existing {
-		existingTypes[img.Type] = true
 	}
 
 	// Pick the highest-scored candidate for each missing kind.

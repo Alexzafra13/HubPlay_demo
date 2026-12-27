@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"log/slog"
 	"sort"
+	"strings"
 	"sync"
 
 	"hubplay/internal/db"
@@ -233,12 +234,42 @@ func (m *Manager) FetchSeasonMetadata(ctx context.Context, showExternalID string
 	return nil, nil
 }
 
+// imageLangScore: el idioma manda sobre los votos. Carteles y logos, con el
+// título en tu idioma, luego en inglés, y sin texto antes que en otro que no
+// se entiende; los fondos, sin texto (encima va el título).
+func imageLangScore(kind, lang, want string) float64 {
+	neutral := lang == "" || lang == "xx" || lang == "00"
+	switch {
+	case neutral && kind == "backdrop":
+		return 4000
+	case lang == want:
+		return 3000
+	case lang == "en":
+		return 2000
+	case neutral:
+		return 1000
+	}
+	return 0
+}
+
+// imageLanguage: el idioma puesto en Admin → Proveedores para TMDb ("es").
+func (m *Manager) imageLanguage() string {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	if t, ok := m.all["tmdb"].(*TMDbProvider); ok {
+		lang, _, _ := strings.Cut(t.lang, "-")
+		return lang
+	}
+	return "en"
+}
+
 // FetchImages gets images from all image providers and merges results.
 func (m *Manager) FetchImages(ctx context.Context, externalIDs map[string]string, itemType ItemType) ([]ImageResult, error) {
 	m.mu.RLock()
 	providers := m.images
 	m.mu.RUnlock()
 
+	lang := m.imageLanguage()
 	var allImages []ImageResult
 	for _, p := range providers {
 		images, err := p.GetImages(ctx, externalIDs, itemType)
@@ -256,6 +287,7 @@ func (m *Manager) FetchImages(ctx context.Context, externalIDs map[string]string
 			if images[i].Source == "" {
 				images[i].Source = name
 			}
+			images[i].Score += imageLangScore(images[i].Type, images[i].Language, lang)
 		}
 		allImages = append(allImages, images...)
 	}
@@ -287,14 +319,14 @@ func (m *Manager) FetchCollectionImages(ctx context.Context, tmdbCollectionID st
 		if !ok {
 			continue
 		}
+		lang := m.imageLanguage()
 		images, err := tmdb.GetCollectionImages(ctx, tmdbCollectionID)
 		if err != nil {
 			return nil, err
 		}
 		for i := range images {
-			if images[i].Source == "" {
-				images[i].Source = p.Name()
-			}
+			images[i].Source = p.Name()
+			images[i].Score += imageLangScore(images[i].Type, images[i].Language, lang)
 		}
 		sort.Slice(images, func(i, j int) bool {
 			return images[i].Score > images[j].Score
