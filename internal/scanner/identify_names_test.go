@@ -15,8 +15,8 @@ type film struct {
 }
 
 // catalog busca como TMDb: todas las palabras tienen que estar en el título
-// o en el original, y con año solo salen las de ese año. En orden de
-// popularidad.
+// o en el original, y el año también vale con uno de diferencia (cuentan los
+// estrenos de otros países). En orden de popularidad.
 type catalog struct {
 	stubProvider
 	films    []film
@@ -32,7 +32,7 @@ func (c *catalog) SearchMetadata(_ context.Context, q provider.SearchQuery) ([]p
 	c.searches++
 	var out []provider.SearchResult
 	for _, f := range c.films {
-		if q.Year != 0 && q.Year != f.year {
+		if yearGap(q.Year, f.year) > 1 {
 			continue
 		}
 		for _, t := range append([]string{f.title, f.orig}, c.alt[f.id]...) {
@@ -71,8 +71,13 @@ func newCatalog() *catalog {
 		{"toy", "Toy Story", "Toy Story", 1995, 81}, {"toy-4", "Toy Story 4", "Toy Story 4", 2019, 100},
 		{"nieve", "La sociedad de la nieve", "La sociedad de la nieve", 2023, 144}, {"rec-2", "[REC]²", "[REC] 2", 2009, 85},
 		{"jungla", "Jungla de cristal", "Die Hard", 1988, 132},
+		{"duro-1995", "Duro de matar", "Die Hard Dying", 1995, 90},
+		{"corto", "Las aventuras de Bo Peep", "Lamp Life", 2020, 7},
+		{"torrente", "Torrente, el brazo tonto de la ley", "Torrente, el brazo tonto de la ley", 1998, 97},
+		{"torrente-2", "Torrente 2: Misión en Marbella", "Torrente 2: Misión en Marbella", 2001, 99},
+		{"infinity", "Vengadores: Infinity War", "Avengers: Infinity War", 2018, 149},
 		{"cars", "Cars", "Cars", 2006, 116}, {"2012", "2012", "2012", 2009, 158},
-	}, alt: map[string][]string{"jungla": {"Duro de matar", "Piège de cristal"}, "origen": {"El origen"}}}
+	}, alt: map[string][]string{"jungla": {"Duro de matar", "Piège de cristal"}, "origen": {"El origen"}, "corto": {"Toy Story: Lamp Life"}}}
 }
 
 // Nombres como los que se ven en una biblioteca de verdad. Un "" es mejor
@@ -113,7 +118,8 @@ func TestEnrichMetadata_NombresReales(t *testing.T) {
 		// El título de otro país.
 		{"/p/Duro de matar (1988).mkv", 0, "jungla"},
 		{"/p/El Origen.mkv", 0, "origen"},
-		{"/p/Duro de matar (2013).mkv", 0, ""},
+		{"/p/Torrente 2.avi", 0, "torrente-2"},
+		{"/p/Los Vengadores Infinity War.mkv", 0, "infinity"},
 		{"/p/peli {imdb-tt1160419}.mkv", 0, "dune-2021"},
 	} {
 		s, items, _ := newTestScanner(t)

@@ -1,6 +1,7 @@
 package scanner
 
 import (
+	"slices"
 	"strings"
 	"unicode"
 
@@ -34,7 +35,10 @@ func pickMatch(results []provider.SearchResult, q releaseName, anyYear bool) (pr
 	for _, r := range results {
 		sim := max(titleSimilarity(q.Title, r.Title), titleSimilarity(q.Title, r.OriginalTitle))
 		for _, t := range r.AltTitles {
-			sim = max(sim, titleSimilarity(q.Title, t))
+			// Hay decenas por película: solo si coincide casi entero.
+			if alt := titleSimilarity(q.Title, t); alt >= minMatchScore {
+				sim = max(sim, alt)
+			}
 		}
 		score, gap := sim, yearGap(q.Year, r.Year)
 		switch {
@@ -72,8 +76,8 @@ func yearGap(a, b int) int {
 // Si el candidato tiene todas las del fichero y alguna más ("Toy Story 4"
 // para "Toy Story"), 0,8; si es al revés (el fichero lleva de más, como
 // "Extended"), 0,9. Si no, por distancia de edición. Con otro número es otra
-// entrega: como mucho 0,8, que sin año no basta ("Gladiator" puntuaba más que
-// "Gladiator II" para "Gladiator 2").
+// entrega: como mucho 0,6 ("Gladiator" puntuaba más que "Gladiator II" para
+// "Gladiator 2").
 func titleSimilarity(file, candidate string) float64 {
 	ta, tb := titleWords(file), titleWords(candidate)
 	if len(ta) == 0 || len(tb) == 0 {
@@ -85,7 +89,7 @@ func titleSimilarity(file, candidate string) float64 {
 	}
 	var sim float64
 	switch {
-	case containsAll(sa, sb):
+	case containsAll(sa, sb), isNumberedPrefix(ta, tb):
 		sim = 0.9
 	case containsAll(sb, sa):
 		sim = subsetScore
@@ -94,13 +98,25 @@ func titleSimilarity(file, candidate string) float64 {
 		sim = 1 - float64(levenshtein(x, y))/float64(max(len(x), len(y)))
 	}
 	if !sameNumbers(sa, sb) {
-		sim = min(sim, subsetScore)
+		sim = min(sim, otherPartScore)
 	}
 	return sim
 }
 
+// isNumberedPrefix: "Torrente 2" para "Torrente 2: Misión en Marbella". Con
+// el número de la entrega, lo que sigue es solo el subtítulo.
+func isNumberedPrefix(file, candidate []string) bool {
+	last := file[len(file)-1]
+	return len(file) > 1 && unicode.IsDigit(rune(last[0])) &&
+		len(candidate) >= len(file) && slices.Equal(file, candidate[:len(file)])
+}
+
 // subsetScore: el candidato tiene palabras que el fichero no.
 const subsetScore = 0.8
+
+// otherPartScore: otra entrega. Solo vale con el año exacto: con uno de
+// diferencia, "Toy Story (2020)" era "Toy Story 4" (2019).
+const otherPartScore = 0.6
 
 // sameNumbers: los dos títulos llevan los mismos números. El 1 no cuenta:
 // "Toy Story 1" es "Toy Story".

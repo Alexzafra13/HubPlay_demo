@@ -231,12 +231,14 @@ func (s *Scanner) enrichMetadata(ctx context.Context, item *librarymodel.Item) {
 
 // searchBest busca en TMDb y elige con pickMatch, de lo más fiable a lo
 // menos: título y año; el año como parte del título ("Wonder Woman 1984");
-// cada mitad de un título doble ("Origen - Inception"); y sin el año, que en
-// muchos ficheros es una pista del operador y no el de estreno ("Toy Story
+// cada mitad de un título doble ("Origen - Inception"); sin el artículo ("Los
+// Vengadores"); los títulos de otros países; y sin el año, que en muchos
+// ficheros es una pista del operador y no el de estreno ("Toy Story
 // (2020).mkv", de 1995).
 func (s *Scanner) searchBest(ctx context.Context, log *slog.Logger, q releaseName, itemType provider.ItemType, ticks int64) (provider.SearchResult, bool) {
 	var seen []provider.SearchResult
-	try := func(q releaseName, anyYear bool) (provider.SearchResult, bool) {
+	// as: con qué se compara lo que salga; casi siempre, lo mismo que se busca.
+	tryAs := func(q, as releaseName, anyYear bool) (provider.SearchResult, bool) {
 		query := provider.SearchQuery{Title: q.Title, Year: q.Year, ItemType: itemType}
 		if anyYear {
 			query.Year = 0
@@ -247,12 +249,13 @@ func (s *Scanner) searchBest(ctx context.Context, log *slog.Logger, q releaseNam
 			return provider.SearchResult{}, false
 		}
 		seen = append(seen, results...)
-		best, ok := pickMatch(results, q, anyYear)
+		best, ok := pickMatch(results, as, anyYear)
 		if ok && q.Year == 0 {
 			best = s.closestRuntime(ctx, results, best, itemType, ticks)
 		}
 		return best, ok
 	}
+	try := func(q releaseName, anyYear bool) (provider.SearchResult, bool) { return tryAs(q, q, anyYear) }
 
 	if best, ok := try(q, false); ok {
 		return best, true
@@ -275,13 +278,20 @@ func (s *Scanner) searchBest(ctx context.Context, log *slog.Logger, q releaseNam
 				}
 			}
 		}
+	}
+	if article, rest, ok := strings.Cut(q.Title, " "); ok && articles[strings.ToLower(article)] {
+		if best, ok := tryAs(releaseName{Title: rest, Year: q.Year}, q, false); ok {
+			return best, true
+		}
+	}
+	if best, ok := s.matchAltTitles(ctx, seen, q, itemType, ticks); ok {
+		return best, true
+	}
+	if q.Year > 0 {
 		if best, ok := try(q, true); ok {
 			log.Debug("TMDB matched after year-less retry", "skipped_year", q.Year)
 			return best, true
 		}
-	}
-	if best, ok := s.matchAltTitles(ctx, seen, q, itemType); ok {
-		return best, true
 	}
 	if len(seen) == 0 {
 		log.Debug("no TMDB results", "year", q.Year)
@@ -294,10 +304,12 @@ func (s *Scanner) searchBest(ctx context.Context, log *slog.Logger, q releaseNam
 	return provider.SearchResult{}, false
 }
 
+var articles = map[string]bool{"el": true, "la": true, "los": true, "las": true, "the": true}
+
 // matchAltTitles: el fichero puede llevar el título de otro país ("Duro de
 // matar") o el servidor tener TMDb en otro idioma. TMDb lo encuentra, pero
 // contesta con el suyo; antes de rendirse se miran todos los que tiene.
-func (s *Scanner) matchAltTitles(ctx context.Context, seen []provider.SearchResult, q releaseName, itemType provider.ItemType) (provider.SearchResult, bool) {
+func (s *Scanner) matchAltTitles(ctx context.Context, seen []provider.SearchResult, q releaseName, itemType provider.ItemType, ticks int64) (provider.SearchResult, bool) {
 	var cands []provider.SearchResult
 	for _, r := range seen {
 		if yearGap(q.Year, r.Year) > 1 || slices.ContainsFunc(cands, func(c provider.SearchResult) bool { return c.ExternalID == r.ExternalID }) {
@@ -312,7 +324,11 @@ func (s *Scanner) matchAltTitles(ctx context.Context, seen []provider.SearchResu
 			break
 		}
 	}
-	return pickMatch(cands, q, false)
+	best, ok := pickMatch(cands, q, false)
+	if ok && q.Year == 0 {
+		best = s.closestRuntime(ctx, cands, best, itemType, ticks)
+	}
+	return best, ok
 }
 
 const (
