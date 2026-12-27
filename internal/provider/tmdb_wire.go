@@ -114,31 +114,23 @@ type tmdbVideo struct {
 }
 
 type tmdbSeasonDetail struct {
-	ID          int     `json:"id"`
-	Name        string  `json:"name"`
-	Overview    string  `json:"overview"`
-	AirDate     string  `json:"air_date"`
-	PosterPath  string  `json:"poster_path"`
-	VoteAverage float64 `json:"vote_average"`
-	Episodes    []struct {
-		ID int `json:"id"`
-	} `json:"episodes"`
+	ID          int                 `json:"id"`
+	Name        string              `json:"name"`
+	Overview    string              `json:"overview"`
+	AirDate     string              `json:"air_date"`
+	PosterPath  string              `json:"poster_path"`
+	VoteAverage float64             `json:"vote_average"`
+	Episodes    []tmdbEpisodeDetail `json:"episodes"`
 }
 
 type tmdbEpisodeDetail struct {
-	ID          int     `json:"id"`
+	Number      int     `json:"episode_number"`
 	Name        string  `json:"name"`
 	Overview    string  `json:"overview"`
 	AirDate     string  `json:"air_date"`
 	StillPath   string  `json:"still_path"`
 	VoteAverage float64 `json:"vote_average"`
-	Runtime     int     `json:"runtime"` // minutes
-	GuestStars  []struct {
-		Name        string `json:"name"`
-		Character   string `json:"character"`
-		ProfilePath string `json:"profile_path"`
-		Order       int    `json:"order"`
-	} `json:"guest_stars"`
+	Runtime     int     `json:"runtime"` // minutos
 }
 
 type tmdbImagesResponse struct {

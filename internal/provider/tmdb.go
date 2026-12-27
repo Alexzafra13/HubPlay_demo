@@ -7,6 +7,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -263,10 +264,6 @@ func (t *TMDbProvider) GetMetadata(ctx context.Context, externalID string, itemT
 	return result, nil
 }
 
-// GetEpisodeMetadata fetches per-episode details from TMDb's
-// /tv/{id}/season/{n}/episode/{m} endpoint. Returns nil when TMDb
-// answers 404 (the underlying `get` helper already swallows 404 into
-// (nil, nil) leaving the response struct zero-valued — the ID==0 check
 // GetRecommendations calls TMDb's `/movie/{id}/recommendations` (or
 // `/tv/{id}/recommendations`) endpoint and returns the top N
 // candidates with absolute poster URLs already resolved. Empty
@@ -341,58 +338,43 @@ func (t *TMDbProvider) GetRecommendations(ctx context.Context, externalID string
 	return results, nil
 }
 
-// distinguishes "not found" from "found but the episode is brand new").
+// season: /tv/{id}/season/{n}, que trae también todos sus episodios. Se
+// guarda poco: una en emisión cambia cada semana. ID 0 si TMDb no la tiene.
+func (t *TMDbProvider) season(ctx context.Context, showID string, number int) (tmdbSeasonDetail, error) {
+	var detail tmdbSeasonDetail
+	err := t.get(withCacheTTL(ctx, 6*time.Hour), fmt.Sprintf("/tv/%s/season/%d", showID, number),
+		url.Values{"language": {t.lang}}, &detail)
+	return detail, err
+}
+
+// GetEpisodeMetadata saca el episodio de su temporada: pidiéndolos uno a
+// uno, una serie de 200 eran 200 peticiones. nil si TMDb no lo tiene.
 func (t *TMDbProvider) GetEpisodeMetadata(ctx context.Context, showExternalID string, seasonNumber, episodeNumber int) (*EpisodeMetadataResult, error) {
 	if showExternalID == "" || seasonNumber < 0 || episodeNumber <= 0 {
 		return nil, nil
 	}
-
-	params := url.Values{
-		"language": {t.lang},
-	}
-
-	var detail tmdbEpisodeDetail
-	endpoint := fmt.Sprintf("/tv/%s/season/%d/episode/%d", showExternalID, seasonNumber, episodeNumber)
-	if err := t.get(ctx, endpoint, params, &detail); err != nil {
+	season, err := t.season(ctx, showExternalID, seasonNumber)
+	if err != nil {
 		return nil, err
 	}
-	if detail.ID == 0 {
-		// 404 path — get() returns nil on 404 without decoding, so the
-		// struct is zero-valued.
+	i := slices.IndexFunc(season.Episodes, func(e tmdbEpisodeDetail) bool { return e.Number == episodeNumber })
+	if i < 0 {
 		return nil, nil
 	}
-
+	detail := season.Episodes[i]
 	result := &EpisodeMetadataResult{
 		Title:          detail.Name,
 		Overview:       detail.Overview,
 		RuntimeMinutes: detail.Runtime,
 	}
-	if detail.AirDate != "" {
-		if pd, err := time.Parse("2006-01-02", detail.AirDate); err == nil {
-			result.PremiereDate = &pd
-		}
+	if pd, err := time.Parse("2006-01-02", detail.AirDate); err == nil {
+		result.PremiereDate = &pd
 	}
 	if detail.VoteAverage > 0 {
-		r := detail.VoteAverage
-		result.Rating = &r
+		result.Rating = &detail.VoteAverage
 	}
 	if detail.StillPath != "" {
 		result.StillURL = tmdbImageURL + "original" + detail.StillPath
-	}
-	for _, gs := range detail.GuestStars {
-		if len(result.GuestStars) >= 20 {
-			break
-		}
-		p := Person{
-			Name:      gs.Name,
-			Role:      "actor",
-			Character: gs.Character,
-			Order:     gs.Order,
-		}
-		if gs.ProfilePath != "" {
-			p.ThumbURL = tmdbImageURL + "w185" + gs.ProfilePath
-		}
-		result.GuestStars = append(result.GuestStars, p)
 	}
 	return result, nil
 }
@@ -407,13 +389,8 @@ func (t *TMDbProvider) GetSeasonMetadata(ctx context.Context, showExternalID str
 		return nil, nil
 	}
 
-	params := url.Values{
-		"language": {t.lang},
-	}
-
-	var detail tmdbSeasonDetail
-	endpoint := fmt.Sprintf("/tv/%s/season/%d", showExternalID, seasonNumber)
-	if err := t.get(ctx, endpoint, params, &detail); err != nil {
+	detail, err := t.season(ctx, showExternalID, seasonNumber)
+	if err != nil {
 		return nil, err
 	}
 	if detail.ID == 0 && detail.Name == "" {

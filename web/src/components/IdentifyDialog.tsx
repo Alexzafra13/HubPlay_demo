@@ -92,6 +92,9 @@ export function IdentifyDialog({ isOpen, onClose, item }: IdentifyDialogProps) {
               "Si el match es incorrecto, busca el título correcto y aplícalo. Esto sobrescribe título, sinopsis, géneros, reparto y póster.",
           })}
         </p>
+        {item.path && (
+          <p className="break-all font-mono text-xs text-text-muted">{item.path.split(/[\\/]/).pop()}</p>
+        )}
 
         {/* Form de búsqueda. Enter dentro de cualquier input dispara
             search — mismo gesto que en Plex/Jellyfin. */}

@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"strconv"
+	"strings"
 	"sync"
 	"uuid"
 
@@ -39,6 +40,26 @@ func (c *showCache) rememberSeries(name, id string) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	c.series[name] = id
+	if k := seriesKey(name); c.series[k] == "" {
+		c.series[k] = id
+	}
+}
+
+// seriesID: por su carpeta o por otra de la misma serie ("Loki S01" y "Loki
+// S02" salían como dos). Con c.mu tomado.
+func (c *showCache) seriesID(name string) (string, bool) {
+	if id, ok := c.series[name]; ok {
+		return id, true
+	}
+	id, ok := c.series[seriesKey(name)]
+	return id, ok
+}
+
+// seriesKey: la carpeta sin temporada, calidad ni mayúsculas. El año se
+// queda: "Battlestar Galactica (1978)" y "(2004)" son dos.
+func seriesKey(dir string) string {
+	r := parseReleaseName(trimSeason(dir))
+	return fmt.Sprintf("%s|%d", strings.Join(titleWords(r.Title), " "), r.Year)
 }
 
 func (c *showCache) rememberSeason(seriesID string, seasonNum int, id string) {
@@ -61,7 +82,7 @@ func seasonKey(seriesID string, seasonNum int) string {
 // con títulos como "Breaking.Bad.S01E01" no encuentra nada en TMDb.
 func (s *Scanner) ensureSeriesRow(ctx context.Context, lib *librarymodel.Library, cache *showCache, seriesName string) (string, error) {
 	cache.mu.Lock()
-	if id, ok := cache.series[seriesName]; ok {
+	if id, ok := cache.seriesID(seriesName); ok {
 		alreadyChecked := cache.checkedEnrichment[id]
 		cache.mu.Unlock()
 		if !alreadyChecked {
@@ -86,8 +107,8 @@ func (s *Scanner) ensureSeriesRow(ctx context.Context, lib *librarymodel.Library
 	if err := s.items.Create(ctx, item); err != nil {
 		return "", fmt.Errorf("create series row %q: %w", seriesName, err)
 	}
+	cache.rememberSeries(seriesName, id)
 	cache.mu.Lock()
-	cache.series[seriesName] = id
 	cache.checkedEnrichment[id] = true
 	cache.mu.Unlock()
 

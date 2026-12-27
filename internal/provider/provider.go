@@ -99,6 +99,11 @@ type MetadataProvider interface {
 	GetMetadata(ctx context.Context, externalID string, itemType ItemType) (*MetadataResult, error)
 }
 
+// AltTitler: proveedores que saben cómo se llama un título en otros países.
+type AltTitler interface {
+	AltTitles(ctx context.Context, externalID string, itemType ItemType) ([]string, error)
+}
+
 // EpisodeMetadataResult is the per-episode data returned by an episode-aware
 // metadata provider. Distinct from MetadataResult because episodes have a
 // "still" image (a frame from the episode) instead of poster/backdrop, plus
@@ -108,9 +113,8 @@ type EpisodeMetadataResult struct {
 	Overview       string
 	PremiereDate   *time.Time
 	Rating         *float64
-	RuntimeMinutes int      // 0 when unknown
-	StillURL       string   // optional — episode-specific frame
-	GuestStars     []Person // capped to ~20 by the implementation
+	RuntimeMinutes int    // 0 when unknown
+	StillURL       string // optional — episode-specific frame
 }
 
 // EpisodeMetadataProvider is implemented by metadata providers that can fetch
@@ -149,9 +153,11 @@ type SearchResult struct {
 	// OriginalTitle: el del país de origen; el fichero puede ir con él
 	// ("Mission Impossible") aunque la app pida los títulos en español.
 	OriginalTitle string
-	Year          int
-	Overview      string
-	Score         float64 // relevance 0-1
+	// AltTitles: sus títulos en otros países, si se han pedido (AltTitles).
+	AltTitles []string
+	Year      int
+	Overview  string
+	Score     float64 // relevance 0-1
 	// PosterURL is the absolute image URL of the candidate's poster.
 	// Empty when the provider has no poster for the entry (e.g. very
 	// recent listings, foreign-language obscure titles). The identify

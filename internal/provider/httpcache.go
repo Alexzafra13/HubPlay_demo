@@ -78,9 +78,14 @@ type cacheTTLKey struct{}
 type freshKey struct{}
 
 // WithFresh pide la respuesta de ahora, no la guardada: "Actualizar
-// metadatos" devolvía hasta 7 días después lo mismo que ya había.
+// metadatos" devolvía hasta 7 días después lo mismo que ya había. Lo pedido
+// después de esta llamada sí vale: los episodios de una temporada comparten
+// respuesta.
 func WithFresh(ctx context.Context) context.Context {
-	return context.WithValue(ctx, freshKey{}, true)
+	if _, ok := ctx.Value(freshKey{}).(time.Time); ok {
+		return ctx
+	}
+	return context.WithValue(ctx, freshKey{}, time.Now())
 }
 
 // withCacheTTL: lo que vale en caché la respuesta a esta petición. Las
@@ -111,8 +116,8 @@ func (t *cachingTransport) RoundTrip(req *http.Request) (*http.Response, error) 
 	}
 
 	// Cache hit — clone the cached body so callers can read it freely.
-	fresh, _ := req.Context().Value(freshKey{}).(bool)
-	if entry, ok := t.cache.get(key); ok && !fresh && t.now().Before(entry.expires) {
+	since, _ := req.Context().Value(freshKey{}).(time.Time)
+	if entry, ok := t.cache.get(key); ok && entry.fetched.After(since) && t.now().Before(entry.expires) {
 		return cloneResponse(entry.resp, entry.body), nil
 	}
 
@@ -131,6 +136,7 @@ func (t *cachingTransport) RoundTrip(req *http.Request) (*http.Response, error) 
 			t.cache.put(key, cachedEntry{
 				resp:    cloneResponseShell(resp),
 				body:    body,
+				fetched: t.now(),
 				expires: t.now().Add(ttl),
 			})
 		}
@@ -248,6 +254,7 @@ func parseRetryAfter(h string, now time.Time) time.Duration {
 type cachedEntry struct {
 	resp    *http.Response
 	body    []byte
+	fetched time.Time
 	expires time.Time
 }
 

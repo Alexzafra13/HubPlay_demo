@@ -37,6 +37,10 @@ func (s *Scanner) processFile(ctx context.Context, run *scanRun, libRoot, path s
 		}
 		return s.createItem(ctx, run, libRoot, path, fp)
 	}
+	if existing.Type == "episode" && existing.ParentID == "" && ParseEpisode(libRoot, path).OK {
+		// Se quedó suelto con una versión que no entendía su nombre.
+		return s.moveItem(ctx, run, existing.ID, libRoot, path)
+	}
 	if existing.Fingerprint == fp && existing.IsAvailable {
 		// Sin cambios: solo se completan los metadatos que falten.
 		s.enrichIfMissing(ctx, existing)

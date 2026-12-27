@@ -122,11 +122,7 @@ func searchName(item *librarymodel.Item) releaseName {
 		if item.Year != 0 {
 			return releaseName{Title: item.Title, Year: item.Year}
 		}
-		name := item.Title
-		if loc := seasonTagPattern.FindStringIndex(name); loc != nil && loc[0] > 0 {
-			name = name[:loc[0]]
-		}
-		return parseReleaseName(name)
+		return parseReleaseName(trimSeason(item.Title))
 	}
 	r, dir := parseReleaseName(titleFromPath(item.Path)), folderName(item.Path)
 	if r.Year == 0 && max(titleSimilarity(r.Title, dir.Title), titleSimilarity(dir.Title, r.Title)) > subsetScore {
@@ -136,6 +132,13 @@ func searchName(item *librarymodel.Item) releaseName {
 		r.TMDbID, r.IMDbID = dir.TMDbID, dir.IMDbID
 	}
 	return r
+}
+
+func trimSeason(name string) string {
+	if loc := seasonTagPattern.FindStringIndex(name); loc != nil && loc[0] > 0 {
+		return name[:loc[0]]
+	}
+	return name
 }
 
 func folderName(path string) releaseName {

@@ -149,9 +149,13 @@ Camino a 1.0: `docs/ROADMAP.md` → "Versión 1.0".
      carpeta, `{imdb-tt…}` y la duración si hay varias con el mismo título; y
      elige carteles por idioma y votos. Las ya mal emparejadas se corrigen
      con "Actualizar metadatos" de la biblioteca (busca por el fichero), y
-     las que queden, con "Identificar". Poner antes TMDb en español (Admin →
-     Proveedores): en inglés no reconoce los títulos en castellano. Falta
-     buscar por los títulos alternativos de TMDb ("Duro de matar").
+     las que queden, con "Identificar". También busca por los títulos de
+     otros países ("Duro de matar"). TMDb en español (Admin → Proveedores)
+     para que los textos salgan en castellano.
+   - Series: se entienden "Cap.105", "T1E05" y "Capítulo 5"; una carpeta por
+     temporada es una sola serie. Los episodios que quedaron sueltos se
+     colocan en el siguiente escaneo; las series que ya salían repetidas no
+     se unen solas (falta).
    - Online y torrents: lo de la lista "Probar" del punto 2.
    - Segunda tanda (2026-12-22): reiniciar con una descarga a medias y ver
      que sigue; saltar en una fuente de debrid (más rápido); el mismo
