@@ -25,7 +25,7 @@ import (
 type CollectionRepository interface {
 	GetByID(ctx context.Context, id string) (*librarymodel.Collection, error)
 	List(ctx context.Context, userID string) ([]*librarymodel.CollectionListEntry, error)
-	ListItemsForCollection(ctx context.Context, collectionID, userID string) ([]*librarymodel.CollectionItem, error)
+	ListItemsForCollection(ctx context.Context, collectionID, userID string) ([]*librarymodel.TitleCard, error)
 }
 
 // CollectionImageProvider expone el lookup de imágenes alternativas en
@@ -204,38 +204,7 @@ func (h *CollectionHandler) Get(w http.ResponseWriter, r *http.Request) {
 
 	entries := make([]map[string]any, 0, len(items))
 	for _, it := range items {
-		entry := map[string]any{
-			"id":    it.ID,
-			"type":  it.Type,
-			"title": it.Title,
-		}
-		if it.Year > 0 {
-			entry["year"] = it.Year
-		}
-		if it.PrimaryImageID != "" {
-			entry["poster_url"] = "/api/v1/images/file/" + it.PrimaryImageID
-		}
-		// Para la lista de la saga, como la de episodios: fondo,
-		// sinopsis, duración, nota y lo que lleva visto el usuario.
-		if it.BackdropImageID != "" {
-			entry["backdrop_url"] = "/api/v1/images/file/" + it.BackdropImageID
-		}
-		if it.Overview != "" {
-			entry["overview"] = it.Overview
-		}
-		if it.DurationTicks > 0 {
-			entry["duration_ticks"] = it.DurationTicks
-		}
-		if it.Rating > 0 {
-			entry["community_rating"] = it.Rating
-		}
-		if it.PositionTicks > 0 {
-			entry["position_ticks"] = it.PositionTicks
-		}
-		if it.Completed {
-			entry["played"] = true
-		}
-		entries = append(entries, entry)
+		entries = append(entries, titleCard(it))
 	}
 	resp["items"] = entries
 

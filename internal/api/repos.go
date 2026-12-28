@@ -112,7 +112,7 @@ type PeopleRepo interface {
 type StudiosRepo interface {
 	List(ctx context.Context, userID string) ([]*librarymodel.StudioListEntry, error)
 	GetBySlug(ctx context.Context, slug string) (*librarymodel.Studio, error)
-	ListItemsForStudio(ctx context.Context, studioID, userID string) ([]*librarymodel.StudioItem, error)
+	ListItemsForStudio(ctx context.Context, studioID, userID string) ([]*librarymodel.TitleCard, error)
 	SlugForItem(ctx context.Context, itemID string) (string, error)
 }
 
@@ -120,7 +120,7 @@ type StudiosRepo interface {
 type CollectionsRepo interface {
 	GetByID(ctx context.Context, id string) (*librarymodel.Collection, error)
 	List(ctx context.Context, userID string) ([]*librarymodel.CollectionListEntry, error)
-	ListItemsForCollection(ctx context.Context, collectionID, userID string) ([]*librarymodel.CollectionItem, error)
+	ListItemsForCollection(ctx context.Context, collectionID, userID string) ([]*librarymodel.TitleCard, error)
 }
 
 // CollectionImageOverridesRepo expone el repo de overrides admin de

@@ -134,26 +134,12 @@ func (h *PeopleHandler) Get(w http.ResponseWriter, r *http.Request) {
 
 	entries := make([]map[string]any, 0, len(credits))
 	for _, c := range credits {
-		entry := map[string]any{
-			"item_id":    c.ItemID,
-			"type":       c.Type,
-			"title":      c.Title,
-			"role":       c.Role,
-			"sort_order": c.SortOrder,
-		}
-		if c.Year > 0 {
-			entry["year"] = c.Year
-		}
+		entry := titleCard(&c.TitleCard)
+		entry["item_id"] = c.ID
+		entry["role"] = c.Role
+		entry["sort_order"] = c.SortOrder
 		if c.CharacterName != "" {
 			entry["character"] = c.CharacterName
-		}
-		// Primary-image URL when the item has a poster on disk; the
-		// frontend falls back to an initial-letter tile otherwise. The
-		// id round-trip through /api/v1/images/file/{id} keeps the
-		// caching policy and SSRF guards centralised in the image
-		// handler instead of duplicated here.
-		if c.PrimaryImageID != "" {
-			entry["poster_url"] = "/api/v1/images/file/" + c.PrimaryImageID
 		}
 		entries = append(entries, entry)
 	}

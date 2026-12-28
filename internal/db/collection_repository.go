@@ -60,26 +60,9 @@ func NewCollectionRepository(driver string, database *sql.DB) *CollectionReposit
 		// the implicit int → bool cast. Same pattern applied across
 		// the dual-dialect refactor.
 		listItemsSQL: rewritePlaceholders(driver, `
-			SELECT
-			    i.id,
-			    i.type,
-			    i.title,
-			    COALESCE(i.year, 0) AS year,
-			    COALESCE(img.id, '') AS primary_image_id,
-			    COALESCE(bd.id, '') AS backdrop_image_id,
-			    COALESCE(m.overview, '') AS overview,
-			    COALESCE(i.duration_ticks, 0) AS duration_ticks,
-			    COALESCE(i.community_rating, 0) AS rating,
-			    COALESCE(ud.position_ticks, 0) AS position_ticks,
-			    COALESCE(ud.completed, FALSE) AS completed
+			SELECT`+titleCardColumns+`
 			FROM metadata m
-			JOIN items i ON i.id = m.item_id
-			LEFT JOIN images img
-			    ON img.item_id = i.id AND img.type = 'primary' AND img.is_primary
-			LEFT JOIN images bd
-			    ON bd.item_id = i.id AND bd.type = 'backdrop' AND bd.is_primary
-			LEFT JOIN user_data ud
-			    ON ud.item_id = i.id AND ud.user_id = ?
+			JOIN items i ON i.id = m.item_id`+titleCardJoins+`
 			WHERE m.collection_id = ?
 			  AND i.is_available
 			  AND i.type = 'movie'
@@ -182,17 +165,16 @@ func (r *CollectionRepository) List(ctx context.Context, userID string) ([]*libr
 // the way you'd watch them — Star Wars 1977 first, then 1980, etc).
 // Raw SQL because the trailing ORDER BY hits the sqlc parser
 // truncation we work around in three other places already.
-func (r *CollectionRepository) ListItemsForCollection(ctx context.Context, collectionID, userID string) ([]*librarymodel.CollectionItem, error) {
+func (r *CollectionRepository) ListItemsForCollection(ctx context.Context, collectionID, userID string) ([]*librarymodel.TitleCard, error) {
 	rows, err := r.db.QueryContext(ctx, r.listItemsSQL, userID, collectionID, userID)
 	if err != nil {
 		return nil, fmt.Errorf("list items for collection %s: %w", collectionID, err)
 	}
 	defer rows.Close() //nolint:errcheck
-	out := make([]*librarymodel.CollectionItem, 0)
+	out := make([]*librarymodel.TitleCard, 0)
 	for rows.Next() {
-		var it librarymodel.CollectionItem
-		if err := rows.Scan(&it.ID, &it.Type, &it.Title, &it.Year, &it.PrimaryImageID, &it.BackdropImageID,
-			&it.Overview, &it.DurationTicks, &it.Rating, &it.PositionTicks, &it.Completed); err != nil {
+		var it librarymodel.TitleCard
+		if err := rows.Scan(titleCardDest(&it)...); err != nil {
 			return nil, fmt.Errorf("scan collection item: %w", err)
 		}
 		out = append(out, &it)

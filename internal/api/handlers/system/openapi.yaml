@@ -4427,7 +4427,16 @@ components:
         profile_url: { type: string, nullable: true }
         filmography:
           type: array
-          items: { $ref: "#/components/schemas/ItemSummary" }
+          items:
+            allOf:
+              - { $ref: "#/components/schemas/TitleCard" }
+              - type: object
+                required: [item_id, role, sort_order]
+                properties:
+                  item_id: { type: string, format: uuid }
+                  role: { type: string }
+                  character: { type: string }
+                  sort_order: { type: integer }
 
     # ─── Studios ─────────────────────────────────────────────────────
     StudioListEntry:
@@ -4440,15 +4449,22 @@ components:
         logo_url: { type: string, description: "Optional — TMDb production-company brand mark" }
         item_count: { type: integer }
 
-    StudioItemRef:
+    TitleCard:
       type: object
+      description: "Un título en la página de un estudio, una saga o una persona, con el progreso del usuario"
       required: [id, type, title]
       properties:
         id: { type: string, format: uuid }
         type: { type: string, enum: [movie, series] }
         title: { type: string }
-        year: { type: integer, nullable: true }
-        poster_url: { type: string, nullable: true }
+        year: { type: integer }
+        poster_url: { type: string }
+        backdrop_url: { type: string }
+        overview: { type: string }
+        duration_ticks: { type: integer, format: int64 }
+        community_rating: { type: number }
+        position_ticks: { type: integer, format: int64 }
+        played: { type: boolean }
 
     StudioDetail:
       type: object
@@ -4461,7 +4477,7 @@ components:
         tmdb_id: { type: integer, nullable: true }
         items:
           type: array
-          items: { $ref: "#/components/schemas/StudioItemRef" }
+          items: { $ref: "#/components/schemas/TitleCard" }
 
     # ─── Movie collections (sagas) ───────────────────────────────────
     CollectionListEntry:
@@ -4486,18 +4502,7 @@ components:
         backdrop_url: { type: string, nullable: true }
         items:
           type: array
-          items:
-            allOf:
-              - { $ref: "#/components/schemas/StudioItemRef" }
-              - type: object
-                description: "Datos para la lista de la saga y el progreso del usuario"
-                properties:
-                  backdrop_url: { type: string }
-                  overview: { type: string }
-                  duration_ticks: { type: integer, format: int64 }
-                  community_rating: { type: number }
-                  position_ticks: { type: integer, format: int64 }
-                  played: { type: boolean }
+          items: { $ref: "#/components/schemas/TitleCard" }
 
     # ─── Stream ──────────────────────────────────────────────────────
     StreamInfo:

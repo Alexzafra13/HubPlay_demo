@@ -139,7 +139,7 @@ func TestCollectionRepository_EnsureAndList(t *testing.T) {
 	if len(items) != 3 {
 		t.Fatalf("expected 3 movies in x-men, got %d", len(items))
 	}
-	byID := map[string]*librarymodel.CollectionItem{}
+	byID := map[string]*librarymodel.TitleCard{}
 	for _, it := range items {
 		byID[it.ID] = it
 	}

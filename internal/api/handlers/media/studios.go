@@ -15,7 +15,7 @@ import (
 type StudioRepository interface {
 	GetBySlug(ctx context.Context, slug string) (*librarymodel.Studio, error)
 	List(ctx context.Context, userID string) ([]*librarymodel.StudioListEntry, error)
-	ListItemsForStudio(ctx context.Context, studioID, userID string) ([]*librarymodel.StudioItem, error)
+	ListItemsForStudio(ctx context.Context, studioID, userID string) ([]*librarymodel.TitleCard, error)
 }
 
 // StudioHandler serves the /studios browse + /studios/{slug} detail
@@ -69,7 +69,7 @@ func (h *StudioHandler) List(w http.ResponseWriter, r *http.Request) {
 //	{ "data": {
 //	    "id": "...", "name": "Marvel Studios", "slug": "marvel-studios",
 //	    "logo_url": "https://image.tmdb.org/t/p/w300/...",
-//	    "items": [ {id,type,title,year,poster_url}, ... ]
+//	    "items": [ titleCard, ... ]
 //	} }
 //
 // 404 when the slug doesn't match a studio. Empty `items` is a valid
@@ -113,18 +113,7 @@ func (h *StudioHandler) Get(w http.ResponseWriter, r *http.Request) {
 
 	entries := make([]map[string]any, 0, len(items))
 	for _, it := range items {
-		entry := map[string]any{
-			"id":    it.ID,
-			"type":  it.Type,
-			"title": it.Title,
-		}
-		if it.Year > 0 {
-			entry["year"] = it.Year
-		}
-		if it.PrimaryImageID != "" {
-			entry["poster_url"] = "/api/v1/images/file/" + it.PrimaryImageID
-		}
-		entries = append(entries, entry)
+		entries = append(entries, titleCard(it))
 	}
 	resp["items"] = entries
 

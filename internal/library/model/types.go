@@ -299,15 +299,6 @@ type StudioListEntry struct {
 	ItemCount int64
 }
 
-// StudioItem es el "card" de un item dentro de la página de un studio.
-type StudioItem struct {
-	ID             string
-	Type           string
-	Title          string
-	Year           int
-	PrimaryImageID string
-}
-
 // ─── collection ─────────────────────────────────────────────────────
 
 // Collection es una saga / franquicia (Marvel Cinematic Universe,
@@ -349,9 +340,8 @@ type CollectionImageOverride struct {
 	UpdatedAt time.Time
 }
 
-// CollectionItem es el "card" de un item dentro de la página de una
-// collection.
-type CollectionItem struct {
+// TitleCard es un título en la página de un estudio, una saga o una persona.
+type TitleCard struct {
 	ID              string
 	Type            string
 	Title           string
@@ -440,14 +430,10 @@ type ItemPersonCredit struct {
 // FilmographyEntry es una fila de la página "filmografía de X actor":
 // muestra los items en los que la person está acreditada.
 type FilmographyEntry struct {
-	ItemID         string
-	Type           string
-	Title          string
-	Year           int
-	Role           string
-	CharacterName  string
-	SortOrder      int
-	PrimaryImageID string
+	TitleCard
+	Role          string
+	CharacterName string
+	SortOrder     int
 }
 
 // ─── item values (genres, tags, …) ──────────────────────────────────
