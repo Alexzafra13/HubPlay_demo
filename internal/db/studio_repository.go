@@ -44,16 +44,9 @@ func NewStudioRepository(driver string, database *sql.DB) *StudioRepository {
 		// the implicit int → bool cast. Same pattern applied across
 		// the dual-dialect refactor.
 		listItemsSQL: rewritePlaceholders(driver, `
-			SELECT
-			    i.id,
-			    i.type,
-			    i.title,
-			    COALESCE(i.year, 0) AS year,
-			    COALESCE(img.id, '') AS primary_image_id
+			SELECT`+titleCardColumns+`
 			FROM metadata m
-			JOIN items i ON i.id = m.item_id
-			LEFT JOIN images img
-			    ON img.item_id = i.id AND img.type = 'primary' AND img.is_primary
+			JOIN items i ON i.id = m.item_id`+titleCardJoins+`
 			WHERE m.studio_id = ?
 			  AND i.is_available
 			  AND i.type IN ('movie', 'series')
@@ -303,16 +296,16 @@ func (r *StudioRepository) List(ctx context.Context, userID string) ([]*librarym
 // studio id, sorted year-desc. Raw SQL because the trailing ORDER BY
 // hits the sqlc v1.31.1 truncation bug we work around in two other
 // places already.
-func (r *StudioRepository) ListItemsForStudio(ctx context.Context, studioID, userID string) ([]*librarymodel.StudioItem, error) {
-	rows, err := r.db.QueryContext(ctx, r.listItemsSQL, studioID, userID)
+func (r *StudioRepository) ListItemsForStudio(ctx context.Context, studioID, userID string) ([]*librarymodel.TitleCard, error) {
+	rows, err := r.db.QueryContext(ctx, r.listItemsSQL, userID, studioID, userID)
 	if err != nil {
 		return nil, fmt.Errorf("list items for studio %s: %w", studioID, err)
 	}
 	defer rows.Close() //nolint:errcheck
-	out := make([]*librarymodel.StudioItem, 0)
+	out := make([]*librarymodel.TitleCard, 0)
 	for rows.Next() {
-		var it librarymodel.StudioItem
-		if err := rows.Scan(&it.ID, &it.Type, &it.Title, &it.Year, &it.PrimaryImageID); err != nil {
+		var it librarymodel.TitleCard
+		if err := rows.Scan(titleCardDest(&it)...); err != nil {
 			return nil, fmt.Errorf("scan studio item: %w", err)
 		}
 		out = append(out, &it)

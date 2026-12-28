@@ -90,12 +90,12 @@ func TestPeople_Get_ReturnsCoreFields(t *testing.T) {
 		},
 		filmography: map[string][]*librarymodel.FilmographyEntry{
 			"p-1": {
-				{ItemID: "m-1", Type: "movie", Title: "Forrest Gump", Year: 1994,
+				{TitleCard: librarymodel.TitleCard{ID: "m-1", Type: "movie", Title: "Forrest Gump", Year: 1994, BackdropImageID: "b-1"},
 					Role: "actor", CharacterName: "Forrest Gump", SortOrder: 0},
 				// Year 0 should serialise as omitted, not as "year":0,
 				// because TMDb genuinely returns no year for some titles
 				// and we don't want the UI rendering "(0)".
-				{ItemID: "m-2", Type: "movie", Title: "Untitled WIP",
+				{TitleCard: librarymodel.TitleCard{ID: "m-2", Type: "movie", Title: "Untitled WIP"},
 					Role: "actor", SortOrder: 1},
 			},
 		},
@@ -114,6 +114,7 @@ func TestPeople_Get_ReturnsCoreFields(t *testing.T) {
 			ImageURL    string `json:"image_url"`
 			Filmography []struct {
 				ItemID    string `json:"item_id"`
+				Backdrop  string `json:"backdrop_url"`
 				Type      string `json:"type"`
 				Title     string `json:"title"`
 				Year      *int   `json:"year"`
@@ -139,6 +140,9 @@ func TestPeople_Get_ReturnsCoreFields(t *testing.T) {
 	}
 	if resp.Data.Filmography[0].Character != "Forrest Gump" {
 		t.Errorf("character: got %q", resp.Data.Filmography[0].Character)
+	}
+	if f := resp.Data.Filmography[0]; f.ItemID != "m-1" || f.Backdrop != "/api/v1/images/file/b-1" {
+		t.Errorf("filmography card: got %+v", f)
 	}
 	if resp.Data.Filmography[1].Year != nil {
 		t.Errorf("Year=0 should serialise as omitted, got %v", *resp.Data.Filmography[1].Year)

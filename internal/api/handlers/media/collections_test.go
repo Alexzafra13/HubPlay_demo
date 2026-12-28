@@ -39,7 +39,7 @@ func (f *fakeCollectionRepo) List(_ context.Context, _ string) ([]*librarymodel.
 	return nil, nil
 }
 
-func (f *fakeCollectionRepo) ListItemsForCollection(_ context.Context, _, _ string) ([]*librarymodel.CollectionItem, error) {
+func (f *fakeCollectionRepo) ListItemsForCollection(_ context.Context, _, _ string) ([]*librarymodel.TitleCard, error) {
 	return nil, nil
 }
 

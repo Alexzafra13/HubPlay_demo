@@ -55,7 +55,7 @@ func TestStudioRepository_EnsureAndList(t *testing.T) {
 		if err := itemRepo.Create(context.Background(), newTestItem(id, "lib-1", id)); err != nil {
 			t.Fatal(err)
 		}
-		if err := metaRepo.Upsert(context.Background(), &librarymodel.Metadata{ItemID: id, Studio: "Marvel Studios"}); err != nil {
+		if err := metaRepo.Upsert(context.Background(), &librarymodel.Metadata{ItemID: id, Studio: "Marvel Studios", Overview: "Una de héroes."}); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -133,6 +133,11 @@ func TestStudioRepository_EnsureAndList(t *testing.T) {
 	}
 	if len(items) != 2 {
 		t.Fatalf("expected 2 items for marvel, got %d", len(items))
+	}
+	for _, it := range items {
+		if it.Overview != "Una de héroes." {
+			t.Errorf("la tele enseña la sinopsis al enfocar: %+v", it)
+		}
 	}
 
 	// Missing slug â†’ (nil, nil) so the handler can render 404.

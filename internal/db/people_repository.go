@@ -167,11 +167,10 @@ func (r *PeopleRepository) ReplaceItemPeople(ctx context.Context, itemID string,
 
 // Solo títulos sueltos: los créditos por episodio no se juntan aquí.
 var sqlFilmography = `
-SELECT i.id, i.type, i.title, COALESCE(i.year, 0), ip.role,
-       COALESCE(ip.character_name, ''), COALESCE(ip.sort_order, 0), COALESCE(img.id, '')
+SELECT ip.role, COALESCE(ip.character_name, ''), COALESCE(ip.sort_order, 0),` + titleCardColumns + `
 FROM item_people ip
 JOIN items i ON i.id = ip.item_id
-LEFT JOIN images img ON img.item_id = i.id AND img.type = 'primary' AND img.is_primary
+LEFT JOIN metadata m ON m.item_id = i.id` + titleCardJoins + `
 WHERE ip.person_id = ?
   AND i.type IN ('movie', 'series')
   AND i.is_available
@@ -189,7 +188,7 @@ func (r *PeopleRepository) ListFilmographyByPerson(ctx context.Context, personID
 	if !r.useSQLite() {
 		driver = DriverPostgres
 	}
-	rows, err := r.db.QueryContext(ctx, rewritePlaceholders(driver, sqlFilmography), personID, userID)
+	rows, err := r.db.QueryContext(ctx, rewritePlaceholders(driver, sqlFilmography), userID, personID, userID)
 	if err != nil {
 		return nil, fmt.Errorf("list filmography: %w", err)
 	}
@@ -198,14 +197,13 @@ func (r *PeopleRepository) ListFilmographyByPerson(ctx context.Context, personID
 	seen := make(map[string]bool)
 	for rows.Next() {
 		var e librarymodel.FilmographyEntry
-		if err := rows.Scan(&e.ItemID, &e.Type, &e.Title, &e.Year, &e.Role,
-			&e.CharacterName, &e.SortOrder, &e.PrimaryImageID); err != nil {
+		if err := rows.Scan(append([]any{&e.Role, &e.CharacterName, &e.SortOrder}, titleCardDest(&e.TitleCard)...)...); err != nil {
 			return nil, fmt.Errorf("scan filmography: %w", err)
 		}
-		if seen[e.ItemID] {
+		if seen[e.ID] {
 			continue
 		}
-		seen[e.ItemID] = true
+		seen[e.ID] = true
 		out = append(out, &e)
 	}
 	return out, rows.Err()

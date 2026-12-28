@@ -3,7 +3,7 @@
 > Leer al empezar; actualizar al cerrar. Solo lo vivo (lo hecho está en
 > el git log). Una línea por punto, máximo ~150 líneas.
 
-Última actualización: **2026-12-27**.
+Última actualización: **2026-12-29**.
 
 ## Cómo retomar
 
@@ -50,6 +50,8 @@ lista de 20.000 canales (11 MB, pero viaja en 0,9 MB y 160 ms con dos hilos),
 cargar un solo idioma (30 KB menos a cambio de otra petición). Administración:
 el estado del servidor ya no recorre las carátulas (24 → 5 ms), y restaurar una
 copia o migrar a Postgres ya no se cortan por tiempo.
+Estudios y personas mandan ya fondo, sinopsis, nota y progreso, como las sagas
+(`titleCard`): la app de la tele los enseña a pantalla completa.
 Falta probarlo en el servidor del usuario: pares de torrent, HDR con gráfica,
 proveedor de canales, la tele y dos servidores amigos de verdad.
 
