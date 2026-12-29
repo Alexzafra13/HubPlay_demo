@@ -17,6 +17,7 @@ import type {
   HealthResponse,
   SystemSettingsResponse,
   SystemStats,
+  TrashEntry,
   UpdateStatus,
 } from "../types";
 import type { Http } from "../http";
@@ -38,6 +39,9 @@ export function adminApi(h: Http) {
     // Aparte de /health, que debe seguir siendo mínimo para los healthchecks.
     getSystemStats: () => h.get<SystemStats>("/admin/system/stats"),
     getAdminStorageDisks: () => h.get<AdminStorageDisksResponse>("/admin/system/storage/disks"),
+    getTrash: () => h.get<TrashEntry[]>("/trash"),
+    restoreFromTrash: (id: string) =>
+      h.post<TrashEntry>(`/trash/${encodeURIComponent(id)}/restore`),
     getAdminStreamActivity: (days = 14) =>
       h.get<AdminStreamActivityResponse>("/admin/system/stream-activity", { days }),
 

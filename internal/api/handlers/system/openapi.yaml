@@ -1928,6 +1928,59 @@ paths:
                 properties:
                   data: { $ref: "#/components/schemas/ItemDetail" }
         "404": { $ref: "#/components/responses/NotFound" }
+    delete:
+      tags: [admin]
+      summary: 'Admin: send a movie to the trash'
+      description: |
+        Mueve la película y sus subtítulos a la papelera de su carpeta y la
+        esconde. Se borra del disco a los 30 días; hasta entonces se puede
+        recuperar. Solo películas con fichero en la biblioteca.
+      responses:
+        "200":
+          description: Película en la papelera
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { $ref: "#/components/schemas/TrashEntry" }
+        "403": { description: Forbidden (admin required) }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { description: 'LIBRARY_NOT_WRITABLE (read-only folder or file in use) or CONFLICT (not a movie file)' }
+
+  /trash:
+    get:
+      tags: [admin]
+      summary: 'Admin: movies in the trash, last deleted first'
+      responses:
+        "200":
+          description: Contenido de la papelera
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { type: array, items: { $ref: "#/components/schemas/TrashEntry" } }
+        "403": { description: Forbidden (admin required) }
+
+  /trash/{id}/restore:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string } }
+    post:
+      tags: [admin]
+      summary: 'Admin: put a movie back in its folder'
+      responses:
+        "200":
+          description: Película recuperada
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { $ref: "#/components/schemas/TrashEntry" }
+        "403": { description: Forbidden (admin required) }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { description: 'LIBRARY_NOT_WRITABLE, or CONFLICT (a file with that name exists)' }
 
   /items/{id}/children:
     parameters:
@@ -4764,6 +4817,18 @@ components:
               type: array
               description: Genres this item shares with the caller's most-watched
               items: { type: string }
+
+    TrashEntry:
+      type: object
+      required: [id, item_id, title, path, size, deleted_at, purge_at]
+      properties:
+        id: { type: string }
+        item_id: { type: string }
+        title: { type: string }
+        path: { type: string }
+        size: { type: integer, format: int64 }
+        deleted_at: { type: string, format: date-time }
+        purge_at: { type: string, format: date-time, description: When it is removed from disk }
 
     HeroItem:
       type: object

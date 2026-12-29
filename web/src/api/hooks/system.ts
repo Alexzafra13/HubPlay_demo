@@ -26,6 +26,7 @@ import type {
   RotateAuthKeyResponse,
   SystemSettingsResponse,
   SystemStats,
+  TrashEntry,
 } from "../types";
 
 export function useHealth(options?: Partial<UseQueryOptions<HealthResponse>>) {
@@ -60,6 +61,22 @@ export function useAdminStorageDisks(
     queryFn: () => api.getAdminStorageDisks(),
     staleTime: 60_000,
     ...options,
+  });
+}
+
+export function useTrash() {
+  return useQuery<TrashEntry[]>({ queryKey: queryKeys.trash, queryFn: () => api.getTrash() });
+}
+
+export function useRestoreFromTrash() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => api.restoreFromTrash(id),
+    onSuccess: () => {
+      for (const queryKey of [queryKeys.trash, ["items"], queryKeys.systemStorageDisks]) {
+        void queryClient.invalidateQueries({ queryKey });
+      }
+    },
   });
 }
 

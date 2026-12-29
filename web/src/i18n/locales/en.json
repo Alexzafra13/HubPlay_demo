@@ -810,6 +810,14 @@
       "contentType": "Content Type",
       "pathPlaceholder": "/media/movies",
       "deleteConfirm": "Are you sure you want to delete <strong>{{name}}</strong>? This will remove the library and all associated metadata. Media files on disk will not be affected.",
+      "trash": {
+        "title": "Trash",
+        "hint": "Deleted movies can be restored for 30 days. After that they are removed from the disk.",
+        "restore": "Restore",
+        "restoreTitle": "Restore {{title}}",
+        "restoreFailed": "Could not restore it. There may already be a file with that name, or the folder is read-only.",
+        "purgeAt": "removed on {{date}}"
+      },
       "failedToLoad": "Failed to load libraries",
       "languageFilter": "Filter languages (optional)",
       "languageFilterCustom": "Another code (e.g. zh)",

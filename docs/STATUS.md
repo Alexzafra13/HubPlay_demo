@@ -52,6 +52,10 @@ el estado del servidor ya no recorre las carátulas (24 → 5 ms), y restaurar u
 copia o migrar a Postgres ya no se cortan por tiempo.
 Estudios y personas mandan ya fondo, sinopsis, nota y progreso, como las sagas
 (`titleCard`): la app de la tele los enseña a pantalla completa.
+Papelera: `DELETE /items/{id}` (administradores, solo películas) mueve el fichero
+a `.hubplay-papelera` en su carpeta y a los 30 días se borra; se recupera en
+Administración → Bibliotecas. Con Docker hace falta quitar el `:ro` de las
+carpetas: si no, contesta `LIBRARY_NOT_WRITABLE`.
 Falta probarlo en el servidor del usuario: pares de torrent, HDR con gráfica,
 proveedor de canales, la tele y dos servidores amigos de verdad.
 

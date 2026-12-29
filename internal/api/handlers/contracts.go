@@ -26,6 +26,8 @@ type AuditEmitter interface {
 	LogLibraryDeleted(ctx context.Context, r *http.Request, libraryID, name string)
 	LogLibraryScanStarted(ctx context.Context, r *http.Request, libraryID string)
 	LogMetadataEdited(ctx context.Context, r *http.Request, itemID, kind string)
+	LogItemTrashed(ctx context.Context, r *http.Request, itemID, title string)
+	LogItemRestored(ctx context.Context, r *http.Request, itemID, title string)
 	LogArtworkChanged(ctx context.Context, r *http.Request, targetType, targetID, kind string)
 	LogIPTVImported(ctx context.Context, r *http.Request, libraryID string, channelCount int)
 	LogChannelDisabled(ctx context.Context, r *http.Request, channelID string)
@@ -56,6 +58,8 @@ func (NoopAudit) LogLibraryCreated(_ context.Context, _ *http.Request, _, _, _ s
 func (NoopAudit) LogLibraryDeleted(_ context.Context, _ *http.Request, _, _ string)         {}
 func (NoopAudit) LogLibraryScanStarted(_ context.Context, _ *http.Request, _ string)        {}
 func (NoopAudit) LogMetadataEdited(_ context.Context, _ *http.Request, _, _ string)         {}
+func (NoopAudit) LogItemTrashed(_ context.Context, _ *http.Request, _, _ string)            {}
+func (NoopAudit) LogItemRestored(_ context.Context, _ *http.Request, _, _ string)           {}
 func (NoopAudit) LogArtworkChanged(_ context.Context, _ *http.Request, _, _, _ string)      {}
 func (NoopAudit) LogIPTVImported(_ context.Context, _ *http.Request, _ string, _ int)       {}
 func (NoopAudit) LogChannelDisabled(_ context.Context, _ *http.Request, _ string)           {}

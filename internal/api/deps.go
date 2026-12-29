@@ -131,6 +131,7 @@ type CatalogDeps struct {
 	Home                     HomeRepo
 	UserPreferences          UserPreferencesRepoForDeps
 	Scanner                  *scanner.Scanner
+	Trash                    *library.Trash // nil en tests
 	// Addons: add-ons Stremio (yaml + los añadidos en Ajustes).
 	Addons *addons.Service
 	// AddonsVOD: reproductor de las fuentes de add-ons; nil sin ffmpeg.

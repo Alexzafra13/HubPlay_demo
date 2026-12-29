@@ -5,6 +5,7 @@ import (
 	"log/slog"
 	"path/filepath"
 
+	"hubplay/internal/clock"
 	"hubplay/internal/db"
 	"hubplay/internal/event"
 	"hubplay/internal/imaging/pathmap"
@@ -32,6 +33,7 @@ type Module struct {
 	SegmentDetector       *SegmentDetector
 	SegmentFingerprinter  *SegmentFingerprinter
 	FSWatcher             *FSWatcher
+	Trash                 *Trash
 
 	// Handles de unsubscribe que Start devuelve. Los dos detectores
 	// drenan sus goroutines de bus-handler en estos cierres (audit
@@ -39,6 +41,7 @@ type Module struct {
 	segmentDetectorUnsub      func()
 	segmentFingerprinterUnsub func()
 	creditsDetectorStop       func()
+	trashStop                 func()
 
 	// fsWatcherStarted indica si el FSWatcher arrancó OK. Si fue
 	// fail-soft (sin inotify / equivalente), no hay nada que parar
@@ -162,6 +165,8 @@ func New(ctx context.Context, deps Deps) (*Module, error) {
 		deps.Items, deps.Chapters, deps.MovieCredits, deps.EventBus, deps.Logger,
 	).Start(ctx)
 
+	trash := NewTrash(deps.Libraries, deps.Items, deps.EventBus, clock.New(), deps.Logger)
+
 	// FSWatcher: complemento reactivo al scheduler (15min tick) — un
 	// fichero copiado a una librería dispara scan en ~2s. Fail-soft
 	// si no hay inotify / equivalente en la plataforma.
@@ -183,6 +188,8 @@ func New(ctx context.Context, deps Deps) (*Module, error) {
 		SegmentDetector:           segDetector,
 		SegmentFingerprinter:      segFingerprinter,
 		FSWatcher:                 fsWatcher,
+		Trash:                     trash,
+		trashStop:                 trash.Start(ctx),
 		segmentDetectorUnsub:      segDetectorUnsub,
 		segmentFingerprinterUnsub: segFingerprinterUnsub,
 		creditsDetectorStop:       creditsDetectorStop,
@@ -252,6 +259,10 @@ func (m *Module) RegisterWith(lc LifecycleRegistrar) {
 	})
 	lc.AddWorker("credits detector", func(context.Context) error {
 		m.creditsDetectorStop()
+		return nil
+	})
+	lc.AddWorker("trash", func(context.Context) error {
+		m.trashStop()
 		return nil
 	})
 	lc.AddService("library service", func(context.Context) error {

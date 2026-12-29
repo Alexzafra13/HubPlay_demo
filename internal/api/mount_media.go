@@ -10,6 +10,7 @@ import (
 	libhandler "hubplay/internal/api/handlers/library"
 	"hubplay/internal/api/handlers/media"
 	torrenthandler "hubplay/internal/api/handlers/torrent"
+	"hubplay/internal/auth"
 	authmodel "hubplay/internal/auth/model"
 	"hubplay/internal/library"
 	"hubplay/internal/stream"
@@ -161,6 +162,14 @@ func mountLibrariesItemsAndIPTV(r chi.Router, deps Dependencies, fedImageDir str
 		mountIPTVChannels(r, deps, fedImageDir)
 	}
 
+	// Papelera de películas: borrar y recuperar, solo administradores.
+	trashHandler := media.NewTrashHandler(deps.Catalog.Trash, deps.Infra.Audit, deps.Infra.Logger)
+	r.Group(func(r chi.Router) {
+		r.Use(auth.RequireAdmin)
+		r.Get("/trash", trashHandler.List)
+		r.Post("/trash/{id}/restore", trashHandler.Restore)
+	})
+
 	// Items
 	r.Get("/items/latest", libHandler.LatestItems)
 	// Global paginated items list. Mismo payload shape que
@@ -216,6 +225,10 @@ func mountLibrariesItemsAndIPTV(r chi.Router, deps Dependencies, fedImageDir str
 			// metadatos" del poster / del detalle. Respeta el
 			// lock.
 			r.Post("/refresh-metadata", itemHandler.RefreshItemMetadata)
+		})
+		r.Group(func(r chi.Router) {
+			r.Use(auth.RequireAdmin)
+			r.Delete("/", trashHandler.Delete)
 		})
 	})
 }

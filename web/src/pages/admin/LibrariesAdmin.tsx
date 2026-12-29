@@ -18,6 +18,7 @@ import {
   type RefreshMessage,
 } from "./librariesAdmin/LibraryCard";
 import { LibraryEditModal } from "./librariesAdmin/LibraryEditModal";
+import { TrashSection } from "./librariesAdmin/TrashSection";
 import { useCan } from "@/hooks/useCan";
 import { AdminPageHeader } from "./AdminPageHeader";
 import { GlassPanel } from "@/components/common/GlassPanel";
@@ -224,6 +225,8 @@ export default function LibrariesAdmin() {
           }
         />
       )}
+
+      <TrashSection />
 
       {editTarget && (
         <LibraryEditModal
