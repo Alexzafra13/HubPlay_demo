@@ -810,6 +810,14 @@
       "contentType": "Tipo de contenido",
       "pathPlaceholder": "/media/peliculas",
       "deleteConfirm": "¿Estás seguro de que deseas eliminar <strong>{{name}}</strong>? Se eliminará la biblioteca y todos los metadatos asociados. Los archivos en disco no se verán afectados.",
+      "trash": {
+        "title": "Papelera",
+        "hint": "Las películas borradas se pueden recuperar durante 30 días. Después se borran del disco.",
+        "restore": "Recuperar",
+        "restoreTitle": "Recuperar {{title}}",
+        "restoreFailed": "No se ha podido recuperar. Puede que ya haya un archivo con ese nombre o que la carpeta sea de solo lectura.",
+        "purgeAt": "se borra el {{date}}"
+      },
       "failedToLoad": "Error al cargar las bibliotecas",
       "languageFilter": "Filtrar idiomas (opcional)",
       "languageFilterCustom": "Otro código (ej. zh)",

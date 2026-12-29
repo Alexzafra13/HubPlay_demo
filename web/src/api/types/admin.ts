@@ -253,6 +253,17 @@ export interface AdminDisk {
   }[];
 }
 
+/** Película en la papelera; en purge_at se borra del disco. */
+export interface TrashEntry {
+  id: string;
+  item_id: string;
+  title: string;
+  path: string;
+  size: number;
+  deleted_at: string;
+  purge_at: string;
+}
+
 export interface AdminStorageDisksResponse {
   disks: AdminDisk[];
 }

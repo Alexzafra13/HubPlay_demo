@@ -270,6 +270,16 @@ func (s *Service) LogMetadataEdited(ctx context.Context, r *http.Request, itemID
 	})
 }
 
+// LogItemTrashed: película enviada a la papelera.
+func (s *Service) LogItemTrashed(ctx context.Context, r *http.Request, itemID, title string) {
+	s.emit(ctx, r, "item.trashed", "item", itemID, "", map[string]any{"title": title})
+}
+
+// LogItemRestored: película recuperada de la papelera.
+func (s *Service) LogItemRestored(ctx context.Context, r *http.Request, itemID, title string) {
+	s.emit(ctx, r, "item.restored", "item", itemID, "", map[string]any{"title": title})
+}
+
 // LogArtworkChanged: poster/backdrop/logo cambiado.
 // targetType = "item" o "collection"; kind = "poster" | "backdrop" | "logo".
 func (s *Service) LogArtworkChanged(ctx context.Context, r *http.Request, targetType, targetID, kind string) {

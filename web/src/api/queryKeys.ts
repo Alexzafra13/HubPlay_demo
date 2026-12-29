@@ -19,6 +19,7 @@ export const queryKeys = {
     ["users", userId, "library-access"] as const,
   myUploads: (limit: number) => ["uploads", "mine", limit] as const,
   corsOrigins: ["admin", "cors-origins"] as const,
+  trash: ["admin", "trash"] as const,
   addons: ["admin", "addons"] as const,
   addonTorrents: ["admin", "addon-torrents"] as const,
   sourceLanguages: ["admin", "source-languages"] as const,

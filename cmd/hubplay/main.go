@@ -400,6 +400,7 @@ func run(configPath string) error {
 			Home:                     repos.Home,
 			UserPreferences:          repos.UserPreferences,
 			Scanner:                  libMod.Scanner,
+			Trash:                    libMod.Trash,
 			Addons:                   addonsSvc,
 			AddonsVOD:                addonsVOD,
 			AddonsTorrents:           torrentSwitch,

@@ -24,6 +24,8 @@ services:
       - ./cache:/cache
       # Host paths for your media. Defaults sit next to this compose file
       # so it works out of the box. Override in `.env` to point elsewhere.
+      # Read-only (`:ro`): to delete movies from the TV app (they go to a
+      # trash for 30 days), remove `:ro` from the movies folder.
       - ${HUBPLAY_MEDIA_MOVIES:-./peliculas}:/media/peliculas:ro
       - ${HUBPLAY_MEDIA_SERIES:-./series}:/media/series:ro
     environment:
